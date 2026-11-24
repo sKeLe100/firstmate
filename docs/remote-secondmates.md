@@ -526,7 +526,8 @@ A fire-and-forget record, such as a reconcile ask, gets its single retry ring on
 ### Remote reads
 
 `fm-peek.sh` and `fm-crew-state.sh` route remote-secondmate reads to the endpoint's host instead of consulting local worktree or backend state.
-An unreachable or unreadable remote read is unknown, not evidence that the endpoint is dead; only a positively read stopped server or a provably empty pane counts as such evidence.
+An unreachable remote read (SSH exit 255) is unknown and never evidence that the endpoint is dead; only a positively read stopped server or a provably empty pane counts as such evidence.
+A reachable host whose read returns no endpoint verdict - its job transport was replaced mid-job, status 125, for example - has not been judged at all, so `fm-crew-state.sh` keeps that mate alive (the routed status log still supplies current activity) rather than reporting it unreachable; any other answered failure stays unknown.
 
 ### Replies and the parent channel
 
