@@ -27,6 +27,14 @@ ACCOUNT_HOME="$TMP_ROOT/account"
 STATE_ROOT="$TMP_ROOT/remote-jobs"
 WORKER_PID=
 DECOY_PID=
+HEARTBEAT_PIDS=
+
+# Direct children of a process, excluding the transient `sleep` the heartbeat
+# loop blocks in. The persistent child is the heartbeat serving process.
+child_pids() { # <ppid>
+  ps -eo pid=,ppid=,comm= 2>/dev/null |
+    awk -v p="$1" '$2 == p && $3 != "sleep" { print $1 }'
+}
 
 cleanup_stale_owner_fixture() {
   if [ -n "$WORKER_PID" ]; then kill -TERM "$WORKER_PID" 2>/dev/null || true; fi
@@ -90,10 +98,13 @@ kill -0 "$WORKER_PID" 2>/dev/null || fail "the worker exited before ownership wa
 
 # Hand the lock to another live process exactly as a lock reclaim would: the
 # replacement recorded owner is alive, so the stale loop's own cleanup must not
-# remove it.
+# remove it or the replacement's readiness file.
 sleep 30 &
 DECOY_PID=$!
 printf '%s\n' "$DECOY_PID" > "$STATE_ROOT/worker.lock/pid"
+printf '%s\n' "$DECOY_PID" > "$STATE_ROOT/worker.ready"
+chmod 600 "$STATE_ROOT/worker.ready"
+HEARTBEAT_PIDS=$(child_pids "$WORKER_PID")
 
 exited=0
 for _ in $(seq 1 400); do
@@ -109,6 +120,15 @@ grep -q 'lost worker lock ownership' "$TMP_ROOT/worker.err" \
   || fail "the stale serving loop did not report losing its lock ownership"
 [ "$(cat "$STATE_ROOT/worker.lock/pid" 2>/dev/null)" = "$DECOY_PID" ] \
   || fail "the stale serving loop disturbed the replacement owner's lock"
+
+# The replacement owns readiness now: the stale exit must neither delete nor
+# rewrite worker.ready, and its heartbeat child must not outlive it.
+[ "$(cat "$STATE_ROOT/worker.ready" 2>/dev/null)" = "$DECOY_PID" ] \
+  || fail "the stale serving loop removed or rewrote the replacement owner's worker.ready"
+for pid in $HEARTBEAT_PIDS; do
+  kill -0 "$pid" 2>/dev/null \
+    && fail "stale heartbeat child $pid outlived the serving loop that lost its lock"
+done
 
 # The stale loop must claim nothing more: the next job stays queued.
 TOUCHED_AFTER="$TMP_ROOT/served-after"
