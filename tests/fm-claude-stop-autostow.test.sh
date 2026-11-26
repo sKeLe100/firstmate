@@ -103,6 +103,17 @@ expect_followup() {  # <message>
   esac
 }
 
+expect_wake_no_clear() {  # <message>
+  [ "$RC" -eq 2 ] || fail "$1: expected exit 2, got $RC (stderr: $ERR)"
+  case "$ERR" in
+    *"firstmate auto-stow"*"Run the stow skill now (/stow)"*"Never run /clear yourself"*) ;;
+    *) fail "$1: expected the auto-stow banner, got: $ERR" ;;
+  esac
+  case "$ERR" in
+    *recommend*|*"/clear to the captain"*) fail "$1: expected no /clear recommendation, got: $ERR" ;;
+  esac
+}
+
 # 1. Restart band in an idle primary home: one wake, exit 2, and a marker keyed
 #    to the session.
 home=$(make_home "$TMP_ROOT/main")
@@ -327,5 +338,22 @@ lg="$TMP_ROOT/followup-legacy.jsonl"
 write_transcript "$lg" 400000
 run_stop "$legacy_home" sess-legacy "$lg"
 expect_silent "a first-wake marker without a recorded count"
+
+# 16. config/auto-clear: the first wake still asks for the stow but drops the
+#     redundant /clear recommendation, and the follow-up never fires.
+clear_home=$(make_home "$TMP_ROOT/auto-clear")
+: > "$clear_home/config/auto-clear"
+ct="$TMP_ROOT/auto-clear.jsonl"
+write_transcript "$ct" 300000
+run_stop "$clear_home" sess-clear "$ct"
+expect_wake_no_clear "config/auto-clear first wake"
+[ "$(stow_markers "$clear_home")" -eq 1 ] || fail "config/auto-clear must leave exactly the first-wake marker"
+write_transcript "$ct" 340000
+run_stop "$clear_home" sess-clear "$ct"
+expect_silent "config/auto-clear stow turn"
+write_transcript "$ct" 400000
+run_stop "$clear_home" sess-clear "$ct"
+expect_silent "config/auto-clear never fires the follow-up"
+[ ! -e "$clear_home/state/.auto-stow-followup-sess-clear" ] || fail "config/auto-clear must not leave a follow-up marker"
 
 pass "fm-claude-stop-autostow.test.sh"

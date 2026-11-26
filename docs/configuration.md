@@ -1632,6 +1632,7 @@ The restart mechanics reuse the existing owners rather than a parallel mechanism
 The restart band also drives an automatic stow wake for a primary session, so the checkpoint lands before automatic compaction can drop detail.
 The Stop-owned auto-arm (`bin/fm-claude-stop-autoarm.sh`, whose header owns the hook mechanics) reads the session's own transcript from the Stop payload and, at `band=restart`, emits one rewake telling the primary to run `/stow` and then recommend `/clear` to the captain.
 It fires at most once per session, keyed by the session id under `state/.auto-stow-<session-id>`, so a `/clear` that starts a new session gets its own single wake.
+A home that clears itself after the stow opts out with the presence flag `config/auto-clear`, which drops that recommendation from the first wake and skips the follow-up, because the home's own driver owns the clear.
 If the session keeps working past that stow without a `/clear`, it gets at most one follow-up wake: once its context has grown 20000 tokens (`AUTOSTOW_FOLLOWUP_MARGIN`) past the count at the end of the stow turn, the follow-up says the stow was already asked for and recommends the captain run `/clear` now.
 The first wake's marker records its own count, the first Stop after it appends the stow-turn baseline, and the follow-up is keyed by `state/.auto-stow-followup-<session-id>` so it never repeats.
 The margin is a fixed constant in the hook rather than a config knob, because no configured band measures growth past the restart band.
