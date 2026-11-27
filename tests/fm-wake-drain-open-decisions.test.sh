@@ -224,15 +224,17 @@ gate() {  # <state> <function> <args>...
   FM_STATE_OVERRIDE="$state" bash -c '. "$1"; shift; "$@"' _ "$ROOT/bin/fm-wake-lib.sh" "$@"
 }
 
-# fm-watch.sh runs its loop when sourced, so load only the gate functions.
+# bin/fm-watch.sh returns before acquiring its singleton lock or entering its
+# blocking loop when sourced (its `BASH_SOURCE[0] != $0` guard), so load the real
+# source graph and call the gate function rather than extracting source ranges.
 presented() {  # <state> <status-file>
-  FM_STATE_OVERRIDE="$1" bash -c '
+  FM_HOME="$1" FM_STATE_OVERRIDE="$1" FM_CONFIG_OVERRIDE="$1/config" bash -c '
+    mkdir -p "$FM_CONFIG_OVERRIDE"
     . "$1/fm-wake-lib.sh"
     . "$1/fm-classify-lib.sh"
-    eval "$(sed -n "/^fm_watch_status_new_span()/,/^}/p;/^fm_watch_status_change_is_coverable()/,/^}/p;/^fm_watch_status_change_is_presented()/,/^}/p" "$1/fm-watch.sh")"
-    STATE=$2
-    fm_watch_status_change_is_presented "$3"
-  ' _ "$ROOT/bin" "$1" "$2"
+    . "$1/fm-watch.sh"
+    fm_watch_status_change_is_presented "$2"
+  ' _ "$ROOT/bin" "$2"
 }
 
 test_over_cap_omission_is_not_treated_as_delivered() {
