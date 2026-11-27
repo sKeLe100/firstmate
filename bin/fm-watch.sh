@@ -21,6 +21,10 @@
 #   signal: <file>...      status/turn-end signals, surfaced when a listed status
 #                          span has a captain-relevant event OR a no-verb signal lacks
 #                          positive execution evidence, unless afk is active
+#                          Beside a surfaced process-event generation, a change the
+#                          fold shows a drain would list is deferred until that
+#                          generation is acknowledged, and absorbed only if OPEN
+#                          DECISIONS actually presented each decision in it
 #   stale: <window>        a provably-working stale is ALWAYS absorbed (with a wedge
 #                          timer) regardless of what the status log says - an active
 #                          run-step or busy pane outranks even a captain-relevant log
@@ -3560,15 +3564,18 @@ fm_watch_status_new_span() {  # <status-file>
 }
 
 # 0 when EVERY line in that span is one a drain of a process-event wake would
-# have shown the supervisor: an unread informational surface line, or a
+# show the supervisor: an unread informational surface line, or a
 # decision-opening line whose keyed decision is still open verbatim in the
-# file's current fold and recorded as presented by OPEN DECISIONS. Anything else - a done:,
+# file's current fold. Anything else - a done:,
 # a failed:, a superseded decision line - is presented nowhere, so its status
 # signal is the only delivery it will ever get.
 # The whole-file fold is the expensive part (a subshell per status line), so it
 # is computed lazily, only once, and only if the span actually opens a decision.
-fm_watch_status_change_is_coverable() {  # <status-file>
-  local file=$1 span open='' folded=1 line verb key note saw=1
+# The fold alone decides what can be deferred. It does not show that OPEN
+# DECISIONS had room for the line, so absorbing also needs
+# fm_watch_status_change_is_presented.
+fm_watch_status_change_is_coverable() {  # <status-file> [presented]
+  local file=$1 require=${2:-} span open='' folded=1 line verb key note saw=1
   span=$(fm_watch_status_new_span "$file") || return 1
   while IFS= read -r line || [ -n "$line" ]; do
     [ -n "${line//[[:space:]]/}" ] || continue
@@ -3590,11 +3597,18 @@ fm_watch_status_change_is_coverable() {  # <status-file>
       *$'\n'"$key"$'\t'"$verb"$'\t'"$note"$'\n'*) ;;
       *) return 1 ;;
     esac
-    fm_wake_open_decision_presented "$STATE" "$file" "$key" "$verb" "$note" || return 1
+    [ "$require" != presented ] \
+      || fm_wake_open_decision_presented "$STATE" "$file" "$key" "$verb" "$note" || return 1
   done <<EOF
 $span
 EOF
   return "$saw"
+}
+
+# fm_watch_status_change_is_coverable, and every decision opening in the span is
+# also recorded as presented by OPEN DECISIONS.
+fm_watch_status_change_is_presented() {  # <status-file>
+  fm_watch_status_change_is_coverable "$1" presented
 }
 
 # fm_watch_signal_procevent_coverage <status-file>
@@ -3612,7 +3626,9 @@ EOF
 #             fm_procevent_mark_handled. That acknowledgement is the positive
 #             link: the supervisor drained a wake naming this task at a moment
 #             when this exact status content was already on disk, so appending
-#             a signal now would enqueue the same event a second time.
+#             a signal now would enqueue the same event a second time. A
+#             decision opening must also have been presented by OPEN DECISIONS;
+#             an acknowledged one that was not is delivered.
 #
 # The ordering test is strict and nanosecond-resolved: a status change written
 # at or after the wake that could have carried it is never covered, so a
@@ -3650,7 +3666,11 @@ fm_watch_signal_procevent_coverage() {  # <status-file>
     case "$marker_ns" in ''|*[!0-9]*) continue ;; esac
     [ "$status_ns" -lt "$marker_ns" ] || continue
     if fm_procevent_is_handled "$STATE" "$task" "$seq"; then
-      printf 'covered\n'
+      if fm_watch_status_change_is_presented "$file"; then
+        printf 'covered\n'
+      else
+        printf 'deliver\n'
+      fi
       return 0
     fi
     [ $(( now - $(stat_mtime "$marker") )) -lt "$PROCEVENT_SIGNAL_DEFER_GRACE" ] && deferred=1

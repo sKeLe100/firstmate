@@ -224,14 +224,14 @@ gate() {  # <state> <function> <args>...
   FM_STATE_OVERRIDE="$state" bash -c '. "$1"; shift; "$@"' _ "$ROOT/bin/fm-wake-lib.sh" "$@"
 }
 
-# fm-watch.sh runs its loop when sourced, so load only the two gate functions.
-coverable() {  # <state> <status-file>
+# fm-watch.sh runs its loop when sourced, so load only the gate functions.
+presented() {  # <state> <status-file>
   FM_STATE_OVERRIDE="$1" bash -c '
     . "$1/fm-wake-lib.sh"
     . "$1/fm-classify-lib.sh"
-    eval "$(sed -n "/^fm_watch_status_new_span()/,/^}/p;/^fm_watch_status_change_is_coverable()/,/^}/p" "$1/fm-watch.sh")"
+    eval "$(sed -n "/^fm_watch_status_new_span()/,/^}/p;/^fm_watch_status_change_is_coverable()/,/^}/p;/^fm_watch_status_change_is_presented()/,/^}/p" "$1/fm-watch.sh")"
     STATE=$2
-    fm_watch_status_change_is_coverable "$3"
+    fm_watch_status_change_is_presented "$3"
   ' _ "$ROOT/bin" "$1" "$2"
 }
 
@@ -249,8 +249,8 @@ test_over_cap_omission_is_not_treated_as_delivered() {
   FM_STATE_OVERRIDE="$state" "$DRAIN" > "$out" || fail "drain failed over an over-cap decision set"
   grep -F 'more omitted (byte cap)' "$out" >/dev/null || fail "the byte-cap omission was not disclosed: $(cat "$out")"
   grep '^task24 ' "$out" >/dev/null && fail "the fixture did not omit the tail decision"
-  coverable "$state" "$state/task01.status" || fail "a printed decision was not coverable"
-  coverable "$state" "$state/task24.status" && fail "an omitted decision was treated as delivered"
+  presented "$state" "$state/task01.status" || fail "a printed decision did not read as presented"
+  presented "$state" "$state/task24.status" && fail "an omitted decision was treated as delivered"
 
   grep '^task23 ' "$out" >/dev/null && fail "the fixture did not omit a second decision"
   rc=0
@@ -264,7 +264,7 @@ test_over_cap_omission_is_not_treated_as_delivered() {
   done
   FM_STATE_OVERRIDE="$state" "$DRAIN" > "$out" || fail "drain failed after the head closed"
   grep '^task24 ' "$out" >/dev/null || fail "the tail decision was not presented once it fit"
-  coverable "$state" "$state/task24.status" || fail "a presented decision stayed uncoverable"
+  presented "$state" "$state/task24.status" || fail "a presented decision did not read as presented"
   gate "$state" fm_wake_status_append_self_announced "$state" "$state/task24.status" \
     'resolved [key=k24]: answered: seen' \
     || fail "an answer over a presented decision was not self-announced (rc=$?)"
@@ -282,11 +282,11 @@ test_only_a_visible_main_presentation_is_recorded() {
 
   FM_WAKE_DRAIN_CAPTURE_ONLY=1 FM_STATE_OVERRIDE="$state" "$DRAIN" >/dev/null 2>&1 \
     || fail "capture-only drain failed"
-  coverable "$state" "$state/task1.status" && fail "a capture-only drain recorded a presentation"
+  presented "$state" "$state/task1.status" && fail "a capture-only drain recorded a presentation"
   printf '1\n' > "$state/.branch-eligible-rows"
   FM_SUPERVISION_ACTOR=branch FM_STATE_OVERRIDE="$state" "$DRAIN" >/dev/null 2>&1 \
     || fail "branch drain failed"
-  coverable "$state" "$state/task1.status" && fail "a branch drain recorded a main presentation"
+  presented "$state" "$state/task1.status" && fail "a branch drain recorded a main presentation"
   real_cat=$(command -v cat)
   mkdir -p "$fakebin"
   printf '#!/usr/bin/env bash\ncase "$*" in *.status-presentation.prepared.*) exit 1 ;; esac\nexec %q "$@"\n' \
@@ -294,16 +294,16 @@ test_only_a_visible_main_presentation_is_recorded() {
   chmod +x "$fakebin/cat"
   PATH="$fakebin:$PATH" FM_STATE_OVERRIDE="$state" "$DRAIN" >/dev/null 2>&1 \
     || fail "drain with a failing presentation write failed"
-  coverable "$state" "$state/task1.status" && fail "a failed presentation was recorded"
+  presented "$state" "$state/task1.status" && fail "a failed presentation was recorded"
 
   mkdir "$manifest"
   FM_STATE_OVERRIDE="$state" "$DRAIN" >/dev/null 2>"$err" || fail "an invalid manifest path failed the drain"
   grep -F '.open-decisions-presented' "$err" >/dev/null || fail "an invalid manifest path was silent"
-  coverable "$state" "$state/task1.status" && fail "an invalid manifest read as presented"
+  presented "$state" "$state/task1.status" && fail "an invalid manifest read as presented"
   rmdir "$manifest"
 
   FM_STATE_OVERRIDE="$state" "$DRAIN" >/dev/null 2>&1 || fail "visible drain failed"
-  coverable "$state" "$state/task1.status" || fail "a visible main drain recorded no presentation"
+  presented "$state" "$state/task1.status" || fail "a visible main drain recorded no presentation"
   pass "only a visible main presentation is recorded, and a bad record path is diagnosed"
 }
 
