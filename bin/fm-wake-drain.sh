@@ -475,9 +475,23 @@ EOF
 # fm-classify-lib.sh's "incremental (cursor-backed) open-decisions fold").
 # Bounded and silent: prints nothing when no decision is open, which is the
 # common case.
+#
+# The global byte cap can hold entries back. That omission must never be read as
+# delivery: a caller (the watcher's coverage gate) treats an open decision as
+# already presented because this section reprints it, and with a fixed glob
+# order plus a fixed cap the SAME tail would be omitted on every drain forever,
+# so those decisions would never reach the supervisor. This section therefore
+# resumes where its last presentation stopped: it records the first entry the
+# cap held back and starts the next drain from it, walking the fleet in a
+# rotating window. Every open decision is thus presented within a bounded run of
+# drains instead of being treated as delivered, while one drain's output stays
+# bounded by the same cap and the same "N more omitted" disclosure.
 print_open_decisions_section() {
   local snapshot=${1:-} open task key verb note line item_bytes=220 global_bytes=4000
   local output='' used=0 shown=0 omitted=0 bytes
+  local cursor_path="$STATE/.open-decisions-presentation-cursor"
+  local cursor_task='' cursor_key='' start=0 idx=0 i=0 n first_omitted='' tmp
+  local -a e_task=() e_key=() e_verb=() e_note=()
 
   if [ -n "$snapshot" ]; then
     open=$(scan_open_decisions_snapshot "$STATE" "$snapshot") || return 1
@@ -488,6 +502,39 @@ print_open_decisions_section() {
 
   while IFS=$(printf '\t') read -r task key verb note; do
     [ -n "$task" ] || continue
+    e_task+=("$task")
+    e_key+=("$key")
+    e_verb+=("$verb")
+    e_note+=("$note")
+  done <<EOF
+$open
+EOF
+  n=${#e_task[@]}
+  [ "$n" -gt 0 ] || return 0
+
+  # Resume at the entry the previous drain's cap held back. A cursor that names
+  # an entry no longer open (resolved, or a rotated-out file) simply starts the
+  # window at the beginning.
+  if [ -f "$cursor_path" ] && [ ! -L "$cursor_path" ] && [ -r "$cursor_path" ]; then
+    IFS=$(printf '\t') read -r cursor_task cursor_key < "$cursor_path" || true
+  fi
+  if [ -n "$cursor_task" ]; then
+    while [ "$i" -lt "$n" ]; do
+      if [ "${e_task[$i]}" = "$cursor_task" ] && [ "${e_key[$i]}" = "$cursor_key" ]; then
+        start=$i
+        break
+      fi
+      i=$((i + 1))
+    done
+  fi
+
+  i=0
+  while [ "$i" -lt "$n" ]; do
+    idx=$(( (start + i) % n ))
+    task=${e_task[$idx]}
+    key=${e_key[$idx]}
+    verb=${e_verb[$idx]}
+    note=${e_note[$idx]}
     # State the folded key on EVERY entry, "default" included. This section's
     # own hint asks the operator to pass that key to fm-send, and the note is
     # unedited worker prose that may itself carry a "[key=...]" token the key
@@ -505,15 +552,16 @@ print_open_decisions_section() {
     bytes=$(( ${#line} + 1 ))
     if [ $((used + bytes)) -gt "$global_bytes" ]; then
       omitted=$((omitted + 1))
+      [ -n "$first_omitted" ] || first_omitted="$task"$'\t'"$key"
+      i=$((i + 1))
       continue
     fi
     output="$output$line
 "
     used=$((used + bytes))
     shown=$((shown + 1))
-  done <<EOF
-$open
-EOF
+    i=$((i + 1))
+  done
 
   [ "$shown" -gt 0 ] || [ "$omitted" -gt 0 ] || return 0
   printf 'OPEN DECISIONS (still open, folded from the durable status logs - not just the latest line):\n' || return 1
@@ -527,6 +575,20 @@ EOF
   # bin/fm-send.sh header).
   printf "OPEN DECISIONS: close one by answering it: bin/fm-send.sh <task> --resolve-key <key> '<answer>'\n" || return 1
   printf 'OPEN DECISIONS: <key> is the [key=...] printed before the verb; a token inside a note is prose, not a key.\n' || return 1
+
+  # Commit the resume point only after the presentation reached stdout, so a
+  # failed write retries the same window instead of skipping held-back entries.
+  # Best-effort: a cursor write must never fail the drain.
+  if [ "$omitted" -gt 0 ]; then
+    tmp="$cursor_path.tmp.$$"
+    if printf '%s\n' "$first_omitted" > "$tmp" 2>/dev/null; then
+      mv -f -- "$tmp" "$cursor_path" 2>/dev/null || rm -f -- "$tmp" 2>/dev/null || true
+    else
+      rm -f -- "$tmp" 2>/dev/null || true
+    fi
+  else
+    rm -f -- "$cursor_path" 2>/dev/null || true
+  fi
 }
 
 # Print the RECORD DIVERGENCE section: every captain call whose two records

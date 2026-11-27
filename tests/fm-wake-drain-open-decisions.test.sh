@@ -215,8 +215,67 @@ test_over_long_decision_note_is_capped_with_a_marker() {
   pass "an over-long open decision is cut to its per-item budget with the shared truncation marker"
 }
 
+# The 4000-byte global cap is real, so a fleet with more open decisions than fit
+# cannot show them all in one drain. That omission must never be read as
+# delivery: a fixed glob order plus a fixed cap would hold the SAME tail back on
+# every drain, so those decisions would never reach the supervisor even though
+# the watcher's coverage gate treats an open decision as already presented
+# because OPEN DECISIONS reprints it. This pins the resume window: the first
+# drain discloses the cap, holds back a partial window, and later drains present
+# the previously omitted entries until every decision has been delivered.
+test_over_cap_omissions_resume_on_later_drains() {
+  local dir state i task payload first_count longest
+  local n=24 drains=2 d out all shown
+  dir=$(make_case open-decisions-over-cap)
+  state="$dir/state"
+  payload=$(printf '%0180d' 0)
+  i=1
+  while [ "$i" -le "$n" ]; do
+    task=$(printf 'task%02d' "$i")
+    printf 'needs-decision [key=k%02d]: pick option %s\n' "$i" "$payload" > "$state/$task.status"
+    i=$((i + 1))
+  done
+
+  all="$dir/delivered"
+  : > "$all"
+  d=1
+  while [ "$d" -le "$drains" ]; do
+    out="$dir/drain-$d.out"
+    FM_STATE_OVERRIDE="$state" "$DRAIN" > "$out" || fail "drain $d failed over an over-cap decision set"
+    grep '^task[0-9][0-9] \[key=' "$out" | sed 's/ .*//' | sort -u >> "$all"
+
+    if [ "$d" -eq 1 ]; then
+      grep -F 'OPEN DECISIONS: ' "$out" | grep -F 'more omitted (byte cap)' >/dev/null \
+        || fail "the first drain did not disclose the byte-cap omission: $(cat "$out")"
+      first_count=$(grep -c '^task[0-9][0-9] \[key=' "$out" || true)
+      [ "$first_count" -gt 0 ] && [ "$first_count" -lt "$n" ] \
+        || fail "the cap did not hold back a partial window ($first_count of $n): $(cat "$out")"
+    fi
+    d=$((d + 1))
+  done
+
+  sort -u "$all" -o "$all"
+  shown=$(grep -c . "$all" || true)
+  [ "$shown" -eq "$n" ] \
+    || fail "only $shown of $n open decisions were presented across $drains drains; the omitted tail was treated as delivered"
+
+  i=1
+  while [ "$i" -le "$n" ]; do
+    task=$(printf 'task%02d' "$i")
+    grep -Fx "$task" "$all" >/dev/null \
+      || fail "$task's open decision was never presented across $drains drains"
+    i=$((i + 1))
+  done
+
+  longest=$(grep -h '^task[0-9][0-9] \[key=' "$dir"/drain-*.out | awk '{ if (length > max) max = length } END { print max + 0 }')
+  [ "$longest" -le 219 ] || fail "a resumed decision item ran $longest characters past its per-item budget"
+
+  pass "an over-cap decision set resumes its omitted entries on later drains instead of treating them as delivered"
+}
+
 test_buried_decision_still_surfaces
 test_over_long_decision_note_is_capped_with_a_marker
+test_over_cap_omissions_resume_on_later_drains
 test_explicit_resolution_closes_it
 test_later_unrelated_terminal_line_does_not_close_it
 test_reserved_key_namespace_is_owned_by_its_library
