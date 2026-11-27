@@ -187,6 +187,24 @@ So a truncated digest does neither of these:
 - Kill the network checks and inactive-outcome scan it was not waiting for.
 - Orphan unbounded network work.
 
+### Hook wall-clock cap
+
+The digest bounds itself, but `bin/fm-sessionstart-run.sh` also reads the hook payload from stdin and can delegate to the nudge wrapper.
+Neither of those steps was bounded, and a hook whose stdin never closes blocks the payload read in `cat` with no deadline at all.
+That is a sleeping startup child, not a spinning one, so a wall-clock cap is what exposes it.
+
+So the run wrapper executes its whole session-open work as one bounded child through `bin/fm-timeout-lib.sh`:
+
+- `FM_SESSIONSTART_TIMEOUT` sets the cap, in whole seconds, and defaults to 150.
+- The default sits above the digest's own 120s bound, so a slow digest reports its detailed `STARTUP TRUNCATED` banner first.
+- It sits below the 180s registered Claude, Codex, Cursor, and Antigravity hook timeouts, so the cap wins when the wrapper itself wedges.
+- A non-numeric or zero value falls back to the default, because `timeout 0` would remove the bound.
+
+When the cap fires, the hook prints one short `STARTUP CAPPED` line naming the step that was still running, then exits 0.
+The step names are `checking session eligibility`, `reading the session-open payload`, `routing the session-open source`, `running the startup digest`, `running the post-clear digest`, and `delegating to the nudge wrapper`.
+The line tells the agent to rerun `bin/fm-session-start.sh` to finish taking the helm, and the session still opens.
+The inner digest wall clock remains `FM_SESSION_START_TIMEOUT`; the two bounds are separate on purpose.
+
 ## Shared wrapper and safety
 
 `bin/fm-sessionstart-run.sh` and `bin/fm-sessionstart-nudge.sh` share the same two eligibility owners.

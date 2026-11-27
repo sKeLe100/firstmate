@@ -1207,6 +1207,47 @@ test_run_reports_a_failed_session_start_as_digest_text() {
   pass "run wrapper: a session start that cannot take the lock still opens the session and says so"
 }
 
+test_run_caps_a_stalled_startup_step() {
+  local root="$TMP_ROOT/run-stalled" out status=0 start elapsed fifo writer digest_stub
+  make_run_primary "$root"
+  # A digest that never returns: the wall-clock cap must fire and name the step.
+  digest_stub="$root/bin/fm-session-start.sh"
+  printf '%s\n' '#!/usr/bin/env bash' 'sleep 30' > "$digest_stub"
+  chmod +x "$digest_stub"
+  start=$(date +%s)
+  out=$(FM_SESSIONSTART_TIMEOUT=1 run_hook "$root" --source startup </dev/null 2>&1) || status=$?
+  elapsed=$(( $(date +%s) - start ))
+  expect_code 0 "$status" "capped run with a stalled digest"
+  assert_contains "$out" "STARTUP CAPPED" "the wall-clock cap did not report itself"
+  assert_contains "$out" "running the startup digest" \
+    "the cap line did not name the stalled digest step"
+  [ "$elapsed" -lt 15 ] || fail "the cap did not fire promptly (${elapsed}s)"
+
+  # An open stdin pipe with no payload is the observed sleeping shape: the
+  # payload read is the step the cap must name.
+  command -v mkfifo >/dev/null 2>&1 || { pass "run wrapper: the wall-clock cap names a stalled digest step"; return 0; }
+  root="$TMP_ROOT/run-stalled-input"
+  make_run_primary "$root"
+  fifo="$TMP_ROOT/run-stalled-input.fifo"
+  rm -f "$fifo"
+  mkfifo "$fifo"
+  sleep 30 >"$fifo" &
+  writer=$!
+  status=0
+  start=$(date +%s)
+  out=$(FM_SESSIONSTART_TIMEOUT=1 run_hook "$root" <"$fifo" 2>&1) || status=$?
+  elapsed=$(( $(date +%s) - start ))
+  kill "$writer" 2>/dev/null || true
+  wait "$writer" 2>/dev/null || true
+  rm -f "$fifo"
+  expect_code 0 "$status" "capped run with an open stdin pipe"
+  assert_contains "$out" "STARTUP CAPPED" "an open stdin pipe was not capped"
+  assert_contains "$out" "reading the session-open payload" \
+    "the cap line did not name the stalled payload read"
+  [ "$elapsed" -lt 15 ] || fail "the payload-read cap did not fire promptly (${elapsed}s)"
+  pass "run wrapper: the wall-clock cap names and abandons a stalled payload read or digest step"
+}
+
 test_genuine_primary_nudges
 test_gate_env_is_silent
 test_gate_common_dir_is_silent
@@ -1231,6 +1272,7 @@ test_run_gate_and_scope_are_silent
 test_run_creates_missing_state_on_a_fresh_primary
 test_run_reports_a_state_dir_it_cannot_create
 test_run_reports_a_failed_session_start_as_digest_text
+test_run_caps_a_stalled_startup_step
 test_pi_startup_classifies_cli_continuations
 test_pi_sessionstart_generation_prerequisite
 test_pi_reload_releases_sessionstart_exit_listener
