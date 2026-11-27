@@ -3562,7 +3562,7 @@ fm_watch_status_new_span() {  # <status-file>
 # 0 when EVERY line in that span is one a drain of a process-event wake would
 # have shown the supervisor: an unread informational surface line, or a
 # decision-opening line whose keyed decision is still open verbatim in the
-# file's current fold (so OPEN DECISIONS reprints it). Anything else - a done:,
+# file's current fold and recorded as presented by OPEN DECISIONS. Anything else - a done:,
 # a failed:, a superseded decision line - is presented nowhere, so its status
 # signal is the only delivery it will ever get.
 # The whole-file fold is the expensive part (a subshell per status line), so it
@@ -3590,6 +3590,7 @@ fm_watch_status_change_is_coverable() {  # <status-file>
       *$'\n'"$key"$'\t'"$verb"$'\t'"$note"$'\n'*) ;;
       *) return 1 ;;
     esac
+    fm_wake_open_decision_presented "$STATE" "$file" "$key" "$verb" "$note" || return 1
   done <<EOF
 $span
 EOF

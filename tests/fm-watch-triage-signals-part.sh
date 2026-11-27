@@ -751,6 +751,7 @@ test_covered_status_absorbs_beside_benign_sibling() {
   printf 'kind=ship\n' > "$state/benign.meta"
   printf 'needs-decision: pick a lane\n' > "$state/covered.status"
   printf 'working: compiling step 2\n' > "$state/benign.status"
+  FM_STATE_OVERRIDE="$state" "$DRAIN" >/dev/null 2>&1 || fail "could not present the open decision"
   printf 'delivered\n' > "$inbox/covered.1.result"
   : > "$inbox/covered.1.handled"
   marker="$state/.seen-procevent-$(printf 'procevent:covered:1' | LC_ALL=C od -An -tx1 | tr -d ' \n')"
@@ -811,6 +812,7 @@ test_afk_procevent_covered_signal_queued_not_absorbed() {
   status_file="$state/covered.status"
   printf 'kind=ship\n' > "$state/covered.meta"
   printf 'needs-decision: pick a lane\n' > "$status_file"
+  FM_STATE_OVERRIDE="$state" "$DRAIN" >/dev/null 2>&1 || fail "could not present the open decision"
   printf 'delivered\n' > "$inbox/covered.1.result"
   : > "$inbox/covered.1.handled"
   marker="$state/.seen-procevent-$(printf 'procevent:covered:1' | LC_ALL=C od -An -tx1 | tr -d ' \n')"
@@ -1950,11 +1952,8 @@ test_self_announced_close_after_open_decisions_fold_does_not_rewake() {
   # Session-start drain folds OPEN DECISIONS without writing a watcher seen
   # marker. That is the issue 4767 path: the supervisor then closes the listed
   # decision and must not get a signal wake of its own resolved line.
-  FM_STATE_OVERRIDE="$state" bash -c '
-    . "$1"
-    status_open_decisions_incremental "$2" >/dev/null
-  ' _ "$ROOT/bin/fm-classify-lib.sh" "$status_file" \
-    || fail "could not fold the open decision"
+  FM_STATE_OVERRIDE="$state" "$DRAIN" >/dev/null 2>&1 \
+    || fail "could not present the open decision"
   rc=0
   FM_STATE_OVERRIDE="$state" bash -c '
     . "$1"

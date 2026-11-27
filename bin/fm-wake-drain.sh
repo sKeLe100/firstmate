@@ -9,6 +9,11 @@
 # /proc/loadavg in tests), and on a supervision-host home the supervision
 # session's new and unprocessed outcomes (BRANCH OUTCOMES), then assert liveness.
 #
+# state/.open-decisions-presented records the OPEN DECISIONS entries that the last
+# main-actor presentation wrote to stdout; the watcher and self-announce coverage
+# gates read it. FM_WAKE_DRAIN_CAPTURE_ONLY=1 marks a drain whose output no
+# supervisor reads, which leaves that record unchanged.
+#
 # Keep sequence-bound row consumption independent from generation-bound episode
 # retirement; docs/watcher-continuity.md owns the recovery contract.
 # Every scratch file this script mints (.main-eligible-rows.tmp.*,
@@ -476,23 +481,16 @@ EOF
 # Bounded and silent: prints nothing when no decision is open, which is the
 # common case.
 #
-# The global byte cap can hold entries back. That omission must never be read as
-# delivery: a caller (the watcher's coverage gate) treats an open decision as
-# already presented because this section reprints it, and with a fixed glob
-# order plus a fixed cap the SAME tail would be omitted on every drain forever,
-# so those decisions would never reach the supervisor. This section therefore
-# resumes where its last presentation stopped: it records the first entry the
-# cap held back and starts the next drain from it, walking the fleet in a
-# rotating window. Every open decision is thus presented within a bounded run of
-# drains instead of being treated as delivered, while one drain's output stays
-# bounded by the same cap and the same "N more omitted" disclosure.
+# The byte cap can hold entries back, and an open decision is not thereby a
+# presented one. OPEN_DECISIONS_PRESENTED_ROWS collects the uncapped fold fields
+# of the entries actually emitted; print_status_sections records them for the
+# coverage gates (bin/fm-wake-lib.sh) once the output has reached stdout.
+OPEN_DECISIONS_PRESENTED_ROWS=
 print_open_decisions_section() {
   local snapshot=${1:-} open task key verb note line item_bytes=220 global_bytes=4000
   local output='' used=0 shown=0 omitted=0 bytes
-  local cursor_path="$STATE/.open-decisions-presentation-cursor"
-  local cursor_task='' cursor_key='' start=0 idx=0 i=0 n first_omitted='' tmp
-  local -a e_task=() e_key=() e_verb=() e_note=()
 
+  OPEN_DECISIONS_PRESENTED_ROWS=
   if [ -n "$snapshot" ]; then
     open=$(scan_open_decisions_snapshot "$STATE" "$snapshot") || return 1
   else
@@ -502,39 +500,6 @@ print_open_decisions_section() {
 
   while IFS=$(printf '\t') read -r task key verb note; do
     [ -n "$task" ] || continue
-    e_task+=("$task")
-    e_key+=("$key")
-    e_verb+=("$verb")
-    e_note+=("$note")
-  done <<EOF
-$open
-EOF
-  n=${#e_task[@]}
-  [ "$n" -gt 0 ] || return 0
-
-  # Resume at the entry the previous drain's cap held back. A cursor that names
-  # an entry no longer open (resolved, or a rotated-out file) simply starts the
-  # window at the beginning.
-  if [ -f "$cursor_path" ] && [ ! -L "$cursor_path" ] && [ -r "$cursor_path" ]; then
-    IFS=$(printf '\t') read -r cursor_task cursor_key < "$cursor_path" || true
-  fi
-  if [ -n "$cursor_task" ]; then
-    while [ "$i" -lt "$n" ]; do
-      if [ "${e_task[$i]}" = "$cursor_task" ] && [ "${e_key[$i]}" = "$cursor_key" ]; then
-        start=$i
-        break
-      fi
-      i=$((i + 1))
-    done
-  fi
-
-  i=0
-  while [ "$i" -lt "$n" ]; do
-    idx=$(( (start + i) % n ))
-    task=${e_task[$idx]}
-    key=${e_key[$idx]}
-    verb=${e_verb[$idx]}
-    note=${e_note[$idx]}
     # State the folded key on EVERY entry, "default" included. This section's
     # own hint asks the operator to pass that key to fm-send, and the note is
     # unedited worker prose that may itself carry a "[key=...]" token the key
@@ -552,16 +517,16 @@ EOF
     bytes=$(( ${#line} + 1 ))
     if [ $((used + bytes)) -gt "$global_bytes" ]; then
       omitted=$((omitted + 1))
-      [ -n "$first_omitted" ] || first_omitted="$task"$'\t'"$key"
-      i=$((i + 1))
       continue
     fi
     output="$output$line
 "
     used=$((used + bytes))
     shown=$((shown + 1))
-    i=$((i + 1))
-  done
+    OPEN_DECISIONS_PRESENTED_ROWS+="$task"$'\t'"$key"$'\t'"$verb"$'\t'"$note"$'\n'
+  done <<EOF
+$open
+EOF
 
   [ "$shown" -gt 0 ] || [ "$omitted" -gt 0 ] || return 0
   printf 'OPEN DECISIONS (still open, folded from the durable status logs - not just the latest line):\n' || return 1
@@ -575,20 +540,6 @@ EOF
   # bin/fm-send.sh header).
   printf "OPEN DECISIONS: close one by answering it: bin/fm-send.sh <task> --resolve-key <key> '<answer>'\n" || return 1
   printf 'OPEN DECISIONS: <key> is the [key=...] printed before the verb; a token inside a note is prose, not a key.\n' || return 1
-
-  # Commit the resume point only after the presentation reached stdout, so a
-  # failed write retries the same window instead of skipping held-back entries.
-  # Best-effort: a cursor write must never fail the drain.
-  if [ "$omitted" -gt 0 ]; then
-    tmp="$cursor_path.tmp.$$"
-    if printf '%s\n' "$first_omitted" > "$tmp" 2>/dev/null; then
-      mv -f -- "$tmp" "$cursor_path" 2>/dev/null || rm -f -- "$tmp" 2>/dev/null || true
-    else
-      rm -f -- "$tmp" 2>/dev/null || true
-    fi
-  else
-    rm -f -- "$cursor_path" 2>/dev/null || true
-  fi
 }
 
 # Print the RECORD DIVERGENCE section: every captain call whose two records
@@ -926,10 +877,20 @@ print_process_census() {
   printf 'PROCESS CENSUS (load5 %s above 8 on this host; top CPU by task worktree): %s\n' "$load5" "${groups:-no processes sampled}"
 }
 
+# Only the main actor's drain, with a reader on its stdout, is a supervisor-visible
+# presentation. A failed write is diagnosed by the helper and never fails the drain.
+record_open_decisions_presented() {  # <rows>
+  [ "$ACTOR" = main ] && [ "${FM_WAKE_DRAIN_CAPTURE_ONLY:-0}" != 1 ] || return 0
+  fm_wake_open_decisions_presented_commit "$STATE" "$1" || true
+}
+
 print_status_sections() {
   local snapshot=${1:-} fully_presented=${2:-} acknowledged prepared
   if [ -z "$snapshot" ]; then snapshot=$(status_presentation_snapshot "$STATE") || return 1; fi
-  [ -n "$snapshot" ] || return 0
+  if [ -z "$snapshot" ]; then
+    record_open_decisions_presented ''
+    return 0
+  fi
   acknowledged=$(status_acknowledge_presented_snapshot "$STATE" "$snapshot" "$fully_presented") || return 1
   prepared=$(mktemp "$STATE/.status-presentation.prepared.XXXXXX") || return 1
   if ! {
@@ -949,6 +910,7 @@ print_status_sections() {
     rm -f -- "$prepared"
     return 1
   fi
+  record_open_decisions_presented "$OPEN_DECISIONS_PRESENTED_ROWS"
   if ! status_commit_presentation_snapshot "$STATE" "$acknowledged"; then
     rm -f -- "$prepared"
     return 1
@@ -983,7 +945,7 @@ print_status_presentation() {  # [<deduped-raw-rows>]
       fully_presented=$(printf '%s\n' "$annotation_manifest" | awk -F '\t' '$2 == "direct" { sub(/\.status$/, "", $1); print $1 }') || rc=1
     fi
   fi
-  if [ "$rc" -eq 0 ] && [ -n "$snapshot" ]; then print_status_sections "$snapshot" "$fully_presented" || rc=1; fi
+  if [ "$rc" -eq 0 ]; then print_status_sections "$snapshot" "$fully_presented" || rc=1; fi
   fm_lock_release "$lock"
   return "$rc"
 }
