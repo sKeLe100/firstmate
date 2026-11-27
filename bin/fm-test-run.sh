@@ -1018,7 +1018,7 @@ tests/fm-captain-hold-lifecycle.test.sh 483887
 tests/fm-captain-hold-merge-teardown.test.sh 185796
 tests/fm-captain-hold-reconcile.test.sh 187173
 tests/fm-captain-window.test.sh 498
-tests/fm-check-unregister.test.sh 770
+tests/fm-check-unregister.test.sh 1161
 tests/fm-ci-workflow.test.sh 16689
 tests/fm-claim-check.test.sh 844
 tests/fm-classify-corr-token.test.sh 36780
