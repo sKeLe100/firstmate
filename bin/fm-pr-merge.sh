@@ -657,6 +657,9 @@ if [ ! -f "$META" ] || [ -L "$META" ]; then
   echo "error: task metadata is unavailable" >&2
   exit 1
 fi
+# The project checkout, when this home has one, carries the .gitignore the shared
+# gitignored-path preflight checks the pull request's changed paths against.
+PROJECT_DIR=$(grep '^project=' "$META" | cut -d= -f2- || true)
 if ! fm_backlog_meta_spawn_gen_optional "$META" "$STATE"; then
   echo "error: PR merge refused: $FM_BACKLOG_TRANSITION_ERROR" >&2
   exit 1
@@ -1574,6 +1577,37 @@ require_released_captain_hold() {
   esac
 }
 
+# The pull request's changed file paths, one per line, read through the provider's own interface.
+# The single shared guard, bin/fm-pr-lib.sh fm_pr_ignored_paths, checks these against the project's .gitignore.
+fm_pr_changed_paths() {
+  local changed=''
+  case "$PROVIDER" in
+    github)
+      changed=$(gh pr view "$URL" --json files 2>/dev/null | jq -r '.files[]? | .path' 2>/dev/null) || true
+      ;;
+    gitlab)
+      changed=$(glab api "projects/$(github_urlencode_path_segment "$PR_PATH")/merge_requests/$PR_NUMBER/files" 2>/dev/null \
+        | jq -r '.[]? | .new_path' 2>/dev/null) || true
+      ;;
+    forgejo)
+      changed=$(tea api --login "$FORGEJO_LOGIN" --repo "$PR_OWNER/$PR_REPO" \
+        "/repos/{owner}/{repo}/pulls/$PR_NUMBER/files" 2>/dev/null \
+        | jq -r '.[]? | .filename' 2>/dev/null) || true
+      ;;
+  esac
+  printf '%s\n' "$changed"
+}
+
+# The pre-merge gitignored-path preflight, run before the forge merge call.
+# It refuses when a changed path matches the available project checkout's .gitignore, and steps aside
+# cleanly when the project checkout is not an available git repository.
+fm_pr_gitignore_preflight() {  # <project-dir>
+  local project_dir=${1-}
+  [ -n "$project_dir" ] || return 0
+  git -C "$project_dir" rev-parse --git-dir >/dev/null 2>&1 || return 0
+  fm_pr_ignored_paths "$project_dir" <<< "$(fm_pr_changed_paths)"
+}
+
 FM_PR_MERGE_AUTHORITY=
 # The authority read. bin/fm-merge-authority-lib.sh owns what the away-posture
 # record's presence means; this function owns what a merge run may do about it,
@@ -1901,6 +1935,7 @@ case "$PROVIDER" in
       fi
       github_update_behind_branch || exit 1
     fi
+    fm_pr_gitignore_preflight "$PROJECT_DIR" || exit 1
     merge_status=0
     merge_output=$(gh pr merge "$PR_NUMBER" --repo "$PR_OWNER/$PR_REPO" \
       --match-head-commit "$FM_PR_MERGE_HEAD" \
@@ -1960,6 +1995,7 @@ case "$PROVIDER" in
     if [ "$FM_PR_AWAY_POSTURE" = true ]; then
       gitlab_merge_args=(--auto-merge=false)
     fi
+    fm_pr_gitignore_preflight "$PROJECT_DIR" || exit 1
     GITLAB_HOST="$FM_PR_HOST" glab mr merge "$PR_NUMBER" -R "$PROJECT_URL" \
       --sha "$FM_PR_MERGE_HEAD" --yes "$@" "${gitlab_merge_args[@]+"${gitlab_merge_args[@]}"}" || merge_status=$?
     if [ "$merge_status" -ne 0 ]; then
@@ -1992,6 +2028,7 @@ case "$PROVIDER" in
     # against a real instance), matching --match-head-commit/--sha above. tea
     # exposes no such flag on its own merge subcommand, so the API is called
     # directly through "tea api" instead.
+    fm_pr_gitignore_preflight "$PROJECT_DIR" || exit 1
     merge_output=$(tea api --login "$FORGEJO_LOGIN" --repo "$PR_OWNER/$PR_REPO" \
       -X POST "/repos/{owner}/{repo}/pulls/$PR_NUMBER/merge" \
       -f "Do=$forgejo_method" -f "head_commit_id=$FM_PR_MERGE_HEAD" 2>&1) || true

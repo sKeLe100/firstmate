@@ -348,6 +348,39 @@ fm_pr_head_valid() {
   [[ "$head" =~ ^[0-9a-f]{40}$|^[0-9a-f]{64}$ ]]
 }
 
+# The single shared gitignored-path merge guard.
+# Args: <project-dir>; changed or tracked paths, one per line, on stdin.
+# A path matching the project's top-level .gitignore, even when force-tracked, is an offender.
+# Refuses with an actionable error naming the offending paths and returns non-zero.
+# A project that is not an available git checkout, or that has no .gitignore, can match nothing, so it returns 0 cleanly.
+# The host's global excludes file is neutralized so only the project's own ignore rules
+# refuse a merge; a plain empty stdin line is dropped rather than treated as a pathspec.
+# bin/fm-merge-local.sh feeds `git diff --name-only` over the fast-forward range; bin/fm-pr-merge.sh feeds the pull request's changed paths.
+fm_pr_ignored_paths() {  # <project-dir>
+  local project=${1-} offenders path rc=0
+  local -a paths=()
+  [ -n "$project" ] || return 0
+  git -C "$project" rev-parse --git-dir >/dev/null 2>&1 || return 0
+  [ -f "$project/.gitignore" ] || return 0
+  while IFS= read -r path; do
+    [ -n "$path" ] && paths+=("$path")
+  done
+  [ "${#paths[@]}" -gt 0 ] || return 0
+  offenders=$(printf '%s\n' "${paths[@]}" \
+    | git -C "$project" -c core.excludesFile=/dev/null check-ignore --no-index --stdin) || rc=$?
+  [ "$rc" -eq 1 ] && return 0
+  if [ "$rc" -ne 0 ]; then
+    printf 'error: merge refused: could not evaluate the project .gitignore in %s; refusing to merge an unverified path set\n' "$project" >&2
+    return 1
+  fi
+  [ -n "$offenders" ] || return 0
+  printf 'error: merge refused: tracked paths match the project .gitignore in %s:\n' "$project" >&2
+  while IFS= read -r offender; do
+    printf '  - %s\n' "$offender" >&2
+  done <<< "$offenders"
+  return 1
+}
+
 # Resolve the PR number for a task copy's branch via gh-axi, run inside that
 # copy so gh-axi resolves the copy's own repository. Echoes the number on a
 # single match and returns 0; returns non-zero on no match or any lookup

@@ -10,7 +10,7 @@ TMP_ROOT=$(fm_test_tmproot fm-merge-local)
 fm_git_identity fmtest fmtest@example.invalid
 
 make_case() {
-  local name=$1
+  local name=$1 seed=${2-}
   CASE="$TMP_ROOT/$name"
   PROJ="$CASE/project"
   WT="$CASE/worker"
@@ -19,7 +19,10 @@ make_case() {
   mkdir -p "$HOME_DIR/state" "$HOME_DIR/data" "$HOME_DIR/config" "$HOME_DIR/bin"
   printf '#!/bin/sh\nexit 0\n' > "$HOME_DIR/bin/fm-guard.sh"
   chmod +x "$HOME_DIR/bin/fm-guard.sh"
-  fm_git_worktree "$PROJ" "$WT" fm/local-task
+  fm_git_init_commit "$PROJ"
+  [ -z "$seed" ] || "$seed" "$PROJ"
+  fm_git_add_origin "$PROJ" "$PROJ.origin.git"
+  git -C "$PROJ" worktree add --quiet -b fm/local-task "$WT"
   BASE=$(git -C "$PROJ" rev-parse HEAD)
   printf 'approved X\n' > "$WT/approved.txt"
   git -C "$WT" add approved.txt
@@ -27,6 +30,14 @@ make_case() {
   X=$(git -C "$WT" rev-parse HEAD)
   printf 'kind=ship\nmode=local-only\nbranch=fm/local-task\nproject=%s\nworktree=%s\nspawn_gen=fixture-1\n' \
     "$PROJ" "$WT" > "$META"
+}
+
+# seed_gitignore <repo>: commit a top-level .gitignore ignoring data/ in the
+# base commit, so the checkout stays clean and the ship branch starts from it.
+seed_gitignore() {
+  printf 'data/\n' > "$1/.gitignore"
+  git -C "$1" add .gitignore
+  git -C "$1" commit -q -m gitignore
 }
 
 record_done() {
@@ -308,7 +319,44 @@ SH
   pass 'two approved tasks with the same tree cannot roll back a successful landing'
 }
 
+test_tracked_gitignored_path_refuses_before_main_moves() {
+  local out rc=0
+  make_case gitignored-tracked seed_gitignore
+  mkdir -p "$WT/data"
+  printf 'leak\n' > "$WT/data/leak.md"
+  git -C "$WT" add -f data/leak.md
+  git -C "$WT" commit -q -m tracked-ignored
+  record_done || fail 'gitignored fixture done was not accepted'
+  out=$(land 2>&1) || rc=$?
+  [ "$rc" -ne 0 ] || fail "gitignored path landed unexpectedly: $out"
+  [ "$(git -C "$PROJ" rev-parse HEAD)" = "$BASE" ] || fail 'refusal moved main'
+  [ -z "$(git -C "$PROJ" status --porcelain)" ] || fail 'refusal left a dirty checkout'
+  [ ! -e "$PROJ/approved.txt" ] || fail 'refusal landed approved files'
+  grep -F -- 'data/leak.md' <<< "$out" >/dev/null || fail 'refusal did not name the offending gitignored path'
+  pass 'a force-tracked path under an ignored top-level entry refuses landing before main moves'
+}
+
+test_clean_path_lands_on_project_with_gitignore() {
+  make_case gitignore-clean seed_gitignore
+  record_done || fail 'gitignore-clean done was not accepted'
+  land >/dev/null || fail 'a non-ignored path did not land on a gitignored project'
+  [ "$(git -C "$PROJ" rev-parse HEAD)" = "$X" ] || fail 'landing did not use X'
+  [ "$(cat "$PROJ/approved.txt")" = 'approved X' ] || fail 'landing did not update the checkout'
+  pass 'a non-ignored path still lands on a project that ignores a top-level entry'
+}
+
+test_project_without_gitignore_lands_cleanly() {
+  make_case no-gitignore
+  record_done || fail 'no-gitignore done was not accepted'
+  land >/dev/null || fail 'a project without a .gitignore did not land cleanly'
+  [ "$(git -C "$PROJ" rev-parse HEAD)" = "$X" ] || fail 'landing did not use X'
+  [ "$(cat "$PROJ/approved.txt")" = 'approved X' ] || fail 'landing did not update the checkout'
+  pass 'a project with no .gitignore is unaffected by the path guard'
+}
+
 fm_test_run test_two_tasks_cannot_undo_a_same_tree_landing test_branch_advance_does_not_change_approval \
   test_missing_and_malformed_head_refuse test_change_after_hold_check_refuses \
   test_diverged_default_refuses test_change_during_approval_check_refuses \
-  test_snapshot_cannot_pin_a_replacement_task test_done_recording_preserves_caller_locks
+  test_snapshot_cannot_pin_a_replacement_task test_done_recording_preserves_caller_locks \
+  test_tracked_gitignored_path_refuses_before_main_moves \
+  test_clean_path_lands_on_project_with_gitignore test_project_without_gitignore_lands_cleanly

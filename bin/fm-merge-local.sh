@@ -156,6 +156,11 @@ if ! git -C "$PROJ" merge-base --is-ancestor "$before" "$MERGE_HEAD"; then
   exit 1
 fi
 
+# The shared gitignored-path guard refuses before any ref update or checkout change.
+# The fast-forward range is the commit set landing on the default branch, so a force-tracked
+# path under an ignored top-level entry refuses here instead of reaching local main.
+fm_pr_ignored_paths "$PROJ" <<< "$(git -C "$PROJ" diff --name-only "$before" "$MERGE_HEAD")" || exit 1
+
 hold_status=0
 FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" \
   "$SCRIPT_DIR/fm-captain-hold.sh" open "$ID" --distinguish-absent || hold_status=$?

@@ -238,6 +238,10 @@ case "${1:-} ${2:-}" in
         cat "$FM_TEST_GH_TEXT_JSON"
         exit 0
         ;;
+      *" --json files "*)
+        [ -f "${FM_TEST_GH_FILES:-}" ] && cat "$FM_TEST_GH_FILES"
+        exit 0
+        ;;
     esac
     ;;
   "pr merge")
@@ -759,6 +763,7 @@ run_pr_merge() {
   FM_TEST_GH_UPDATE_HEAD="$case_dir/github-head-after-update" \
   FM_TEST_GH_HEAD="$case_dir/github-head" \
   FM_TEST_GH_TEXT_JSON="$case_dir/github-text.json" \
+  FM_TEST_GH_FILES="$case_dir/github-files.json" \
   FM_TEST_GH_MERGE_ARGS="$case_dir/github-merge-args" \
   FM_TEST_GH_RUNS="$case_dir/github-runs.json" \
   FM_TEST_GH_MERGE_RC_FILE="$case_dir/github-merge-rc" \
@@ -5760,6 +5765,61 @@ test_squash_summary_ignores_headings_inside_code_fences() {
   pass "fm-pr-merge ignores headings inside fenced code, and treats a backtick run holding a backtick as inline code, when reading the What Changed section"
 }
 
+# The shared gitignored-path guard refuses a tracked top-level path that matches
+# the project checkout's .gitignore before the forge merge call. The guard reads
+# the PR's changed files through the provider, so the refusal happens after the
+# preflight verifies the merge but before the point of no return.
+test_gitignored_path_refuses_before_the_forge_call() {
+  local case_dir rc
+  case_dir=$(make_case gitignore-refusal)
+  mkdir -p "$case_dir/wt"
+  fm_git_init_commit "$case_dir/project"
+  printf 'data/\n' > "$case_dir/project/.gitignore"
+  # A force-tracked path under the ignored top-level entry, plus a clean path.
+  printf '{"files":[{"path":"data/leak.md"},{"path":"src/a.py"}]}\n' > "$case_dir/github-files.json"
+  add_gh_mocks "$case_dir" deadbeefcafefeed0000000000000000deadbeef
+  ln -sf "$JQ_BIN" "$case_dir/fakebin/jq"
+  : > "$case_dir/gh-axi.log"
+
+  set +e
+  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/9 \
+    > "$case_dir/stdout" 2> "$case_dir/stderr"
+  rc=$?
+  set -e
+
+  expect_code 1 "$rc" "gitignore-refusal: the merge must refuse for a tracked gitignored path"
+  assert_no_grep 'pr merge' "$case_dir/gh.log" "gitignore-refusal: the forge merge call ran despite the guard"
+  assert_grep 'data/leak.md' "$case_dir/stderr" "gitignore-refusal: the error must name the offending path"
+  pass "fm-pr-merge refuses a tracked gitignored top-level path before the forge merge call"
+}
+
+# The complement of the refusal case: a project that ignores a top-level entry
+# still merges a pull request whose changed paths match none of its .gitignore
+# rules, so the guard never refuses a normal PR.
+test_clean_pr_still_merges_on_a_gitignored_project() {
+  local case_dir rc
+  case_dir=$(make_case gitignore-clean)
+  mkdir -p "$case_dir/wt"
+  fm_git_init_commit "$case_dir/project"
+  printf 'data/\nstate/\n' > "$case_dir/project/.gitignore"
+  printf '{"files":[{"path":"src/a.py"},{"path":"README.md"}]}\n' > "$case_dir/github-files.json"
+  add_gh_mocks "$case_dir" deadbeefcafefeed0000000000000000deadbeef
+  ln -sf "$JQ_BIN" "$case_dir/fakebin/jq"
+  : > "$case_dir/gh-axi.log"
+
+  set +e
+  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/10 \
+    > "$case_dir/stdout" 2> "$case_dir/stderr"
+  rc=$?
+  set -e
+
+  expect_code 0 "$rc" "gitignore-clean: a PR with no ignored path must merge: $(cat "$case_dir/stderr")"
+  assert_logged_gh_merge "$case_dir" 10 example/repo --squash
+  pass "fm-pr-merge still merges a pull request with no tracked gitignored path"
+}
+
+test_gitignored_path_refuses_before_the_forge_call
+test_clean_pr_still_merges_on_a_gitignored_project
 test_squash_summary_uses_title_and_what_changed
 test_squash_summary_reads_crlf_bodies
 test_squash_summary_falls_back_to_repository_default
