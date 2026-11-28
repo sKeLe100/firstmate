@@ -1,0 +1,31 @@
+Base 9861eaa3 vs target e9a428a5 (local WSL2 runs)
+
+== remote-doctor, launched as async command (SIGINT ignored): base
+not ok - the doctor did not handle INT during takeover: expected exit 130, got 1
+== target, same launch, committed scratch copy (full suite exit 0)
+not ok count: 0
+== target in worktree: 3 sequential, 18 runs 6-way parallel, 8 runs 4-way with a CPU burner per core: all exit 0
+
+== SigIgn mask seen by the doctor (count, mask)
+base
+     42 SigIgn:	0000000000000006
+head
+     62 SigIgn:	0000000000000000
+
+== mutant doctor 'trap exit 1 INT' on target tests
+not ok - the doctor did not handle INT during takeover: expected exit 130, got 1
+
+== record-export, TMPDIR on tmpfs: full suite, 3 runs each
+base#1 not ok - archive committed after a source changed during stale-generation replacement
+base#2 not ok - archive committed after a source changed during stale-generation replacement
+base#3 not ok - archive committed after a source changed during stale-generation replacement
+head#1 ALL TESTS PASSED
+head#2 ALL TESTS PASSED
+head#3 ALL TESTS PASSED
+
+== record-export on ext4: 6 loaded-sequence runs each of base and target all exit 0
+== mutant exporter without final revalidation (revalidate case only): fails on tmpfs and ext4 with
+not ok - archive committed after a source changed during stale-generation replacement
+
+== shard coverage
+FM_TEST_COVERAGE ok total=428 parallel=26 parallel_max_ms=791206 parallel_imbalance_ms=26780 parallel_unhinted=0 serial=386 serial_shards=19 serial_unhinted=44 serial_max_ms=1196801 serial_budget_ms=1200000 herdr=16
