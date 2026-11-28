@@ -49,10 +49,11 @@
 #                       detected primary harness.
 #   5. read-once contract - the do-not-re-read contract covering every source
 #                       represented by the two digests below.
-#   6. fleet digest   - a bounded captain STANDING ORDERS excerpt, then any
+#   6. fleet digest   - the captain STANDING ORDERS (whole in a full startup,
+#                       a bounded excerpt in a post-clear re-emit), then any
 #                       captain-declared next-session priority callout, then
 #                       a compact data/backlog.md identity/metadata listing,
-#                       one compact line per state/*.meta (endpoint, PR,
+#                       one compact line per state/*.meta (endpoint, kind, PR,
 #                       newest status, status-log path), a bounded
 #                       orphan-state tail, the away posture
 #                       (state/.afk-contract and the legacy state/.afk daemon
@@ -104,10 +105,9 @@
 # and it has really been truncated in practice - a 70KB digest arrived as lines
 # 1-435 of 578, cutting off eight lines before the live-task inventory. What a
 # truncated tail drops must therefore be recoverable. Newly given captain
-# orders are the least stable memory, so a bounded STANDING ORDERS excerpt
-# leads the fleet digest. Live fleet identity - tasks, windows, worktrees,
-# backends, PR URLs, and endpoint liveness - follows before the full memory
-# files.
+# orders are the least stable memory, so the STANDING ORDERS lead the fleet
+# digest. Live fleet identity - tasks, windows, kinds, backends, PR URLs, and
+# endpoint liveness - follows before the full memory files.
 # The saved digest must still be read to the end; neither the excerpt nor one
 # file read guarantees that all current orders have been seen. The read-once
 # contract precedes both digests and carries the truncation caveat for any
@@ -185,10 +185,10 @@
 #     remaining row is one short line capped by FM_SESSION_START_HOLD_ROW_LIMIT
 #     (default 220), because a held-row block was the largest bulk a clear
 #     re-read.
-#   - each in-flight task is ONE line (id, endpoint verdict, PR URL when
-#     recorded, last status line) plus the full status-log path, not its whole
-#     meta block and status tail. The full startup digest prints the same
-#     compact line; only the status-log reach and the meta on disk differ.
+#   - each in-flight task is ONE line (id, endpoint verdict, kind and PR URL
+#     when recorded, last status line) plus the full status-log path, not its
+#     whole meta block and status tail. The full startup digest prints the same
+#     compact line.
 #   - CONTEXT prints one line per data/projects.md project entry and does not
 #     reprint data/secondmates.md, data/captain.md, data/captain-shared.md, or
 #     data/learnings.md; the RE-EMIT CUE names them and says to read one only
@@ -196,17 +196,17 @@
 # The target is a digest at or under 30KB, down from the about-110KB report
 # measurement.
 #
-# STANDING ORDERS AND TASK LINES: the full startup prints the STANDING ORDERS
-# excerpt once ahead of FLEET STATE and CONTEXT omits that same block, so no
-# orders line repeats. FLEET STATE prints one compact line per task (endpoint,
-# PR URL, newest status line, full status-log path) and never the whole meta
-# block or a multi-line status tail.
+# STANDING ORDERS AND TASK LINES: the full startup prints every STANDING ORDERS
+# block whole, once, ahead of FLEET STATE and CONTEXT omits those same blocks,
+# so no orders line repeats or goes missing. FLEET STATE prints one compact line
+# per task (endpoint, kind, PR URL, newest status line, full status-log path)
+# and never the whole meta block or a multi-line status tail.
 #
 # STATUS TAILS: FM_SESSION_START_STATUS_TAIL bounds how many lines each ORPHAN
 # status log (state/*.status without a matching .meta) prints, and
 # bin/fm-line-cap-lib.sh bounds how long each of those lines may be. A task with
-# a meta prints only its newest status line, capped by this script. Both are
-# safe because the section prints every status log's full path, and AGENTS.md
+# a meta prints only its newest status line, under the same per-line cap. Both
+# are safe because the section prints every status log's full path, and AGENTS.md
 # section 8 treats a status line as a wake EVENT rather than current state -
 # bin/fm-crew-state.sh owns current state.
 #
@@ -428,10 +428,6 @@ TASKS_AXI_CHECK_REASON=$(fm_tasks_axi_check_reason)
 
 STATUS_TAIL=${FM_SESSION_START_STATUS_TAIL:-5}
 case "$STATUS_TAIL" in ''|*[!0-9]*) STATUS_TAIL=5 ;; esac
-# FLEET STATE prints one line per task, carrying only that task's newest status
-# line; the cap keeps a long crewmate status from scaling the digest with fleet
-# load. The full status log path stays on the same line.
-TASK_STATUS_LINE_CHAR_LIMIT=160
 # The post-clear re-emit is the digest a session reads after a /clear or a
 # compaction, so it shows only the top of the dispatchable queue (see the
 # POST-CLEAR RE-EMIT note in this file's header). A normal startup keeps the
@@ -478,7 +474,7 @@ print_file_or_absent() {
 }
 
 # print_captain_context <path> <label>: print the captain file for CONTEXT with
-# its STANDING ORDERS block omitted, because that block already printed once
+# its STANDING ORDERS blocks omitted, because they already printed once
 # ahead of FLEET STATE (print_standing_orders). This is what keeps every orders
 # line from appearing twice while the rest of the file still prints in full.
 # Absent and empty files keep the same distinct markers as
@@ -522,16 +518,16 @@ print_projects_one_line() {
   grep '^- [^[:space:]]' "$path" || cat "$path"
 }
 
-# Print only the STANDING ORDERS block, bounded to 40 lines of 600 characters.
-# This is the one place orders print: CONTEXT's captain.md view omits the same
-# block (print_captain_context), so no orders line appears twice. Any omitted
-# orders stay in the full captain file, which the truncation marker names by
-# path for both the full startup and the post-clear digests.
+# Print the STANDING ORDERS. The full startup prints every such block whole,
+# since CONTEXT's captain.md view omits them all (print_captain_context). The
+# post-clear re-emit prints only the first block, bounded to 40 lines of 600
+# characters, and its truncation marker names the captain file by path.
 print_standing_orders() {
   [ -f "$DATA/captain.md" ] || return 0
-  awk -v data="$DATA" '
-    /^## / { if (active) exit; if ($0 == "## STANDING ORDERS") active = 1 }
+  awk -v data="$DATA" -v bounded="$REEMIT" '
+    /^## / { if (active && bounded) exit; active = ($0 == "## STANDING ORDERS") }
     active {
+      if (!bounded) { print; next }
       if (++lines > 40) { print "[STANDING ORDERS excerpt truncated; read data/captain.md under " data " for the rest]"; exit }
       print (length($0) > 600 ? substr($0, 1, 588) " [truncated]" : $0)
     }
@@ -968,15 +964,15 @@ print_status_last_line() {
 
 # print_task_compact_line <id> <meta> <endpoint-state> <backend> <window>
 #   <status-path>: one line per task in FLEET STATE. It carries the id, the
-# reconciled endpoint verdict, the recorded worktree and PR URL when present,
-# the newest status line (its length capped by TASK_STATUS_LINE_CHAR_LIMIT), and
+# reconciled endpoint verdict, the recorded kind and PR URL when present, the
+# newest status line (its length capped by bin/fm-line-cap-lib.sh), and
 # the full status-log path. The whole meta block and a multi-line status tail
 # are deliberately not reprinted: the log path reaches the history,
 # bin/fm-crew-state.sh owns current work state, and the full meta stays at
 # state/<id>.meta.
 print_task_compact_line() {
   local id=$1 meta=$2 endpoint_state=$3 backend=$4 window=$5 status=$6
-  local pr worktree line
+  local pr kind line
   printf -- '--- %s --- ' "$id"
   case "$endpoint_state" in
     alive) printf 'endpoint: alive (backend=%s window=%s)' "$backend" "$window" ;;
@@ -985,8 +981,8 @@ print_task_compact_line() {
     dead) printf 'endpoint: dead (backend=%s window=%s)' "$backend" "$window" ;;
     *) printf 'endpoint: unknown (no window recorded)' ;;
   esac
-  worktree=$(fm_meta_get "$meta" worktree)
-  [ -n "$worktree" ] && printf ' | worktree=%s' "$worktree"
+  kind=$(fm_meta_get "$meta" kind)
+  [ -n "$kind" ] && printf ' | kind=%s' "$kind"
   pr=$(fm_meta_get "$meta" pr)
   [ -n "$pr" ] && printf ' | PR %s' "$pr"
   if [ ! -f "$status" ]; then
@@ -994,7 +990,7 @@ print_task_compact_line() {
   else
     line=$(tail -n 1 "$status" 2>/dev/null) || line=
     if [ -n "$line" ]; then
-      printf ' | last status: %s' "$(fm_cap_line "$line" "$TASK_STATUS_LINE_CHAR_LIMIT")"
+      printf ' | last status: %s' "$(fm_cap_line "$line")"
     else
       printf ' | last status: (empty status log)'
     fi
@@ -1333,8 +1329,8 @@ else
 Everything below is printed for this session start: a compact data/backlog.md
 listing, one line per task in state/*.meta with its newest status line and full
 status-log path, a bounded tail of any orphan state/*.status, data/projects.md,
-data/secondmates.md, data/captain.md (its STANDING ORDERS block printed once
-ahead of FLEET STATE and therefore omitted here), data/captain-shared.md, and
+data/secondmates.md, data/captain.md (its STANDING ORDERS printed once
+ahead of FLEET STATE and therefore omitted from CONTEXT), data/captain-shared.md, and
 data/learnings.md.
 Do NOT re-read any of them after reading this digest, and do NOT bulk-read
 data/backlog.md or state/*.status: re-reading everything defeats the entire
@@ -1349,6 +1345,7 @@ Go to a source directly only when:
   - an individual full status log is needed for older wake-event history, or a
     status line was capped and its tail matters (each task's full log path is
     printed with its line),
+  - a task's other meta fields are needed (state/<id>.meta),
   - the STANDING ORDERS excerpt said it was truncated (read data/captain.md
     under the data directory for the rest),
   - a full task body is needed (bin/fm-tasks-axi.sh show <id> --full, or data/backlog.md),
@@ -1370,11 +1367,11 @@ section "FLEET STATE"
 print_backlog_compact "$DATA/backlog.md" "data/backlog.md"
 
 # One compact line per task, in both the full startup and the post-clear
-# re-emit: id, reconciled endpoint verdict, PR URL when recorded, the newest
-# status line, and the full status-log path. The meta block and a multi-line
+# re-emit: id, reconciled endpoint verdict, kind and PR URL when recorded, the
+# newest status line, and the full status-log path. The meta block and a multi-line
 # status tail are not reprinted; the path reaches them and bin/fm-crew-state.sh
 # owns current work state.
-subsection "Work under way (one line per task: endpoint, PR, newest status; full meta and status log on disk)"
+subsection "Work under way (one line per task: endpoint, kind, PR, newest status; full meta and status log on disk)"
 META_FOUND=0
 for meta in "$STATE"/*.meta; do
   [ -f "$meta" ] || continue

@@ -13,8 +13,10 @@
 #     read-once contract precedes both
 #   - context-aware next-step guidance for read-only, AFK, X mode, and normal
 #     watcher ownership
-#   - status-tail bounding, default and FM_SESSION_START_STATUS_TAIL override
-#   - the per-line status-tail cap and its truncation marker
+#   - one compact line per task and its status-line cap
+#   - orphan status-tail bounding, default and FM_SESSION_START_STATUS_TAIL
+#     override, with the per-line cap
+#   - STANDING ORDERS printed whole and once at startup, bounded on re-emit
 #   - startup backlog composition: done rows dropped, every in-flight/held/
 #     blocked row kept whole, the dispatchable queued listing bounded with an
 #     exact disclosed remainder
@@ -1247,42 +1249,51 @@ EOF
   assert_not_contains "$early" "Not part of standing orders." "excerpt included the following section"
 
   awk 'BEGIN { print "## STANDING ORDERS"; for (i = 1; i <= 42; i++) { printf "order-%02d: ", i; for (j = 0; j < 700; j++) printf "x"; print "" } }' > "$home/data/captain.md"
-  out=$(run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
+  out=$(FM_HOME="$home" FM_ROOT_OVERRIDE="$root" FM_FAKE_HARNESS_PID=$$ \
+    PATH="$fakebin:$BASE_PATH" env -u CLAUDECODE -u PI_CODING_AGENT -u FM_PI_HARNESS -u GROK_AGENT \
+    "$SESSION_START" --reemit)
   early=$(printf '%s\n' "$out" | sed '/^FLEET STATE$/,$d')
   assert_contains "$early" "order-39:" "excerpt dropped an order within its line bound"
   assert_not_contains "$early" "order-40:" "excerpt exceeded its 40-line bound"
   assert_contains "$early" "[STANDING ORDERS excerpt truncated;" "excerpt did not disclose omitted lines"
   printf '%s\n' "$early" | awk '/^order-/ && length($0) > 600 { exit 1 }' \
     || fail "standing-order line exceeded 600 characters"
-  pass "standing orders lead the fleet listing with section and size bounds"
+  pass "standing orders lead the fleet listing, with size bounds on re-emit"
 }
 
-# The STANDING ORDERS block prints once, ahead of FLEET STATE; CONTEXT prints
-# the rest of captain.md but omits that block, so no order line repeats. The
+# Every order line prints exactly once in a full startup, past the re-emit's
+# line and width bounds and across a second STANDING ORDERS heading. The
 # reproducer is the duplicate the 2026-11-27 digest carried (about 8.5 KB).
 test_captain_orders_print_once() {
-  local rec root home fakebin out heading_count order_count
+  local rec root home fakebin out i marker count
   rec=$(new_world captain-orders-once)
   IFS='|' read -r root home fakebin <<EOF
 $rec
 EOF
   make_fake_toolchain "$fakebin"
   make_fake_ps_claude "$fakebin"
-  cat > "$home/data/captain.md" <<'EOF'
-## STANDING ORDERS
-- ORDER-MARKER keep this one captain ruling visible.
-## Preferences
-PREFERENCE-MARKER the rest of the captain file still prints.
-EOF
+  awk 'BEGIN {
+    print "## STANDING ORDERS"
+    for (i = 1; i <= 45; i++) printf "- ORDER-%02d ruling\n", i
+    printf "- ORDER-46 "; for (j = 0; j < 700; j++) printf "x"; print " WIDE-END"
+    print "## Preferences"
+    print "PREFERENCE-MARKER the rest of the captain file still prints."
+    print "## STANDING ORDERS"
+    print "- ORDER-47 second block"
+  }' > "$home/data/captain.md"
 
   out=$(run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
-  heading_count=$(printf '%s\n' "$out" | grep -c '^## STANDING ORDERS$')
-  order_count=$(printf '%s\n' "$out" | grep -c 'ORDER-MARKER')
-  [ "$heading_count" -eq 1 ] || fail "the STANDING ORDERS heading printed $heading_count times"
-  [ "$order_count" -eq 1 ] || fail "an order line printed $order_count times"
-  assert_contains "$out" "PREFERENCE-MARKER" "dropping the CONTEXT orders block also dropped the rest of captain.md"
+  for i in $(seq -w 1 47) WIDE-END PREFERENCE; do
+    case "$i" in
+      WIDE-END) marker=WIDE-END ;;
+      PREFERENCE) marker=PREFERENCE-MARKER ;;
+      *) marker="ORDER-$i " ;;
+    esac
+    count=$(printf '%s\n' "$out" | grep -c -- "$marker")
+    [ "$count" -eq 1 ] || fail "captain line $marker printed $count times"
+  done
 
-  pass "captain orders print once while the rest of captain.md still prints in CONTEXT"
+  pass "every captain order prints exactly once while the rest of captain.md still prints"
 }
 
 test_read_once_contract_is_stated_once_before_its_subject() {
@@ -1352,8 +1363,8 @@ SH
 
 # --- one compact line per task -----------------------------------------------
 
-# FLEET STATE prints one line per task: id, endpoint verdict, PR URL when the
-# meta records one, the newest status line, and the full status-log path. Older
+# FLEET STATE prints one line per task: id, endpoint verdict, kind and PR URL
+# when the meta records them, the newest status line, and the full status-log path. Older
 # status history is not reprinted; the printed path reaches it.
 test_task_compact_line() {
   local rec root home fakebin out task_line
@@ -1378,6 +1389,7 @@ EOF
   assert_contains "$out" "one line per task in state/*.meta" "read-once contract does not describe the compact task line"
 
   task_line=$(printf '%s\n' "$out" | grep '^--- task-a ---' | head -1)
+  assert_contains "$task_line" "kind=ship" "the task's one line dropped the kind that recovery routes on"
   assert_contains "$task_line" "last status: working: step 7" "the newest status line was not on the task's one line"
   assert_contains "$task_line" "log: $home/state/task-a.status" "the full status log path was not on the task's one line"
 
@@ -1418,13 +1430,13 @@ EOF
   status_text=$(printf '%s\n' "$out" | grep '^--- task-cap ---' | head -1 \
     | sed 's/.*| last status: //; s/ | log:.*//')
   assert_contains "$status_text" " [truncated]" "the capped status text lost its truncation marker"
-  [ "${#status_text}" -le 160 ] || fail "the capped status text ran ${#status_text} characters past its 160-character cap"
+  [ "${#status_text}" -le 220 ] || fail "the capped status text ran ${#status_text} characters past its 220-character cap"
 
   pass "the newest status line is capped with a truncation marker while the full log stays reachable"
 }
 
 test_orphan_status_logs_are_printed() {
-  local rec root home fakebin out matched_count orphan_count
+  local rec root home fakebin out matched_count orphan_count long_line
   rec=$(new_world orphan-status)
   IFS='|' read -r root home fakebin <<EOF
 $rec
@@ -1449,6 +1461,18 @@ EOF
   orphan_count=$(printf '%s\n' "$out" | grep -F -c 'working: orphan step 6')
   [ "$matched_count" -eq 1 ] || fail "matched status log was printed $matched_count times: $out"
   [ "$orphan_count" -eq 1 ] || fail "orphan status log was printed $orphan_count times: $out"
+
+  {
+    printf 'working: override step 1\nworking: override step 2\n'
+    printf 'working: override long'
+    awk 'BEGIN { while (i++ < 400) printf " padding"; print "" }'
+  } > "$home/state/task-orphan.status"
+  out=$(FM_SESSION_START_STATUS_TAIL=2 run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
+  assert_contains "$out" "working: override step 2" "the overridden orphan tail dropped a line within its bound"
+  assert_not_contains "$out" "working: override step 1" "FM_SESSION_START_STATUS_TAIL=2 did not bound the orphan tail"
+  long_line=$(printf '%s\n' "$out" | grep '^working: override long')
+  assert_contains "$long_line" " [truncated]" "an over-long orphan status line was not marked as truncated"
+  [ "${#long_line}" -le 220 ] || fail "an orphan status line ran ${#long_line} characters past the 220-character cap"
 
   pass "orphan status logs are printed once with bounded tails"
 }
