@@ -55,12 +55,12 @@
 # exception; every other unreadable required source refuses.
 # Every failing condition is reported, not just the first.
 # On every forge, a merge is also refused when a path the pull or merge request
-# adds or modifies matches a .gitignore committed in the verified head (that
+# adds or modifies matches the root .gitignore committed in the verified head (that
 # head's own rules, not the base branch's newer ones). The head is read in the
 # task's project= checkout, fetched from its origin when absent. A missing
 # project= or git checkout, an unreadable head, or a failed or truncated
 # changed-file read refuses; deletions are allowed, and only a head with no
-# .gitignore skips the file read. On GitHub the check runs before any
+# root .gitignore skips the file read. On GitHub the check runs before any
 # --update-branch write and again on the updated head. bin/fm-pr-lib.sh
 # fm_pr_ignored_paths owns the matching.
 # The verified head is then passed to gh as
@@ -751,6 +751,7 @@ fi
 # returns non-zero after reporting every condition that failed.
 FM_PR_MERGE_HEAD=
 FM_PR_GITLAB_ASYNC_CONFIGURED=false
+FM_PR_GITLAB_CHANGES_COUNT=
 FM_PR_EXPECTED_HEAD_REFUSAL=
 
 note_expected_head() {
@@ -765,7 +766,7 @@ gitlab_verify_mergeable() {
   local json fields line pipeline_waived
   local total=0 named=0 refusals=''
   local state='' detail='' conflicts='' discussions=''
-  local live_head='' pipeline_sha='' pipeline_status='' pipeline_absent='' async_configured=''
+  local live_head='' pipeline_sha='' pipeline_status='' pipeline_absent='' async_configured='' changes_count=''
 
   # GITLAB_HOST is set to the same host the project URL already carries, so the
   # instance is taken from the parsed URL by both signals and never from the
@@ -786,6 +787,7 @@ gitlab_verify_mergeable() {
         "conflicts=" + (.has_conflicts | tostring),
         "discussions=" + (.blocking_discussions_resolved | tostring),
         "head=" + ((.sha // "") | tostring),
+        "changes_count=" + ((.changes_count // "") | tostring),
         "pipeline_sha=" + ((.head_pipeline.sha // "") | tostring),
         "pipeline_status=" + ((.head_pipeline.status // "") | tostring),
         "pipeline_absent=" + (if has("head_pipeline") and .head_pipeline == null then "true" else "false" end),
@@ -804,6 +806,7 @@ gitlab_verify_mergeable() {
       conflicts=*) conflicts=${line#conflicts=} ;;
       discussions=*) discussions=${line#discussions=} ;;
       head=*) live_head=${line#head=} ;;
+      changes_count=*) changes_count=${line#changes_count=} ;;
       pipeline_sha=*) pipeline_sha=${line#pipeline_sha=} ;;
       pipeline_status=*) pipeline_status=${line#pipeline_status=} ;;
       pipeline_absent=*) pipeline_absent=${line#pipeline_absent=} ;;
@@ -817,7 +820,7 @@ FIELDS
   # Every field named exactly once and no unnamed line: a value carrying a
   # newline would split into a line no name matches, so it is refused here
   # rather than silently truncated into a value a check could accept.
-  if [ "$named" -ne 9 ] || [ "$total" -ne 9 ]; then
+  if [ "$named" -ne 10 ] || [ "$total" -ne 10 ]; then
     echo "error: could not read the GitLab merge request state before merging" >&2
     return 1
   fi
@@ -880,6 +883,7 @@ FIELDS
   fi
   FM_PR_MERGE_HEAD=$live_head
   FM_PR_GITLAB_ASYNC_CONFIGURED=$async_configured
+  FM_PR_GITLAB_CHANGES_COUNT=$changes_count
 }
 
 # Pre-merge conditions for a Forgejo pull request, read from one live view of
@@ -1596,9 +1600,12 @@ fm_pr_changed_paths() {
       printf '%s' "$json" | jq -js '
         if length == 0 or any(.[]; type != "array") then error("not a file list") else add end
         | if length >= 3000 then error("file list truncated") else .[] end
-        | select(.status != "removed") | (.filename | strings) + "\u0000"'
+        | select(.status != "removed")
+        | if (.filename | type) == "string" then .filename + "\u0000" else error("no path") end'
       ;;
     gitlab)
+      # An overflowed diff list reports a count such as "1000+".
+      [[ "$FM_PR_GITLAB_CHANGES_COUNT" =~ ^[0-9]+$ ]] || return 1
       json=$(GITLAB_HOST="$FM_PR_HOST" glab api --paginate \
         "projects/$(github_urlencode_path_segment "$PR_PATH")/merge_requests/$PR_NUMBER/diffs?per_page=100") || return 1
       printf '%s' "$json" | jq -js '

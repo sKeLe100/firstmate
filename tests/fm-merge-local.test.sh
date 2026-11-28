@@ -385,6 +385,40 @@ test_local_exclude_entries_do_not_refuse() {
   pass 'info/exclude entries do not refuse landing'
 }
 
+test_nested_gitignore_rules_do_not_refuse() {
+  make_case gitignore-nested seed_gitignore
+  mkdir -p "$WT/vendor/lib"
+  printf '*.snap\n' > "$WT/vendor/lib/.gitignore"
+  printf 's\n' > "$WT/vendor/lib/a.snap"
+  git -C "$WT" add -f vendor/lib/.gitignore vendor/lib/a.snap
+  advance_branch
+  land >/dev/null || fail 'a nested .gitignore rule refused landing'
+  pass 'only the root .gitignore refuses landing'
+}
+
+# A git on PATH that fails the one read named by FM_TEST_GIT_FAIL.
+test_unreadable_rules_or_path_list_refuses() {
+  local read out rc real_git
+  real_git=$(command -v git)
+  for read in --diff-filter=d 'cat-file blob'; do
+    make_case "gitignore-unreadable-${read//[^a-z]/}" seed_gitignore
+    record_done || fail 'unreadable-read done was not accepted'
+    mkdir -p "$CASE/fakebin"
+    cat > "$CASE/fakebin/git" <<SH
+#!/usr/bin/env bash
+case " \$* " in *" \$FM_TEST_GIT_FAIL "*) exit 128 ;; esac
+exec "$real_git" "\$@"
+SH
+    chmod +x "$CASE/fakebin/git"
+    rc=0
+    out=$(export PATH="$CASE/fakebin:$PATH" FM_TEST_GIT_FAIL="$read"; land 2>&1) || rc=$?
+    [ "$rc" -ne 0 ] || fail "a failed $read landed: $out"
+    grep -F -- 'merge refused: could not read' <<< "$out" >/dev/null || fail "no diagnostic for $read: $out"
+    [ "$(git -C "$PROJ" rev-parse HEAD)" = "$BASE" ] || fail "a failed $read moved main"
+  done
+  pass 'a failed rules or path-list read refuses landing'
+}
+
 test_clean_path_lands_on_project_with_gitignore() {
   make_case gitignore-clean seed_gitignore
   record_done || fail 'gitignore-clean done was not accepted'
@@ -410,4 +444,5 @@ fm_test_run test_two_tasks_cannot_undo_a_same_tree_landing test_branch_advance_d
   test_tracked_gitignored_path_refuses_before_main_moves \
   test_removing_a_tracked_ignored_path_lands test_rules_added_by_the_branch_apply \
   test_local_exclude_entries_do_not_refuse \
+  test_nested_gitignore_rules_do_not_refuse test_unreadable_rules_or_path_list_refuses \
   test_clean_path_lands_on_project_with_gitignore test_project_without_gitignore_lands_cleanly

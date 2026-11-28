@@ -21,8 +21,8 @@
 # A per-checkout lock in the project's Git directory serializes different
 # tasks across the checks, checkout update, ref transaction, and rollback.
 # Landing is refused when a path the fast-forward adds or modifies matches a
-# .gitignore committed in the landing head, or when those rules or that path list
-# cannot be read; deletions are allowed, and only a head with no .gitignore skips
+# root .gitignore committed in the landing head, or when those rules or that path list
+# cannot be read; deletions are allowed, and only a head with no root .gitignore skips
 # the check. bin/fm-pr-lib.sh fm_pr_ignored_paths owns the matching.
 # tests/fm-merge-local.test.sh covers pinned-head landing and race refusals.
 # Usage: fm-merge-local.sh <task-id>

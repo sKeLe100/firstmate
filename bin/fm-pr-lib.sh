@@ -351,11 +351,11 @@ fm_pr_head_valid() {
 # The single shared gitignored-path merge guard.
 # Args: <project-dir> <head-commit> <list-command...>, where the command prints the
 # NUL-delimited paths present in the incoming head that the merge would change.
-# The rules are the .gitignore files committed in <head-commit>, evaluated in an empty
+# The rules are the root .gitignore committed in <head-commit>, evaluated in an empty
 # scratch repository so no working tree, info/exclude, or global excludes file counts;
 # a path whose deciding pattern is a "!" negation is not ignored.
 # Refuses, naming the offending paths, and also refuses when the checkout, the head,
-# the path list, or the rules cannot be read. Only a head with no .gitignore returns 0
+# the path list, or the rules cannot be read. Only a head with no root .gitignore returns 0
 # without running the list command.
 fm_pr_ignored_paths() {  # <project-dir> <head-commit> <list-command...>
   local project=${1-} head=${2-} scratch status=0
@@ -371,28 +371,19 @@ fm_pr_ignored_paths() {  # <project-dir> <head-commit> <list-command...>
 }
 
 fm_pr_ignored_paths_in() {  # <scratch-dir> <project-dir> <head-commit> <list-command...>
-  local scratch=$1 project=$2 head=$3 entry meta file mode oid rc=0 found=false offenders=''
+  local scratch=$1 project=$2 head=$3 entry rc=0 offenders=''
   local source line pattern path
   shift 3
-  if ! git -C "$project" ls-tree -r -z --full-tree "$head" > "$scratch/tree" 2>/dev/null \
-    || ! git init -q --template= "$scratch/rules" >/dev/null 2>&1; then
+  if ! entry=$(git -C "$project" ls-tree --full-tree "$head" .gitignore 2>/dev/null); then
     printf 'error: merge refused: could not read the .gitignore rules of head %s in %s\n' "$head" "$project" >&2
     return 1
   fi
-  while IFS= read -r -d '' entry; do
-    meta=${entry%%$'\t'*}
-    file=${entry#*$'\t'}
-    case "/$file" in */.gitignore) ;; *) continue ;; esac
-    read -r mode _ oid <<< "$meta"
-    case "$mode" in 100*) ;; *) continue ;; esac
-    if ! mkdir -p "$(dirname "$scratch/rules/$file")" \
-      || ! git -C "$project" cat-file blob "$oid" > "$scratch/rules/$file"; then
-      printf 'error: merge refused: could not read %s at head %s in %s\n' "$file" "$head" "$project" >&2
-      return 1
-    fi
-    found=true
-  done < "$scratch/tree"
-  [ "$found" = true ] || return 0
+  case "$entry" in 100*) ;; *) return 0 ;; esac
+  if ! git init -q --template= "$scratch/rules" >/dev/null 2>&1 \
+    || ! git -C "$project" cat-file blob "$head:.gitignore" > "$scratch/rules/.gitignore"; then
+    printf 'error: merge refused: could not read the .gitignore rules of head %s in %s\n' "$head" "$project" >&2
+    return 1
+  fi
   if ! "$@" > "$scratch/paths"; then
     printf 'error: merge refused: could not read the complete list of changed paths for head %s\n' "$head" >&2
     return 1
