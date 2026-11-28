@@ -110,7 +110,7 @@ if args[:2]==['run','download']:
         d=out/k; d.mkdir(parents=True); (d/'result.json').write_text(json.dumps(receipt(k))); (d/'run.log').write_text('evidence '+k+'\n')
     sys.exit(0)
 assert args[0]=='api'
-a=args[1:]; method=a.pop(0) if a[0] in ('POST','GET') else 'GET'; path=a[0]
+a=args[1:]; method=a.pop(0) if a[0] in ('POST','GET','DELETE','PUT','PATCH','HEAD') else 'GET'; path=a[0]
 if path.endswith('/cancel'):
     if scenario in ('cancel-failure','github-timeout-cancel-failure'): sys.exit(1)
     (w/('cancelled-124' if '/runs/124/' in path else 'cancelled')).touch(); sys.exit(0)
@@ -228,6 +228,18 @@ cat > "$TMP_ROOT/tools/ssh" <<'MOCK'
 printf '%s\n' "${PC02_SWITCH:-off}"
 exit "${PC02_SSH_RC:-0}"
 MOCK
+real_git=$(command -v git)
+cat > "$TMP_ROOT/tools/git" <<GIT
+#!/usr/bin/env bash
+if [ "\${1:-}" = push ]; then
+  case " \$* " in
+    *' --delete '*) printf '%s\n' "\$*" >> "\${TEST_COMPUTE_DATA}/git-push-delete" ;;
+    *) printf '%s\n' "\$*" >> "\${TEST_COMPUTE_DATA}/git-push" ;;
+  esac
+  exit "\${GIT_PUSH_RC:-0}"
+fi
+exec "$real_git" "\$@"
+GIT
 chmod +x "$TMP_ROOT/tools/"*
 export PATH="$TMP_ROOT/tools:$PATH" FM_TEST_COMPUTE_QUEUE_SECS=1 FM_TEST_COMPUTE_POLL_SECS=1 FM_TEST_COMPUTE_API_SECS=3
 export FM_TEST_COMPUTE_DISABLE=0 CI=true GITHUB_ACTIONS=false GITLAB_CI=false
@@ -650,6 +662,21 @@ git -C "$fixture" checkout -q --detach "$base"
 [ "$(git -C "$fixture" rev-parse HEAD)" = "$sha" ] || fail 'bundle restore changed commit identity'
 [ -f "$fixture/tests/sample.test.sh" ] || fail 'bundle did not restore committed file'
 pass 'unpushed git bundle restores the exact committed head'
+# A transferred snapshot carries no bundle and restores from its source ref.
+bare="$TMP_ROOT/remote.git"
+git clone -q --bare "$fixture" "$bare"
+git -C "$fixture" push -q "$bare" "$sha:refs/fm-compute/$sha"
+origin_https=$(git -C "$fixture" remote get-url origin)
+git -C "$fixture" remote set-url origin "$bare"
+python3 - "$TMP_ROOT/ref-payload.json" "$sha" "$base" <<'PY'
+import json,sys
+json.dump(dict(version=1,sha=sys.argv[2],base=sys.argv[3],repo='example/firstmate',kind='test',partitions={},bundle='',ref=f'refs/fm-compute/{sys.argv[2]}'),open(sys.argv[1],'w'))
+PY
+"$router" restore "$TMP_ROOT/ref-payload.json" > "$TMP_ROOT/ref-restore.log" 2>&1 || fail 'transfer ref restore failed'
+[ "$(git -C "$fixture" rev-parse HEAD)" = "$sha" ] || fail 'transfer ref restore changed commit identity'
+[ -f "$fixture/tests/sample.test.sh" ] || fail 'transfer ref did not restore committed file'
+git -C "$fixture" remote set-url origin "$origin_https"
+pass 'a transferred snapshot restores from its temporary source ref'
 SUITE_RC=7 "$router" worker portable-parallel-1 "$TMP_ROOT/worker" "$TMP_ROOT/payload.json" > "$TMP_ROOT/worker.log" 2>&1 && fail 'worker hid test exit' || rc=$?
 expect_code 1 "$rc" 'failed worker returns failure'
 python3 - "$TMP_ROOT/worker/result.json" <<'PY'
@@ -870,16 +897,40 @@ assert_contains "$output" 'source is outside public Firstmate scope' 'outside-re
 pass 'repositories outside public Firstmate fall back locally before any hosted call'
 git -C "$fixture" remote set-url origin "$origin_original"
 
-rm -f "$TMP_ROOT/data/"*
 python3 -c 'import os,sys; sys.stdout.buffer.write(os.urandom(100000))' > "$fixture/tests/incompressible.bin"
 git -C "$fixture" add tests/incompressible.bin
 git -C "$fixture" -c user.name=Test -c user.email=test@example.invalid commit -qm 'add incompressible payload'
+big_sha=$(git -C "$fixture" rev-parse HEAD)
+run_route success
+expect_code 0 "$result" "$output"
+assert_contains "$output" 'result: success' 'an oversized snapshot did not reach hosted compute through its transfer ref'
+python3 - "$TMP_ROOT/data/request" "$TMP_ROOT/data/git-push" "$big_sha" <<'PY'
+import json,sys
+snapshot=json.loads(json.load(open(sys.argv[1]))['inputs']['snapshot'])
+assert snapshot['sha']==sys.argv[3], snapshot['sha']
+assert snapshot.get('ref')==f'refs/fm-compute/{sys.argv[3]}', snapshot.get('ref')
+assert not snapshot.get('bundle'), 'a transferred snapshot still carried the bundle'
+assert snapshot['partitions'], 'a large snapshot lost its partition plan'
+pushed=open(sys.argv[2]).read().strip()
+assert pushed==f'push --quiet origin {sys.argv[3]}:refs/fm-compute/{sys.argv[3]}', pushed
+PY
+[ -e "$TMP_ROOT/data/git-push-delete" ] || fail 'the temporary transfer ref was not removed after the run'
+pass 'a snapshot over the input cap pushes a temporary source ref and dispatches it'
+
+run_route failure
+expect_code 1 "$result" "$output"
+[[ "$output" != *'local:'* ]] || fail 'a failed transferred run fell back locally'
+[ -e "$TMP_ROOT/data/git-push-delete" ] || fail 'a failed transferred run kept its temporary ref'
+pass 'a failed hosted run still removes its transfer ref'
+
+rm -f "$TMP_ROOT/data/"*
 set +e
-output=$("$router" test --changed --exclude-family real-herdr-gated 2>&1)
+output=$(GIT_PUSH_RC=1 "$router" test --changed --exclude-family real-herdr-gated 2>&1)
 result=$?
 set -e
 expect_code 0 "$result" "$output"
-assert_contains "$output" 'snapshot exceeds dispatch input limit' 'oversized snapshot did not name its local fallback reason'
-[ ! -e "$TMP_ROOT/data/calls" ] || fail 'oversized snapshot contacted hosted services'
-pass 'oversized snapshots fall back locally before any hosted call'
+assert_contains "$output" 'snapshot exceeds dispatch input limit and cannot be transferred' 'a refused transfer did not name its fallback reason'
+assert_contains "$output" 'local:' 'a refused transfer did not reach local admission'
+[ ! -e "$TMP_ROOT/data/request" ] || fail 'a refused transfer dispatched hosted work'
+pass 'a large snapshot whose transfer ref is refused falls back locally'
 echo '# all test-compute tests passed' 

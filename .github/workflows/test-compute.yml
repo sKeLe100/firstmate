@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       snapshot:
-        description: Bounded public-source bundle and exact partition plan
+        description: Bounded public-source bundle or transfer ref, and exact partition plan
         required: true
         type: string
       request_id:

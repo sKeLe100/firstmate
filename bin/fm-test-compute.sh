@@ -51,12 +51,18 @@
 # private repositories and other projects use the existing local path, never a
 # public relay or mirror. No paid runner label or quota purchase is requested.
 #
-# A clean committed HEAD travels as a git bundle over the dispatch inputs,
-# without publishing a GitHub ref. The payload is capped at 60000 bytes (below
-# GitHub's 65535-character input limit); dirty/large/unsupported snapshots fall
-# back before dispatch. The bundle requires the locally known origin/main base
-# to be fetchable from the source repository. The workflow must first land on
-# the source default branch; before that, dispatch automatically falls back.
+# A clean committed HEAD travels as a git bundle over the dispatch inputs. The
+# payload is capped at 60000 bytes (below GitHub's 65535-character input limit):
+# a snapshot over that cap instead publishes the exact commit as a temporary
+# refs/fm-compute/<sha> ref on the public source repository and dispatches only
+# that ref, so a large change still reaches hosted runners; the router removes
+# the ref after the run. When the push is refused (no push credentials, or a
+# rejection) the oversized snapshot falls back to local admission, and the
+# local fallback keeps the existing PC02 then PC01 order. Dirty and unsupported
+# snapshots fall back before dispatch. The bundle or ref requires the locally
+# known origin/main base to be fetchable from the source repository. The
+# workflow must first land on the source default branch; before that, dispatch
+# automatically falls back.
 #
 # GitLab uses an existing dedicated project (default below), bootstrapping its
 # empty repository with the public CI template on firstmate-compute. An existing
@@ -200,14 +206,18 @@ fi
 if [ "$mode" = restore ]; then
   [ "$#" = 1 ] || error 'restore requires a payload file'
   python3 - "$1" <<'PY'
-import base64, json, pathlib, subprocess, sys
+import base64, json, pathlib, re, subprocess, sys
 p=json.load(open(sys.argv[1]))
 assert p['version']==1 and len(p['sha'])==40 and len(p['base'])==40
 bundle=pathlib.Path(sys.argv[1]).with_suffix('.bundle')
-bundle.write_bytes(base64.b64decode(p['bundle'], validate=True))
-if p['bundle']:
+bundle.write_bytes(base64.b64decode(p.get('bundle',''), validate=True))
+if p.get('bundle'):
     subprocess.run(['git','bundle','verify',str(bundle)],check=True)
     subprocess.run(['git','fetch',str(bundle),'HEAD'],check=True)
+elif p.get('ref'):
+    ref=p['ref']
+    assert re.fullmatch(r'refs/fm-compute/[0-9a-f]{40}', ref) and ref.rsplit('/',1)[1]==p['sha']
+    subprocess.run(['git','fetch','origin',ref],check=True)
 subprocess.run(['git','checkout','--detach',p['sha']],check=True)
 assert subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()==p['sha']
 subprocess.run(['git','update-ref','refs/remotes/origin/main',p['base']],check=True)
@@ -271,8 +281,17 @@ for name in QUEUE RUN POLL API; do
   case "$value" in ''|*[!0-9]*|0) error "FM_TEST_COMPUTE_${name}_SECS must be a positive integer" ;; esac
   printf -v "$name" '%s' "$value"
 done
+# The temporary ref that carries an oversized snapshot is removed on every exit
+# path, including the exec into local admission where an EXIT trap never runs.
+transfer_ref=
+drop_transfer_ref() {
+  [ -n "$transfer_ref" ] || return 0
+  GIT_TERMINAL_PROMPT=0 timeout "$API" git push --quiet origin --delete "$transfer_ref" > /dev/null 2>&1 || true
+  transfer_ref=
+}
 local_run() {
   echo "fm-test-compute: $1; falling back to local admission" >&2
+  drop_transfer_ref
   if [ -n "${work:-}" ]; then rm -rf "$work"; fi
   if [ "$mode" = test ]; then exec "$SELF_DIR/fm-pc02-test-offload.sh" "${ARGS[@]}"; fi
   exec "$SELF_DIR/fm-pc02-test-offload.sh" --lint-partitions
@@ -333,7 +352,7 @@ cancel() {
   fi
 }
 # shellcheck disable=SC2329 # Invoked by EXIT trap.
-cleanup() { if [ "$finished" = 0 ]; then cancel || true; fi; rm -rf "$work"; }
+cleanup() { if [ "$finished" = 0 ]; then cancel || true; fi; drop_transfer_ref; rm -rf "$work"; }
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
@@ -396,13 +415,32 @@ p=dict(version=1,sha=sha,base=base,repo=repo,kind=mode,partitions=parts,bundle=b
 (w/'payload.json').write_text(json.dumps(p,separators=(',',':')))
 PY
 then local_run 'selection cannot be distributed without loss'; fi
-[ "$(wc -c < "$work/payload.json")" -lt 60000 ] || local_run 'snapshot exceeds dispatch input limit'
 if [ "$mode" = test ] && ! python3 -c 'import json,sys; raise SystemExit(not json.load(open(sys.argv[1]))["partitions"])' "$work/payload.json"; then
   local_run 'test selection has no hosted-capable partitions'
 fi
 metadata=$(api "/repos/$repo" --jq '[.private,.default_branch] | @tsv') || local_run 'source visibility unavailable'
 IFS=$'\t' read -r private default_branch <<< "$metadata"
 [ "$private" = false ] && [[ "$default_branch" =~ ^[A-Za-z0-9_./-]+$ ]] || local_run 'private or unverified source: hosted relay forbidden'
+# An oversized bundle moves out of the dispatch input onto a temporary ref of
+# the same public source repository, which the workflow fetches. Pushing the
+# commit uploads the objects and creates the ref in one step, and the ref name
+# carries the exact sha so a repeated push for the same commit is a no-op. The
+# ref is only reachable on the already-verified public source; a refusal falls
+# back to local admission.
+if [ "$(wc -c < "$work/payload.json")" -ge 60000 ]; then
+  transfer_ref="refs/fm-compute/$sha"
+  if ! GIT_TERMINAL_PROMPT=0 timeout "$API" git push --quiet origin "$sha:$transfer_ref" > "$work/transfer.out" 2>&1; then
+    transfer_ref=
+    local_run 'snapshot exceeds dispatch input limit and cannot be transferred'
+  fi
+  python3 - "$work" "$transfer_ref" <<'PY'
+import json,pathlib,sys
+w=pathlib.Path(sys.argv[1]); p=json.load(open(w/'payload.json'))
+p['bundle']=''; p['ref']=sys.argv[2]
+(w/'payload.json').write_text(json.dumps(p,separators=(',',':')))
+PY
+  [ "$(wc -c < "$work/payload.json")" -lt 60000 ] || local_run 'snapshot plan exceeds dispatch input limit'
+fi
 runner_label=; saturated=0
 # Each dispatch gets a fresh request id so discovery never finds a cancelled run.
 # The runner input is sent only when routing to self-hosted, so a hosted dispatch
