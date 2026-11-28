@@ -24,7 +24,10 @@
 # Run explicitly with FM_COMPOSER_MATRIX_LIVE=1. No prompt is ever submitted
 # to any harness, so no model tokens are spent. An absent harness is reported
 # explicitly and skipped; a run that verified nothing fails rather than
-# passing vacuously. Refresh docs/verification/runtime-backends.md ("Composer
+# passing vacuously. FM_COMPOSER_MATRIX_HARNESSES names a comma- or
+# space-separated subset to verify (bin/fm-opencode-composer-canary.sh asks for
+# `opencode` only after that harness's version changes). Refresh
+# docs/verification/runtime-backends.md ("Composer
 # classification matrix") from this guard's output after any harness upgrade.
 #
 # Folder trust: harnesses are launched with the repo root as cwd, which the
@@ -38,6 +41,20 @@ set -u
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 fm_live_gate opt-in FM_COMPOSER_MATRIX_LIVE tmux
+
+# FM_COMPOSER_MATRIX_HARNESSES restricts the sweep to a comma- or space-separated
+# subset of the harness names above, skipping the shell/zellij probes that are
+# irrelevant to a single-harness question. bin/fm-opencode-composer-canary.sh
+# sets it to `opencode` so an OpenCode update re-verifies only the harness whose
+# version changed, instead of launching every installed harness.
+MATRIX_HARNESSES=${FM_COMPOSER_MATRIX_HARNESSES:-}
+matrix_harness_selected() {  # <name>
+  [ -z "$MATRIX_HARNESSES" ] && return 0
+  case " $(printf '%s' "$MATRIX_HARNESSES" | tr ',' ' ') " in
+    *" $1 "*) return 0 ;;
+  esac
+  return 1
+}
 
 SOCKET="fm-cmx-live-$$"
 SESSION="cmxlive"
@@ -169,7 +186,9 @@ check_harness_idle_cursorless() {  # <name> <version> <target>
 
 # --- 1. Every installed verified harness must reach a proven-empty composer --
 for h in claude codex opencode pi grok kimi muse; do
-  if command -v "$h" >/dev/null 2>&1; then
+  if ! matrix_harness_selected "$h"; then
+    note "harness outside FM_COMPOSER_MATRIX_HARNESSES, not verified here: $h"
+  elif command -v "$h" >/dev/null 2>&1; then
     check_harness_idle_empty "$h" "$h"
   else
     note "harness absent, not verified here: $h"
@@ -178,13 +197,16 @@ done
 # A named claude session (`claude -n <name>`) right-aligns that name in the
 # rule above its composer; the cursorless read must still prove it empty, or
 # away-mode delivery to a named primary on a cursorless backend defers forever.
-if command -v claude >/dev/null 2>&1; then
+if ! matrix_harness_selected claude-named; then
+  note "harness outside FM_COMPOSER_MATRIX_HARNESSES, not verified here: claude-named"
+elif command -v claude >/dev/null 2>&1; then
   CMX_REQUIRE_CURSORLESS_EMPTY=1 check_harness_idle_empty claude-named claude -n fm-cmx-named
 else
   note "harness absent, not verified here: claude-named"
 fi
 
 # --- 2. The strict blank-row posture, live ----------------------------------
+if matrix_harness_selected shell; then
 # A plain shell pane parked on a blank line between two rules (the audit's
 # sleep-pane counterexample): the permissive rule read this empty; strict must
 # defer.
@@ -205,9 +227,14 @@ else
   printf 'not ok - strict posture live: blank shell row classified %s, expected unknown\n' "${verdict:-unreadable}" >&2
 fi
 tmux -L "$SOCKET" kill-window -t "$SESSION:strictblank" 2>/dev/null || true
+else
+  note "shell strict-blank-row probe outside FM_COMPOSER_MATRIX_HARNESSES, not verified here"
+fi
 
 # --- 3. zellij: real classifier + the false-positive regression -------------
-if command -v zellij >/dev/null 2>&1; then
+if ! matrix_harness_selected zellij; then
+  note "harness outside FM_COMPOSER_MATRIX_HARNESSES, not verified here: zellij (false-positive regression not exercised)"
+elif command -v zellij >/dev/null 2>&1; then
   zj_version=$(zellij --version 2>/dev/null | head -1)
   [ -n "$zj_version" ] || zj_version='version-unknown'
   export FM_ROOT_OVERRIDE="$ROOT"

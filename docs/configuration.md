@@ -3151,6 +3151,27 @@ Arm the check once per home with `bin/fm-tool-update-check.sh arm`.
 - So a budget larger than that timeout allows is cut down to what fits instead of being refused, and the cut is reported in the report line.
 - A budget that is not a whole number from 1 to 120 is still refused outright.
 
+## OpenCode composer-update canary (config/opencode-last-good-version)
+
+`config/opencode-last-good-version` is a local, gitignored one-line record of the last OpenCode release proven to classify an idle composer correctly.
+firstmate reads an OpenCode pane's composer to decide whether a steer is safe and whether an idle lane may exit or park; that read depends on vendor-rendered signals, so a release that redraws the status bar can break it fleet-wide (PRs 346 and 353 fixed exactly that for 1.18.31 and 1.19.5).
+The canary makes the next such release visible instead of silent.
+
+On a normal locked session start, [`bin/fm-opencode-composer-canary.sh`](../bin/fm-opencode-composer-canary.sh) compares `opencode --version` with this record and prints at most one `OPENCODE_CANARY:` line:
+
+- Version unchanged: silent, and nothing runs.
+- Version changed and the composer matrix passes: the new version is written to this file and the line says it passed.
+- Version changed and the matrix fails or times out: the file keeps its previous last-good version and the line says idle-lane exit and park may refuse OpenCode lanes.
+
+The matrix is `tests/fm-composer-matrix-live-e2e.test.sh` filtered to OpenCode through `FM_COMPOSER_MATRIX_HARNESSES`; when tmux or that live guard is unavailable, the non-live `tests/fm-composer-lib.test.sh` fixture matrix runs instead and the line names it.
+The canary never changes composer classification, never installs, upgrades, or downgrades OpenCode, never touches its auto-updater, and never blocks dispatch - it only reports.
+An absent OpenCode binary is silent.
+The no-file default is `1.19.5`, the version PRs 346 and 353 proved, so a fresh home needs no seed file; a matching first run writes it silently for inspection.
+
+`FM_OPENCODE_CANARY_TIMEOUT` bounds one matrix run in seconds (default 45, valid 1..600).
+`FM_OPENCODE_BIN`, `FM_OPENCODE_CANARY_LIVE_CMD`, `FM_OPENCODE_CANARY_FIXTURE_CMD`, `FM_OPENCODE_CANARY_DEFAULT_LAST_GOOD`, and `FM_OPENCODE_CANARY_CONFIG_DIR` are test and operator overrides named in the script's header.
+The file is local to each home and not part of secondmate inherited configuration; each home proves its own installed OpenCode.
+
 ## Local Claude usage warner (config/usage-warner)
 
 `config/usage-warner` is an optional local, gitignored set of Claude usage-window thresholds.
@@ -4211,6 +4232,7 @@ FM_WEDGE_ESCALATE_MAX_SECS=3600    # watcher-only cap on the exponential backoff
 FM_PC02_STALE_ESCALATE_SECS=600    # idle floor applied instead of any lower threshold to a harness=opencode pane whose model is a pc02-llamaswap/* model, whose normal silent turns run minutes (2x the documented-normal 4-min gap)
 FM_OPENCODE_LOG=~/.local/share/opencode/log/opencode.log   # opencode log the watcher reads for a "message=loop ... step=" line carrying that task's own recorded session id before a pc02-llamaswap/* lane escalates; a fresh step restarts the quiet spell without burning an escalation; bin/fm-free-model-probe.sh also reads it for modelID-matching "Free usage limit reached" entries
 FM_OPENCODE_LOG_TAIL_BYTES=8388608 # bytes of that shared log's tail scanned per check; bounded by bytes rather than lines so a busy fleet's traffic cannot scroll one task's own step lines out of the quiet window
+FM_OPENCODE_CANARY_TIMEOUT=45      # seconds bounding one OpenCode composer-matrix run after an update; bin/fm-opencode-composer-canary.sh owns the canary and falls back to 45 for a non-numeric or out-of-range 1..600 value
 FM_WEDGE_DEMAND_INSPECT_COUNT=3    # consecutive provably-working stale escalations on the same unchanged pane before demand-deep-inspection is added
 FM_WEDGE_GUARD_TIMEOUT_SECS=5      # seconds one guard from config/wedge-evidence-guards may run before it counts as no answer; zero or invalid values use 5
 FM_WEDGE_GUARD_DEFER_MAX=3         # consecutive windows a CRITICAL guard answer may defer one pane's wedge escalation before it fires anyway; invalid values use 3

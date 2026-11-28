@@ -31,7 +31,11 @@
 #                 "BOOTSTRAP_INFO: upstream autosync armed ..." or
 #                 "BOOTSTRAP_INFO: upstream drift: ..." (the sync item filed),
 #                 "TREEHOUSE_POOL_REPORT: <pool finding or scan summary>" (only when
-#                 the config/treehouse-pool-report presence flag exists).
+#                 the config/treehouse-pool-report presence flag exists),
+#                 "OPENCODE_CANARY: opencode <version> composer detection
+#                 <passed|failed|timed out|not verified> (<matrix>); ..." when the
+#                 installed OpenCode version changed since the last-good record
+#                 (bin/fm-opencode-composer-canary.sh owns the contract).
 #          When a RUNNING secondmate home is fast-forwarded, its target is
 #          firstmate's own current default-branch commit. A local worktree uses
 #          a purely local fast-forward with no origin fetch; a remote route hands
@@ -155,6 +159,10 @@
 #                 local pass.
 #          FM_BOOTSTRAP_DETECT_ONLY composes with it unchanged, so `only` plus
 #          detect-only is the read-only `gh auth status` probe on its own.
+#          FM_BOOTSTRAP_OPENCODE_CANARY=1 additionally runs the OpenCode
+#          composer-matrix canary on the local pass; bin/fm-session-start.sh
+#          sets it only on a normal locked startup, so an ad-hoc bootstrap run,
+#          an install, and a read-only startup never launch a harness matrix.
 #          bin/fm-startup-network.sh owns the deferral: it runs the `only` phase
 #          in a detached bounded worker and publishes the result. This file stays
 #          the single owner of every sweep, and the split changes only WHEN each
@@ -1533,6 +1541,17 @@ detect_local_tools() {
   fi
 }
 
+# Re-run OpenCode's composer-matrix canary after an OpenCode update so a vendor
+# status-bar change that breaks composer classification surfaces once, naming the
+# version, instead of stalling every idle OpenCode lane. Read-mostly: the canary
+# writes only its own last-good record, so the detect-only (read-only) bootstrap
+# path never runs it.
+opencode_composer_canary() {
+  local canary="$SCRIPT_DIR/fm-opencode-composer-canary.sh"
+  [ -x "$canary" ] || return 0
+  "$canary" check 2>&1
+}
+
 treehouse_pool_report() {
   local root=${TREEHOUSE_ROOT:-$HOME/.treehouse} state pool records slot repo slot_root identity created_at slot_leased lease_epoch age_days owner_live pool_has_owner pool_count=0 threshold=${FM_POOL_ORPHAN_DAYS:-30} duplicate duplicate_reported seen_pair i now
   local -a seen_repos=() seen_pools=()
@@ -1746,6 +1765,10 @@ detect_home_summary_publication() {
 # fleet_sync and others assign plain names like `start` without `local`, and
 # bash's dynamic scoping would let them overwrite a stamp held by a caller.
 local_phase && detect_local_tools
+if local_phase && [ "${FM_BOOTSTRAP_DETECT_ONLY:-0}" != 1 ] \
+  && [ "${FM_BOOTSTRAP_OPENCODE_CANARY:-0}" = 1 ]; then
+  opencode_composer_canary
+fi
 if network_phase; then
   __fm_timing_stamp=$(fm_timing_now_ms)
   gh auth status >/dev/null 2>&1 || echo "NEEDS_GH_AUTH"
