@@ -364,6 +364,12 @@ SH
 
 # doctor [args...] -> runs the real doctor against the current fixture,
 # capturing merged output in DOCTOR_OUT and its status in DOCTOR_RC.
+# SIGINT/SIGQUIT are reset to their default disposition before the doctor runs.
+# When the concurrent suite runner schedules this test it starts the test shell
+# as an asynchronous command, and bash starts such a process tree with SIGINT
+# and SIGQUIT ignored; a non-interactive shell cannot trap a signal ignored on
+# entry, so the doctor's own INT handling would never run. python3 is already a
+# dependency of this test, and execv preserves the dispositions it sets.
 doctor() {
   set +e
   DOCTOR_OUT=$(
@@ -393,7 +399,17 @@ doctor() {
     SHELL="${CASE_ENV_SHELL-${SHELL-}}" \
     FM_REMOTE_JOB_PLATFORM_OVERRIDE="${CASE_PLATFORM_OVERRIDE-}" \
     FM_REMOTE_JOB_ACTIVE="${CASE_REMOTE_JOB_ACTIVE-1}" \
-    "$ROOT/bin/fm-remote-doctor.sh" "$@" 2>&1
+    PYTHONCOERCECLOCALE=0 \
+    python3 -c '
+import os
+import signal
+import sys
+signal.signal(signal.SIGINT, signal.SIG_DFL)
+signal.signal(signal.SIGQUIT, signal.SIG_DFL)
+signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+signal.signal(signal.SIGXFSZ, signal.SIG_DFL)
+os.execv(sys.argv[1], sys.argv[1:])
+' "$ROOT/bin/fm-remote-doctor.sh" "$@" 2>&1
   )
   DOCTOR_RC=$?
   set -e
