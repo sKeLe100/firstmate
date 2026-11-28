@@ -1076,7 +1076,7 @@ tests/fm-gitignore-config.test.sh 76
 tests/fm-gotmp.test.sh 3439
 tests/fm-grok-continuity-live-e2e.test.sh 322
 tests/fm-grok-stop-live-e2e.test.sh 400
-tests/fm-guard-stale-banner.test.sh 21260
+tests/fm-guard-stale-banner.test.sh 38780
 tests/fm-haiku-alarm-hook.test.sh 1245
 tests/fm-haiku-builder-example.test.sh 3542
 tests/fm-handoff-guard-hook.test.sh 1935
