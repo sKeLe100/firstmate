@@ -21,8 +21,11 @@
 #     composer must never make an idle composer read `pending`, because that
 #     verdict is what skips a steer's doorbell fleet-wide.
 #
-# Run explicitly with FM_COMPOSER_MATRIX_LIVE=1. No prompt is ever submitted
-# to any harness, so no model tokens are spent. An absent harness is reported
+# Run explicitly with FM_COMPOSER_MATRIX_LIVE=1. No prompt is submitted to any
+# harness, so no model tokens are spent, unless FM_COMPOSER_MATRIX_ROUND_TRIP=1:
+# then each selected harness is launched in an empty scratch directory, answers
+# one short prompt, and its post-turn composer must also read `empty`.
+# An absent harness is reported
 # explicitly and skipped; a run that verified nothing fails rather than
 # passing vacuously. FM_COMPOSER_MATRIX_HARNESSES names a comma- or
 # space-separated subset to verify (bin/fm-opencode-composer-canary.sh asks for
@@ -72,6 +75,7 @@ cleanup() {
   if command -v zellij >/dev/null 2>&1; then
     zellij delete-session --force "$ZELLIJ_SESSION" >/dev/null 2>&1 || true
   fi
+  [ -z "${SHIM_DIR:-}" ] || rm -rf "$SHIM_DIR"
 }
 trap cleanup EXIT
 
@@ -90,6 +94,12 @@ PATH="$SHIM_DIR:$PATH"
 
 tmux -L "$SOCKET" new-session -d -s "$SESSION" -x 220 -y 50 -c "$ROOT"
 
+HARNESS_CWD=$ROOT
+if [ "${FM_COMPOSER_MATRIX_ROUND_TRIP:-0}" = 1 ]; then
+  HARNESS_CWD="$SHIM_DIR/work"
+  mkdir "$HARNESS_CWD"
+fi
+
 harness_version() {  # <binary>
   "$1" --version 2>/dev/null | head -1 || printf 'version-unknown'
 }
@@ -98,7 +108,7 @@ check_harness_idle_empty() {  # <name> <launch-cmd...>
   local name=$1 win="hx-$1" verdict='' i=0 budget=${FM_COMPOSER_MATRIX_LIVE_POLLS:-45} version dismissed=0 startup_screen
   shift
   version=$(harness_version "$1")
-  tmux -L "$SOCKET" new-window -d -t "$SESSION:" -n "$win" -c "$ROOT" -- "$@" \
+  tmux -L "$SOCKET" new-window -d -t "$SESSION:" -n "$win" -c "$HARNESS_CWD" -- "$@" \
     || fail "$name ($version): could not launch in the isolated tmux server"
   while [ "$i" -lt "$budget" ]; do
     verdict=$(fm_tmux_composer_state "$SESSION:$win")
@@ -133,8 +143,54 @@ check_harness_idle_empty() {  # <name> <launch-cmd...>
     CHECKED=$((CHECKED + 1))
     pass "$name ($version): real idle composer classifies empty"
     check_harness_idle_cursorless "$name" "$version" "$SESSION:$win"
+    if [ "${FM_COMPOSER_MATRIX_ROUND_TRIP:-0}" = 1 ]; then
+      check_harness_post_turn "$name" "$version" "$SESSION:$win"
+    fi
   fi
   tmux -L "$SOCKET" kill-window -t "$SESSION:$win" 2>/dev/null || true
+}
+
+# The idle composer after a completed turn, which is the screen a finished lane
+# shows. The expected reply never appears in the prompt text, so seeing it proves
+# the harness answered.
+check_harness_post_turn() {  # <name> <version> <target>
+  local name=$1 version=$2 target=$3 verdict='' i=0 replied=0
+  tmux -L "$SOCKET" send-keys -t "$target" -l \
+    'Without using tools, reply with only the words FMCANARY and DONE joined by one hyphen.'
+  sleep 1
+  tmux -L "$SOCKET" send-keys -t "$target" Enter
+  while [ "$i" -lt 45 ]; do
+    if tmux -L "$SOCKET" capture-pane -p -t "$target" -S -200 2>/dev/null | grep -q 'FMCANARY-DONE' \
+      && ! fm_pane_is_busy "$target" "$name"; then
+      replied=1
+      break
+    fi
+    i=$((i + 1))
+    sleep 1
+  done
+  i=0
+  while [ "$replied" -eq 1 ] && [ "$i" -lt 10 ]; do
+    sleep 1
+    verdict=$(fm_tmux_composer_state "$target")
+    [ "$verdict" != empty ] || break
+    i=$((i + 1))
+  done
+  if [ "$verdict" = empty ]; then
+    CHECKED=$((CHECKED + 1))
+    pass "$name ($version): post-turn idle composer classifies empty"
+    check_harness_idle_cursorless "$name" "$version" "$target"
+    return 0
+  fi
+  printf '# %s pane tail at failure:\n' "$name" >&2
+  tmux -L "$SOCKET" capture-pane -p -t "$target" 2>/dev/null \
+    | grep '[^[:space:]]' | tail -8 | sed 's/^/#   /' >&2
+  FAILED=1
+  if [ "$replied" -eq 1 ]; then
+    printf 'not ok - %s (%s): post-turn idle composer never classified empty (last verdict: %s)\n' \
+      "$name" "$version" "${verdict:-unreadable}" >&2
+  else
+    printf 'not ok - %s (%s): no completed reply to the round-trip prompt\n' "$name" "$version" >&2
+  fi
 }
 
 # The same proven-idle pane read the way every cursorless backend reads it

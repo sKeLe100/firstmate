@@ -16,6 +16,10 @@
 # inactive-outcome scan also runs here because its local current-state reads can
 # be just as slow; that scan publishes its own findings to the durable wake queue.
 #
+# A locked run then runs bin/fm-opencode-composer-canary.sh inside what is left of
+# the same deadline: it launches a live harness, so it must stay off the digest's
+# blocking path, and its line is part of this stage's report.
+#
 # WHAT IS PRESERVED. Nothing is dropped. bin/fm-bootstrap.sh remains the single
 # owner of every network sweep and still runs all of them, unchanged, via its
 # FM_BOOTSTRAP_NETWORK=only phase. bin/fm-inactive-reconcile.sh remains the
@@ -236,7 +240,7 @@ worker_alive() {
 phase_label() {  # <phases>
   case "$1" in
     probe) printf 'GitHub authentication' ;;
-    probe,sweeps) printf 'GitHub authentication, dead-secondmate relaunch, secondmate convergence, pending handoff delivery, project clone refresh with its drift reporting, and inactive terminal-outcome reconciliation' ;;
+    probe,sweeps) printf 'GitHub authentication, dead-secondmate relaunch, secondmate convergence, pending handoff delivery, project clone refresh with its drift reporting, inactive terminal-outcome reconciliation, and the OpenCode composer canary' ;;
     *) printf 'the deferred network checks' ;;
   esac
 }
@@ -602,6 +606,10 @@ EOF
       "$SCRIPT_DIR/fm-bootstrap.sh" >"$out" 2>&1 || rc=$?
   fi
   [ "$lease_held" -eq 0 ] || fm_lock_release "$STATE/.lock.acquire"
+  if [ "$sweep_locked" -eq 1 ] && [ "$rc" -eq 0 ]; then
+    fm_run_timed "$(seconds_until "$stage_deadline")" env FM_HOME="$FM_HOME" \
+      "$SCRIPT_DIR/fm-opencode-composer-canary.sh" check >>"$out" 2>&1 || rc=$?
+  fi
   # The bounded run as a whole, so the per-phase records can be read against the
   # total even when the bound cut some of them off.
   fm_timing_record stage network-checks "$stage_started" "$phases"
