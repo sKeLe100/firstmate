@@ -159,8 +159,13 @@ SH
 }
 
 run_pr_merge() {  # <home> <id> <url>
-  local home=$1
+  local home=$1 project
   shift
+  project=$(sed -n 's/^project=//p' "$home/state/$1.meta" 2>/dev/null)
+  if [ -n "$project" ]; then
+    git -C "$project" rev-parse -q --verify HEAD >/dev/null 2>&1 || fm_git_init_commit "$project"
+    fm_git_alias_commits "$project" 1111111111111111111111111111111111111111
+  fi
   PATH="$home/fakebin:$PATH" FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$home" \
     FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$home/data" \
     FM_CONFIG_OVERRIDE="$home/config" FM_TEST_GH_LOG="$home/gh.log" \

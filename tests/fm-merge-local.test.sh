@@ -336,6 +336,55 @@ test_tracked_gitignored_path_refuses_before_main_moves() {
   pass 'a force-tracked path under an ignored top-level entry refuses landing before main moves'
 }
 
+seed_tracked_ignored() {
+  seed_gitignore "$1"
+  mkdir -p "$1/data"
+  printf 'old\n' > "$1/data/old.md"
+  git -C "$1" add -f data/old.md
+  git -C "$1" commit -q -m tracked-old
+}
+
+# advance_branch: commit the worker's staged change as the head to be landed.
+advance_branch() {
+  git -C "$WT" commit -q -m change
+  X=$(git -C "$WT" rev-parse HEAD)
+  record_done || fail 'done was not accepted'
+}
+
+test_removing_a_tracked_ignored_path_lands() {
+  make_case gitignore-removal seed_tracked_ignored
+  git -C "$WT" rm -q data/old.md
+  advance_branch
+  land >/dev/null || fail 'removing a tracked ignored file was refused'
+  [ ! -e "$PROJ/data/old.md" ] || fail 'removal did not land'
+  pass 'removing a tracked ignored file lands'
+}
+
+test_rules_added_by_the_branch_apply() {
+  local out rc=0
+  make_case gitignore-branch-rule
+  printf 'secrets/\n' > "$WT/.gitignore"
+  mkdir -p "$WT/secrets"
+  printf 'k\n' > "$WT/secrets/key"
+  git -C "$WT" add -f .gitignore secrets/key
+  advance_branch
+  out=$(land 2>&1) || rc=$?
+  [ "$rc" -ne 0 ] || fail "branch-added rule was not applied: $out"
+  [ "$(git -C "$PROJ" rev-parse HEAD)" = "$BASE" ] || fail 'refusal moved main'
+  grep -F -- 'secrets/key' <<< "$out" >/dev/null || fail 'refusal did not name the path'
+  pass 'rules committed in the landing head apply'
+}
+
+test_local_exclude_entries_do_not_refuse() {
+  make_case gitignore-info-exclude seed_gitignore
+  printf 'CLAUDE.local.md\n' >> "$PROJ/.git/info/exclude"
+  printf 'x\n' > "$WT/CLAUDE.local.md"
+  git -C "$WT" add -f CLAUDE.local.md
+  advance_branch
+  land >/dev/null || fail 'an info/exclude entry refused landing'
+  pass 'info/exclude entries do not refuse landing'
+}
+
 test_clean_path_lands_on_project_with_gitignore() {
   make_case gitignore-clean seed_gitignore
   record_done || fail 'gitignore-clean done was not accepted'
@@ -359,4 +408,6 @@ fm_test_run test_two_tasks_cannot_undo_a_same_tree_landing test_branch_advance_d
   test_diverged_default_refuses test_change_during_approval_check_refuses \
   test_snapshot_cannot_pin_a_replacement_task test_done_recording_preserves_caller_locks \
   test_tracked_gitignored_path_refuses_before_main_moves \
+  test_removing_a_tracked_ignored_path_lands test_rules_added_by_the_branch_apply \
+  test_local_exclude_entries_do_not_refuse \
   test_clean_path_lands_on_project_with_gitignore test_project_without_gitignore_lands_cleanly
