@@ -32,6 +32,13 @@ compute:
         fs.writeFileSync('../snapshot.bundle', Buffer.from(p.bundle, 'base64'));
         cp.execFileSync('git', ['bundle', 'verify', '../snapshot.bundle'], {stdio: 'inherit'});
         cp.execFileSync('git', ['fetch', '../snapshot.bundle', 'HEAD'], {stdio: 'inherit'});
+      } else if (p.ref) {
+        // Oversized snapshots dispatch only a temporary ref the public source
+        // repository carries; refuse any ref that does not name this exact commit.
+        if (!/^refs\/fm-compute\/[a-f0-9]{40}$/.test(p.ref) || p.ref.slice(-40) !== p.sha) {
+          throw new Error('invalid snapshot ref');
+        }
+        cp.execFileSync('git', ['fetch', 'origin', p.ref], {stdio: 'inherit'});
       }
       cp.execFileSync('git', ['checkout', '--detach', p.sha], {stdio: 'inherit'});
       JS
