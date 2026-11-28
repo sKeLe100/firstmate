@@ -1018,7 +1018,7 @@ tests/fm-captain-hold-lifecycle.test.sh 483887
 tests/fm-captain-hold-merge-teardown.test.sh 185796
 tests/fm-captain-hold-reconcile.test.sh 187173
 tests/fm-captain-window.test.sh 498
-tests/fm-check-unregister.test.sh 770
+tests/fm-check-unregister.test.sh 1161
 tests/fm-ci-workflow.test.sh 16689
 tests/fm-claim-check.test.sh 844
 tests/fm-classify-corr-token.test.sh 36780
@@ -1076,7 +1076,7 @@ tests/fm-gitignore-config.test.sh 76
 tests/fm-gotmp.test.sh 3439
 tests/fm-grok-continuity-live-e2e.test.sh 322
 tests/fm-grok-stop-live-e2e.test.sh 400
-tests/fm-guard-stale-banner.test.sh 21260
+tests/fm-guard-stale-banner.test.sh 38780
 tests/fm-haiku-alarm-hook.test.sh 1245
 tests/fm-haiku-builder-example.test.sh 3542
 tests/fm-handoff-guard-hook.test.sh 1935
