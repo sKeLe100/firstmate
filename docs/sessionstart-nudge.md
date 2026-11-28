@@ -189,21 +189,17 @@ So a truncated digest does neither of these:
 
 ### Hook wall-clock cap
 
-The digest bounds itself, but `bin/fm-sessionstart-run.sh` also reads the hook payload from stdin and can delegate to the nudge wrapper.
-Neither of those steps was bounded, and a hook whose stdin never closes blocks the payload read in `cat` with no deadline at all.
-That is a sleeping startup child, not a spinning one, so a wall-clock cap is what exposes it.
+`bin/fm-sessionstart-run.sh` runs its whole session-open work as one child bounded at a fixed 150s through `bin/fm-timeout-lib.sh`.
+The cap sits above the digest's own 120s bound, so a slow digest reports its `STARTUP TRUNCATED` banner first, and below the 180s registered hook timeout.
+Cancelling a bounded call also ends the bounds nested inside it, so the cap and a harness cancellation both reach the digest.
 
-So the run wrapper executes its whole session-open work as one bounded child through `bin/fm-timeout-lib.sh`:
+- When the cap fires, the hook prints one `STARTUP CAPPED` line and exits 0.
+- When the bounded child ends with any other unexpected status, the hook prints one `STARTUP FAILED` line with that status.
+  It exits 0, except under `--pi-prerequisite`, where it keeps the status so Pi delivers its manual fallback.
 
-- `FM_SESSIONSTART_TIMEOUT` sets the cap, in whole seconds, and defaults to 150.
-- The default sits above the digest's own 120s bound, so a slow digest reports its detailed `STARTUP TRUNCATED` banner first.
-- It sits below the 180s registered Claude, Codex, Cursor, and Antigravity hook timeouts, so the cap wins when the wrapper itself wedges.
-- A non-numeric or zero value falls back to the default, because `timeout 0` would remove the bound.
-
-When the cap fires, the hook prints one short `STARTUP CAPPED` line naming the step that was still running, then exits 0.
-The step names are `checking session eligibility`, `reading the session-open payload`, `routing the session-open source`, `running the startup digest`, `running the post-clear digest`, and `delegating to the nudge wrapper`.
-The line tells the agent to rerun `bin/fm-session-start.sh` to finish taking the helm, and the session still opens.
-The inner digest wall clock remains `FM_SESSION_START_TIMEOUT`; the two bounds are separate on purpose.
+This cap is containment, not a proven-cause fix.
+Known: on 2026-11-27 a `bin/fm-session-start.sh --source startup` child was still alive and sleeping about 1h38m after the session opened, outliving both its 120s bound and the 180s hook timeout.
+Unknown: the exact operation it was blocked in, why neither bound ended it, and therefore whether this cap would have prevented it.
 
 ## Shared wrapper and safety
 

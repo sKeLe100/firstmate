@@ -452,6 +452,30 @@ test_run_timed_passes_a_natural_exit_through_a_fired_bound() {
 # external timeout and bash mechanisms background their command, so a pipe or
 # file must be restored or a remote steer payload arrives empty. A terminal is
 # not attached, and a closed stdin still runs the command.
+test_run_timed_cancellation_ends_nested_bounds() {
+  local mechanism dir pid rc tries
+  for mechanism in default bash; do
+    dir="$TMP_ROOT/cancel-$mechanism"
+    mkdir -p "$dir"
+    FM_TIMEOUT_MECHANISM_OVERRIDE=${mechanism#default} bash -c '
+      . "$1"
+      fm_run_timed 60 bash -c '\''. "$1"; fm_run_timed 60 bash -c "echo \$\$ > \"\$1\"; exec sleep 60" _ "$2"'\'' _ "$1" "$2"
+    ' _ "$ROOT/bin/fm-timeout-lib.sh" "$dir/pid" &
+    pid=$!
+    tries=0
+    while [ ! -s "$dir/pid" ] && [ "$tries" -lt 100 ]; do sleep 0.1; tries=$((tries + 1)); done
+    [ -s "$dir/pid" ] || fail "$mechanism: the nested command never started"
+    kill -TERM "$pid"
+    rc=0
+    wait "$pid" 2>/dev/null || rc=$?
+    [ "$rc" -eq 143 ] || fail "$mechanism: a cancelled caller did not die by TERM (rc=$rc)"
+    tries=0
+    while kill -0 "$(cat "$dir/pid")" 2>/dev/null && [ "$tries" -lt 30 ]; do sleep 0.1; tries=$((tries + 1)); done
+    ! kill -0 "$(cat "$dir/pid")" 2>/dev/null || fail "$mechanism: the nested command survived cancellation"
+  done
+  pass "fm_run_timed cancellation reaches nested bounded commands"
+}
+
 test_run_timed_delivers_piped_stdin_on_every_mechanism() {
   local payload=piped-stdin-payload out rc mechanism timeout_path perl_bin dir
   dir="$TMP_ROOT/stdin"
@@ -1020,6 +1044,7 @@ test_system_bash_preserves_completion_and_signal_statuses
 test_run_timed_reports_the_bound_when_the_wrapper_records_a_signal_death
 test_run_timed_passes_a_natural_exit_through_a_fired_bound
 test_run_timed_keeps_stdout_and_nonzero_status_when_a_function_shadows_timeout
+test_run_timed_cancellation_ends_nested_bounds
 test_run_timed_delivers_piped_stdin_on_every_mechanism
 test_term_ends_a_cooperative_command_at_the_bound
 test_kill_ends_a_term_ignoring_command_after_the_grace

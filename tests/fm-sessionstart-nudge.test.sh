@@ -1207,45 +1207,66 @@ test_run_reports_a_failed_session_start_as_digest_text() {
   pass "run wrapper: a session start that cannot take the lock still opens the session and says so"
 }
 
-test_run_caps_a_stalled_startup_step() {
-  local root="$TMP_ROOT/run-stalled" out status=0 start elapsed fifo writer digest_stub
-  make_run_primary "$root"
-  # A digest that never returns: the wall-clock cap must fire and name the step.
-  digest_stub="$root/bin/fm-session-start.sh"
-  printf '%s\n' '#!/usr/bin/env bash' 'sleep 30' > "$digest_stub"
-  chmod +x "$digest_stub"
-  start=$(date +%s)
-  out=$(FM_SESSIONSTART_TIMEOUT=1 run_hook "$root" --source startup </dev/null 2>&1) || status=$?
-  elapsed=$(( $(date +%s) - start ))
-  expect_code 0 "$status" "capped run with a stalled digest"
-  assert_contains "$out" "STARTUP CAPPED" "the wall-clock cap did not report itself"
-  assert_contains "$out" "running the startup digest" \
-    "the cap line did not name the stalled digest step"
-  [ "$elapsed" -lt 15 ] || fail "the cap did not fire promptly (${elapsed}s)"
+# Test-only seam: shrink the staged copy's 150s outer bound, leaving nested
+# bounds and the real runner untouched.
+make_capped_run_primary() {  # <root>
+  make_run_primary "$1"
+  cat >> "$1/bin/fm-timeout-lib.sh" <<'SH'
+eval "unshortened_$(declare -f fm_run_timed)"
+fm_run_timed() {
+  local seconds=$1
+  shift
+  [ "$seconds" != 150 ] || seconds=2
+  unshortened_fm_run_timed "$seconds" "$@"
+}
+SH
+}
 
-  # An open stdin pipe with no payload is the observed sleeping shape: the
-  # payload read is the step the cap must name.
-  command -v mkfifo >/dev/null 2>&1 || { pass "run wrapper: the wall-clock cap names a stalled digest step"; return 0; }
-  root="$TMP_ROOT/run-stalled-input"
+test_run_caps_a_stalled_nested_digest() {
+  local root="$TMP_ROOT/run-stalled" out status=0 start elapsed source
+  make_capped_run_primary "$root"
+  cat > "$root/bin/fm-session-start.sh" <<'SH'
+#!/usr/bin/env bash
+. "$(dirname "$0")/fm-timeout-lib.sh"
+fm_run_timed 60 bash -c 'echo $$ > "$1"; exec sleep 60' _ "$FM_HOME/digest.pid"
+SH
+  for source in startup clear; do
+    status=0
+    rm -f "$root/digest.pid"
+    start=$(date +%s)
+    out=$(run_hook "$root" --source "$source" </dev/null 2>&1) || status=$?
+    elapsed=$(( $(date +%s) - start ))
+    expect_code 0 "$status" "capped $source run with a stalled nested digest"
+    assert_contains "$out" "STARTUP CAPPED" "the wall-clock cap did not report itself"
+    [ "$elapsed" -lt 15 ] || fail "the cap waited on the nested digest (${elapsed}s)"
+    [ -s "$root/digest.pid" ] || fail "the nested digest never started"
+    ! kill -0 "$(cat "$root/digest.pid")" 2>/dev/null || fail "the nested digest survived the cap"
+  done
+  pass "run wrapper: the wall-clock cap ends a stalled nested digest and says so"
+}
+
+test_run_reports_an_unexpected_child_death() {
+  local root="$TMP_ROOT/run-died" out status=0
   make_run_primary "$root"
-  fifo="$TMP_ROOT/run-stalled-input.fifo"
-  rm -f "$fifo"
-  mkfifo "$fifo"
-  sleep 30 >"$fifo" &
-  writer=$!
+  # shellcheck disable=SC2016 # Expands in the stub, not here.
+  printf '%s\n' '#!/usr/bin/env bash' 'kill -KILL "$PPID"' > "$root/bin/fm-session-start.sh"
+  out=$(run_hook "$root" --source startup </dev/null 2>/dev/null) || status=$?
+  expect_code 0 "$status" "run wrapper whose bounded child was killed"
+  assert_contains "$out" "STARTUP FAILED" "an unexpected child death was silent"
+  assert_not_contains "$out" "STARTUP CAPPED" "a SIGKILL was reported as the cap"
   status=0
-  start=$(date +%s)
-  out=$(FM_SESSIONSTART_TIMEOUT=1 run_hook "$root" <"$fifo" 2>&1) || status=$?
-  elapsed=$(( $(date +%s) - start ))
-  kill "$writer" 2>/dev/null || true
-  wait "$writer" 2>/dev/null || true
-  rm -f "$fifo"
-  expect_code 0 "$status" "capped run with an open stdin pipe"
-  assert_contains "$out" "STARTUP CAPPED" "an open stdin pipe was not capped"
-  assert_contains "$out" "reading the session-open payload" \
-    "the cap line did not name the stalled payload read"
-  [ "$elapsed" -lt 15 ] || fail "the payload-read cap did not fire promptly (${elapsed}s)"
-  pass "run wrapper: the wall-clock cap names and abandons a stalled payload read or digest step"
+  run_hook "$root" --source startup --pi-prerequisite </dev/null >/dev/null 2>&1 || status=$?
+  expect_code 137 "$status" "Pi prerequisite run whose bounded child was killed"
+  pass "run wrapper: an unexpected child death is reported and stays a failure for Pi"
+}
+
+test_run_stays_silent_without_a_writable_tmpdir() {
+  local root="$TMP_ROOT/run-no-tmp" out status=0
+  make_run_primary "$root"
+  out=$(TMPDIR="$TMP_ROOT/missing-tmpdir" FM_GATE_REFUSE_BYPASS=0 run_hook "$root/." --source resume </dev/null 2>&1) || status=$?
+  expect_code 0 "$status" "resume with an unwritable TMPDIR"
+  assert_not_contains "$out" "STARTUP " "an unusable TMPDIR produced a false failure line"
+  pass "run wrapper: an unusable TMPDIR does not report a false cap"
 }
 
 test_genuine_primary_nudges
@@ -1272,7 +1293,9 @@ test_run_gate_and_scope_are_silent
 test_run_creates_missing_state_on_a_fresh_primary
 test_run_reports_a_state_dir_it_cannot_create
 test_run_reports_a_failed_session_start_as_digest_text
-test_run_caps_a_stalled_startup_step
+test_run_caps_a_stalled_nested_digest
+test_run_reports_an_unexpected_child_death
+test_run_stays_silent_without_a_writable_tmpdir
 test_pi_startup_classifies_cli_continuations
 test_pi_sessionstart_generation_prerequisite
 test_pi_reload_releases_sessionstart_exit_listener

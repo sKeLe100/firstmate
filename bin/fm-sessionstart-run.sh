@@ -58,14 +58,10 @@
 # qualifies as primary gets one created here before the scope check runs, so
 # the first session takes the helm without a manual `mkdir state`.
 #
-# WALL-CLOCK CAP: the whole run is executed as one bounded child
-# (FM_SESSIONSTART_TIMEOUT, default 150s, above the digest's own 120s bound and
-# below the 180s registered Claude hook timeout). The digest bounds itself, but
-# this entry point also reads the hook payload from stdin and delegates to the
-# nudge wrapper, and an open stdin pipe makes that read block with no bound.
-# When the cap fires, the parent prints one short line naming the step that was
-# still running and exits 0, so a wedged startup reports itself instead of
-# freezing the session.
+# WALL-CLOCK CAP: the whole run is one child bounded at 150s, above the
+# digest's own 120s bound and below the 180s registered hook timeout. This is
+# containment, not a proven-cause fix; docs/sessionstart-nudge.md owns what is
+# known about the startup hang that prompted it.
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -76,57 +72,23 @@ COMPLETION_FILE="$STATE/.session-start-complete"
 CONVERSATION_FILE="$STATE/.session-start-conversation"
 
 # --- overall wall-clock cap ---------------------------------------------------
-# The digest bounds itself (FM_SESSION_START_TIMEOUT), but this entry point also
-# reads the hook payload from stdin and can delegate to the nudge wrapper, and
-# neither of those was bounded: a hook whose stdin never closes left `cat`
-# blocked in read() forever, which is exactly a sleeping startup child. The
-# harness's own hook timeout is not a bound this script can count on, so the
-# whole run is executed as one bounded child here. When the cap fires, only the
-# step breadcrumb survived, so the parent names it and exits 0 - never a
-# refusal to open the session. The default sits above the digest's own 120s
-# bound so a slow digest reports its detailed truncation banner first, and
-# below the 180s Claude hook timeout so this cap wins when the wrapper itself
-# wedges. Override with FM_SESSIONSTART_TIMEOUT.
-step() {  # <step-name>: breadcrumb for the timeout line
-  [ -n "${FM_SESSIONSTART_STEP_FILE:-}" ] || return 0
-  printf '%s\n' "$1" > "$FM_SESSIONSTART_STEP_FILE" 2>/dev/null || true
-}
-
 # shellcheck source=bin/fm-timeout-lib.sh
 . "$SCRIPT_DIR/fm-timeout-lib.sh"
 
-if [ -z "${FM_SESSIONSTART_STEP_FILE:-}" ]; then
-  SESSIONSTART_CAP=${FM_SESSIONSTART_TIMEOUT:-150}
-  case "$SESSIONSTART_CAP" in ''|*[!0-9]*) SESSIONSTART_CAP=150 ;; esac
-  [ "$SESSIONSTART_CAP" -gt 0 ] 2>/dev/null || SESSIONSTART_CAP=150
-  SESSIONSTART_STEP_FILE=$(mktemp "${TMPDIR:-/tmp}/fm-sessionstart-step.XXXXXX" 2>/dev/null) || SESSIONSTART_STEP_FILE=
-  if [ -z "$SESSIONSTART_STEP_FILE" ]; then
-    # Without a breadcrumb the cap still holds; only its precision is lost.
-    SESSIONSTART_STEP_FILE=/dev/null
-  fi
-  fm_run_timed "$SESSIONSTART_CAP" env FM_SESSIONSTART_STEP_FILE="$SESSIONSTART_STEP_FILE" \
+if [ -z "${FM_SESSIONSTART_BOUNDED:-}" ]; then
+  fm_run_timed 150 env FM_SESSIONSTART_BOUNDED=1 \
     "$SCRIPT_DIR/fm-sessionstart-run.sh" "$@"
   SESSIONSTART_RC=$?
-  if fm_timed_out "$SESSIONSTART_RC"; then
-    SESSIONSTART_LAST_STEP=$(cat "$SESSIONSTART_STEP_FILE" 2>/dev/null) || SESSIONSTART_LAST_STEP=
-    case "$SESSIONSTART_LAST_STEP" in
-      eligibility) SESSIONSTART_STEP_TEXT='checking session eligibility' ;;
-      input) SESSIONSTART_STEP_TEXT='reading the session-open payload' ;;
-      routing) SESSIONSTART_STEP_TEXT='routing the session-open source' ;;
-      digest) SESSIONSTART_STEP_TEXT='running the startup digest' ;;
-      reemit) SESSIONSTART_STEP_TEXT='running the post-clear digest' ;;
-      nudge) SESSIONSTART_STEP_TEXT='delegating to the nudge wrapper' ;;
-      *) SESSIONSTART_STEP_TEXT='an unnamed startup step' ;;
-    esac
-    printf 'STARTUP CAPPED - the session-open hook hit its %ss wall-clock cap while %s; the session opened anyway. Rerun bin/fm-session-start.sh to finish taking the helm.\n' \
-      "$SESSIONSTART_CAP" "$SESSIONSTART_STEP_TEXT"
-  fi
-  [ "$SESSIONSTART_STEP_FILE" = /dev/null ] \
-    || rm -f "$SESSIONSTART_STEP_FILE" 2>/dev/null || true
-  # Preserve Pi's intentional silent stand-down; every other path, including
-  # the cap and an unexpected child death, still exits 0 so a session open is
-  # never refused.
-  [ "$SESSIONSTART_RC" -eq 3 ] && exit 3
+  case "$SESSIONSTART_RC" in
+    0|3) exit "$SESSIONSTART_RC" ;;
+    124)
+      printf 'STARTUP CAPPED - the session-open hook hit its 150s wall-clock cap; the session opened anyway. Run bin/fm-session-start.sh to finish taking the helm.\n'
+      exit 0
+      ;;
+  esac
+  printf 'STARTUP FAILED - the session-open hook ended with status %s before finishing. Run bin/fm-session-start.sh to finish taking the helm.\n' \
+    "$SESSIONSTART_RC"
+  case " $* " in *' --pi-prerequisite '*) exit "$SESSIONSTART_RC" ;; esac
   exit 0
 fi
 
@@ -171,7 +133,6 @@ stand_down() {
 # agent and an unmarked task worktree can never run a session start for a home
 # they do not own. Pi's preflight-only status preserves that intentional silence
 # without mistaking it for a failed eligible attempt that needs the manual nudge.
-step eligibility
 fm_is_gate_agent "$FM_ROOT" && stand_down
 if [ ! -d "$STATE" ] && fm_primary_root_matches "$FM_ROOT"; then
   if ! MKDIR_ERR=$(mkdir -p "$STATE" 2>&1); then
@@ -225,7 +186,6 @@ if [ -z "$SOURCE" ] && [ ! -t 0 ]; then
   # Splitting on the quote character finds the FIRST "source" key and its value
   # without depending on greedy-regex luck, and it cannot mistake a string VALUE
   # of "source" for the key, because only a key is followed by a bare colon.
-  step input
   PAYLOAD=$(cat 2>/dev/null || true)
   # Cursor loads the tracked Claude settings as well as its own registration,
   # so a Cursor-delivered payload here is the duplicate: bin/fm-sessionstart-
@@ -246,28 +206,22 @@ fi
 
 case "$SOURCE" in
   resume|reload|fork)
-    step nudge
     exec "$SCRIPT_DIR/fm-sessionstart-nudge.sh"
     ;;
   clear|compact)
-    step routing
     if session_start_completed; then
-      step reemit
       "$SCRIPT_DIR/fm-session-start.sh" --reemit --source "$SOURCE" || true
     else
-      step digest
       "$SCRIPT_DIR/fm-session-start.sh" --source "$SOURCE" || true
     fi
     ;;
   *)
-    step routing
     # A mid-conversation SessionStart re-fire on a live session whose full
     # startup already completed has its digest in model context already, so it
     # must stay silent rather than inject a second one.
     if session_start_completed && conversation_started "$CONVERSATION_ID"; then
       exit 0
     fi
-    step digest
     "$SCRIPT_DIR/fm-session-start.sh" --source "$SOURCE" || true
     record_conversation
     ;;
