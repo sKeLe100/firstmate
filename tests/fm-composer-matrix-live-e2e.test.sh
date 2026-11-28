@@ -25,6 +25,7 @@
 # harness, so no model tokens are spent, unless FM_COMPOSER_MATRIX_ROUND_TRIP=1:
 # then each selected harness is launched in an empty scratch directory, answers
 # one short prompt, and its post-turn composer must also read `empty`.
+# Exit 3 means a live, drawn composer was misread; any other failure exits 1.
 # An absent harness is reported
 # explicitly and skipped; a run that verified nothing fails rather than
 # passing vacuously. FM_COMPOSER_MATRIX_HARNESSES names a comma- or
@@ -64,6 +65,7 @@ SESSION="cmxlive"
 ZELLIJ_SESSION="fm-cmx-live-zj-$$"
 CHECKED=0
 FAILED=0
+MISREAD=0
 
 fail() { printf 'not ok - %s\n' "$1" >&2; cleanup; exit 1; }
 pass() { printf 'ok - %s\n' "$1"; }
@@ -137,13 +139,16 @@ check_harness_idle_empty() {  # <name> <launch-cmd...>
     tmux -L "$SOCKET" capture-pane -p -t "$SESSION:$win" 2>/dev/null \
       | grep '[^[:space:]]' | tail -8 | sed 's/^/#   /' >&2
     FAILED=1
+    if tmux -L "$SOCKET" capture-pane -p -t "$SESSION:$win" 2>/dev/null | grep -q '[^[:space:]]'; then
+      MISREAD=1
+    fi
     printf 'not ok - %s (%s): idle composer never classified empty (last verdict: %s)\n' \
       "$name" "$version" "${verdict:-unreadable}" >&2
   else
     CHECKED=$((CHECKED + 1))
     pass "$name ($version): real idle composer classifies empty"
     check_harness_idle_cursorless "$name" "$version" "$SESSION:$win"
-    if [ "${FM_COMPOSER_MATRIX_ROUND_TRIP:-0}" = 1 ]; then
+    if [ "${FM_COMPOSER_MATRIX_ROUND_TRIP:-0}" = 1 ] && [ "$FAILED" -eq 0 ]; then
       check_harness_post_turn "$name" "$version" "$SESSION:$win"
     fi
   fi
@@ -186,6 +191,7 @@ check_harness_post_turn() {  # <name> <version> <target>
     | grep '[^[:space:]]' | tail -8 | sed 's/^/#   /' >&2
   FAILED=1
   if [ "$replied" -eq 1 ]; then
+    MISREAD=1
     printf 'not ok - %s (%s): post-turn idle composer never classified empty (last verdict: %s)\n' \
       "$name" "$version" "${verdict:-unreadable}" >&2
   else
@@ -225,6 +231,7 @@ check_harness_idle_cursorless() {  # <name> <version> <target>
     tmux -L "$SOCKET" capture-pane -p -t "$target" 2>/dev/null \
       | grep '[^[:space:]]' | tail -8 | sed 's/^/#   /' >&2
     FAILED=1
+    MISREAD=1
     printf 'not ok - %s (%s): a proven-idle composer read cursorless as pending; every steer to this harness would skip its doorbell\n' \
       "$name" "$version" >&2
   elif [ "${CMX_REQUIRE_CURSORLESS_EMPTY:-0}" = 1 ] && [ "$verdict" != empty ]; then
@@ -232,6 +239,7 @@ check_harness_idle_cursorless() {  # <name> <version> <target>
     tmux -L "$SOCKET" capture-pane -p -t "$target" 2>/dev/null \
       | grep '[^[:space:]]' | tail -8 | sed 's/^/#   /' >&2
     FAILED=1
+    MISREAD=1
     printf 'not ok - %s (%s): a proven-idle composer read cursorless as %s, expected empty; away-mode delivery to this pane would defer forever\n' \
       "$name" "$version" "${verdict:-unreadable}" >&2
   else
@@ -357,6 +365,10 @@ else
 fi
 
 # --- refuse a vacuous pass ---------------------------------------------------
+if [ "$MISREAD" -eq 1 ]; then
+  printf 'not ok - live composer-matrix guard observed a composer misread above\n' >&2
+  exit 3
+fi
 [ "$FAILED" -eq 0 ] || fail "live composer-matrix guard observed failures above"
 [ "$CHECKED" -gt 0 ] || fail "live composer-matrix guard verified nothing (no harness installed?); refusing a vacuous pass"
 pass "live composer-matrix guard verified $CHECKED live surface(s)"

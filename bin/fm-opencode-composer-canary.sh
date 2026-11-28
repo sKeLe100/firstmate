@@ -20,12 +20,16 @@
 #   version unchanged              nothing is printed and nothing runs.
 #   changed, matrix passes         the new version is recorded as last-good and
 #                                  the line says so.
-#   changed, matrix fails          the last-good record is kept and the line
-#                                  names the guard's first failure and says
+#   changed, composer misread      the guard exits 3; the last-good record is
+#                                  kept and the line says detection failed,
+#                                  names the guard's first failure, and says
 #                                  idle-lane exit and park may refuse OpenCode
 #                                  lanes.
-#   changed, matrix cannot run     the line says "not verified" and the record is
-#                                  kept, so every later check tries again.
+#   changed, anything else         no tmux or guard, too little time, a launch,
+#                                  setup, quota, auth, or reply failure, or a
+#                                  timeout: the line says "canary could not run:
+#                                  <reason>" and the record is kept, so every
+#                                  later check tries again.
 #
 # The matrix is the same live guard `tests/fm-composer-matrix-live-e2e.test.sh`
 # that proves composer classification against real harnesses; it is filtered to
@@ -51,9 +55,11 @@
 #   fm-opencode-composer-canary.sh --help    print this help
 #
 # Environment:
-#   FM_OPENCODE_BIN                 OpenCode executable to probe (default: opencode)
 #   FM_OPENCODE_CANARY_TIMEOUT      seconds bounding one matrix run (default 90, 1..600)
-#   FM_OPENCODE_CANARY_LIVE_CMD     live matrix guard (default: tests/fm-composer-matrix-live-e2e.test.sh)
+#   FM_OPENCODE_CANARY_BUDGET       seconds the caller has left, set by the
+#                                   deferred startup stage; the matrix bound is
+#                                   cut to fit, and under 30s it is not run
+#   FM_TEST_OPENCODE_CANARY_SKIP    test seam: 1 with FM_TEST_SEAM=1 does nothing
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -61,9 +67,8 @@ FM_ROOT="${FM_ROOT_OVERRIDE:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 FM_HOME="${FM_HOME:-${FM_ROOT_OVERRIDE:-$FM_ROOT}}"
 CONFIG_DIR="${FM_CONFIG_OVERRIDE:-$FM_HOME/config}"
 RECORD="$CONFIG_DIR/opencode-last-good-version"
-OPENCODE_BIN=${FM_OPENCODE_BIN:-opencode}
 DEFAULT_LAST_GOOD=1.19.5
-LIVE_CMD=${FM_OPENCODE_CANARY_LIVE_CMD:-$FM_ROOT/tests/fm-composer-matrix-live-e2e.test.sh}
+LIVE_CMD="$FM_ROOT/tests/fm-composer-matrix-live-e2e.test.sh"
 
 # shellcheck source=bin/fm-timeout-lib.sh
 . "$SCRIPT_DIR/fm-timeout-lib.sh"
@@ -90,23 +95,15 @@ normalize_version() {  # <raw text>
 
 installed_version() {
   local out
-  command -v "$OPENCODE_BIN" >/dev/null 2>&1 || return 1
-  out=$(fm_run_timed 10 "$OPENCODE_BIN" --version 2>/dev/null) || return 1
+  out=$(fm_run_timed 10 opencode --version 2>/dev/null) || return 1
   normalize_version "$out"
 }
 
 record_version() {
-  local line
+  local line=
   [ -f "$RECORD" ] && [ ! -L "$RECORD" ] || return 0
-  while IFS= read -r line || [ -n "$line" ]; do
-    line=$(normalize_version "$line")
-    case "$line" in
-      ''|'#'*) continue ;;
-    esac
-    printf '%s\n' "$line"
-    return 0
-  done < "$RECORD"
-  return 0
+  IFS= read -r line < "$RECORD" || true
+  normalize_version "$line"
 }
 
 record_write() {  # <version>
@@ -118,10 +115,16 @@ record_write() {  # <version>
   mv -f -- "$tmp" "$RECORD" || { rm -f -- "$tmp"; return 1; }
 }
 
+could_not_run() {  # <installed> <last-good> <reason>
+  printf 'OPENCODE_CANARY: opencode %s canary could not run: %s; composer detection stays unverified, last-good stays %s\n' \
+    "$1" "$3" "$2"
+}
+
 action_check() {
-  local installed last_good rc output result cause
+  local installed last_good rc output cause bound=$TIMEOUT left
+  [ "${FM_TEST_SEAM:-}" != 1 ] || [ "${FM_TEST_OPENCODE_CANARY_SKIP:-}" != 1 ] || return 0
   # An absent OpenCode binary has no composer to classify, so the canary is silent.
-  command -v "$OPENCODE_BIN" >/dev/null 2>&1 || return 0
+  command -v opencode >/dev/null 2>&1 || return 0
   installed=$(installed_version) || installed=
   if [ -z "$installed" ]; then
     last_good=$(record_version)
@@ -137,15 +140,23 @@ action_check() {
   [ "$installed" != "$last_good" ] || return 0
 
   if [ ! -x "$LIVE_CMD" ] || ! command -v tmux >/dev/null 2>&1; then
-    printf 'OPENCODE_CANARY: opencode %s composer detection not verified (live composer matrix cannot run); last-good stays %s - idle-lane exit and park may refuse OpenCode lanes\n' \
-      "$installed" "$last_good"
+    could_not_run "$installed" "$last_good" 'tmux or the live composer matrix is unavailable'
     return 0
+  fi
+
+  if [ -n "${FM_OPENCODE_CANARY_BUDGET:-}" ]; then
+    left=$((FM_OPENCODE_CANARY_BUDGET - SECONDS - 5))
+    if [ "$left" -lt 30 ]; then
+      could_not_run "$installed" "$last_good" 'too little of the startup stage budget is left'
+      return 0
+    fi
+    [ "$left" -ge "$bound" ] || bound=$left
   fi
 
   output=$(FM_COMPOSER_MATRIX_LIVE=1 FM_COMPOSER_MATRIX_HARNESSES=opencode \
     CMX_REQUIRE_CURSORLESS_EMPTY=1 FM_COMPOSER_MATRIX_ROUND_TRIP=1 \
     FM_COMPOSER_MATRIX_LIVE_POLLS=20 \
-    fm_run_timed "$TIMEOUT" "$LIVE_CMD" 2>&1)
+    fm_run_timed "$bound" "$LIVE_CMD" 2>&1)
   rc=$?
 
   if [ "$rc" -eq 0 ]; then
@@ -156,13 +167,17 @@ action_check() {
       printf 'OPENCODE_CANARY: opencode %s composer detection passed (live composer matrix); could not record it as last-good (was %s)\n' \
         "$installed" "$last_good"
     fi
-  else
-    result='failed'
-    [ "$rc" -ne 124 ] || result="timed out after ${TIMEOUT}s"
-    cause=$(printf '%s\n' "$output" | sed -n 's/^not ok - //p' | head -n 1)
-    printf 'OPENCODE_CANARY: opencode %s composer detection %s (live composer matrix%s); last-good stays %s - idle-lane exit and park may refuse OpenCode lanes\n' \
-      "$installed" "$result" "${cause:+: $cause}" "$last_good"
+    return 0
   fi
+
+  cause=$(printf '%s\n' "$output" | sed -n 's/^not ok - //p' | head -n 1)
+  if [ "$rc" -eq 3 ]; then
+    printf 'OPENCODE_CANARY: opencode %s composer detection failed (live composer matrix%s); last-good stays %s - idle-lane exit and park may refuse OpenCode lanes\n' \
+      "$installed" "${cause:+: $cause}" "$last_good"
+    return 0
+  fi
+  [ "$rc" -ne 124 ] || cause="timed out after ${bound}s"
+  could_not_run "$installed" "$last_good" "${cause:-the live composer matrix exited $rc}"
   return 0
 }
 

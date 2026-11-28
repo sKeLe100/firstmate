@@ -3161,8 +3161,8 @@ After a normal locked session start, the deferred startup stage runs [`bin/fm-op
 
 - Version unchanged: silent, and nothing runs.
 - Version changed and the composer matrix passes: the new version is written to this file and the line says it passed.
-- Version changed and the matrix fails or times out: the file keeps its previous last-good version and the line says idle-lane exit and park may refuse OpenCode lanes.
-- Version changed and the matrix cannot run (no tmux or no live guard): the line says `not verified`, the file is kept, and the next check tries again.
+- Version changed and a live composer is misread: the file keeps its previous last-good version and the line says detection failed and idle-lane exit and park may refuse OpenCode lanes.
+- Version changed and the check cannot reach a verdict (no tmux or live guard, too little time, a launch, setup, quota, auth, or reply failure, or a timeout): the line says `canary could not run: <reason>`, the file is kept, and the next check tries again.
 
 The matrix is `tests/fm-composer-matrix-live-e2e.test.sh` filtered to OpenCode through `FM_COMPOSER_MATRIX_HARNESSES`.
 The canary requires the cursorless read to prove `empty` and submits one short prompt to check the post-turn composer, so a run spends model tokens.
@@ -3170,8 +3170,8 @@ The canary never changes composer classification, never installs, upgrades, or d
 An absent OpenCode binary is silent.
 With no file, the last-good version is `1.19.5`, the version PRs 346 and 353 proved.
 
-`FM_OPENCODE_CANARY_TIMEOUT` bounds one matrix run in seconds (default 90, valid 1..600); the deferred stage's own `FM_STARTUP_NETWORK_TIMEOUT` still applies.
-`FM_OPENCODE_BIN` and `FM_OPENCODE_CANARY_LIVE_CMD` are test and operator overrides named in the script's header.
+`FM_OPENCODE_CANARY_TIMEOUT` bounds one matrix run in seconds (default 90, valid 1..600).
+The deferred stage cuts that bound to what is left of `FM_STARTUP_NETWORK_TIMEOUT`, and with under 30 seconds left the canary reports that it could not run.
 The file is local to each home and not part of secondmate inherited configuration; each home proves its own installed OpenCode.
 
 ## Local Claude usage warner (config/usage-warner)

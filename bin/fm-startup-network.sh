@@ -16,9 +16,10 @@
 # inactive-outcome scan also runs here because its local current-state reads can
 # be just as slow; that scan publishes its own findings to the durable wake queue.
 #
-# A locked run then runs bin/fm-opencode-composer-canary.sh inside what is left of
-# the same deadline: it launches a live harness, so it must stay off the digest's
-# blocking path, and its line is part of this stage's report.
+# A locked run then runs bin/fm-opencode-composer-canary.sh: it launches a live
+# harness, so it must stay off the digest's blocking path, and its line is part of
+# this stage's report. It is told what is left of the same deadline and bounds
+# itself to that, so it reports its own result instead of being cut off.
 #
 # WHAT IS PRESERVED. Nothing is dropped. bin/fm-bootstrap.sh remains the single
 # owner of every network sweep and still runs all of them, unchanged, via its
@@ -607,7 +608,7 @@ EOF
   fi
   [ "$lease_held" -eq 0 ] || fm_lock_release "$STATE/.lock.acquire"
   if [ "$sweep_locked" -eq 1 ] && [ "$rc" -eq 0 ]; then
-    fm_run_timed "$(seconds_until "$stage_deadline")" env FM_HOME="$FM_HOME" \
+    FM_HOME="$FM_HOME" FM_OPENCODE_CANARY_BUDGET=$(( stage_deadline - $(now) )) \
       "$SCRIPT_DIR/fm-opencode-composer-canary.sh" check >>"$out" 2>&1 || rc=$?
   fi
   # The bounded run as a whole, so the per-phase records can be read against the

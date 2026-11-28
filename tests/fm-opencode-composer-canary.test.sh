@@ -9,8 +9,8 @@
 # composer matrix once, and report exactly one line naming the version and the
 # result. It must also stay silent when nothing changed, update its last-good
 # record only on a pass, and never let a broken composer read block dispatch.
-# Every case uses a synthetic OpenCode binary and a synthetic matrix command, so
-# no case launches a real harness.
+# Every case uses a synthetic OpenCode binary on PATH and a synthetic matrix
+# guard in a fixture tree, so no case launches a real harness.
 set -u
 
 # shellcheck source=tests/lib.sh
@@ -19,45 +19,42 @@ set -u
 CANARY="$ROOT/bin/fm-opencode-composer-canary.sh"
 TMP_ROOT=$(fm_test_tmproot fm-opencode-composer-canary)
 
+export FM_TEST_OPENCODE_CANARY_SKIP=0
+
 # The canary only requires tmux to exist; the synthetic matrix never calls it.
 mkdir -p "$TMP_ROOT/toolbin"
 printf '#!/usr/bin/env bash\nexit 0\n' > "$TMP_ROOT/toolbin/tmux"
 chmod 0755 "$TMP_ROOT/toolbin/tmux"
-PATH="$TMP_ROOT/toolbin:$PATH"
+BASE_PATH="$TMP_ROOT/toolbin:/usr/bin:/bin"
 
-# make_opencode <dir> <version-output> <exit>: an executable that answers
-# --version with the given text and status, standing in for the installed CLI.
+# make_opencode <root> <version-output> <exit>: a synthetic `opencode` in
+# <root>/bin that answers --version with the given text and status.
 make_opencode() {
-  local dir=$1 text=$2 status=${3:-0} bin
-  mkdir -p "$dir"
-  bin="$dir/opencode"
+  local bin="$1/bin/opencode" text=$2 status=${3:-0}
+  mkdir -p "$1/bin"
   {
     printf '#!/usr/bin/env bash\n'
     printf 'printf %s %q\n' "'%s\\n'" "$text"
     printf 'exit %s\n' "$status"
   } > "$bin"
   chmod 0755 "$bin"
-  printf '%s\n' "$bin"
 }
 
-# make_matrix <path> <exit> [<marker>]: a stand-in matrix command that records
-# that it ran and exits with the requested status.
+# make_matrix <root> <shell body>: the matrix guard in <root>'s fixture tree.
 make_matrix() {
-  local path=$1 status=$2 marker=${3:-}
-  {
-    printf '#!/usr/bin/env bash\n'
-    [ -z "$marker" ] || printf 'printf ran > %q\n' "$marker"
-    printf 'exit %s\n' "$status"
-  } > "$path"
+  local path="$1/tree/tests/fm-composer-matrix-live-e2e.test.sh"
+  mkdir -p "$(dirname "$path")"
+  printf '#!/usr/bin/env bash\n%s\n' "$2" > "$path"
   chmod 0755 "$path"
 }
 
-# run_canary <home> <out> [<env assignment...>]: run one check against a private
-# config directory, returning the exit status.
+# run_canary <root> <out> [<env assignment...>]: run one check against the
+# case's private config, PATH, and fixture tree, returning the exit status.
 run_canary() {
-  local cfg=$1 out=$2 status=0
+  local root=$1 out=$2 status=0
   shift 2
-  env FM_CONFIG_OVERRIDE="$cfg" "$@" "$CANARY" check >"$out" 2>&1 || status=$?
+  env PATH="$root/bin:$BASE_PATH" FM_CONFIG_OVERRIDE="$root/cfg" FM_ROOT_OVERRIDE="$root/tree" \
+    "$@" "$CANARY" check >"$out" 2>&1 || status=$?
   printf '%s\n' "$status"
 }
 
@@ -72,166 +69,126 @@ record_of() {
   cat "$1/opencode-last-good-version" 2>/dev/null || true
 }
 
+# new_case <name> <last-good> <installed>: print the root of a fresh case.
+new_case() {
+  local root="$TMP_ROOT/$1"
+  make_cfg "$root/cfg" "$2" >/dev/null
+  make_opencode "$root" "$3"
+  printf '%s\n' "$root"
+}
+
+# check_report <root> <expected line fragment> <expected record> [<env...>]
+check_report() {
+  local root=$1 expected=$2 record=$3 out status
+  shift 3
+  out="$root/out.txt"
+  status=$(run_canary "$root" "$out" "$@")
+  expect_code 0 "$status" "canary check"
+  assert_equals 1 "$(grep -c '^OPENCODE_CANARY:' "$out" || true)" "expected exactly one line: $(cat "$out")"
+  assert_contains "$(cat "$out")" "$expected" "unexpected canary line"
+  assert_equals "$record" "$(record_of "$root/cfg")" "unexpected last-good record"
+}
+
 # --- 1. the regression: a changed version must be verified and reported -------
 
 test_unchanged_version_is_silent_and_runs_no_matrix() {
-  local root cfg bin matrix marker out status
-  root="$TMP_ROOT/unchanged"
-  cfg=$(make_cfg "$root/cfg" 1.19.5)
-  bin=$(make_opencode "$root/bin" '1.19.5')
-  matrix="$root/matrix.sh"
-  marker="$root/matrix-ran"
-  make_matrix "$matrix" 0 "$marker"
+  local root out status
+  root=$(new_case unchanged 1.19.5 1.19.5)
+  make_matrix "$root" "printf ran > '$root/matrix-ran'"
   out="$root/out.txt"
 
-  status=$(run_canary "$cfg" "$out" FM_OPENCODE_BIN="$bin" \
-    FM_OPENCODE_CANARY_LIVE_CMD="$matrix")
+  status=$(run_canary "$root" "$out")
   expect_code 0 "$status" "unchanged version check"
   [ ! -s "$out" ] || fail "an unchanged version printed something: $(cat "$out")"
-  [ ! -e "$marker" ] || fail "an unchanged version still ran the composer matrix"
-  assert_equals 1.19.5 "$(record_of "$cfg")" "an unchanged version changed the record"
+  [ ! -e "$root/matrix-ran" ] || fail "an unchanged version still ran the composer matrix"
+  assert_equals 1.19.5 "$(record_of "$root/cfg")" "an unchanged version changed the record"
   pass "test_unchanged_version_is_silent_and_runs_no_matrix"
 }
 
 test_changed_version_passing_matrix_updates_record() {
-  local root cfg bin matrix out status line_count
-  root="$TMP_ROOT/pass"
-  cfg=$(make_cfg "$root/cfg" 1.18.0)
-  bin=$(make_opencode "$root/bin" '1.19.6')
-  matrix="$root/matrix.sh"
-  make_matrix "$matrix" 0
-  out="$root/out.txt"
-
-  status=$(run_canary "$cfg" "$out" FM_OPENCODE_BIN="$bin" \
-    FM_OPENCODE_CANARY_LIVE_CMD="$matrix")
-  expect_code 0 "$status" "passing matrix check"
-  line_count=$(grep -c '^OPENCODE_CANARY:' "$out" 2>/dev/null || true)
-  assert_equals 1 "$line_count" "a passing canary must report exactly one line"
-  assert_contains "$(cat "$out")" "opencode 1.19.6 composer detection passed" \
-    "the passing line does not name the changed version and result"
-  assert_equals 1.19.6 "$(record_of "$cfg")" "a passing matrix did not record the new last-good version"
+  local root
+  root=$(new_case pass 1.18.0 1.19.6)
+  make_matrix "$root" 'exit 0'
+  check_report "$root" "opencode 1.19.6 composer detection passed" 1.19.6
   pass "test_changed_version_passing_matrix_updates_record"
 }
 
-test_changed_version_failing_matrix_reports_once_and_keeps_record() {
-  local root cfg bin matrix out status line_count
-  root="$TMP_ROOT/fail"
-  cfg=$(make_cfg "$root/cfg" 1.18.0)
-  bin=$(make_opencode "$root/bin" '1.19.6')
-  matrix="$root/matrix.sh"
-  make_matrix "$matrix" 1
-  out="$root/out.txt"
-
-  status=$(run_canary "$cfg" "$out" FM_OPENCODE_BIN="$bin" \
-    FM_OPENCODE_CANARY_LIVE_CMD="$matrix")
-  expect_code 0 "$status" "failing matrix check"
-  line_count=$(grep -c '^OPENCODE_CANARY:' "$out" 2>/dev/null || true)
-  assert_equals 1 "$line_count" "a failing canary must report exactly one line"
-  assert_contains "$(cat "$out")" "opencode 1.19.6 composer detection failed" \
-    "the failing line does not name the changed version and result"
-  assert_contains "$(cat "$out")" "last-good stays 1.18.0" \
-    "the failing line does not say the last-good record was kept"
-  assert_equals 1.18.0 "$(record_of "$cfg")" "a failing matrix must keep the previous last-good version"
-  pass "test_changed_version_failing_matrix_reports_once_and_keeps_record"
+test_composer_misread_reports_failure_with_cause_and_strict_settings() {
+  local root
+  root=$(new_case misread 1.18.0 1.19.6)
+  make_matrix "$root" "printf '%s %s %s %s' \"\$FM_COMPOSER_MATRIX_LIVE\" \"\$FM_COMPOSER_MATRIX_HARNESSES\" \"\$CMX_REQUIRE_CURSORLESS_EMPTY\" \"\$FM_COMPOSER_MATRIX_ROUND_TRIP\" > '$root/guard-env'
+echo 'not ok - synthetic misread' >&2
+exit 3"
+  check_report "$root" "composer detection failed (live composer matrix: synthetic misread); last-good stays 1.18.0 - idle-lane exit and park may refuse" 1.18.0
+  assert_equals '1 opencode 1 1' "$(cat "$root/guard-env")" "the guard did not receive the strict OpenCode settings"
+  pass "test_composer_misread_reports_failure_with_cause_and_strict_settings"
 }
 
-# --- 2. unavailable matrix, absence, and unreadable input -----------------------------
+# --- 2. no verdict, absence, and unreadable input ----------------------------
 
-test_no_runnable_matrix_reports_unverified_and_keeps_record() {
-  local root cfg bin out status
-  root="$TMP_ROOT/unverified"
-  cfg=$(make_cfg "$root/cfg" 1.18.0)
-  bin=$(make_opencode "$root/bin" '1.19.6')
-  out="$root/out.txt"
+test_non_detection_failure_is_could_not_run_without_the_lane_warning() {
+  local root
+  root=$(new_case no-reply 1.18.0 1.19.6)
+  make_matrix "$root" "echo 'not ok - synthetic no reply' >&2
+exit 1"
+  check_report "$root" "canary could not run: synthetic no reply" 1.18.0
+  assert_not_contains "$(cat "$root/out.txt")" "may refuse" "a run with no verdict warned about lanes"
+  pass "test_non_detection_failure_is_could_not_run_without_the_lane_warning"
+}
 
-  status=$(run_canary "$cfg" "$out" FM_OPENCODE_BIN="$bin" \
-    FM_OPENCODE_CANARY_LIVE_CMD="$root/no-live")
-  expect_code 0 "$status" "no-matrix check"
-  assert_contains "$(cat "$out")" "opencode 1.19.6 composer detection not verified" \
-    "an unverifiable version was not reported"
-  assert_equals 1.18.0 "$(record_of "$cfg")" "an unverifiable version overwrote the last-good record"
-  pass "test_no_runnable_matrix_reports_unverified_and_keeps_record"
+test_missing_matrix_could_not_run() {
+  local root
+  root=$(new_case no-guard 1.18.0 1.19.6)
+  check_report "$root" "canary could not run: tmux or the live composer matrix is unavailable" 1.18.0
+  pass "test_missing_matrix_could_not_run"
+}
+
+test_too_little_caller_budget_runs_no_matrix() {
+  local root
+  root=$(new_case short-budget 1.18.0 1.19.6)
+  make_matrix "$root" "printf ran > '$root/matrix-ran'"
+  check_report "$root" "canary could not run: too little of the startup stage budget is left" 1.18.0 \
+    FM_OPENCODE_CANARY_BUDGET=20
+  [ ! -e "$root/matrix-ran" ] || fail "the matrix ran without enough budget"
+  pass "test_too_little_caller_budget_runs_no_matrix"
 }
 
 test_absent_opencode_is_silent() {
-  local root cfg out status
+  local root out status
   root="$TMP_ROOT/absent"
-  cfg=$(make_cfg "$root/cfg" 1.18.0)
+  make_cfg "$root/cfg" 1.18.0 >/dev/null
   out="$root/out.txt"
 
-  status=$(run_canary "$cfg" "$out" FM_OPENCODE_BIN="$root/not-installed")
+  status=$(run_canary "$root" "$out")
   expect_code 0 "$status" "absent OpenCode check"
   [ ! -s "$out" ] || fail "an absent OpenCode binary printed something: $(cat "$out")"
-  assert_equals 1.18.0 "$(record_of "$cfg")" "an absent OpenCode binary rewrote the record"
+  assert_equals 1.18.0 "$(record_of "$root/cfg")" "an absent OpenCode binary rewrote the record"
   pass "test_absent_opencode_is_silent"
 }
 
 test_unreadable_version_is_reported_and_keeps_record() {
-  local root cfg bin out status
-  root="$TMP_ROOT/unreadable"
-  cfg=$(make_cfg "$root/cfg" 1.18.0)
-  bin=$(make_opencode "$root/bin" '' 1)
-  out="$root/out.txt"
-
-  status=$(run_canary "$cfg" "$out" FM_OPENCODE_BIN="$bin")
-  expect_code 0 "$status" "unreadable version check"
-  assert_contains "$(cat "$out")" "could not read the installed opencode version" \
-    "an unreadable installed version was not reported"
-  assert_equals 1.18.0 "$(record_of "$cfg")" "an unreadable version overwrote the last-good record"
+  local root
+  root=$(new_case unreadable 1.18.0 '')
+  make_opencode "$root" '' 1
+  check_report "$root" "could not read the installed opencode version" 1.18.0
   pass "test_unreadable_version_is_reported_and_keeps_record"
 }
 
-test_timed_out_matrix_keeps_record_and_says_so() {
-  local root cfg bin slow out status
-  root="$TMP_ROOT/timeout"
-  cfg=$(make_cfg "$root/cfg" 1.18.0)
-  bin=$(make_opencode "$root/bin" '1.19.6')
-  slow="$root/slow.sh"
-  printf '#!/usr/bin/env bash\nsleep 30\n' > "$slow"
-  chmod 0755 "$slow"
-  out="$root/out.txt"
-
-  status=$(run_canary "$cfg" "$out" FM_OPENCODE_BIN="$bin" \
-    FM_OPENCODE_CANARY_LIVE_CMD="$slow" FM_OPENCODE_CANARY_TIMEOUT=1)
-  expect_code 0 "$status" "timed-out matrix check"
-  assert_contains "$(cat "$out")" "composer detection timed out after 1s" \
-    "a timed-out matrix was not named as a timeout"
-  assert_equals 1.18.0 "$(record_of "$cfg")" "a timed-out matrix must keep the last-good version"
-  pass "test_timed_out_matrix_keeps_record_and_says_so"
-}
-
-# --- 3. the matrix contract ---------------------------------------------------
-
-test_default_matrix_runs_strict_opencode_round_trip_and_names_its_failure() {
-  local root cfg bin guard seen out status
-  root="$TMP_ROOT/default-guard"
-  cfg=$(make_cfg "$root/cfg" 1.18.0)
-  bin=$(make_opencode "$root/bin" '1.19.6')
-  guard="$root/tree/tests/fm-composer-matrix-live-e2e.test.sh"
-  seen="$root/guard-env"
-  mkdir -p "$(dirname "$guard")"
-  {
-    printf '#!/usr/bin/env bash\n'
-    printf 'printf "%%s %%s %%s %%s\\n" "$FM_COMPOSER_MATRIX_LIVE" "$FM_COMPOSER_MATRIX_HARNESSES" "$CMX_REQUIRE_CURSORLESS_EMPTY" "$FM_COMPOSER_MATRIX_ROUND_TRIP" > %q\n' "$seen"
-    printf 'echo "not ok - opencode (1.19.6): synthetic cause" >&2\nexit 1\n'
-  } > "$guard"
-  chmod 0755 "$guard"
-  out="$root/out.txt"
-
-  status=$(run_canary "$cfg" "$out" FM_OPENCODE_BIN="$bin" FM_ROOT_OVERRIDE="$root/tree")
-  expect_code 0 "$status" "default guard check"
-  assert_equals '1 opencode 1 1' "$(cat "$seen")" "the default guard did not receive the strict OpenCode settings"
-  assert_contains "$(cat "$out")" "opencode (1.19.6): synthetic cause" \
-    "the failing line does not carry the guard's cause"
-  pass "test_default_matrix_runs_strict_opencode_round_trip_and_names_its_failure"
+test_timed_out_matrix_could_not_run() {
+  local root
+  root=$(new_case timeout 1.18.0 1.19.6)
+  make_matrix "$root" 'sleep 30'
+  check_report "$root" "canary could not run: timed out after 1s" 1.18.0 FM_OPENCODE_CANARY_TIMEOUT=1
+  pass "test_timed_out_matrix_could_not_run"
 }
 
 fm_test_run \
   test_unchanged_version_is_silent_and_runs_no_matrix \
   test_changed_version_passing_matrix_updates_record \
-  test_changed_version_failing_matrix_reports_once_and_keeps_record \
-  test_no_runnable_matrix_reports_unverified_and_keeps_record \
+  test_composer_misread_reports_failure_with_cause_and_strict_settings \
+  test_non_detection_failure_is_could_not_run_without_the_lane_warning \
+  test_missing_matrix_could_not_run \
+  test_too_little_caller_budget_runs_no_matrix \
   test_absent_opencode_is_silent \
   test_unreadable_version_is_reported_and_keeps_record \
-  test_timed_out_matrix_keeps_record_and_says_so \
-  test_default_matrix_runs_strict_opencode_round_trip_and_names_its_failure
+  test_timed_out_matrix_could_not_run
