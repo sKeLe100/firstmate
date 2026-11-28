@@ -1,0 +1,73 @@
+=== run 45955146183 real portable-serial artifacts (19), base script, prior history: tests/fm-check-unregister.test.sh drifted
+fm-test-run: hint drift: measured duration exceeded hint by more than 1.5x and by at least 250ms on two consecutive runs for 1 script(s):
+  tests/fm-check-unregister.test.sh: hint=770ms measured=1161ms ratio=1.51x
+fm-test-run: refresh the hints: docs/fm-test-portable-shards.md
+exit=1
+=== run 45955146183 real portable-serial artifacts (19), head script, prior history: tests/fm-check-unregister.test.sh drifted
+FM_TEST_HINT_DRIFT ok checked=326 confirmed=0 warned=0
+exit=0
+=== run 46159789587 real portable-serial artifacts (19), base script, prior history: tests/fm-guard-stale-banner.test.sh drifted
+::warning::fm-test-run: hint drift: measured duration exceeded hint by more than 1.5x and by at least 250ms on this run only for 3 script(s); will refuse only if this recurs on the next run:
+  tests/fm-send-agy-confirm.test.sh: hint=5752ms measured=9389ms ratio=1.63x
+  tests/fm-send-secondmate-marker.test.sh: hint=10224ms measured=15908ms ratio=1.56x
+  tests/fm-teardown.test.sh: hint=488962ms measured=765398ms ratio=1.57x
+fm-test-run: hint drift: measured duration exceeded hint by more than 1.5x and by at least 250ms on two consecutive runs for 1 script(s):
+  tests/fm-guard-stale-banner.test.sh: hint=21260ms measured=38780ms ratio=1.82x
+fm-test-run: refresh the hints: docs/fm-test-portable-shards.md
+exit=1
+=== run 46159789587 real portable-serial artifacts (19), head script, prior history: tests/fm-guard-stale-banner.test.sh drifted
+::warning::fm-test-run: hint drift: measured duration exceeded hint by more than 1.5x and by at least 250ms on this run only for 3 script(s); will refuse only if this recurs on the next run:
+  tests/fm-send-agy-confirm.test.sh: hint=5752ms measured=9389ms ratio=1.63x
+  tests/fm-send-secondmate-marker.test.sh: hint=10224ms measured=15908ms ratio=1.56x
+  tests/fm-teardown.test.sh: hint=488962ms measured=765398ms ratio=1.57x
+FM_TEST_HINT_DRIFT ok checked=326 confirmed=0 warned=3
+exit=0
+=== adversarial: synthetic durations on head, two consecutive runs
+-- check-unregister 1161ms run 1
+FM_TEST_HINT_DRIFT ok checked=1 confirmed=0 warned=0
+exit=0
+-- check-unregister 1161ms run 2
+FM_TEST_HINT_DRIFT ok checked=1 confirmed=0 warned=0
+exit=0
+-- check-unregister 1741ms run 1
+FM_TEST_HINT_DRIFT ok checked=1 confirmed=0 warned=0
+exit=0
+-- check-unregister 1741ms run 2
+FM_TEST_HINT_DRIFT ok checked=1 confirmed=0 warned=0
+exit=0
+-- check-unregister 1742ms run 1
+::warning::fm-test-run: hint drift: measured duration exceeded hint by more than 1.5x and by at least 250ms on this run only for 1 script(s); will refuse only if this recurs on the next run:
+  tests/fm-check-unregister.test.sh: hint=1161ms measured=1742ms ratio=1.50x
+FM_TEST_HINT_DRIFT ok checked=1 confirmed=0 warned=1
+exit=0
+-- check-unregister 1742ms run 2
+fm-test-run: hint drift: measured duration exceeded hint by more than 1.5x and by at least 250ms on two consecutive runs for 1 script(s):
+  tests/fm-check-unregister.test.sh: hint=1161ms measured=1742ms ratio=1.50x
+fm-test-run: refresh the hints: docs/fm-test-portable-shards.md
+exit=1
+-- check-unregister 2400ms run 1
+::warning::fm-test-run: hint drift: measured duration exceeded hint by more than 1.5x and by at least 250ms on this run only for 1 script(s); will refuse only if this recurs on the next run:
+  tests/fm-check-unregister.test.sh: hint=1161ms measured=2400ms ratio=2.07x
+FM_TEST_HINT_DRIFT ok checked=1 confirmed=0 warned=1
+exit=0
+-- check-unregister 2400ms run 2
+fm-test-run: hint drift: measured duration exceeded hint by more than 1.5x and by at least 250ms on two consecutive runs for 1 script(s):
+  tests/fm-check-unregister.test.sh: hint=1161ms measured=2400ms ratio=2.07x
+fm-test-run: refresh the hints: docs/fm-test-portable-shards.md
+exit=1
+-- guard-stale-banner 58170ms run 1
+FM_TEST_HINT_DRIFT ok checked=1 confirmed=0 warned=0
+exit=0
+-- guard-stale-banner 58170ms run 2
+FM_TEST_HINT_DRIFT ok checked=1 confirmed=0 warned=0
+exit=0
+-- guard-stale-banner 58171ms run 1
+::warning::fm-test-run: hint drift: measured duration exceeded hint by more than 1.5x and by at least 250ms on this run only for 1 script(s); will refuse only if this recurs on the next run:
+  tests/fm-guard-stale-banner.test.sh: hint=38780ms measured=58171ms ratio=1.50x
+FM_TEST_HINT_DRIFT ok checked=1 confirmed=0 warned=1
+exit=0
+-- guard-stale-banner 58171ms run 2
+fm-test-run: hint drift: measured duration exceeded hint by more than 1.5x and by at least 250ms on two consecutive runs for 1 script(s):
+  tests/fm-guard-stale-banner.test.sh: hint=38780ms measured=58171ms ratio=1.50x
+fm-test-run: refresh the hints: docs/fm-test-portable-shards.md
+exit=1
