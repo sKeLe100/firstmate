@@ -157,8 +157,53 @@ SH
   pass "host: a Windows-tagged session-lock holder reaches the engine's lease whole"
 }
 
+# bash 5.2 runs a pending HUP or TERM trap inside the parse of an expanding
+# command substitution: the trap body fails to parse ("trap: line 2:
+# unexpected EOF while looking for matching `)'"), the signal is consumed, and
+# the host keeps parking while its stopper waits (fixed upstream in bash 5.3).
+# The host therefore leaves HUP and TERM to bash's native fatal handling, whose
+# EXIT trap still runs cleanup. This installs the host's own HUP/TERM
+# disposition lines in a shell that spends that parse window inside one huge
+# substitution and signals it there from a detached child.
+test_stop_signals_survive_a_command_substitution_parse() {
+  local victim flag words stop_lines pid
+  victim=$TMP_ROOT/stop-signal-victim.sh
+  flag=$TMP_ROOT/stop-signal-fired
+  stop_lines=$(grep -E '^trap .* (HUP|TERM)( |$)' "$HOST")
+  words=$(awk 'BEGIN { for (i = 0; i < 1000000; i++) printf "x " }')
+  {
+    printf '#!/usr/bin/env bash\nset -u\n'
+    printf '%s\n' "$stop_lines"
+    cat <<'SH'
+trap 'printf "EXIT-RAN\n" >&2' EXIT
+printf 'TRAPS=%s\n' "$(trap -p HUP TERM)"
+SH
+    printf 'PS4='\''$( if [ ! -e %s ]; then : > %s; ( sleep 0.3; kill -TERM $$ ) & fi )$(: %s )'\''\n' \
+      "$flag" "$flag" "$words"
+    cat <<'SH'
+set -x
+for i in 1 2 3 4 5 6 7 8 9 10; do :; done
+printf 'SURVIVED\n'
+while :; do sleep 0.05; done
+SH
+  } > "$victim"
+  chmod +x "$victim"
+  rm -f "$flag"
+  ${BASH:-bash} "$victim" >"$TMP_ROOT/stop-signal.out" 2>"$TMP_ROOT/stop-signal.err" &
+  pid=$!
+  wait_until 60 sh -c '! kill -0 "$1" 2>/dev/null' _ "$pid" ||
+    { kill -KILL "$pid" 2>/dev/null; fail "stop signal: the host did not stop when TERM arrived inside a command-substitution parse"; }
+  wait "$pid" 2>/dev/null || true
+  grep -qx 'TRAPS=' "$TMP_ROOT/stop-signal.out" ||
+    fail "stop signal: the host still installs a HUP/TERM handler that bash 5.2 can lose during a command-substitution parse"
+  grep -q 'EXIT-RAN' "$TMP_ROOT/stop-signal.err" ||
+    fail "stop signal: the host's stop did not run its cleanup"
+  pass "host: HUP and TERM stop it even inside a command-substitution parse"
+}
+
 fm_test_run \
   test_idle_engine_conversation_is_compacted_once_across_hosts \
   test_engine_conversation_the_next_turn_would_not_resume_is_not_compacted \
   test_compaction_abandoned_at_the_park_boundary_is_not_marked_done \
   test_tagged_lock_holder_reaches_the_engine_whole \
+  test_stop_signals_survive_a_command_substitution_parse \
