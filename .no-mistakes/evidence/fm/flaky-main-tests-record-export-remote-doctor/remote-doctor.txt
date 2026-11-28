@@ -1,0 +1,8 @@
+== remote-doctor, async launch (as concurrent runner), base 2804c6f3 ==
+not ok - the doctor did not handle INT during takeover: expected exit 130, got 1
+== target c5fdde56 ==
+rc=0, 38 ok lines, no 'not ok'
+== target, 6 parallel under 24 CPU spinners ==
+0/6 failed
+== target with product INT handler broken (exit 1) ==
+not ok - the doctor did not handle INT during takeover: expected exit 130, got 1

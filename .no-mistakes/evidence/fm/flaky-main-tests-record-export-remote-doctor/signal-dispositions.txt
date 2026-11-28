@@ -1,0 +1,6 @@
+direct (old launcher):
+SigBlk:	0000000000000000
+SigIgn:	0000000001001006
+through new launcher:
+SigBlk:	0000000000000000
+SigIgn:	0000000000000000

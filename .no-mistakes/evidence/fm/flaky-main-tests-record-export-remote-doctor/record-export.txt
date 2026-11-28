@@ -1,0 +1,11 @@
+== record-export, TMPDIR on tmpfs (00000.msg enumerated last), revalidation case x8 ==
+base: 8/8 failed
+not ok - archive committed after a source changed during stale-generation replacement
+target: 0/8 failed
+ok - teardown archive revalidates sources immediately before publication
+== full file on tmpfs ==
+base:
+not ok - archive committed after a source changed during stale-generation replacement
+target: 27 ok, ALL TESTS PASSED=1
+== other record-export race seen once in base under load (1/24) ==
+not ok - archive committed while a source changed during capture
