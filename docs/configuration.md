@@ -664,6 +664,7 @@ The archive is always `backlog-archive.md` beside the live backlog.
 Archiving also refuses an In flight row, a row with a `state/<id>.meta` task record, a public-followup obligation whose delivery is neither posted nor waived, and any move that would leave an open live task with a trailing `blocked-by:` edge to a moved id.
 Unarchiving refuses a row whose trailing `blocked-by:` target is still open in the parked archive unless that target is restored in the same call or is already live; a pruned or finished target does not block the restore.
 Only trailing `blocked-by:` edges are considered, as tasks-axi parses them: `parent`, `discovered-from`, and `blocked-by:` text in title or hold prose never refuse a move.
+Archived ids are not reserved, because tasks-axi `add` reads only the live backlog: re-adding a parked id, as the upstream-sync item's scripted refresh does for `upstream-sync`, creates a new live row without the parked hold, and `unarchive` then refuses that id while it is in both files.
 [`bin/fm-backlog-archive.sh`](../bin/fm-backlog-archive.sh) owns the exact selection, refusal, lock, and atomic-write mechanics.
 
 ## Runtime backend (config/backend / FM_BACKEND)
