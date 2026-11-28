@@ -15,6 +15,7 @@
 # heading spelling tasks-axi accepts), unarchiving a row whose blocker is still open in the
 # archive (a pruned blocker is allowed), a held or stale lock, a noncanonical
 # body, and the restore of both files after a failed rename or read-back.
+# It pins one deliberate limitation: an archived id is not reserved.
 set -u
 
 # shellcheck source=tests/lib.sh disable=SC1091
@@ -384,6 +385,27 @@ test_failed_writes_restore_both_files() {
   pass "a failed rename or read-back restores both files"
 }
 
+test_archived_id_is_not_reserved() {
+  local home before live_before out rc
+  home=$(make_home re-add)
+  run_archive "$home" archive parked-p3 >/dev/null || fail "archive failed"
+  ( cd "$home" && tasks-axi add parked-p3 "re-added" --kind ship --repo x >/dev/null ) ||
+    fail "re-adding an archived id was refused"
+  assert_contains "$(show_live "$home" parked-p3)" "state: queued" "the re-added row is not live"
+  assert_not_contains "$(show_live "$home" parked-p3)" "paused PC02" "the re-added row carries the parked hold"
+  assert_not_contains "$(show_live "$home" parked-p3)" "held: yes" "the re-added row is held"
+  before=$(cat "$home/data/backlog-archive.md")
+  live_before=$(cat "$home/data/backlog.md")
+
+  out=$(run_archive "$home" unarchive parked-p3 2>&1)
+  rc=$?
+  expect_code 2 "$rc" "unarchive of a re-added id"
+  assert_contains "$out" "already in" "the re-added id refusal did not explain itself"
+  assert_equals "$before" "$(cat "$home/data/backlog-archive.md")" "the refused unarchive changed the archive"
+  assert_equals "$live_before" "$(cat "$home/data/backlog.md")" "the refused unarchive changed the live backlog"
+  pass "an archived id can be re-added unheld, and unarchive then refuses it"
+}
+
 test_archive_keeps_task_marks() {
   local home out
   home=$(make_home marks)
@@ -440,6 +462,7 @@ test_crlf_round_trip_keeps_blank_paragraphs
 test_archive_refuses_an_owed_public_reply
 test_lock_and_body_refusals
 test_failed_writes_restore_both_files
+test_archived_id_is_not_reserved
 test_archive_keeps_task_marks
 test_wrapper_delegates_and_keeps_tasks_axi_reads
 
