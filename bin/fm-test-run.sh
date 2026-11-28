@@ -1296,7 +1296,7 @@ tests/fm-upstream-sync-item.test.sh 13801
 tests/fm-vendor-auth-probe.test.sh 53434
 tests/fm-voice-relay.test.sh 29229
 tests/fm-wake-daemon-lifecycle-e2e.test.sh 10833
-tests/fm-wake-drain-open-decisions-cursor.test.sh 65080
+tests/fm-wake-drain-open-decisions-cursor.test.sh 98425
 tests/fm-wake-drain-open-decisions.test.sh 12179
 tests/fm-wake-drain-outcome-backstop.test.sh 58165
 tests/fm-wake-drain-unread-status.test.sh 41228
