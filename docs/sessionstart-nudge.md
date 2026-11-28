@@ -192,6 +192,9 @@ So a truncated digest does neither of these:
 `bin/fm-sessionstart-run.sh` runs its whole session-open work as one child bounded at a fixed 150s through `bin/fm-timeout-lib.sh`.
 The cap sits above the digest's own 120s bound, so a slow digest reports its `STARTUP TRUNCATED` banner first, and below the 180s registered hook timeout.
 Cancelling a bounded call also ends the bounds nested inside it, so the cap and a harness cancellation both reach the digest.
+With `perl`, the cap's watchdog also ends the run when the hook process dies uncatchably, such as Pi's process-group `SIGKILL`.
+Without `perl`, the cap has no such owner tracking.
+If the cap cannot be set up at all, the run proceeds unbounded.
 
 - When the cap fires, the hook prints one `STARTUP CAPPED` line and exits 0.
 - When the bounded child ends with any other unexpected status, the hook prints one `STARTUP FAILED` line with that status.

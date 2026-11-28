@@ -27,7 +27,9 @@
 #       exit, and is reported as 124 too. Only 137 raised by GNU/BSD timeout's
 #       own KILL escalation, with no status recorded by the bounded command,
 #       also collapses into 124: there it means the bound fired, not that the
-#       command chose to die. A pipe or file on standard input reaches the
+#       command chose to die. 125 means the bound could not be set up and the
+#       command was not run (the bash mechanism without a writable TMPDIR). A
+#       pipe or file on standard input reaches the
 #       command on every mechanism. The timeout and bash mechanisms background
 #       the command and restore that redirected stdin afterwards; they do not
 #       attach a terminal, and a closed stdin does not fail the call.

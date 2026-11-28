@@ -60,8 +60,9 @@
 #
 # WALL-CLOCK CAP: the whole run is one child bounded at 150s, above the
 # digest's own 120s bound and below the 180s registered hook timeout. This is
-# containment, not a proven-cause fix; docs/sessionstart-nudge.md owns what is
-# known about the startup hang that prompted it.
+# containment, not a proven-cause fix: a sleeping session-start child was seen
+# to outlive both of those bounds, and the operation it was blocked in is
+# unknown. docs/sessionstart-nudge.md owns the details.
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -76,20 +77,40 @@ CONVERSATION_FILE="$STATE/.session-start-conversation"
 . "$SCRIPT_DIR/fm-timeout-lib.sh"
 
 if [ -z "${FM_SESSIONSTART_BOUNDED:-}" ]; then
-  fm_run_timed 150 env FM_SESSIONSTART_BOUNDED=1 \
-    "$SCRIPT_DIR/fm-sessionstart-run.sh" "$@"
+  # The watchdog gets its own process group so that it survives a SIGKILL of the
+  # caller's group, sees its owner gone, and ends the run.
+  if command -v perl >/dev/null 2>&1; then
+    set -m
+    fm_timeout_background fm_exec_timed 150 2 env FM_SESSIONSTART_BOUNDED=1 \
+      "$SCRIPT_DIR/fm-sessionstart-run.sh" "$@"
+    SESSIONSTART_WATCHDOG=$!
+    set +m
+    wait "$SESSIONSTART_WATCHDOG"
+  else
+    fm_run_timed 150 env FM_SESSIONSTART_BOUNDED=1 \
+      "$SCRIPT_DIR/fm-sessionstart-run.sh" "$@"
+  fi
   SESSIONSTART_RC=$?
   case "$SESSIONSTART_RC" in
     0|3) exit "$SESSIONSTART_RC" ;;
+    # The bound could not be set up and nothing ran: run unbounded below.
+    125) ;;
     124)
       printf 'STARTUP CAPPED - the session-open hook hit its 150s wall-clock cap; the session opened anyway. Run bin/fm-session-start.sh to finish taking the helm.\n'
       exit 0
       ;;
+    *)
+      printf 'STARTUP FAILED - the session-open hook ended with status %s before finishing. Run bin/fm-session-start.sh to finish taking the helm.\n' \
+        "$SESSIONSTART_RC"
+      case " $* " in *' --pi-prerequisite '*) exit "$SESSIONSTART_RC" ;; esac
+      exit 0
+      ;;
   esac
-  printf 'STARTUP FAILED - the session-open hook ended with status %s before finishing. Run bin/fm-session-start.sh to finish taking the helm.\n' \
-    "$SESSIONSTART_RC"
-  case " $* " in *' --pi-prerequisite '*) exit "$SESSIONSTART_RC" ;; esac
-  exit 0
+else
+  # Outlive the foreground child on cancellation, so its nested bounds finish
+  # tearing down before the watchdog KILLs what is left of this group.
+  trap 'exit 143' TERM
+  unset FM_SESSIONSTART_BOUNDED
 fi
 
 # shellcheck source=bin/fm-gate-refuse-lib.sh
