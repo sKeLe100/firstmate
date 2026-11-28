@@ -1,0 +1,5 @@
+lane=5 rc=1 fm-bearings-board: board data does not satisfy fm-bearings-board.v1: /var/tmp/nm-daemon-tmp/fm-lane.EjbCID/bad.json board_unchanged=yes
+lane={"model":"x"} rc=1 fm-bearings-board: board data does not satisfy fm-bearings-board.v1: /var/tmp/nm-daemon-tmp/fm-lane.EjbCID/bad.json board_unchanged=yes
+lane=["pc02"] rc=1 fm-bearings-board: board data does not satisfy fm-bearings-board.v1: /var/tmp/nm-daemon-tmp/fm-lane.EjbCID/bad.json board_unchanged=yes
+lane=true rc=1 fm-bearings-board: board data does not satisfy fm-bearings-board.v1: /var/tmp/nm-daemon-tmp/fm-lane.EjbCID/bad.json board_unchanged=yes
+lane=false rc=1 fm-bearings-board: board data does not satisfy fm-bearings-board.v1: /var/tmp/nm-daemon-tmp/fm-lane.EjbCID/bad.json board_unchanged=yes

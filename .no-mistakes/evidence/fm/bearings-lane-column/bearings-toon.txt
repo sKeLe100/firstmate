@@ -1,0 +1,54 @@
+schema: fm-bearings.v1
+home: fm-lane.EjbCID/home
+generated: "2026-11-28T17:42:22Z"
+prs: "not_requested (run: /bearings include PRs)"
+claude_accounts[1]{label,dir,status,reason,five_hour_percent_remaining,five_hour_resets_at,seven_day_percent_remaining,seven_day_resets_at,read_at}:
+  default,~/.claude-secondary,unknown,quota-axi reported no claude provider,null,null,null,null,null
+contributions: 
+  scope: owned contributions per home
+  known: 0
+  checked: 0
+  counts: 
+    captain: 0
+    fleet: 0
+    maintainer: 0
+    nobody: 0
+  complete: true
+  proven_clear: true
+  unmeasured_homes: 0
+  unreadable_records: 0
+  unmeasured: 0
+  stale_verdicts: 0
+  missing_verdicts: 0
+  captain_omitted: 0
+  captain: []
+in_flight[13]{id,kind,state,repo,name,doing,lane}:
+  claude-alias,ship,working,sample,Work for claude-alias,harness busy (claude-hook),claude/opus
+  claude-default,ship,working,sample,Work for claude-default,harness busy (claude-hook),claude
+  claude-full,ship,working,sample,Work for claude-full,harness busy (claude-hook),claude/sonnet-5-5
+  codex,ship,unknown,sample,Work for codex,harness state unavailable (unknown codex-unverified),codex/gpt-5.5
+  codex-nomodel,ship,unknown,sample,Work for codex-nomodel,harness state unavailable (unknown codex-unverified),codex
+  neither,ship,unknown,sample,Work for neither,harness state unavailable (unknown source-mismatch),null
+  no-harness,ship,unknown,sample,Work for no-harness,harness state unavailable (unknown source-mismatch),gpt-5.5
+  opencode-go,ship,unknown,sample,Work for opencode-go,harness state unavailable (unknown source-mismatch),opencode-go/deepseek-v4.1-flash
+  other-provider,ship,unknown,sample,Work for other-provider,harness state unavailable (unknown source-mismatch),pi/some-model
+  pc02,ship,unknown,sample,Work for pc02,harness state unavailable (unknown source-mismatch),pc02
+  relaunched,ship,unknown,sample,Work for relaunched,harness state unavailable (unknown codex-unverified),codex/gpt-5.5
+  mate/mate-claude,ship,working,sample,Work for mate-claude,harness busy (claude-hook),claude/haiku-5-5
+  mate/mate-default,ship,working,sample,Work for mate-default,harness busy (claude-hook),claude
+secondmates[1]{id,state,doing,provenance,freshness,stale,invalid_ids,age_seconds,contradiction,reason}:
+  mate,active_child_work,"mate-claude: harness busy (claude-hook); mate-default: harness busy (claude-hook)",structured-home,fresh,false,"",3,false,"-"
+secondmate_reconcile[1]{id,spawn_gen,host,kind,ids}:
+  mate,null,null,null,"[]"
+decisions_open: []
+landed: []
+gates: []
+reports: []
+recorded_prs: []
+omitted[6]{surface,reveal}:
+  backlog item bodies,"--fields bodies"
+  task paths,"--fields paths"
+  watch/steer actions,"--fields actions"
+  healthy endpoint detail,"--fields endpoints"
+  full scout-report inventory,"--all-reports"
+  live PR discovery + checks,"--include-prs"

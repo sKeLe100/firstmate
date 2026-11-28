@@ -1,0 +1,7 @@
+board: /var/tmp/nm-daemon-tmp/fm-lane.EjbCID/home/.lavish/bearings-board.html
+session:
+  status: opened
+session: live
+served: /var/tmp/nm-daemon-tmp/fm-lane.EjbCID/home/.lavish/bearings-board.html
+bound: lavish-51f87f22133c041c
+armed: lavish-51f87f22133c041c

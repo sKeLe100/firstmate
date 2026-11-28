@@ -1,0 +1,30 @@
+$ fm-fleet-snapshot.sh --json | tasks[] {id,harness,model}
+{"id":"alias-task","harness":"claude","model":"sonnet"}
+{"id":"blank-task","harness":"","model":""}
+{"id":"claude-task","harness":"claude","model":"claude-sonnet-5-5"}
+{"id":"codex-task","harness":"codex","model":"gpt-5.5"}
+{"id":"default-task","harness":"codex","model":"default"}
+{"id":"mate","harness":"codex","model":"gpt-5.5"}
+{"id":"nomodel-task","harness":"claude","model":""}
+{"id":"ocgo-task","harness":"opencode","model":"opencode-go/deepseek-v4.1-flash"}
+{"id":"pc02-task","harness":"opencode","model":"pc02-llamaswap/qwen3.6-35b-a3b-dispatch"}
+
+$ fm-bearings-snapshot.sh --all-in-flight   (in_flight section, TOON)
+in_flight[10]{id,kind,state,repo,name,doing,lane}:
+  alias-task,ship,working,demo,Claude alias model,harness busy (claude-hook),claude/sonnet
+  blank-task,ship,unknown,demo,Nothing recorded,harness state unavailable (unknown source-mismatch),null
+  claude-task,ship,working,demo,Claude parser fix,harness busy (claude-hook),claude/sonnet-5-5
+  codex-task,ship,unknown,demo,Codex retry logic,harness state unavailable (unknown codex-unverified),codex/gpt-5.5
+  default-task,ship,unknown,demo,Default model task,harness state unavailable (unknown codex-unverified),codex
+  nomodel-task,ship,working,demo,No model recorded,harness busy (claude-hook),claude
+  ocgo-task,ship,unknown,demo,OpenCode Go docs,harness state unavailable (unknown source-mismatch),opencode-go/deepseek-v4.1-flash
+  pc02-task,ship,unknown,demo,Local dispatch tuning,harness state unavailable (unknown source-mismatch),pc02
+  mate/kid-claude,ship,working,demo,Mate child on claude,harness busy (claude-hook),claude/opus-5-5
+  mate/kid-pc02,ship,working,demo,Mate child on pc02,harness busy (claude-hook),pc02
+
+== secondmate children, ledger published by base commit 963c4f27 (no harness/model)
+{"id":"mate/kid-claude","lane":null,"name":"Mate child on claude"}
+{"id":"mate/kid-pc02","lane":null,"name":"Mate child on pc02"}
+== same children, ledger published by this change
+{"id":"mate/kid-claude","lane":"claude/opus-5-5","name":"Mate child on claude"}
+{"id":"mate/kid-pc02","lane":"pc02","name":"Mate child on pc02"}

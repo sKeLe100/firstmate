@@ -1,0 +1,13 @@
+claude-alias	lane="claude/opus"	state=working
+claude-default	lane="claude"	state=working
+claude-full	lane="claude/sonnet-5-5"	state=working
+codex	lane="codex/gpt-5.5"	state=unknown
+codex-nomodel	lane="codex"	state=unknown
+neither	lane=null	state=unknown
+no-harness	lane="gpt-5.5"	state=unknown
+opencode-go	lane="opencode-go/deepseek-v4.1-flash"	state=unknown
+other-provider	lane="pi/some-model"	state=unknown
+pc02	lane="pc02"	state=unknown
+relaunched	lane="codex/gpt-5.5"	state=unknown
+mate/mate-claude	lane="claude/haiku-5-5"	state=working
+mate/mate-default	lane="claude"	state=working

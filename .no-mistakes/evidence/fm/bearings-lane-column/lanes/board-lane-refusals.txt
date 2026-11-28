@@ -1,0 +1,5 @@
+lane=42 rc=1 fm-bearings-board: board data does not satisfy fm-bearings-board.v1: /tmp/fm-lab.jIQ0x3/bad.json
+lane={"a":1} rc=1 fm-bearings-board: board data does not satisfy fm-bearings-board.v1: /tmp/fm-lab.jIQ0x3/bad.json
+lane=true rc=1 fm-bearings-board: board data does not satisfy fm-bearings-board.v1: /tmp/fm-lab.jIQ0x3/bad.json
+lane=["pc02"] rc=1 fm-bearings-board: board data does not satisfy fm-bearings-board.v1: /tmp/fm-lab.jIQ0x3/bad.json
+existing board unchanged after refusals

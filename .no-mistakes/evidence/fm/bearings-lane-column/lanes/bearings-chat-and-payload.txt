@@ -1,0 +1,24 @@
+# /bearings lavish, real Claude primary in a lab home (Underway section only)
+Underway (10 workers, all on project demo)
+- Claude alias model is working (claude/sonnet).
+- Claude parser fix is working (claude/sonnet-5-5).
+- No model recorded is working (claude).
+- Mate child on claude is working (claude/opus-5-5), run by the second mate.
+- Mate child on pc02 is working (pc02), run by the second mate.
+- Codex retry logic: current state unknown (codex/gpt-5.5).
+- Default model task: current state unknown (codex).
+- OpenCode Go docs: current state unknown (opencode-go/deepseek-v4.1-flash).
+- Local dispatch tuning: current state unknown (pc02).
+- Nothing recorded: current state unknown, and no lane is recorded.
+
+## underway[] of the payload that primary composed
+{"id":"alias-task","lane":"claude/sonnet"}
+{"id":"blank-task","lane":null}
+{"id":"claude-task","lane":"claude/sonnet-5-5"}
+{"id":"codex-task","lane":"codex/gpt-5.5"}
+{"id":"default-task","lane":"codex"}
+{"id":"nomodel-task","lane":"claude"}
+{"id":"ocgo-task","lane":"opencode-go/deepseek-v4.1-flash"}
+{"id":"pc02-task","lane":"pc02"}
+{"id":"mate/kid-claude","lane":"claude/opus-5-5"}
+{"id":"mate/kid-pc02","lane":"pc02"}
