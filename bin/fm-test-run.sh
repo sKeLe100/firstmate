@@ -1204,7 +1204,7 @@ tests/fm-roundtable-coverage.test.sh 1168
 tests/fm-roundtable-factsheet.test.sh 988
 tests/fm-routing-ledger-metrics.test.sh 15993
 tests/fm-rovo-harness.test.sh 22779
-tests/fm-rovo-signals-live-e2e.test.sh 291
+tests/fm-rovo-signals-live-e2e.test.sh 605
 tests/fm-secondmate-harness.test.sh 188187
 tests/fm-secondmate-busy-contract-live-e2e.test.sh 90000
 tests/fm-secondmate-lifecycle-e2e.test.sh 15905
