@@ -19,9 +19,10 @@
 # power_supply, and fake getconf (64 cores, so this host's own load never binds)
 # and df (a fixed free disk); the spawn path, the watcher, the lock, and the
 # backlog are real. One case drives the io gate on purpose by injecting a high
-# io stall into the pressure fixture. The idle-reclaim case keeps the real
-# process table and real memory, since it judges real workers and never depends
-# on room. Only the opt-in live case reads this host's real memory for admission.
+# io stall into the pressure fixture; it needs a readable /proc/loadavg and
+# otherwise reports a skip line. The idle-reclaim case keeps the real process
+# table and real memory, since it judges real workers and never depends on room.
+# Only the opt-in live case reads this host's real memory for admission.
 #
 # Opt-in live cases (FM_TEST_LANE_LIVE_LOAD=1, or FM_LIVE=1) use only real
 # probes: they load this host's CPU with niced busy loops (and optionally a
