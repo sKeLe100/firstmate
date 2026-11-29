@@ -1,0 +1,438 @@
+$ fm-tasks-axi.sh hold pc02-paused --reason paused by captain: PC02 testing, see notes v2 --kind captain
+ok: hold pc02-paused -> held (captain)
+task:
+  id: pc02-paused
+  title: Paused PC02 testing
+  state: queued
+  blocked: yes
+  blocked_by: live-blocker
+  held: yes
+  hold_reason: "paused by captain: PC02 testing, see notes v2"
+  hold_kind: captain
+  hold_until: "-"
+  kind: task
+  repo: firstmate
+  priority: "-"
+  created: 2026-11-29
+  closed: "-"
+  deps: "blocked-by:live-blocker"
+  links: none
+  body: "line one\n\nsecond paragraph"
+help[2]:
+  - Run `tasks-axi unhold pc02-paused` to resume dispatch
+  - Run `tasks-axi ready --include-held` to review paused work
+[exit 0]
+$ fm-tasks-axi.sh hold idle-idea --reason long idle, parked --kind parked
+ok: hold idle-idea -> held (parked)
+task:
+  id: idle-idea
+  title: Long idle idea
+  state: queued
+  blocked: no
+  blocked_by: none
+  held: yes
+  hold_reason: "long idle, parked"
+  hold_kind: parked
+  hold_until: "-"
+  kind: task
+  repo: firstmate
+  priority: "-"
+  created: 2026-11-29
+  closed: "-"
+  deps: none
+  links: none
+  body: ""
+help[2]:
+  - Run `tasks-axi unhold idle-idea` to resume dispatch
+  - Run `tasks-axi ready --include-held` to review paused work
+[exit 0]
+=== S1 round trip: live backlog before
+# Backlog
+
+## In flight
+
+## Queued
+- [ ] live-blocker - Stays live (repo: firstmate) (since 2026-11-29)
+
+- [ ] pc02-paused - Paused PC02 testing blocked-by: live-blocker (repo: firstmate) (since 2026-11-29) (hold: paused by captain: PC02 testing, see notes v2) (hold-kind: captain)
+  line one
+
+  second paragraph
+- [ ] idle-idea - Long idle idea (repo: firstmate) (since 2026-11-29) (hold: long idle, parked) (hold-kind: parked)
+- [ ] dependent-d - Depends on idle idea blocked-by: idle-idea (repo: firstmate) (since 2026-11-29)
+## Done
+$ fm-tasks-axi.sh show pc02-paused --full
+task:
+  id: pc02-paused
+  title: Paused PC02 testing
+  state: queued
+  blocked: yes
+  blocked_by: live-blocker
+  held: yes
+  hold_reason: "paused by captain: PC02 testing, see notes v2"
+  hold_kind: captain
+  hold_until: "-"
+  kind: task
+  repo: firstmate
+  priority: "-"
+  created: 2026-11-29
+  closed: "-"
+  deps: "blocked-by:live-blocker"
+  links: none
+  body: "line one\n\nsecond paragraph"
+help[2]:
+  - Run `tasks-axi unblock pc02-paused --by <other>` to clear a blocker
+  - Run `tasks-axi start pc02-paused` to move it to in flight
+[exit 0]
+$ fm-tasks-axi.sh archive pc02-paused
+archived 1 item(s) via /tmp/fm-arch-live.fSxyX0/home/data/backlog-archive.md: pc02-paused
+  live backlog: /tmp/fm-arch-live.fSxyX0/home/data/backlog.md
+[exit 0]
+--- live
+# Backlog
+
+## In flight
+
+## Queued
+- [ ] live-blocker - Stays live (repo: firstmate) (since 2026-11-29)
+
+- [ ] idle-idea - Long idle idea (repo: firstmate) (since 2026-11-29) (hold: long idle, parked) (hold-kind: parked)
+- [ ] dependent-d - Depends on idle idea blocked-by: idle-idea (repo: firstmate) (since 2026-11-29)
+## Done
+--- archive
+# Backlog
+
+## In flight
+
+## Queued
+- [ ] pc02-paused - Paused PC02 testing blocked-by: live-blocker (repo: firstmate) (since 2026-11-29) (hold: paused by captain: PC02 testing, see notes v2) (hold-kind: captain)
+  line one
+
+  second paragraph
+
+## Done
+-rw-r--r-- 1 sean_ sean_ 252 Nov 29 08:32 /tmp/fm-arch-live.fSxyX0/home/data/backlog-archive.md
+-rw-r--r-- 1 sean_ sean_ 329 Nov 29 08:32 /tmp/fm-arch-live.fSxyX0/home/data/backlog.md
+$ fm-tasks-axi.sh list
+count: 3
+tasks[3]{id,state,kind,repo,title}:
+  live-blocker,queued,task,firstmate,Stays live
+  idle-idea,queued,task,firstmate,Long idle idea
+  dependent-d,queued,task,firstmate,Depends on idle idea
+help[2]:
+  - Run `tasks-axi show <id>` for full notes on a task
+  - Run `tasks-axi ready` to see unblocked queued work
+[exit 0]
+$ fm-tasks-axi.sh archived
+count: 1
+tasks[1]{id,state,kind,repo,title}:
+  pc02-paused,queued,task,firstmate,Paused PC02 testing
+help[2]:
+  - Run `tasks-axi show <id> --file=/tmp/fm-arch-live.fSxyX0/home/data/backlog-archive.md` for full notes on a task
+  - Run `tasks-axi ready --file=/tmp/fm-arch-live.fSxyX0/home/data/backlog-archive.md` to see unblocked queued work
+[exit 0]
+$ fm-tasks-axi.sh ready
+count: 1
+ready[1]{id,state,kind,repo,title}:
+  live-blocker,queued,task,firstmate,Stays live
+ready_public_followups: 0 delivery-ready obligations
+help[1]:
+  - Run `tasks-axi start <id>` to dispatch one of these
+[exit 0]
+$ fm-tasks-axi.sh show pc02-paused
+error: "Task \"pc02-paused\" not found in this backlog"
+code: NOT_FOUND
+help[1]: Run `tasks-axi list` to see existing tasks
+[exit 1]
+--- archived show
+task:
+  id: pc02-paused
+  title: Paused PC02 testing
+  state: queued
+  blocked: no
+  blocked_by: none
+  held: yes
+  hold_reason: "paused by captain: PC02 testing, see notes v2"
+  hold_kind: captain
+  hold_until: "-"
+  kind: task
+  repo: firstmate
+  priority: "-"
+  created: 2026-11-29
+  closed: "-"
+  deps: "blocked-by:live-blocker"
+  links: none
+  body: "line one\n\nsecond paragraph"
+$ fm-tasks-axi.sh unarchive pc02-paused
+unarchived 1 item(s) via /tmp/fm-arch-live.fSxyX0/home/data/backlog-archive.md: pc02-paused
+  live backlog: /tmp/fm-arch-live.fSxyX0/home/data/backlog.md
+[exit 0]
+$ fm-tasks-axi.sh show pc02-paused --full
+task:
+  id: pc02-paused
+  title: Paused PC02 testing
+  state: queued
+  blocked: yes
+  blocked_by: live-blocker
+  held: yes
+  hold_reason: "paused by captain: PC02 testing, see notes v2"
+  hold_kind: captain
+  hold_until: "-"
+  kind: task
+  repo: firstmate
+  priority: "-"
+  created: 2026-11-29
+  closed: "-"
+  deps: "blocked-by:live-blocker"
+  links: none
+  body: "line one\n\nsecond paragraph"
+help[2]:
+  - Run `tasks-axi unblock pc02-paused --by <other>` to clear a blocker
+  - Run `tasks-axi start pc02-paused` to move it to in flight
+[exit 0]
+show identical: yes
+--- item block diff, orig vs restored (ordering may differ)
+7a8,9
+> - [ ] idle-idea - Long idle idea (repo: firstmate) (since 2026-11-29) (hold: long idle, parked) (hold-kind: parked)
+> - [ ] dependent-d - Depends on idle idea blocked-by: idle-idea (repo: firstmate) (since 2026-11-29)
+12,13d13
+< - [ ] idle-idea - Long idle idea (repo: firstmate) (since 2026-11-29) (hold: long idle, parked) (hold-kind: parked)
+< - [ ] dependent-d - Depends on idle idea blocked-by: idle-idea (repo: firstmate) (since 2026-11-29)
+block bytes identical (trailing blank excluded): yes
+=== S2 dependency guard
+$ fm-tasks-axi.sh archive idle-idea
+fm-backlog-archive: refusing idle-idea: live task dependent-d still has a trailing blocked-by edge to it; archive the dependent too
+fm-backlog-archive: nothing was moved
+[exit 2]
+unchanged: yes
+$ fm-tasks-axi.sh archive idle-idea dependent-d
+archived 2 item(s) via /tmp/fm-arch-live.fSxyX0/home/data/backlog-archive.md: idle-idea dependent-d
+  live backlog: /tmp/fm-arch-live.fSxyX0/home/data/backlog.md
+[exit 0]
+$ fm-tasks-axi.sh archived
+count: 2
+tasks[2]{id,state,kind,repo,title}:
+  idle-idea,queued,task,firstmate,Long idle idea
+  dependent-d,queued,task,firstmate,Depends on idle idea
+help[2]:
+  - Run `tasks-axi show <id> --file=/tmp/fm-arch-live.fSxyX0/home/data/backlog-archive.md` for full notes on a task
+  - Run `tasks-axi ready --file=/tmp/fm-arch-live.fSxyX0/home/data/backlog-archive.md` to see unblocked queued work
+[exit 0]
+=== S3 unarchive with parked blocker
+$ fm-tasks-axi.sh unarchive dependent-d
+fm-backlog-archive: refusing dependent-d: its trailing blocked-by target idle-idea is still parked; unarchive both together
+fm-backlog-archive: nothing was moved
+[exit 2]
+unchanged: yes
+$ fm-tasks-axi.sh unarchive dependent-d idle-idea
+unarchived 2 item(s) via /tmp/fm-arch-live.fSxyX0/home/data/backlog-archive.md: dependent-d idle-idea
+  live backlog: /tmp/fm-arch-live.fSxyX0/home/data/backlog.md
+[exit 0]
+$ fm-tasks-axi.sh show dependent-d
+task:
+  id: dependent-d
+  title: Depends on idle idea
+  state: queued
+  blocked: yes
+  blocked_by: idle-idea
+  held: no
+  hold_reason: "-"
+  hold_kind: "-"
+  hold_until: "-"
+  kind: task
+  repo: firstmate
+  priority: "-"
+  created: 2026-11-29
+  closed: "-"
+  deps: "blocked-by:idle-idea"
+  links: none
+  body: ""
+help[2]:
+  - Run `tasks-axi unblock dependent-d --by <other>` to clear a blocker
+  - Run `tasks-axi start dependent-d` to move it to in flight
+[exit 0]
+$ fm-tasks-axi.sh show idle-idea
+task:
+  id: idle-idea
+  title: Long idle idea
+  state: queued
+  blocked: no
+  blocked_by: none
+  held: yes
+  hold_reason: "long idle, parked"
+  hold_kind: parked
+  hold_until: "-"
+  kind: task
+  repo: firstmate
+  priority: "-"
+  created: 2026-11-29
+  closed: "-"
+  deps: none
+  links: none
+  body: ""
+[exit 0]
+=== S4 non-blocking edges / pruned blocker
+$ fm-tasks-axi.sh add src-s Source
+ok: added src-s -> Queued
+task:
+  id: src-s
+  title: Source
+  state: queued
+  blocked: no
+  blocked_by: none
+  held: no
+  hold_reason: "-"
+  hold_kind: "-"
+  hold_until: "-"
+  kind: task
+  repo: "-"
+  priority: "-"
+  created: 2026-11-29
+  closed: "-"
+  deps: none
+  links: none
+  body: ""
+help[2]:
+  - Run `tasks-axi start src-s` to move it to in flight
+  - Run `tasks-axi block src-s --by <other>` to record a dependency
+[exit 0]
+$ fm-tasks-axi.sh add child-c Found from src; prose mentions blocked-by: src-s in title
+ok: added child-c -> Queued
+task:
+  id: child-c
+  title: "Found from src; prose mentions blocked-by: src-s in title"
+  state: queued
+  blocked: no
+  blocked_by: none
+  held: no
+  hold_reason: "-"
+  hold_kind: "-"
+  hold_until: "-"
+  kind: task
+  repo: "-"
+  priority: "-"
+  created: 2026-11-29
+  closed: "-"
+  deps: none
+  links: none
+  body: ""
+help[2]:
+  - Run `tasks-axi start child-c` to move it to in flight
+  - Run `tasks-axi block child-c --by <other>` to record a dependency
+[exit 0]
+- [ ] child-c - Found from src; prose mentions blocked-by: src-s in title (since 2026-11-29) discovered-from: src-s
+$ fm-tasks-axi.sh show child-c
+task:
+  id: child-c
+  title: "Found from src; prose mentions blocked-by: src-s in title"
+  state: queued
+  blocked: no
+  blocked_by: none
+  held: no
+  hold_reason: "-"
+  hold_kind: "-"
+  hold_until: "-"
+  kind: task
+  repo: "-"
+  priority: "-"
+  created: 2026-11-29
+  closed: "-"
+  deps: "discovered-from:src-s"
+  links: none
+  body: ""
+[exit 0]
+$ fm-tasks-axi.sh archive src-s
+archived 1 item(s) via /tmp/fm-arch-live.fSxyX0/home/data/backlog-archive.md: src-s
+  live backlog: /tmp/fm-arch-live.fSxyX0/home/data/backlog.md
+[exit 0]
+$ fm-tasks-axi.sh unarchive src-s
+unarchived 1 item(s) via /tmp/fm-arch-live.fSxyX0/home/data/backlog-archive.md: src-s
+  live backlog: /tmp/fm-arch-live.fSxyX0/home/data/backlog.md
+[exit 0]
+$ fm-tasks-axi.sh add gone-g Will finish
+ok: added gone-g -> Queued
+task:
+  id: gone-g
+  title: Will finish
+  state: queued
+  blocked: no
+  blocked_by: none
+  held: no
+  hold_reason: "-"
+  hold_kind: "-"
+  hold_until: "-"
+  kind: task
+  repo: "-"
+  priority: "-"
+  created: 2026-11-29
+  closed: "-"
+  deps: none
+  links: none
+  body: ""
+help[2]:
+  - Run `tasks-axi start gone-g` to move it to in flight
+  - Run `tasks-axi block gone-g --by <other>` to record a dependency
+[exit 0]
+$ fm-tasks-axi.sh add waits-w Waits
+ok: added waits-w -> Queued
+task:
+  id: waits-w
+  title: Waits
+  state: queued
+  blocked: no
+  blocked_by: none
+  held: no
+  hold_reason: "-"
+  hold_kind: "-"
+  hold_until: "-"
+  kind: task
+  repo: "-"
+  priority: "-"
+  created: 2026-11-29
+  closed: "-"
+  deps: none
+  links: none
+  body: ""
+help[2]:
+  - Run `tasks-axi start waits-w` to move it to in flight
+  - Run `tasks-axi block waits-w --by <other>` to record a dependency
+[exit 0]
+$ fm-tasks-axi.sh block waits-w --by gone-g
+ok: block waits-w -> blocked-by gone-g
+help[2]:
+  - Run `tasks-axi unblock waits-w --by <other>` to clear it
+  - Run `tasks-axi ready` to see what is still dispatchable
+[exit 0]
+$ fm-tasks-axi.sh archive waits-w
+archived 1 item(s) via /tmp/fm-arch-live.fSxyX0/home/data/backlog-archive.md: waits-w
+  live backlog: /tmp/fm-arch-live.fSxyX0/home/data/backlog.md
+[exit 0]
+$ fm-tasks-axi.sh done gone-g
+ok: done gone-g -> Done
+help[1]:
+  - Run `tasks-axi ready` to dispatch work unblocked by this
+[exit 0]
+$ fm-tasks-axi.sh unarchive waits-w
+unarchived 1 item(s) via /tmp/fm-arch-live.fSxyX0/home/data/backlog-archive.md: waits-w
+  live backlog: /tmp/fm-arch-live.fSxyX0/home/data/backlog.md
+[exit 0]
+$ fm-tasks-axi.sh show waits-w
+task:
+  id: waits-w
+  title: Waits
+  state: queued
+  blocked: no
+  blocked_by: none
+  held: no
+  hold_reason: "-"
+  hold_kind: "-"
+  hold_until: "-"
+  kind: task
+  repo: "-"
+  priority: "-"
+  created: 2026-11-29
+  closed: "-"
+  deps: "blocked-by:gone-g"
+  links: none
+  body: ""
+[exit 0]

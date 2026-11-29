@@ -1,0 +1,56 @@
+=== S5b refusals: In flight (including 'In Flight' heading variant) and owed public reply
+# Backlog
+
+## In flight
+- [ ] flying - Running (since 2026-11-29)
+
+## Queued
+- [ ] good - Good (since 2026-11-29)
+
+- [ ] owed - owed reply (kind: public-followup) (since 2026-11-29)
+  <!-- tasks-axi:public-followup/v1:eyJkZWxpdmVyeSI6eyJhdHRlbXB0X2NvdW50IjowLCJkZWxpdmVyeV9rZXkiOiJmZDFfcHA0U2cwRzFDQV9pOGNpV0NIajJkVWJndWo3QUJQc1AiLCJsYXN0X2Vycm9yIjpudWxsLCJsYXN0X2Vycm9yX2NvZGUiOm51bGwsIm5leHRfYXR0ZW1wdF9hdCI6bnVsbCwicGF5bG9hZF9kaWdlc3QiOm51bGwsInJlY2VpcHQiOm51bGwsInN0YXRlIjoiaW50ZW50Iiwid2FpdmVyIjpudWxsfSwiZXhwZWN0ZWRfZmluYWwiOnsiY29tcGxldGlvbl9wb2xpY3kiOiJhbGwtcmVxdWlyZWQiLCJwcm9qZWN0IjoiZmlyc3RtYXRlIiwicmVxdWlyZWRfZGVsaXZlcmFibGVzIjpbInByX3VybCJdLCJ0eXBlIjoicHItbWVyZ2VkIn0sImxpbmVhZ2UiOnsicHJlZGVjZXNzb3Jfb2JsaWdhdGlvbl9pZCI6bnVsbCwic3VjY2Vzc29yX29ibGlnYXRpb25faWQiOm51bGx9LCJvYmxpZ2F0aW9uX2V4cGlyZXNfYXQiOiIyMDk5LTAyLTAxVDAwOjAwOjAwWiIsInB1cnBvc2UiOiJwcm9taXNlZC1maW5hbCIsInJlcXVlc3QiOnsiY29udGV4dF9iaW5kaW5nIjp7InZhbHVlIjoiY3R4MV9yZXEtcjEiLCJ2ZXJzaW9uIjoiY3R4MSJ9LCJmb2xsb3d1cF9leHBpcmVzX2F0IjoiMjA5OS0wMS0wMVQwMDowMDowMFoiLCJwbGF0Zm9ybSI6ImRpc2NvcmQiLCJwdWJsaWNfc2FmZV9zdW1tYXJ5Ijoib3dlZCByZXBseSIsInJlY2VpdmVkX2F0IjoiMjAyNi0xMC0wMVQxMDowMDowMFoiLCJyZXF1ZXN0X2lkIjoicmVxLXIxIiwicmVzZXJ2YXRpb25fZXhwaXJlc19hdCI6IjIwOTktMDEtMDFUMDA6MDA6MDBaIn0sInJldmlzaW9uIjoxLCJzY2hlbWFfdmVyc2lvbiI6MSwid29ya19yZWxhdGlvbnMiOltdfQ -->
+## Done
+$ fm-tasks-axi.sh archive good flying
+fm-backlog-archive: refusing In flight items or items with a task record: flying
+fm-backlog-archive: nothing was moved
+[exit 2]
+CHECK PASS: refused, both files unchanged
+$ fm-tasks-axi.sh archive good flying
+fm-backlog-archive: refusing In flight items or items with a task record: flying
+fm-backlog-archive: nothing was moved
+[exit 2]
+CHECK PASS: refused, both files unchanged
+$ fm-tasks-axi.sh archive good owed
+fm-backlog-archive: refusing active public-followup obligations: owed; record a posted receipt or Captain-approved waiver first
+fm-backlog-archive: nothing was moved
+[exit 2]
+CHECK PASS: refused, both files unchanged
+ok: public-followup waive owed -> waived (revision 2)
+public_followup:
+  id: owed
+  state: done
+  delivery_state: waived
+  revision: 2
+  relations: 0
+task:
+  id: owed
+  title: owed reply
+  state: done
+  blocked: no
+  blocked_by: none
+  held: no
+  hold_reason: "-"
+  hold_kind: "-"
+  hold_until: "-"
+  kind: public-followup
+  repo: "-"
+  priority: "-"
+  created: "-"
+  closed: 2026-11-29
+  deps: none
+  links: none
+  body: ""
+$ fm-tasks-axi.sh archive owed
+fm-backlog-archive: refusing Done (historical) items: owed; Done history belongs to tasks-axi's configured Done archive
+fm-backlog-archive: nothing was moved
+[exit 2]

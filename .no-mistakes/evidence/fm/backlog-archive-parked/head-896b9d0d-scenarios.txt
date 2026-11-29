@@ -1,0 +1,259 @@
+=== S1 round trip: holds, reasons, body, blocked-by
+--- live before
+# Backlog
+
+## In flight
+
+## Queued
+- [ ] live-blocker - Stays live (since 2026-11-29)
+
+- [ ] other - Other live (since 2026-11-29)
+- [ ] pc02-paused - Paused PC02 testing blocked-by: live-blocker (since 2026-11-29) (hold: paused by captain: PC02 testing, v2) (hold-kind: captain)
+  line one
+
+    ## Intent
+  - [ ] not-a-task
+  last
+- [ ] idle-idea - Long idle idea (since 2026-11-29) (hold: long idle, revisit) (hold-kind: parked) (hold-until: 2027-03-01)
+## Done
+$ fm-tasks-axi.sh archive pc02-paused idle-idea
+archived 2 item(s) via <tmp>/rt/data/backlog-archive.md: pc02-paused idle-idea
+  live backlog: <tmp>/rt/data/backlog.md
+[exit 0]
+--- live
+# Backlog
+
+## In flight
+
+## Queued
+- [ ] live-blocker - Stays live (since 2026-11-29)
+
+- [ ] other - Other live (since 2026-11-29)
+## Done
+--- archive
+# Backlog
+
+## In flight
+
+## Queued
+- [ ] pc02-paused - Paused PC02 testing blocked-by: live-blocker (since 2026-11-29) (hold: paused by captain: PC02 testing, v2) (hold-kind: captain)
+  line one
+
+    ## Intent
+  - [ ] not-a-task
+  last
+- [ ] idle-idea - Long idle idea (since 2026-11-29) (hold: long idle, revisit) (hold-kind: parked) (hold-until: 2027-03-01)
+
+## Done
+$ fm-tasks-axi.sh archived
+count: 2
+tasks[2]{id,state,kind,repo,title}:
+  pc02-paused,queued,task,"-",Paused PC02 testing
+  idle-idea,queued,task,"-",Long idle idea
+help[2]:
+  - Run `tasks-axi show <id> --file=<tmp>/rt/data/backlog-archive.md` for full notes on a task
+  - Run `tasks-axi ready --file=<tmp>/rt/data/backlog-archive.md` to see unblocked queued work
+[exit 0]
+$ fm-tasks-axi.sh list
+count: 2
+tasks[2]{id,state,kind,repo,title}:
+  live-blocker,queued,task,"-",Stays live
+  other,queued,task,"-",Other live
+help[2]:
+  - Run `tasks-axi show <id>` for full notes on a task
+  - Run `tasks-axi ready` to see unblocked queued work
+[exit 0]
+$ fm-tasks-axi.sh ready
+count: 2
+ready[2]{id,state,kind,repo,title}:
+  live-blocker,queued,task,"-",Stays live
+  other,queued,task,"-",Other live
+ready_public_followups: 0 delivery-ready obligations
+help[1]:
+  - Run `tasks-axi start <id>` to dispatch one of these
+[exit 0]
+$ fm-tasks-axi.sh show pc02-paused --file /tmp/fm-arch-drv.osHOgT/rt/data/backlog-archive.md --full
+fm-tasks-axi: this command always addresses this home's backlog at <tmp>/rt/data; drop --file, or run tasks-axi directly for another backlog
+[exit 2]
+CHECK PASS: parked row gone from live
+$ fm-tasks-axi.sh unarchive pc02-paused idle-idea
+unarchived 2 item(s) via <tmp>/rt/data/backlog-archive.md: pc02-paused idle-idea
+  live backlog: <tmp>/rt/data/backlog.md
+[exit 0]
+CHECK PASS: live backlog byte-identical after round trip
+CHECK PASS: tasks-axi show identical (hold, reason, kind, until, deps, body)
+CHECK PASS: three more cycles: no drift in either file
+CHECK PASS: no temp/lock files left
+=== S2 live queue churns while parked; blocker finished and pruned
+$ fm-tasks-axi.sh unarchive pc02-paused
+unarchived 1 item(s) via <tmp>/rt/data/backlog-archive.md: pc02-paused
+  live backlog: <tmp>/rt/data/backlog.md
+[exit 0]
+$ fm-tasks-axi.sh show pc02-paused --full
+task:
+  id: pc02-paused
+  title: Paused PC02 testing
+  state: queued
+  blocked: no
+  blocked_by: none
+  held: yes
+  hold_reason: "paused by captain: PC02 testing, v2"
+  hold_kind: captain
+  hold_until: "-"
+  kind: task
+  repo: "-"
+  priority: "-"
+  created: 2026-11-29
+  closed: "-"
+  deps: "blocked-by:live-blocker"
+  links: none
+  body: "line one\n\n  ## Intent\n- [ ] not-a-task\nlast"
+[exit 0]
+=== S3 parked chain: dependent cannot return alone
+$ fm-tasks-axi.sh archive base
+fm-backlog-archive: refusing base: live task dep still has a trailing blocked-by edge to it; archive the dependent too
+fm-backlog-archive: nothing was moved
+[exit 2]
+CHECK PASS: refused, both files unchanged
+$ fm-tasks-axi.sh archive base dep
+archived 2 item(s) via <tmp>/chain/data/backlog-archive.md: base dep
+  live backlog: <tmp>/chain/data/backlog.md
+[exit 0]
+$ fm-tasks-axi.sh unarchive dep
+fm-backlog-archive: refusing dep: its trailing blocked-by target base is still parked; unarchive both together
+fm-backlog-archive: nothing was moved
+[exit 2]
+CHECK PASS: refused, both files unchanged
+$ fm-tasks-axi.sh unarchive base
+unarchived 1 item(s) via <tmp>/chain/data/backlog-archive.md: base
+  live backlog: <tmp>/chain/data/backlog.md
+[exit 0]
+$ fm-tasks-axi.sh unarchive dep
+unarchived 1 item(s) via <tmp>/chain/data/backlog-archive.md: dep
+  live backlog: <tmp>/chain/data/backlog.md
+[exit 0]
+$ fm-tasks-axi.sh show dep
+task:
+  id: dep
+  title: Dependent
+  state: queued
+  blocked: yes
+  blocked_by: base
+  held: no
+  hold_reason: "-"
+  hold_kind: "-"
+  hold_until: "-"
+  kind: task
+  repo: "-"
+  priority: "-"
+  created: 2026-11-29
+  closed: "-"
+  deps: "blocked-by:base"
+  links: none
+  body: ""
+help[2]:
+  - Run `tasks-axi unblock dep --by <other>` to clear a blocker
+  - Run `tasks-axi start dep` to move it to in flight
+[exit 0]
+=== S4 non-blocking edges / prose do not refuse
+$ fm-tasks-axi.sh archive old
+archived 1 item(s) via <tmp>/edges/data/backlog-archive.md: old
+  live backlog: <tmp>/edges/data/backlog.md
+[exit 0]
+=== S5 refusals
+SETUP FAIL: add flying Running --start
+SETUP FAIL: add owed Owes reply --kind public-followup
+error: "Task \"owed\" not found in this backlog"
+code: NOT_FOUND
+help[1]: Run `tasks-axi list` to see existing tasks
+$ fm-tasks-axi.sh archive good flying
+fm-backlog-archive: no item matched these ids in <tmp>/ref/data/backlog.md: flying
+fm-backlog-archive: nothing was moved
+[exit 2]
+CHECK PASS: refused, both files unchanged
+$ fm-tasks-axi.sh archive good metad
+fm-backlog-archive: refusing In flight items or items with a task record: metad
+fm-backlog-archive: nothing was moved
+[exit 2]
+CHECK PASS: refused, both files unchanged
+$ fm-tasks-axi.sh archive good fin
+fm-backlog-archive: refusing Done (historical) items: fin; Done history belongs to tasks-axi's configured Done archive
+fm-backlog-archive: nothing was moved
+[exit 2]
+CHECK PASS: refused, both files unchanged
+$ fm-tasks-axi.sh archive good nope
+fm-backlog-archive: no item matched these ids in <tmp>/ref/data/backlog.md: nope
+fm-backlog-archive: nothing was moved
+[exit 2]
+CHECK PASS: refused, both files unchanged
+$ fm-tasks-axi.sh archive good ../x
+fm-backlog-archive: unsafe task id '../x'
+[exit 2]
+CHECK PASS: refused, both files unchanged
+$ fm-tasks-axi.sh unarchive good
+fm-backlog-archive: already in <tmp>/ref/data/backlog.md: good
+fm-backlog-archive: nothing was moved
+[exit 2]
+CHECK PASS: refused, both files unchanged
+$ fm-tasks-axi.sh archive good flying
+fm-backlog-archive: no item matched these ids in <tmp>/ref/data/backlog.md: flying
+fm-backlog-archive: nothing was moved
+[exit 2]
+CHECK PASS: refused, both files unchanged
+$ fm-tasks-axi.sh archive good fin
+fm-backlog-archive: refusing Done (historical) items: fin; Done history belongs to tasks-axi's configured Done archive
+fm-backlog-archive: nothing was moved
+[exit 2]
+CHECK PASS: refused, both files unchanged
+$ fm-tasks-axi.sh archive bad
+fm-backlog-archive: refusing bad: non-2-space continuation line:  one space
+fm-backlog-archive: nothing was moved
+[exit 2]
+CHECK PASS: refused, both files unchanged
+=== S6 CRLF body with blank paragraph; mode preserved
+$ fm-tasks-axi.sh archive park
+archived 1 item(s) via <tmp>/crlf/data/backlog-archive.md: park
+  live backlog: <tmp>/crlf/data/backlog.md
+[exit 0]
+CHECK PASS: whole body moved
+$ fm-tasks-axi.sh unarchive park
+unarchived 1 item(s) via <tmp>/crlf/data/backlog-archive.md: park
+  live backlog: <tmp>/crlf/data/backlog.md
+[exit 0]
+CHECK PASS: CRLF round trip byte-identical
+CHECK PASS: mode 640 kept
+=== S7 locks, concurrency, injected failures
+$ fm-tasks-axi.sh archive p1
+fm-backlog-archive: backlog is locked by another process: <tmp>/lk/data/backlog.md.lock
+[exit 2]
+CHECK PASS: refused, both files unchanged
+CHECK PASS: foreign lock left in place
+archived 1 item(s) via <tmp>/lk/data/backlog-archive.md: park1
+archived 1 item(s) via <tmp>/lk/data/backlog-archive.md: park2
+archived 1 item(s) via <tmp>/lk/data/backlog-archive.md: park3
+archived 1 item(s) via <tmp>/lk/data/backlog-archive.md: park4
+archived 1 item(s) via <tmp>/lk/data/backlog-archive.md: park5
+archived 1 item(s) via <tmp>/lk/data/backlog-archive.md: park6
+CHECK PASS: concurrent tasks-axi add vs archive: 15 adds ok, none lost, each parked id exactly once
+(injected: tasks-axi show fails)
+$ fm-tasks-axi.sh archive p1
+fm-backlog-archive: read-back failed; restoring both files
+[exit 2]
+CHECK PASS: refused, both files unchanged
+(injected: second rename fails)
+$ fm-tasks-axi.sh archive p1
+fm-backlog-archive: cannot replace <tmp>/lk/data/backlog.md
+[exit 2]
+CHECK PASS: refused, both files unchanged
+backlog-archive.md
+backlog.md
+=== S8 captain-hold marks survive pruning while parked
+mark set exit 0
+m1	held-since	2026-10-01T00:00:00Z
+m2	held-since	2026-11-01T00:00:00Z
+CHECK PASS: m1 held-since kept through park/restore
+=== S9 record export includes the parked archive
+[exit 0]
+<tmp>/export-root/live/data/backlog-archive.md
+<tmp>/export-root/live/data/backlog.md
+CHECK PASS: exported archive matches source

@@ -1,0 +1,218 @@
+=== S5 refusals: In Flight heading variant, task record, Done (recent), owed public reply, absent, duplicate dest
+$ fm-tasks-axi.sh archive ok-o1 run-f1
+fm-backlog-archive: refusing In flight items or items with a task record: run-f1
+fm-backlog-archive: nothing was moved
+[exit 2]
+unchanged: yes
+$ fm-tasks-axi.sh archive ok-o1 meta-m1
+fm-backlog-archive: refusing In flight items or items with a task record: meta-m1
+fm-backlog-archive: nothing was moved
+[exit 2]
+unchanged: yes
+$ fm-tasks-axi.sh archive ok-o1 fin-d1
+fm-backlog-archive: refusing Done (historical) items: fin-d1; Done history belongs to tasks-axi's configured Done archive
+fm-backlog-archive: nothing was moved
+[exit 2]
+unchanged: yes
+$ fm-tasks-axi.sh archive ok-o1 owed-f1
+fm-backlog-archive: refusing active public-followup obligations: owed-f1; record a posted receipt or Captain-approved waiver first
+fm-backlog-archive: nothing was moved
+[exit 2]
+unchanged: yes
+$ fm-tasks-axi.sh archive ok-o1 nope-x
+fm-backlog-archive: no item matched these ids in /tmp/fm-arch-live.fSxyX0/ref/data/backlog.md: nope-x
+fm-backlog-archive: nothing was moved
+[exit 2]
+unchanged: yes
+$ fm-tasks-axi.sh archive ../etc
+fm-backlog-archive: unsafe task id '../etc'
+[exit 2]
+$ fm-tasks-axi.sh unarchive ok-o1
+fm-backlog-archive: already in /tmp/fm-arch-live.fSxyX0/ref/data/backlog.md: ok-o1
+fm-backlog-archive: nothing was moved
+[exit 2]
+unchanged: yes
+--- waived obligation may be parked
+waive=0
+$ fm-tasks-axi.sh archive owed-f1
+fm-backlog-archive: refusing Done (historical) items: owed-f1; Done history belongs to tasks-axi's configured Done archive
+fm-backlog-archive: nothing was moved
+[exit 2]
+=== S6 locks, symlink, noncanonical body
+$ fm-tasks-axi.sh archive p1
+fm-backlog-archive: backlog is locked by another process: /tmp/fm-arch-live.fSxyX0/lk/data/backlog.md.lock
+[exit 2]
+unchanged: yes
+$ fm-tasks-axi.sh archive p1
+fm-backlog-archive: backlog lock looks stale: /tmp/fm-arch-live.fSxyX0/lk/data/backlog.md.lock
+[exit 2]
+unchanged: yes
+foreign lock kept: other
+$ fm-tasks-axi.sh archive bad
+fm-backlog-archive: refusing bad: non-2-space continuation line:  one space
+fm-backlog-archive: nothing was moved
+[exit 2]
+unchanged: yes
+$ fm-tasks-axi.sh archive p1
+fm-backlog-archive: /tmp/fm-arch-live.fSxyX0/lk/data/backlog-archive.md is a symlink; make it this home's real file
+[exit 2]
+unchanged: yes
+.
+..
+backlog.md
+=== S7 CRLF with blank paragraph, modes
+$ fm-tasks-axi.sh archive park-p2
+archived 1 item(s) via /tmp/fm-arch-live.fSxyX0/crlf/data/backlog-archive.md: park-p2
+  live backlog: /tmp/fm-arch-live.fSxyX0/crlf/data/backlog.md
+[exit 0]
+--- live
+# Backlog^M$
+^M$
+## Queued^M$
+- [ ] keep-k1 - kept^M$
+^M$
+## Done^M$
+--- archive
+# Backlog$
+$
+## In flight$
+$
+## Queued$
+- [ ] park-p2 - parked^M$
+  para one^M$
+^M$
+  para two^M$
+$
+## Done$
+$ fm-tasks-axi.sh unarchive park-p2
+unarchived 1 item(s) via /tmp/fm-arch-live.fSxyX0/crlf/data/backlog-archive.md: park-p2
+  live backlog: /tmp/fm-arch-live.fSxyX0/crlf/data/backlog.md
+[exit 0]
+round trip bytes identical: yes
+640 /tmp/fm-arch-live.fSxyX0/crlf/data/backlog.md
+644 /tmp/fm-arch-live.fSxyX0/crlf/data/backlog-archive.md
+=== S8 held-since / deferred-since marks survive while parked
+$ fm-tasks-axi.sh add call-c1 Captain call
+ok: added call-c1 -> Queued
+task:
+  id: call-c1
+  title: Captain call
+  state: queued
+  blocked: no
+  blocked_by: none
+  held: no
+  hold_reason: "-"
+  hold_kind: "-"
+  hold_until: "-"
+  kind: task
+  repo: "-"
+  priority: "-"
+  created: 2026-11-29
+  closed: "-"
+  deps: none
+  links: none
+  body: ""
+help[2]:
+  - Run `tasks-axi start call-c1` to move it to in flight
+  - Run `tasks-axi block call-c1 --by <other>` to record a dependency
+[exit 0]
+$ fm-tasks-axi.sh add other-o2 Other
+ok: added other-o2 -> Queued
+task:
+  id: other-o2
+  title: Other
+  state: queued
+  blocked: no
+  blocked_by: none
+  held: no
+  hold_reason: "-"
+  hold_kind: "-"
+  hold_until: "-"
+  kind: task
+  repo: "-"
+  priority: "-"
+  created: 2026-11-29
+  closed: "-"
+  deps: none
+  links: none
+  body: ""
+help[2]:
+  - Run `tasks-axi start other-o2` to move it to in flight
+  - Run `tasks-axi block other-o2 --by <other>` to record a dependency
+[exit 0]
+call-c1
+call-c1	held-since	2026-11-29T13:33:33Z
+call-c1	deferred-since	2026-10-01T00:00:00Z
+$ fm-tasks-axi.sh show call-c1 --full
+task:
+  id: call-c1
+  title: Captain call
+  state: queued
+  blocked: no
+  blocked_by: none
+  held: yes
+  hold_reason: "pause (PC02), see log"
+  hold_kind: captain
+  hold_until: "-"
+  kind: task
+  repo: "-"
+  priority: "-"
+  created: 2026-11-29
+  closed: "-"
+  deps: none
+  links: none
+  body: "Captain hold set: 2026-11-29T13:33:32Z"
+[exit 0]
+$ fm-tasks-axi.sh archive call-c1
+archived 1 item(s) via /tmp/fm-arch-live.fSxyX0/marks/data/backlog-archive.md: call-c1
+  live backlog: /tmp/fm-arch-live.fSxyX0/marks/data/backlog.md
+[exit 0]
+--- marks after another write while parked
+call-c1	held-since	2026-11-29T13:33:33Z
+call-c1	deferred-since	2026-10-01T00:00:00Z
+other-o2	deferred-since	2026-11-01T00:00:00Z
+$ fm-tasks-axi.sh unarchive call-c1
+unarchived 1 item(s) via /tmp/fm-arch-live.fSxyX0/marks/data/backlog-archive.md: call-c1
+  live backlog: /tmp/fm-arch-live.fSxyX0/marks/data/backlog.md
+[exit 0]
+$ fm-tasks-axi.sh show call-c1 --full
+task:
+  id: call-c1
+  title: Captain call
+  state: queued
+  blocked: no
+  blocked_by: none
+  held: yes
+  hold_reason: "pause (PC02), see log"
+  hold_kind: captain
+  hold_until: "-"
+  kind: task
+  repo: "-"
+  priority: "-"
+  created: 2026-11-29
+  closed: "-"
+  deps: none
+  links: none
+  body: "Captain hold set: 2026-11-29T13:33:32Z"
+[exit 0]
+marks for call-c1 preserved: yes
+=== S9 record export includes parked archive
+$ fm-tasks-axi.sh archive x1
+archived 1 item(s) via /tmp/fm-arch-live.fSxyX0/exp/data/backlog-archive.md: x1
+  live backlog: /tmp/fm-arch-live.fSxyX0/exp/data/backlog.md
+[exit 0]
+error: existing record export root has no ownership marker
+sync exit 1
+bfs: error: /tmp/fm-arch-live.fSxyX0/export/live: No such file or directory.
+cmp: /tmp/fm-arch-live.fSxyX0/export/live/data/backlog-archive.md: No such file or directory
+--- retry with a non-pre-existing export root
+sync exit 0
+exported archive identical
+# Backlog
+
+## In flight
+
+## Queued
+- [ ] x1 - exported (hold: later) (hold-kind: parked)
+
+## Done

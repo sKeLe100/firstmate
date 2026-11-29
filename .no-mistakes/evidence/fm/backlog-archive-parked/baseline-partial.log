@@ -1,0 +1,98 @@
+heavy admission: reclaimed stale slot holder=pid=3828969
+heavy admission: admitted tests:changed pid=226532 load5=7.37 MemAvailable_KiB=13924772
+FM_TEST_ENV_RECORD v=1
+shell=bash version=5.3.9(1)-release flags=ehuB argv0=fm-test-run.sh pid=226532 ppid=226524
+runner_login_shell=no
+path_entries=~/.local/bin:~/.local/bin:~/.npm-global/bin:~/bin:~/.npm-global/bin:~/.local/bin:~/.local/bin:~/go/bin:~/.cargo/bin:~/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/local/sbin:/usr/bin:/bin:/usr/sbin:/sbin:/snap/bin:
+shell_options=braceexpand,errexit,hashall,interactive-comments,nounset
+os=Linux kernel=6.18.33.2-microsoft-standard-WSL2 machine=x86_64
+process_model=pid=226532 ppid=226524 pgid=226532 sid=226524 subreaper=not-exposed-by-procfs
+tmpdir_fs=ext4
+ulimit=real-time non-blocking time  (microseconds, -R) unlimited
+ulimit=core file size              (blocks, -c) 0
+ulimit=data seg size               (kbytes, -d) unlimited
+ulimit=scheduling priority                 (-e) 0
+ulimit=file size                   (blocks, -f) unlimited
+ulimit=pending signals                     (-i) 88019
+ulimit=max locked memory           (kbytes, -l) 65536
+ulimit=max memory size             (kbytes, -m) unlimited
+ulimit=open files                          (-n) 1048576
+ulimit=pipe size                (512 bytes, -p) 8
+ulimit=POSIX message queues         (bytes, -q) 819200
+ulimit=real-time priority                  (-r) 0
+ulimit=stack size                  (kbytes, -s) 8192
+ulimit=cpu time                   (seconds, -t) unlimited
+ulimit=max user processes                  (-u) 88019
+ulimit=virtual memory              (kbytes, -v) unlimited
+ulimit=file locks                          (-x) unlimited
+tool=bash path=/usr/bin/bash version=GNU bash, version 5.3.9(1)-release (x86_64-pc-linux-gnu)
+tool=node path=~/.local/bin/node version=v22.22.3
+tool=pi path=~/.npm-global/bin/pi version=1.6.0
+tool=tasks-axi path=~/.npm-global/bin/tasks-axi version=0.2.6
+tool=timeout path=/usr/bin/timeout version=timeout (GNU coreutils) 9.7
+tool=git path=/usr/bin/git version=git version 2.53.0
+tool=herdr path=~/.local/bin/herdr version=herdr 0.9.5
+tool=tmux path=/usr/bin/tmux version=tmux 3.6
+tool=rsync path=/usr/bin/rsync version=rsync  version 3.4.1  protocol version 32
+tool=no-mistakes path=~/.local/bin/no-mistakes version=no-mistakes version v1.106.1 (5732d1e) 2026-10-31T05:16:02Z
+chrome_startup=ok path=~/.cache/ms-playwright/chromium_headless_shell-1228/chrome-headless-shell-linux64/chrome-headless-shell
+FM_TEST_ENV_RECORD_END
+fm-test-run: FM_TEST_QUARANTINE_EVIDENCE_INCOMPLETE tests/fm-wake-pair-dedup.test.sh
+fm-test-run: FM_TEST_QUARANTINE_EVIDENCE_INCOMPLETE tests/fm-backend-herdr.test.sh
+fm-test-run: FM_TEST_QUARANTINE_EVIDENCE_INCOMPLETE tests/fm-procevent.test.sh
+fm-test-run: FM_TEST_QUARANTINE_EVIDENCE_INCOMPLETE tests/fm-watch-triage.test.sh
+fm-test-run: FM_TEST_QUARANTINE_EVIDENCE_INCOMPLETE tests/fm-calm-pi-extension.test.sh
+fm-test-run: FM_TEST_QUARANTINE_EVIDENCE_INCOMPLETE tests/fm-wake-queue.test.sh
+fm-test-run: FM_TEST_QUARANTINE_EVIDENCE_INCOMPLETE tests/fm-secondmate-harness.test.sh
+fm-test-run: FM_TEST_QUARANTINE_EVIDENCE_INCOMPLETE tests/fm-remote-transport-lanes.test.sh
+fm-test-run: FM_TEST_QUARANTINE_EVIDENCE_INCOMPLETE tests/fm-composer-codex-idle-live-e2e.test.sh
+fm-test-run: FM_TEST_QUARANTINE_EVIDENCE_INCOMPLETE tests/fm-remote-secondmate-lifecycle-e2e.test.sh
+fm-test-run: FM_TEST_QUARANTINE_EVIDENCE_INCOMPLETE tests/fm-agy-harness.test.sh
+fm-test-run: FM_TEST_QUARANTINE_EVIDENCE_INCOMPLETE tests/fm-extension-binding.test.sh
+FM_TEST_QUARANTINED tests/fm-remote-secondmate-lifecycle-e2e.test.sh signature=remote spawn never reached its blocked inheritance write reason=Historical remote spawn assertion failure under suite load and isolated noncompletion around remote-reply-ios retire on base/head. No bounded trace establishes the cause; retain separately from the assertion signature. Evidence: data/upstream-sync/triage.md row 3 and Runs 3/4/5; original shell/date unrecorded. owner=sync-preexisting-test-failures
+fm-test-run: quarantined skip: tests/fm-remote-secondmate-lifecycle-e2e.test.sh (signature: remote spawn never reached its blocked inheritance write, owner: sync-preexisting-test-failures)
+FM_TEST_QUARANTINED tests/fm-remote-transport-lanes.test.sh signature=concurrent sequence claims were not unique and monotonic reason=Historical intermittent secondmate test: concurrent sequence claims produce a duplicate value intermittently, even in isolation. Pre-existing on main: data/upstream-sync/triage.md Run 3/5 Root cause and full reproduction shell/date unrecorded; isolated passes do not retire the original failing context. owner=sync-preexisting-test-failures
+fm-test-run: quarantined skip: tests/fm-remote-transport-lanes.test.sh (signature: concurrent sequence claims were not unique and monotonic, owner: sync-preexisting-test-failures)
+FM_TEST_QUARANTINED tests/fm-secondmate-harness.test.sh signature=first config push did not reach pointer delivery reason=Historical suite-only secondmate test: "first config push did not reach pointer delivery" under full-suite load, passes in isolation (exit=0). Pre-existing on main: data/upstream-sync/triage.md Run 3/5 Root cause and full reproduction shell/date unrecorded; isolated passes do not retire the original failing context. owner=sync-preexisting-test-failures
+fm-test-run: quarantined skip: tests/fm-secondmate-harness.test.sh (signature: first config push did not reach pointer delivery, owner: sync-preexisting-test-failures)
+FM_TEST_QUARANTINED tests/fm-watch-triage.test.sh signature=exceeded the per-script bound reason=Historical 900s timeout on base and head; a reported isolated runtime around 924s does not prove completion within that bound or explain the timeout. Later Run 5 reports fixes without original-case proof. Evidence: data/upstream-sync/triage.md row 4 and Run 5. owner=sync-preexisting-test-failures
+fm-test-run: quarantined skip: tests/fm-watch-triage.test.sh (signature: exceeded the per-script bound, owner: sync-preexisting-test-failures)
+FM_TEST_QUARANTINED tests/fm-public-followup.test.sh signature=a wake whose line could not be written must stay queued reason=Base lacks rejection-wake draining and this assertion. Upstream prints a queued wake before removing it and tests closed-stdout retention. Merged write/drain owners equal upstream; failing assertions are preserved. Both merged and upstream fail the new case; base passes without that case. Cause is unconfirmed. Evidence: docs/upstream-sync-quarantine-evidence.json. owner=sync-preexisting-test-failures
+fm-test-run: quarantined skip: tests/fm-public-followup.test.sh (signature: a wake whose line could not be written must stay queued, owner: sync-preexisting-test-failures)
+FM_TEST_QUARANTINED tests/fm-agy-harness.test.sh signature=a zero model bound disabled the deadline reason=Historical whole-spawn elapsed-time assertion under load; zero does not disable the clamped probe deadline. Fresh S3 isolation passes including zero-bound clamp; original contention and same-signature base comparison remain unproven. Evidence: data/upstream-sync/triage.md Run 6; data/test-rerun-review/report.md F4. owner=sync-preexisting-test-failures
+fm-test-run: quarantined skip: tests/fm-agy-harness.test.sh (signature: a zero model bound disabled the deadline, owner: sync-preexisting-test-failures)
+FM_TEST_QUARANTINED tests/fm-calm-pi-extension.test.sh signature=Pi queued-row queued_mixed case did not list the captain's queued follow-up reason=Chrome absence is obsolete. Fresh main and S3 fail queued_mixed on PC01; S2/S3 saved gates fail later native skill geometry instead. PC02 complete-script pass does not explain PC01 failures; earlier failure masks original geometry case. Evidence: data/test-rerun-review/report.md F3/F6. owner=sync-preexisting-test-failures
+fm-test-run: quarantined skip: tests/fm-calm-pi-extension.test.sh (signature: Pi queued-row queued_mixed case did not list the captain's queued follow-up, owner: sync-preexisting-test-failures)
+FM_TEST_QUARANTINED tests/fm-task-delivery.test.sh signature=a ref-format-valid metacharacter prefix should promote safely reason=Base lacks the new metacharacter promotion case and passes. Merged promotion owner equals upstream; test differences are two role-fixture harness selections outside the failing case. Both merged and upstream fail the preserved metacharacter-prefix assertion with private disk TMPDIR. No shorter-path retry was made; cause is unconfirmed. Evidence: docs/upstream-sync-quarantine-evidence.json. owner=sync-preexisting-test-failures
+fm-test-run: quarantined skip: tests/fm-task-delivery.test.sh (signature: a ref-format-valid metacharacter prefix should promote safely, owner: sync-preexisting-test-failures)
+FM_TEST_QUARANTINE_SUMMARY quarantined=8
+FM_TEST_BEGIN 2026-11-29T13:32:56Z tests/fm-backlog-archive.test.sh family=unclassified expected_gate_skip=none
+ok - archive keeps the hold, hold reason, blocked-by link, and multi-paragraph body while leaving everything else in place
+ok - unarchive restores the row byte-exact with its hold and blocked-by link
+ok - unknown, Done, already-archived, and already-live refusals change nothing
+ok - archive refuses to leave a live task blocked by an archived id
+ok - parent, discovered-from, and prose blocked-by mentions never refuse a move
+ok - case-varied and suffixed headings are read and reused as tasks-axi reads them
+ok - unarchive refuses a row whose blocker stays parked and accepts both together
+ok - unarchive carries a link to a blocker that is no longer anywhere
+ok - archive refuses In flight rows and rows with a task record
+ok - repeated round trips keep bytes, section separators, and file modes
+ok - a CRLF item with a blank paragraph break moves whole and round-trips
+ok - archive refuses a public-followup obligation whose reply is still owed
+ok - held locks, stale locks, and noncanonical bodies are refused
+ok - a failed rename or read-back restores both files
+ok - an archived id can be re-added unheld, and unarchive then refuses it
+ok - task marks survive archiving and restore but are pruned once the task is gone
+ok - fm-tasks-axi.sh delegates archive and archived while ordinary reads still see only live work
+PASS fm-backlog-archive.test.sh
+FM_TEST_END 2026-11-29T13:33:24Z tests/fm-backlog-archive.test.sh exit=0 duration_ms=27860 gate_skip=false
+FM_TEST_BEGIN 2026-11-29T13:33:24Z tests/fm-backlog-handoff.test.sh family=secondmate expected_gate_skip=none
+ok - a routed handoff wakes once and a successful rerun stays idempotent
+ok - a cwd .tasks.toml for another backend does not redirect a markdown handoff
+ok - a failed receiver wake is loud and retries from an already-present handoff
+ok - a failed advisory doorbell leaves the inbox delivery successful and idempotent
+ok - concurrent reconciliation treats enqueue as delivery despite a failed advisory ring
+tests/fm-backlog-handoff.test.sh: line 263: 312105 Killed                     FM_REAL_TASKS_AXI="$real_tasks" PATH="$fakebin:$PATH" FM_HOME="$home" "$ROOT/bin/fm-backlog-handoff.sh" design crash-item > "$TMP_ROOT/move-crash.out" 2>&1
+ok - a post-move crash preserves wake intent for an idempotent retry
+tests/fm-backlog-handoff.test.sh: line 339: 318672 Killed                     FM_REAL_TASKS_AXI="$real_tasks" PATH="$fakebin:$PATH" FM_HOME="$home" "$ROOT/bin/fm-backlog-handoff.sh" design pre-move-crash > "$TMP_ROOT/pre-move-crash.out" 2>&1
+ok - a pre-move crash wakes only after retry makes the item durable

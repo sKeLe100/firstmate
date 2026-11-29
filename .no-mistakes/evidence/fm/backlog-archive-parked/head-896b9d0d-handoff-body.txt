@@ -1,0 +1,5 @@
+=== handoff refuses a noncanonical body (check moved into shared lib)
+error: refusing to hand off bad: non-2-space continuation line:  one space
+       nothing was moved.
+[exit 1]
+CHECK PASS: nothing moved
