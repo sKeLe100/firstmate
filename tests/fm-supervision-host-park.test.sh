@@ -157,48 +157,45 @@ SH
   pass "host: a Windows-tagged session-lock holder reaches the engine's lease whole"
 }
 
-# bash 5.2 runs a pending HUP or TERM trap inside the parse of an expanding
-# command substitution: the trap body fails to parse ("trap: line 2:
-# unexpected EOF while looking for matching `)'"), the signal is consumed, and
-# the host keeps parking while its stopper waits (fixed upstream in bash 5.3).
-# The host therefore leaves HUP and TERM to bash's native fatal handling, whose
-# EXIT trap still runs cleanup. This installs the host's own HUP/TERM
-# disposition lines in a shell that spends that parse window inside one huge
-# substitution and signals it there from a detached child.
+# bash 5.2 can lose a trapped HUP or TERM that arrives while it parses a command
+# substitution, so a stop request must still end the real host and run its
+# cleanup there (fixed upstream in bash 5.3). BASH_ENV puts a DEBUG trap in the
+# host process only: once the test arms it, the host parses one huge
+# substitution and is signalled from a detached child during that parse.
 test_stop_signals_survive_a_command_substitution_parse() {
-  local victim flag words stop_lines pid
-  victim=$TMP_ROOT/stop-signal-victim.sh
-  flag=$TMP_ROOT/stop-signal-fired
-  stop_lines=$(grep -E '^trap .* (HUP|TERM)( |$)' "$HOST")
-  words=$(awk 'BEGIN { for (i = 0; i < 1000000; i++) printf "x " }')
-  {
-    printf '#!/usr/bin/env bash\nset -u\n'
-    printf '%s\n' "$stop_lines"
-    cat <<'SH'
-trap 'printf "EXIT-RAN\n" >&2' EXIT
-printf 'TRAPS=%s\n' "$(trap -p HUP TERM)"
+  local inject signal home host watcher rc
+  inject=$TMP_ROOT/stop-signal-inject.sh
+  cat > "$inject" <<'SH'
+if [ "${0##*/}" = fm-supervision-host.sh ] && [ "${1:-}" = park ]; then
+  unset BASH_ENV
+  stop_in_parse() {
+    [ "$BASHPID" = "$$" ] && [ -e "$FM_HOME/stop-signal" ] || return 0
+    local signal words
+    signal=$(cat "$FM_HOME/stop-signal")
+    rm -f "$FM_HOME/stop-signal"
+    words=$(awk 'BEGIN { for (i = 0; i < 1000000; i++) printf "x " }')
+    ( ( sleep 0.3; kill -"$signal" "$$" ) & )
+    eval ": \$(: $words)"
+  }
+  set -T
+  trap stop_in_parse DEBUG
+fi
 SH
-    printf 'PS4='\''$( if [ ! -e %s ]; then : > %s; ( sleep 0.3; kill -TERM $$ ) & fi )$(: %s )'\''\n' \
-      "$flag" "$flag" "$words"
-    cat <<'SH'
-set -x
-for i in 1 2 3 4 5 6 7 8 9 10; do :; done
-printf 'SURVIVED\n'
-while :; do sleep 0.05; done
-SH
-  } > "$victim"
-  chmod +x "$victim"
-  rm -f "$flag"
-  ${BASH:-bash} "$victim" >"$TMP_ROOT/stop-signal.out" 2>"$TMP_ROOT/stop-signal.err" &
-  pid=$!
-  wait_until 60 sh -c '! kill -0 "$1" 2>/dev/null' _ "$pid" ||
-    { kill -KILL "$pid" 2>/dev/null; fail "stop signal: the host did not stop when TERM arrived inside a command-substitution parse"; }
-  wait "$pid" 2>/dev/null || true
-  grep -qx 'TRAPS=' "$TMP_ROOT/stop-signal.out" ||
-    fail "stop signal: the host still installs a HUP/TERM handler that bash 5.2 can lose during a command-substitution parse"
-  grep -q 'EXIT-RAN' "$TMP_ROOT/stop-signal.err" ||
-    fail "stop signal: the host's stop did not run its cleanup"
-  pass "host: HUP and TERM stop it even inside a command-substitution parse"
+  for signal in HUP TERM; do
+    home=$(make_home "stop-$signal" attended)
+    BASH_ENV="$inject" FM_SUPERVISION_HOST_PARK_SECONDS=3000 start_host "$home"
+    wait_until 150 watcher_live "$home" || fail "stop $signal: no watcher started: $(cat "$home/host.out")"
+    host=$(awk -F '\t' '$1 == "host" { print $2 }' "$home/state/.supervision-host")
+    watcher=$(cat "$home/state/.watch.lock/pid")
+    printf '%s\n' "$signal" > "$home/stop-signal"
+    wait_until_deadline 60 host_exited "$home" || fail "stop $signal: the host did not stop"
+    rc=$(cat "$home/host.rc")
+    [ "$rc" -gt 128 ] || fail "stop $signal: the host exited $rc, not as a signalled stop"
+    [ ! -e "$home/state/.supervision-host" ] || fail "stop $signal: host $host left its record behind"
+    wait_until 100 sh -c '! kill -0 "$1" 2>/dev/null' _ "$watcher" || fail "stop $signal: the watcher outlived the host"
+    stop_home_processes "$home"
+  done
+  pass "host: HUP and TERM stop it and clean up even inside a command-substitution parse"
 }
 
 fm_test_run \
