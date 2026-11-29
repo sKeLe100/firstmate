@@ -1,0 +1,15 @@
+=== unmodified product
+ok - a fixture-injected io stall closes the io gate, defers a real spawn, and reopens after three clean publishes
+rc=0
+=== io gate never closes
+-      gate("io"; $vit.psi_io10 >= 20; (($vit.psi_io60 // $vit.psi_io10) < 10); "io stall \($vit.psi_io10)%") end),
++      gate("io"; $vit.psi_io10 >= 1000; (($vit.psi_io60 // $vit.psi_io10) < 10); "io stall \($vit.psi_io10)%") end),
+not ok - a fixture io stall must close only the io gate: [{"admit":true,"free_lanes":3,"reasons":[]},[{"name":"cpu","state":"open","since_epoch":null,"clear_count":0},{"name":"memory-pressure","state":"open","since_epoch":null,"clear_count":0},{"name":"io","state":"open","since_epoch":null,"clear_count":0},{"name":"host-memory","state":"unknown","since_epoch":null,"clear_count":0},{"name":"battery","state":"open","since_epoch":null,"clear_count":0}]] (expected '[false,["io"]]', got '[true,[]]')
+rc=1
+=== io gate never counted as clearing/reopens at once
+-      gate("io"; $vit.psi_io10 >= 20; (($vit.psi_io60 // $vit.psi_io10) < 10); "io stall \($vit.psi_io10)%") end),
++      gate("io"; $vit.psi_io10 >= 20; false; "io stall \($vit.psi_io10)%") end),
+not ok - the io gate must count clean publishes (missing: 'clearing 1 of 3')
+--- output ---
+["io: io stall 0%"]
+rc=1

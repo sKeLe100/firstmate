@@ -1,0 +1,5 @@
+/proc/loadavg unreadable
+tests/lib.sh: line 653: /proc/118410/environ: Permission denied
+skip: io stall gate: needs the Linux /proc pressure fixture
+tests/lib.sh: line 554: /proc/118410/environ: Permission denied
+rc=0

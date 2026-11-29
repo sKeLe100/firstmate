@@ -1,0 +1,7 @@
+--- /proc/pressure/io as seen by every process in this namespace
+some avg10=85.00 avg60=80.00 avg300=60.00 total=1
+full avg10=75.00 avg60=70.00 avg300=50.00 total=1
+tests/lib.sh: line 653: /proc/118410/environ: Permission denied
+not ok - room above the memory floor must publish an admitting budget bound by memory: [{"admit":false,"free_lanes":0,"reasons":["memory-pressure: memory stall 85%","io: io stall 75%"]},{"memory":3,"cpu":36,"disk":33,"ceiling":null}] (expected '[true,true,"memory"]', got '[false,true,"gate"]')
+tests/lib.sh: line 554: /proc/118410/environ: Permission denied
+rc=1

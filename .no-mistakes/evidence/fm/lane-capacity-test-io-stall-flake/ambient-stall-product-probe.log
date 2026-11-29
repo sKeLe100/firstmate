@@ -1,0 +1,35 @@
+--- /proc/pressure/io as seen by every process in this namespace
+some avg10=85.00 avg60=80.00 avg300=60.00 total=1
+full avg10=75.00 avg60=70.00 avg300=50.00 total=1
+publish rc=0
+{
+  "verdict": {
+    "admit": false,
+    "free_lanes": 0,
+    "reasons": [
+      "cpu: load 16.08 on 16 cores",
+      "memory-pressure: memory stall 85%",
+      "io: io stall 75%"
+    ]
+  },
+  "closed": [
+    {
+      "name": "cpu",
+      "state": "closed",
+      "since_epoch": 1795931343,
+      "clear_count": 0
+    },
+    {
+      "name": "memory-pressure",
+      "state": "closed",
+      "since_epoch": 1795931343,
+      "clear_count": 0
+    },
+    {
+      "name": "io",
+      "state": "closed",
+      "since_epoch": 1795931343,
+      "clear_count": 0
+    }
+  ]
+}
