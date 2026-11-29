@@ -23,6 +23,16 @@ for tool in perl bash sleep; do
   ln -s "$(command -v "$tool")" "$PERL_ONLY/$tool"
 done
 
+# A PATH with GNU/BSD timeout and no perl, so fm_run_timed takes its external
+# mechanism and the status-file cleanup path is exercised.
+TIMEOUT_ONLY="$TMP_ROOT/timeout-only-bin"
+mkdir -p "$TIMEOUT_ONLY"
+if command -v timeout >/dev/null 2>&1; then
+  for tool in timeout bash sleep mktemp cat rm; do
+    ln -s "$(command -v "$tool")" "$TIMEOUT_ONLY/$tool"
+  done
+fi
+
 # exec_timed <path> <seconds> <grace> <command...>: source the library under
 # the ordinary PATH, then run the bounded call under <path> as the last command
 # of a subshell, exactly as a real caller does.
@@ -474,6 +484,70 @@ test_run_timed_cancellation_ends_nested_bounds() {
     ! kill -0 "$(cat "$dir/pid")" 2>/dev/null || fail "$mechanism: the nested command survived cancellation"
   done
   pass "fm_run_timed cancellation reaches nested bounded commands"
+}
+
+# A bare fm_run_timed call under `set -e` must still reach its own cleanup. A
+# bound hit used to abort the set -e caller at the first bare nonzero command,
+# skipping the leftover-group reap, the status-file removal, and the caller's
+# trap restore. Exercise every mechanism that can enforce the bound.
+test_run_timed_reaps_and_restores_under_errexit() {
+  local mechanism dir rc tries pid leftovers trap_term bash_bin
+  bash_bin=$(command -v bash)
+  for mechanism in external perl bash; do
+    case "$mechanism" in
+      external)
+        [ -x "$TIMEOUT_ONLY/timeout" ] || continue ;;
+      perl)
+        command -v perl >/dev/null 2>&1 || continue ;;
+    esac
+    dir="$TMP_ROOT/errexit-$mechanism"
+    rm -rf "$dir"
+    mkdir -p "$dir/tmp"
+    # A separate shell process so the caller really runs under `set -e`; a
+    # `( ... ) || rc=$?` subshell would itself suppress errexit.
+    # shellcheck disable=SC2016 # each script expands its own variables.
+    printf '%s\n' \
+      '#!/usr/bin/env bash' \
+      'set -e' \
+      '. "$LIB"' \
+      'trap '"'"'trap -p TERM > "$EXIT_TRAP_FILE"'"'"' EXIT' \
+      'fm_run_timed 1 bash -c '"'"'( trap "" TERM; exec sleep 300 ) & echo $! > "$1"; wait'"'"' _ "$PID_FILE"' \
+      > "$dir/caller.sh"
+    case "$mechanism" in
+      external)
+        rc=0
+        env PATH="$TIMEOUT_ONLY" TMPDIR="$dir/tmp" LIB="$ROOT/bin/fm-timeout-lib.sh" \
+          EXIT_TRAP_FILE="$dir/trap" PID_FILE="$dir/pid" \
+          "$bash_bin" "$dir/caller.sh" || rc=$?
+        ;;
+      perl)
+        rc=0
+        env PATH="$PERL_ONLY" TMPDIR="$dir/tmp" LIB="$ROOT/bin/fm-timeout-lib.sh" \
+          EXIT_TRAP_FILE="$dir/trap" PID_FILE="$dir/pid" \
+          "$bash_bin" "$dir/caller.sh" || rc=$?
+        ;;
+      bash)
+        rc=0
+        env TMPDIR="$dir/tmp" LIB="$ROOT/bin/fm-timeout-lib.sh" \
+          EXIT_TRAP_FILE="$dir/trap" PID_FILE="$dir/pid" FM_TIMEOUT_MECHANISM_OVERRIDE=bash \
+          "$bash_bin" "$dir/caller.sh" || rc=$?
+        ;;
+    esac
+    [ "$rc" -eq 124 ] || fail "$mechanism: a bound hit under set -e did not report 124 (rc=$rc)"
+    pid=$(cat "$dir/pid" 2>/dev/null || true)
+    [ -n "$pid" ] || fail "$mechanism: the bounded command never recorded its descendant"
+    tries=0
+    while kill -0 "$pid" 2>/dev/null && [ "$tries" -lt 50 ]; do sleep 0.02; tries=$((tries + 1)); done
+    if kill -0 "$pid" 2>/dev/null; then
+      kill -KILL "$pid" 2>/dev/null || true
+      fail "$mechanism: errexit skipped the leftover-group reap, so the TERM-ignoring descendant survived"
+    fi
+    leftovers=$(ls -A "$dir/tmp" 2>/dev/null || true)
+    [ -z "$leftovers" ] || fail "$mechanism: errexit skipped cleanup and leaked: $leftovers"
+    trap_term=$(cat "$dir/trap" 2>/dev/null || true)
+    [ -z "$trap_term" ] || fail "$mechanism: errexit skipped the caller's trap restore: $trap_term"
+  done
+  pass "fm_run_timed reaps and restores caller state under set -e"
 }
 
 test_run_timed_delivers_piped_stdin_on_every_mechanism() {
@@ -1045,6 +1119,7 @@ test_run_timed_reports_the_bound_when_the_wrapper_records_a_signal_death
 test_run_timed_passes_a_natural_exit_through_a_fired_bound
 test_run_timed_keeps_stdout_and_nonzero_status_when_a_function_shadows_timeout
 test_run_timed_cancellation_ends_nested_bounds
+test_run_timed_reaps_and_restores_under_errexit
 test_run_timed_delivers_piped_stdin_on_every_mechanism
 test_term_ends_a_cooperative_command_at_the_bound
 test_kill_ends_a_term_ignoring_command_after_the_grace

@@ -216,8 +216,9 @@ fm_run_external_timeout() {
   runner_pid=$!
   signal_target=$runner_pid
   [ -z "${interrupted:-}" ] || kill -"$interrupted" "$runner_pid" 2>/dev/null || true
-  fm_timeout_wait "$runner_pid"
-  runner_rc=$?
+  # Capture the status errexit-safely: a bare nonzero command would abort a
+  # `set -e` caller here, before the cleanup and reap below.
+  fm_timeout_wait "$runner_pid" && runner_rc=0 || runner_rc=$?
   command_rc=$(cat "$status_file" 2>/dev/null || true)
   [ "$status_file" = /dev/null ] || rm -f "$status_file" 2>/dev/null || true
   if [ -n "${interrupted:-}" ]; then
@@ -286,8 +287,9 @@ $caller_trap"
   case "$mechanism" in
     timeout|gtimeout)
       if timeout_path=$(fm_external_timeout_path); then
-        fm_run_external_timeout "$timeout_path" "$seconds" "$@"
-        runner_rc=$?
+        # && || keeps a `set -e` caller from exiting before the cleanup and
+        # trap restore below run.
+        fm_run_external_timeout "$timeout_path" "$seconds" "$@" && runner_rc=0 || runner_rc=$?
       else
         runner_rc=127
       fi
@@ -339,12 +341,10 @@ $caller_trap"
       [ "$monitor_was_on" -eq 1 ] || set +m
       signal_target=$runner_pid
       [ -z "${interrupted:-}" ] || kill -"$interrupted" "$runner_pid" 2>/dev/null || true
-      fm_timeout_wait "$runner_pid"
-      runner_rc=$?
+      fm_timeout_wait "$runner_pid" && runner_rc=0 || runner_rc=$?
       ;;
     bash)
-      fm_run_bash_timeout "$seconds" "$@"
-      runner_rc=$?
+      fm_run_bash_timeout "$seconds" "$@" && runner_rc=0 || runner_rc=$?
       ;;
     *) runner_rc=124 ;;
   esac
