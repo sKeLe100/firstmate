@@ -157,8 +157,50 @@ SH
   pass "host: a Windows-tagged session-lock holder reaches the engine's lease whole"
 }
 
+# bash 5.2 can lose a trapped HUP or TERM that is pending when it parses a
+# command substitution, so a stop request must still end the real host and run
+# its cleanup there (fixed upstream in bash 5.3). BASH_ENV puts a DEBUG trap in
+# the host process only: once the test arms it, the host expands two
+# substitutions in one word and is signalled from a detached child while the
+# first runs, so the signal is pending when bash 5.2 parses the second.
+test_stop_signals_survive_a_command_substitution_parse() {
+  local inject signal home host watcher rc
+  inject=$TMP_ROOT/stop-signal-inject.sh
+  cat > "$inject" <<'SH'
+if [ "${0##*/}" = fm-supervision-host.sh ] && [ "${1:-}" = park ]; then
+  unset BASH_ENV
+  stop_in_parse() {
+    [ "$BASHPID" = "$$" ] && [ -e "$FM_HOME/stop-signal" ] || return 0
+    local signal
+    signal=$(cat "$FM_HOME/stop-signal")
+    rm -f "$FM_HOME/stop-signal"
+    ( ( sleep 0.3; kill -"$signal" "$$" ) & )
+    : "$(sleep 1)$(:)"
+  }
+  set -T
+  trap stop_in_parse DEBUG
+fi
+SH
+  for signal in HUP TERM; do
+    home=$(make_home "stop-$signal" attended)
+    BASH_ENV="$inject" FM_SUPERVISION_HOST_PARK_SECONDS=3000 start_host "$home"
+    wait_until 150 watcher_live "$home" || fail "stop $signal: no watcher started: $(cat "$home/host.out")"
+    host=$(awk -F '\t' '$1 == "host" { print $2 }' "$home/state/.supervision-host")
+    watcher=$(cat "$home/state/.watch.lock/pid")
+    printf '%s\n' "$signal" > "$home/stop-signal"
+    wait_until_deadline 60 host_exited "$home" || fail "stop $signal: the host did not stop"
+    rc=$(cat "$home/host.rc")
+    [ "$rc" -gt 128 ] || fail "stop $signal: the host exited $rc, not as a signalled stop"
+    [ ! -e "$home/state/.supervision-host" ] || fail "stop $signal: host $host left its record behind"
+    wait_until 100 sh -c '! kill -0 "$1" 2>/dev/null' _ "$watcher" || fail "stop $signal: the watcher outlived the host"
+    stop_home_processes "$home"
+  done
+  pass "host: HUP and TERM stop it and clean up even inside a command-substitution parse"
+}
+
 fm_test_run \
   test_idle_engine_conversation_is_compacted_once_across_hosts \
   test_engine_conversation_the_next_turn_would_not_resume_is_not_compacted \
   test_compaction_abandoned_at_the_park_boundary_is_not_marked_done \
   test_tagged_lock_holder_reaches_the_engine_whole \
+  test_stop_signals_survive_a_command_substitution_parse \

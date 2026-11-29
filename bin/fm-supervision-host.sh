@@ -1267,8 +1267,15 @@ if ! host_still_owner; then
   stand_down "this session does not own supervision"
 fi
 trap cleanup EXIT
-trap 'exit 129' HUP
-trap 'exit 143' TERM
+# HUP and TERM keep bash's native fatal-signal handling, which runs the EXIT
+# trap (cleanup) and then exits on every supported bash. A trap body such as
+# 'exit 143' is not reliable for them: bash 5.2 runs a pending trap inside the
+# parse of the next command substitution, the body then fails to parse ("trap:
+# line 2: unexpected EOF while looking for matching `)'"), and the signal is
+# consumed, so a stop request could leave this host parked forever while its
+# stopper waits (fixed upstream in bash 5.3; bin/fm-watch.sh's
+# watcher_stop_signals documents the same defect).
+trap - HUP TERM
 trap 'exit 130' INT
 activate || { echo "supervision-host stood down: the host record could not be written"; exit 0; }
 log_line "start	gen=$GEN	primary=$PRIMARY"
