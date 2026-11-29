@@ -10,16 +10,19 @@
 # unit suites use, so they pass on any host whatever its free memory: on macOS
 # a fake sysctl answers hw.memsize and kern.memorystatus_level (every other key
 # goes to the real sysctl), and on Linux FM_PROC_ROOT_OVERRIDE points at a tree
-# whose meminfo and pressure stall files are fixtures and whose other entries
-# link to the real /proc (process ids are left out, so identity checks fall back
-# to ps), and a failing
-# powershell.exe keeps a WSL2 run off the live Windows host view. They also
-# drive power through a fake pmset and a fixture /sys power_supply, and fake
-# getconf (64 cores, so this host's own load never binds) and df (a fixed free
-# disk); the spawn path, the watcher, the lock, and the backlog are real. The
-# idle-reclaim case keeps the real process table and real memory, since it
-# judges real workers and never depends on room. Only the opt-in live case
-# reads this host's real memory for admission.
+# whose meminfo is a fixture, whose pressure/{cpu,memory,io} entries are healthy
+# zero-stall fixtures (so an ambient host or runner stall can never close a
+# gate or bind the budget on a deterministic case), and whose other entries link
+# to the real /proc (process ids are left out, so identity checks fall back to
+# ps), and a failing powershell.exe keeps a WSL2 run off the live Windows host
+# view. They also drive power through a fake pmset and a fixture /sys
+# power_supply, and fake getconf (64 cores, so this host's own load never binds)
+# and df (a fixed free disk); the spawn path, the watcher, the lock, and the
+# backlog are real. One case drives the io gate on purpose by injecting a high
+# io stall into the pressure fixture; it needs a readable /proc/loadavg and
+# otherwise reports a skip line. The idle-reclaim case keeps the real process
+# table and real memory, since it judges real workers and never depends on room.
+# Only the opt-in live case reads this host's real memory for admission.
 #
 # Opt-in live cases (FM_TEST_LANE_LIVE_LOAD=1, or FM_LIVE=1) use only real
 # probes: they load this host's CPU with niced busy loops (and optionally a
@@ -154,16 +157,30 @@ SH
       case "$n" in meminfo|*[!0-9]*) [ "$n" = meminfo ] || [ "$n" = pressure ] || ln -s "$e" "$case_dir/proc/$n" 2>/dev/null ;; esac
     done
   fi
-  # Quiet stall readings, so this host's own I/O or memory stall never closes a gate.
-  mkdir -p "$case_dir/proc/pressure"
-  for n in cpu memory io; do
-    printf '%s avg10=0.00 avg60=0.00 avg300=0.00 total=0\n' some full > "$case_dir/proc/pressure/$n"
-  done
+  # Deterministic PSI: healthy zero stall for cpu and memory. The real
+  # /proc/pressure is never linked in, so ambient host or runner disk I/O load
+  # cannot close the io gate or bind a deterministic case.
+  set_pressure "$case_dir" 0
   set_mem "$case_dir" 13
   set_power "$case_dir" ac
   printf '%s\n' "$case_dir"
 }
 
+
+# set_pressure <case-dir> <io-full-avg10> [<io-full-avg60>]: the deterministic
+# Linux PSI fixture the lane-vitals probe reads instead of the host's real
+# /proc/pressure. Every cpu and memory reading is a healthy zero; only the io
+# full average is parameterized so a case can drive the io gate on purpose
+# (bin/fm-capacity.sh closes it at full avg10 >= 20 and reopens below avg60 10).
+set_pressure() {
+  local dir="$1/proc/pressure" io10=$2 io60=${3:-0} zero
+  zero='some avg10=0.00 avg60=0.00 avg300=0.00 total=0
+full avg10=0.00 avg60=0.00 avg300=0.00 total=0'
+  mkdir -p "$dir"
+  printf '%s\n' "$zero" > "$dir/cpu"
+  printf '%s\n' "$zero" > "$dir/memory"
+  printf 'some avg10=0.00 avg60=0.00 avg300=0.00 total=0\nfull avg10=%s avg60=%s avg300=0.00 total=0\n' "$io10" "$io60" > "$dir/io"
+}
 
 # set_power <case-dir> ac|battery: the power source both platforms' probes read.
 set_power() {
@@ -303,6 +320,42 @@ test_spawn_gate_end_to_end() {
   rc=0; out=$(spawn_ship "$c" task-b) || rc=$?
   assert_admitted "$c" task-b "$rc" "$out" "a spawn after the gate reopened"
   pass "a real spawn is admitted with room, deferred with exit 75 and its item queued while a gate is closed or clearing, and admitted after it reopens"
+}
+
+# A fixture-injected io stall closes only the io gate with its measured reason,
+# a real spawn is deferred, and the gate reopens after three clean publishes
+# once the fixture reads a zero stall again. This pins the io gate's real
+# admission behavior to a deterministic fixture instead of the host's own disk
+# I/O load.
+test_fixture_io_stall_closes_the_io_gate() {
+  local c out rc i
+  if [ ! -r /proc/loadavg ]; then
+    printf 'skip: io stall gate: needs the Linux /proc pressure fixture\n'
+    return 0
+  fi
+  c=$(make_case io-stall task-io)
+  auto_config "$c" 3
+  set_pressure "$c" 45 45
+  publish "$c"
+  assert_equals '[false,["io"]]' "$(doc "$c" '[.verdict.admit, [.gates[] | select(.state == "closed") | .name]]')" \
+    "a fixture io stall must close only the io gate: $(doc "$c" '[.verdict, .gates]')"
+  assert_contains "$(doc "$c" '.verdict.reasons')" "io: io stall 45%" "the io gate must report its measured stall"
+  rc=0; out=$(spawn_ship "$c" task-io "$c/unused") || rc=$?
+  assert_deferred "$c" task-io "$rc" "$out" "a spawn while the io gate is closed"
+  assert_contains "$out" "io stall 45%" "the deferral must name the io stall"
+  set_pressure "$c" 0
+  for i in 1 2; do
+    publish "$c"
+    assert_contains "$(doc "$c" '.verdict.reasons')" "clearing $i of 3" "the io gate must count clean publishes"
+    rc=0; out=$(spawn_ship "$c" task-io "$c/unused") || rc=$?
+    assert_deferred "$c" task-io "$rc" "$out" "a spawn while the io gate is clearing ($i of 3)"
+  done
+  publish "$c"
+  assert_equals '[true,[]]' "$(doc "$c" '[.verdict.admit, [.gates[] | select(.state == "closed") | .name]]')" \
+    "the third clean publish must reopen the io gate"
+  rc=0; out=$(spawn_ship "$c" task-io) || rc=$?
+  assert_admitted "$c" task-io "$rc" "$out" "a spawn after the io gate reopened"
+  pass "a fixture-injected io stall closes the io gate, defers a real spawn, and reopens after three clean publishes"
 }
 
 # Eight spawn requests inside one publish interval never exceed the damped
@@ -568,6 +621,7 @@ test_live_load_shrinks_and_recovers() {
 }
 
 test_spawn_gate_end_to_end
+test_fixture_io_stall_closes_the_io_gate
 test_burst_of_spawns_never_exceeds_the_damped_budget
 test_watcher_publish_cycle_feeds_the_next_spawn
 test_idle_reclaim_from_real_workers
