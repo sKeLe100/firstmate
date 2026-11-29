@@ -1417,7 +1417,7 @@ An offloaded run places its runner `TMPDIR` inside the per-run PC02 mirror, so i
 
 ## Captain Preferences (data/captain.md / data/captain-shared.md)
 
-Domain-local preferences for one captain's fleet live locally in each home's `data/captain.md`; it is gitignored and printed in the session-start context digest after `data/projects.md` and optional `data/secondmates.md`.
+Domain-local preferences for one captain's fleet live locally in each home's `data/captain.md`; it is gitignored. In a full startup its `## STANDING ORDERS` blocks print whole ahead of FLEET STATE, and the remainder prints in the context digest after `data/projects.md` and optional `data/secondmates.md`.
 Before changing it, inspect the current file and curate the matching bullet in place under the internal [`stow` skill's](../.agents/skills/stow/SKILL.md) tiering and archive contract; add a new bullet only for a genuinely new durable preference.
 
 Shared captain preferences that apply across secondmate domains live only in the primary home's optional `data/captain-shared.md`.
@@ -2191,7 +2191,7 @@ A malformed file, or a root that is not a readable directory, refuses the primar
 ### Failures, reporting, and inheritance
 
 A malformed file, a root that is not a readable directory, or a signed-out account refuses the launch and names the file to fix; Firstmate never falls back to the ambient account and never changes a global login or copies a credential.
-The spawn prints the pin as `account=` (plus `account_provider=` for Pi) and records the same fields in the task record, so the session-start digest shows which account each worker launched on.
+The spawn prints the pin as `account=` (plus `account_provider=` for Pi) and records the same fields in the task record, so the account each worker launched on is readable in `state/<id>.meta`.
 
 Pins are not inherited into secondmate homes: the secondmate's own workers read that home's `config/claude-account` and `config/pi-account` files independently.
 A remote secondmate is launched on its host from its own home's configuration, so create the file in that remote home.
@@ -4058,7 +4058,7 @@ FM_BACKEND_TERN_CTL_TIMEOUT=5  # tern-only: seconds bounding each tern ctl call 
 FM_BACKEND_TERN_SUBMIT_POLLS=6  # tern-only: native-state samples across each Enter confirmation budget
 FM_BACKEND_TERN_SUBMIT_MIN_SLEEP=0.6  # tern-only: minimum per-Enter confirmation budget before polling native state after an idle baseline
 CMUX_SOCKET_PASSWORD=   # cmux-only: socket password fallback when config/cmux-socket-password is absent (docs/cmux-backend.md)
-FM_SESSION_START_STATUS_TAIL=5   # state/*.status lines printed per task in the full session-start digest (a post-clear re-emit prints only the last line); each line is capped by bin/fm-line-cap-lib.sh
+FM_SESSION_START_STATUS_TAIL=5   # state/*.status lines printed per orphan status log (a status with no matching .meta) in the full session-start digest; a task with a .meta prints only its newest status line; each line is capped by bin/fm-line-cap-lib.sh
 FM_SESSION_START_QUEUED_LIMIT=20   # plain queued backlog rows in the session-start digest (the post-clear re-emit defaults to 5 when unset); in-flight and blocked rows are never bounded, held rows are never bounded in the full digest (the re-emit trims them, see FM_SESSION_START_HOLD_ROW_LIMIT), and done rows are never listed
 FM_SESSION_START_ENDPOINT_TIMEOUT=10   # seconds bounding each per-task endpoint liveness read in the session-start digest (bin/fm-session-start.sh); nonpositive or invalid values fall back to 10; a read that hits the bound or dies becomes that task's own `endpoint: error` line and the digest continues
 FM_SESSION_START_HOLD_REASON_CHAR_LIMIT=250   # hold_reason characters kept per backlog row in the session-start digest before it is truncated with a pointer to `tasks-axi show <id> --full`; a task that is both in flight and held is listed once, under in flight

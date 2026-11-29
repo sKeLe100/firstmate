@@ -13,8 +13,10 @@
 #     read-once contract precedes both
 #   - context-aware next-step guidance for read-only, AFK, X mode, and normal
 #     watcher ownership
-#   - status-tail bounding, default and FM_SESSION_START_STATUS_TAIL override
-#   - the per-line status-tail cap and its truncation marker
+#   - one compact line per task and its status-line cap
+#   - orphan status-tail bounding, default and FM_SESSION_START_STATUS_TAIL
+#     override, with the per-line cap
+#   - STANDING ORDERS printed whole and once at startup, bounded on re-emit
 #   - startup backlog composition: done rows dropped, every in-flight/held/
 #     blocked row kept whole, the dispatchable queued listing bounded with an
 #     exact disclosed remainder
@@ -1181,7 +1183,7 @@ EOF
   context_line=$(printf '%s\n' "$out" | grep -n '^CONTEXT$' | head -1 | cut -d: -f1)
   fleet_line=$(printf '%s\n' "$out" | grep -n '^FLEET STATE$' | head -1 | cut -d: -f1)
   next_line=$(printf '%s\n' "$out" | grep -n '^NEXT STEP$' | head -1 | cut -d: -f1)
-  inventory_line=$(printf '%s\n' "$out" | grep -n '^--- task-a ---$' | head -1 | cut -d: -f1)
+  inventory_line=$(printf '%s\n' "$out" | grep -n '^--- task-a ---' | head -1 | cut -d: -f1)
 
   if [ -z "$lock_line" ] || [ -z "$boot_line" ] || [ -z "$wake_line" ] \
     || [ -z "$read_once_line" ] || [ -z "$context_line" ] || [ -z "$fleet_line" ] \
@@ -1247,14 +1249,51 @@ EOF
   assert_not_contains "$early" "Not part of standing orders." "excerpt included the following section"
 
   awk 'BEGIN { print "## STANDING ORDERS"; for (i = 1; i <= 42; i++) { printf "order-%02d: ", i; for (j = 0; j < 700; j++) printf "x"; print "" } }' > "$home/data/captain.md"
-  out=$(run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
+  out=$(FM_HOME="$home" FM_ROOT_OVERRIDE="$root" FM_FAKE_HARNESS_PID=$$ \
+    PATH="$fakebin:$BASE_PATH" env -u CLAUDECODE -u PI_CODING_AGENT -u FM_PI_HARNESS -u GROK_AGENT \
+    "$SESSION_START" --reemit)
   early=$(printf '%s\n' "$out" | sed '/^FLEET STATE$/,$d')
   assert_contains "$early" "order-39:" "excerpt dropped an order within its line bound"
   assert_not_contains "$early" "order-40:" "excerpt exceeded its 40-line bound"
   assert_contains "$early" "[STANDING ORDERS excerpt truncated;" "excerpt did not disclose omitted lines"
   printf '%s\n' "$early" | awk '/^order-/ && length($0) > 600 { exit 1 }' \
     || fail "standing-order line exceeded 600 characters"
-  pass "standing orders lead the fleet listing with section and size bounds"
+  pass "standing orders lead the fleet listing, with size bounds on re-emit"
+}
+
+# Every order line prints exactly once in a full startup, past the re-emit's
+# line and width bounds and across a second STANDING ORDERS heading. The
+# reproducer is the duplicate the 2026-11-27 digest carried (about 8.5 KB).
+test_captain_orders_print_once() {
+  local rec root home fakebin out i marker count
+  rec=$(new_world captain-orders-once)
+  IFS='|' read -r root home fakebin <<EOF
+$rec
+EOF
+  make_fake_toolchain "$fakebin"
+  make_fake_ps_claude "$fakebin"
+  awk 'BEGIN {
+    print "## STANDING ORDERS"
+    for (i = 1; i <= 45; i++) printf "- ORDER-%02d ruling\n", i
+    printf "- ORDER-46 "; for (j = 0; j < 700; j++) printf "x"; print " WIDE-END"
+    print "## Preferences"
+    print "PREFERENCE-MARKER the rest of the captain file still prints."
+    print "## STANDING ORDERS"
+    print "- ORDER-47 second block"
+  }' > "$home/data/captain.md"
+
+  out=$(run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
+  for i in $(seq -w 1 47) WIDE-END PREFERENCE; do
+    case "$i" in
+      WIDE-END) marker=WIDE-END ;;
+      PREFERENCE) marker=PREFERENCE-MARKER ;;
+      *) marker="ORDER-$i " ;;
+    esac
+    count=$(printf '%s\n' "$out" | grep -c -- "$marker")
+    [ "$count" -eq 1 ] || fail "captain line $marker printed $count times"
+  done
+
+  pass "every captain order prints exactly once while the rest of captain.md still prints"
 }
 
 test_read_once_contract_is_stated_once_before_its_subject() {
@@ -1322,11 +1361,14 @@ SH
   pass "session start: configured and auto-detected Herdr homes never require tmux"
 }
 
-# --- status tail bounding -----------------------------------------------------
+# --- one compact line per task -----------------------------------------------
 
-test_status_tail_bounding() {
-  local rec root home fakebin out
-  rec=$(new_world status-tail)
+# FLEET STATE prints one line per task: id, endpoint verdict, kind and PR URL
+# when the meta records them, the newest status line, and the full status-log path. Older
+# status history is not reprinted; the printed path reaches it.
+test_task_compact_line() {
+  local rec root home fakebin out task_line
+  rec=$(new_world task-compact)
   IFS='|' read -r root home fakebin <<EOF
 $rec
 EOF
@@ -1334,31 +1376,34 @@ EOF
   make_fake_ps_claude "$fakebin"
   make_fake_tmux "$fakebin" "fm-sess:live"
 
-  printf 'window=fm-sess:live\nkind=ship\n' > "$home/state/task-a.meta"
+  printf 'window=fm-sess:live\nkind=ship\npr=https://github.com/example/repo/pull/9\n' \
+    > "$home/state/task-a.meta"
   printf 'working: step 1\nworking: step 2\nworking: step 3\nworking: step 4\nworking: step 5\nworking: step 6\nworking: step 7\n' \
     > "$home/state/task-a.status"
 
   out=$(run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
-  assert_contains "$out" "working: step 7" "default status tail missing the most recent line"
-  assert_contains "$out" "working: step 3" "default status tail (5 lines) missing an expected recent line"
-  assert_not_contains "$out" "working: step 1" "default status tail (5 lines) leaked an older line"
+  assert_contains "$out" "working: step 7" "the compact task line missing the most recent status line"
+  assert_not_contains "$out" "working: step 3" "the compact task line reprinted older status history"
   assert_contains "$out" "$home/state/task-a.status" "digest did not print the full status log path for a deeper read"
-  assert_contains "$out" "a bounded tail of every state/*.status" "read-once contract does not distinguish bounded status tails"
+  assert_contains "$out" "https://github.com/example/repo/pull/9" "the compact task line dropped the recorded PR URL"
+  assert_contains "$out" "one line per task in state/*.meta" "read-once contract does not describe the compact task line"
 
-  out=$(FM_SESSION_START_STATUS_TAIL=2 run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
-  assert_contains "$out" "working: step 7" "FM_SESSION_START_STATUS_TAIL=2 tail missing the most recent line"
-  assert_not_contains "$out" "working: step 5" "FM_SESSION_START_STATUS_TAIL=2 did not bound the tail to 2 lines"
+  task_line=$(printf '%s\n' "$out" | grep '^--- task-a ---' | head -1)
+  assert_contains "$task_line" "kind=ship" "the task's one line dropped the kind that recovery routes on"
+  assert_contains "$task_line" "last status: working: step 7" "the newest status line was not on the task's one line"
+  assert_contains "$task_line" "log: $home/state/task-a.status" "the full status log path was not on the task's one line"
 
-  pass "status tail is bounded to the configured line count, with the full log path always printed"
+  pass "each task prints one line with endpoint, PR, newest status, and the full log path"
 }
 
 # A crewmate writes its own status lines, so nothing upstream bounds their
-# length: an observed one ran 865 characters. The tail is a wake-EVENT view
-# whose full log path is printed beside it, so a long line is cut, marked, and
-# left recoverable rather than allowed to scale the digest with fleet load.
-test_status_tail_line_cap() {
-  local rec root home fakebin out lede longest capped tail_section
-  rec=$(new_world status-line-cap)
+# length: an observed one ran 865 characters. The compact task line is a
+# wake-EVENT view whose full log path is printed beside it, so a long line is
+# cut, marked, and left recoverable rather than allowed to scale the digest with
+# fleet load.
+test_task_status_line_cap() {
+  local rec root home fakebin out lede status_text
+  rec=$(new_world task-status-line-cap)
   IFS='|' read -r root home fakebin <<EOF
 $rec
 EOF
@@ -1369,33 +1414,29 @@ EOF
   lede='needs-decision: [key=cap] pick the rendering strategy'
   printf 'window=fm-sess:live\nkind=ship\n' > "$home/state/task-cap.meta"
   {
+    printf 'working: short earlier line\n'
     printf '%s' "$lede"
     awk 'BEGIN { while (i++ < 400) printf " padding" }'
     printf '\n'
-    printf 'working: short line kept whole\n'
   } > "$home/state/task-cap.status"
 
   out=$(run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
 
   assert_contains "$out" "$lede" "the cap discarded the lede that carries the state word and decision key"
   assert_contains "$out" " [truncated]" "an over-long status line was not marked as truncated"
-  assert_contains "$out" "working: short line kept whole" "the cap mangled a status line already under it"
-  assert_contains "$out" "each capped at 220 characters" "the status tail header does not disclose its per-line cap"
-  assert_contains "$out" "$home/state/task-cap.status" "a capped tail dropped the full log path that recovers the rest"
+  assert_not_contains "$out" "working: short earlier line" "the compact task line reprinted older status history"
+  assert_contains "$out" "$home/state/task-cap.status" "a capped line dropped the full log path that recovers the rest"
 
-  # Nothing the tail emits may exceed the cap, and the padded line really was
-  # long enough to exercise it.
-  tail_section=$(printf '%s\n' "$out" | awk '/^status tail \(/ { flag = 1; next } flag && /^$/ { flag = 0 } flag')
-  longest=$(printf '%s\n' "$tail_section" | awk '{ if (length($0) > max) max = length($0) } END { print max + 0 }')
-  [ "$longest" -le 220 ] || fail "a status tail line ran $longest characters past the 220-character cap"
-  capped=$(printf '%s\n' "$tail_section" | grep -c ' \[truncated\]$')
-  [ "$capped" -eq 1 ] || fail "expected exactly one truncated tail line, got $capped: $tail_section"
+  status_text=$(printf '%s\n' "$out" | grep '^--- task-cap ---' | head -1 \
+    | sed 's/.*| last status: //; s/ | log:.*//')
+  assert_contains "$status_text" " [truncated]" "the capped status text lost its truncation marker"
+  [ "${#status_text}" -le 220 ] || fail "the capped status text ran ${#status_text} characters past its 220-character cap"
 
-  pass "status tail lines are capped with a truncation marker while the full log stays reachable"
+  pass "the newest status line is capped with a truncation marker while the full log stays reachable"
 }
 
 test_orphan_status_logs_are_printed() {
-  local rec root home fakebin out matched_count orphan_count
+  local rec root home fakebin out matched_count orphan_count long_line
   rec=$(new_world orphan-status)
   IFS='|' read -r root home fakebin <<EOF
 $rec
@@ -1415,11 +1456,24 @@ EOF
   assert_contains "$out" "working: orphan step 6" "orphan status tail missing the newest line"
   assert_not_contains "$out" "working: orphan step 1" "orphan status tail was not bounded"
   assert_contains "$out" "$home/state/task-orphan.status" "orphan status tail did not print the full log path"
+  assert_contains "$out" "each capped at 220 characters" "the orphan status tail header did not disclose its per-line cap"
 
   matched_count=$(printf '%s\n' "$out" | grep -F -c 'working: surfaced once')
   orphan_count=$(printf '%s\n' "$out" | grep -F -c 'working: orphan step 6')
   [ "$matched_count" -eq 1 ] || fail "matched status log was printed $matched_count times: $out"
   [ "$orphan_count" -eq 1 ] || fail "orphan status log was printed $orphan_count times: $out"
+
+  {
+    printf 'working: override step 1\nworking: override step 2\n'
+    printf 'working: override long'
+    awk 'BEGIN { while (i++ < 400) printf " padding"; print "" }'
+  } > "$home/state/task-orphan.status"
+  out=$(FM_SESSION_START_STATUS_TAIL=2 run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
+  assert_contains "$out" "working: override step 2" "the overridden orphan tail dropped a line within its bound"
+  assert_not_contains "$out" "working: override step 1" "FM_SESSION_START_STATUS_TAIL=2 did not bound the orphan tail"
+  long_line=$(printf '%s\n' "$out" | grep '^working: override long')
+  assert_contains "$long_line" " [truncated]" "an over-long orphan status line was not marked as truncated"
+  [ "${#long_line}" -le 220 ] || fail "an orphan status line ran ${#long_line} characters past the 220-character cap"
 
   pass "orphan status logs are printed once with bounded tails"
 }
@@ -2198,9 +2252,13 @@ EOF
   assert_contains "$reemit" "Not reprinted in this post-clear digest" \
     "the post-clear digest did not say which context sources it omitted"
 
-  # The startup digest still carries the full recovery view.
-  assert_contains "$normal" "METADATA-BLOCK-MARKER" "the startup digest lost a task meta block"
-  assert_contains "$normal" "status tail (last" "the startup digest lost its status tails"
+  # The startup digest also carries one compact line per task, never the whole
+  # meta block or a multi-line status tail.
+  assert_not_contains "$normal" "METADATA-BLOCK-MARKER" "the startup digest reprinted a whole task meta block"
+  assert_not_contains "$normal" "status tail (last" "the startup digest reprinted a full status tail"
+  assert_contains "$normal" "--- task-x --- endpoint: " "the startup digest lost its compact task line"
+  assert_contains "$normal" "last status: working: LAST-STATUS-MARKER current work" \
+    "the startup digest lost the task's newest status line"
   assert_contains "$normal" "CAPTAIN-FULL-MARKER" "the startup digest lost the captain preferences"
 
   [ "${#normal}" -gt 30000 ] || fail "the fixture did not exceed 30KB in the full startup digest: ${#normal}"
@@ -2867,6 +2925,7 @@ test_session_lock_concurrent_single_winner
 test_output_ordering_diagnostics_lead
 test_read_once_contract_is_stated_once_before_its_subject
 test_standing_orders_excerpt
+test_captain_orders_print_once
 test_herdr_backend_diagnostics_follow_real_session_start
 test_session_start_relaunches_missing_pi_secondmate
 test_deferred_relaunch_is_always_reported
@@ -2879,8 +2938,8 @@ test_session_start_preserves_ambiguous_pi_process
 test_session_start_preserves_transiently_unreadable_tmux
 test_session_start_preserves_proven_bare_shell_recovery
 test_session_start_relaunches_herdr_husk_secondmate
-test_status_tail_bounding
-test_status_tail_line_cap
+test_task_compact_line
+test_task_status_line_cap
 test_orphan_status_logs_are_printed
 test_endpoint_liveness_tmux
 test_endpoint_liveness_herdr
