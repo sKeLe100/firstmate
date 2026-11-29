@@ -157,6 +157,7 @@ config/stow-pass-horizon  optional presence flag opting into /stow pass-count de
 config/context-thresholds  session-context warn/restart token-band thresholds; inherited; see "Session context thresholds (config/context-thresholds)"
 config/auto-stow  presence flag opting a secondmate home into the restart-band auto-stow wake; NOT inherited; see "Session context thresholds (config/context-thresholds)"
 config/auto-stow-off  presence flag disabling the restart-band auto-stow wake for any home; NOT inherited; see "Session context thresholds (config/context-thresholds)"
+config/auto-clear  presence flag for a home whose own driver runs /clear after the stow; drops the auto-stow /clear recommendation and follow-up; NOT inherited; see "Session context thresholds (config/context-thresholds)"
 config/codex-context-thresholds  Codex-side session-context thresholds (separate defaults); NOT inherited; see "Codex context thresholds (config/codex-context-thresholds)"
 config/working-hours  captain attention-window schedule for proactive contact; NOT inherited; see "Captain attention windows (config/working-hours)"
 config/dispatch-cap  concurrent autonomous lane cap, reduced by quota ladder; inherited; see "Concurrent autonomous dispatch cap and quota ladder (config/dispatch-cap)"
