@@ -2,7 +2,7 @@
 # fm-backlog-archive.sh - park open backlog items in a second tasks-axi
 # markdown backlog and bring them back later, byte-exact.
 #
-# Usage: fm-backlog-archive.sh archive [--allow-captain-hold] <id>...
+# Usage: fm-backlog-archive.sh archive <id>...
 #        fm-backlog-archive.sh unarchive <id>...
 #        fm-backlog-archive.sh archived
 #        fm-backlog-archive.sh --help
@@ -31,13 +31,12 @@
 #
 # Refusals (nothing moves when any fires):
 #   - an absent id, or an id already at the destination;
-#   - an id that occurs more than once in either file, because the move's line
-#     matcher is section-blind while classification reads only the first row, so
-#     a same-id Done history row would otherwise be dragged into the archive;
+#   - an id with more than one line in either file that the move's own line
+#     matcher matches, in any section, because the move is section-blind and
+#     would drag every such line along;
 #   - a Done item, which belongs to tasks-axi's configured Done archive;
 #   - archiving a `hold-kind: captain` row, which is a pending decision that
-#     must stay in the live decision queue; pass --allow-captain-hold to park
-#     one deliberately;
+#     must stay in the live decision queue;
 #   - archiving a public-followup obligation whose delivery is neither posted
 #     nor waived, as `tasks-axi rm` refuses to remove one;
 #   - archiving an `## In flight` item or one with a `state/<id>.meta` record in
@@ -130,8 +129,17 @@ row_hold_kind() {  # <rows> <id>
   awk -F '\t' -v id="$2" '$1 == id { print $5; found = 1; exit } END { exit found ? 0 : 1 }' <<< "$1"
 }
 
-row_occurrences() {  # <rows> <id>
-  awk -F '\t' -v id="$2" '$1 == id { count++ } END { print count + 0 }' <<< "$1"
+# Prints the id of every line the move below would match, in any section.
+mover_ids() {  # <file>
+  [ -f "$1" ] || return 0
+  awk '
+    /^- \[[ x]\] / { rest = $0; sub(/^- \[[ x]\] +/, "", rest); sub(/[ \t].*/, "", rest); print rest; next }
+    /^- \*\*/ { rest = $0; sub(/^- \*\*/, "", rest); sub(/\*\*.*/, "", rest); print rest }
+  ' "$1"
+}
+
+id_occurrences() {  # <ids> <id>
+  awk -v id="$2" '$0 == id "" { count++ } END { print count + 0 }' <<< "$1"
 }
 
 # backlog_key_noncanonical_body_lines is shared with the secondmate backlog
@@ -169,16 +177,11 @@ esac
 shift
 
 IDS=()
-ALLOW_CAPTAIN_HOLD=0
 for arg in "$@"; do
   case "$arg" in
     -h | --help)
       usage
       exit 0
-      ;;
-    --allow-captain-hold)
-      [ "$MODE" = archive ] || fail "--allow-captain-hold is only valid with archive"
-      ALLOW_CAPTAIN_HOLD=1
       ;;
     -*)
       fail "unknown $MODE flag '$arg'"
@@ -303,19 +306,22 @@ ACTIVE=()
 OWED=()
 SRC_ROWS=$(backlog_rows "$SRC_FILE") || fail "tasks-axi cannot read $SRC_FILE; nothing was moved"
 DST_ROWS=$(backlog_rows "$DST_FILE") || fail "tasks-axi cannot read $DST_FILE; nothing was moved"
+SRC_IDS=$(mover_ids "$SRC_FILE") || fail "cannot read $SRC_FILE; nothing was moved"
+DST_IDS=$(mover_ids "$DST_FILE") || fail "cannot read $DST_FILE; nothing was moved"
 for id in ${UNIQUE[@]+"${UNIQUE[@]}"}; do
-  if [ "$(row_occurrences "$SRC_ROWS" "$id")" -gt 1 ] || [ "$(row_occurrences "$DST_ROWS" "$id")" -gt 1 ]; then
+  dst_count=$(id_occurrences "$DST_IDS" "$id")
+  if [ "$(id_occurrences "$SRC_IDS" "$id")" -gt 1 ] || [ "$dst_count" -gt 1 ]; then
     DUPLICATE+=("$id")
     continue
   fi
-  if row_state "$DST_ROWS" "$id" >/dev/null; then
+  if [ "$dst_count" -gt 0 ] || row_state "$DST_ROWS" "$id" >/dev/null; then
     ALREADY+=("$id")
     continue
   fi
   if state=$(row_state "$SRC_ROWS" "$id"); then
     if [ "$state" = "done" ]; then
       DONE+=("$id")
-    elif [ "$MODE" = archive ] && [ "$ALLOW_CAPTAIN_HOLD" -eq 0 ] && [ "$(row_hold_kind "$SRC_ROWS" "$id")" = captain ]; then
+    elif [ "$MODE" = archive ] && [ "$(row_hold_kind "$SRC_ROWS" "$id")" = captain ]; then
       CAPTAIN+=("$id")
     elif [ "$MODE" = archive ] && { [ "$state" = in_flight ] || [ -e "$STATE/$id.meta" ]; }; then
       ACTIVE+=("$id")
@@ -343,11 +349,11 @@ if [ "${#DONE[@]}" -gt 0 ]; then
   FAILED=1
 fi
 if [ "${#DUPLICATE[@]}" -gt 0 ]; then
-  printf 'fm-backlog-archive: refusing ids that occur more than once in a backlog file: %s; remove the duplicate row first\n' "${DUPLICATE[*]}" >&2
+  printf 'fm-backlog-archive: refusing ids that occur more than once in a backlog file: %s; remove the duplicate line first\n' "${DUPLICATE[*]}" >&2
   FAILED=1
 fi
 if [ "${#CAPTAIN[@]}" -gt 0 ]; then
-  printf 'fm-backlog-archive: refusing pending captain decisions (hold-kind: captain): %s; answer or re-hold the call first, or pass --allow-captain-hold to park it deliberately\n' "${CAPTAIN[*]}" >&2
+  printf 'fm-backlog-archive: refusing pending captain decisions (hold-kind: captain): %s; answer or re-hold the call first\n' "${CAPTAIN[*]}" >&2
   FAILED=1
 fi
 if [ "${#ACTIVE[@]}" -gt 0 ]; then

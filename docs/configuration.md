@@ -660,8 +660,8 @@ Bootstrap reports a code-root `data/backlog.md` or `data/done-archive.md` that i
 Each move reproduces the item block byte-exact, so holds, hold reasons, bodies, and `blocked-by` links survive the round trip, and the `data/task-marks.tsv` timestamps for an archived id are retained until the id leaves both files; `tasks-axi list|show --file data/backlog-archive.md` reads the result as an ordinary markdown backlog.
 Archived rows disappear from every live queue read, including the session-start digest and `bin/fm-queue-snapshot.sh`, so restore one before recording a decision on it.
 An archived `hold-until: <date>` deferral also stops resurfacing when its date passes, because time-gated reads see only the live backlog; unarchive the row to honor the deferral.
-Archiving a `hold-kind: captain` row is refused because that row is a pending decision that must stay in the live decision queue; pass `--allow-captain-hold` to park one deliberately.
-Archiving also refuses an id that occurs more than once in either file, because the move's line matcher is section-blind while classification reads only the first row, so a same-id Done history row would otherwise be dragged into the archive.
+Archiving a `hold-kind: captain` row is refused because that row is a pending decision that must stay in the live decision queue.
+Both moves refuse an id with more than one matching line in either file, counted with the move's own line matcher in any section, because the move would otherwise drag every such line along.
 The archive is always `backlog-archive.md` beside the live backlog.
 `Done` history is refused because it belongs to tasks-axi's configured `archive` path.
 Archiving also refuses an In flight row, a row with a `state/<id>.meta` task record, a public-followup obligation whose delivery is neither posted nor waived, and any move that would leave an open live task with a trailing `blocked-by:` edge to a moved id.

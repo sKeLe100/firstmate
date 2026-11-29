@@ -452,7 +452,7 @@ test_wrapper_delegates_and_keeps_tasks_axi_reads() {
 test_archive_refuses_duplicate_ids() {
   local home before out rc
   home=$(make_home duplicate)
-  printf '# Backlog\n\n## Queued\n- [ ] dup-a - queued again (repo: x) (kind: ship) (since 2026-10-02)\n\n## Done\n- [x] dup-a - finished earlier (repo: x) (kind: ship) (since 2026-09-01) (done 2026-09-02)\n' > "$home/data/backlog.md"
+  printf '# Backlog\n\n## Queued\n- [ ] dup-a - queued again (repo: x) (kind: ship) (since 2026-10-02)\n\n## Ideas\n- [ ] dup-a - stray idea\n  Stray body.\n\n## Done\n- [ ] dup-a - unticked history (repo: x) (kind: ship) (since 2026-09-01)\n' > "$home/data/backlog.md"
   before=$(cat "$home/data/backlog.md")
 
   out=$(run_archive "$home" archive dup-a 2>&1)
@@ -461,7 +461,15 @@ test_archive_refuses_duplicate_ids() {
   assert_contains "$out" "more than once" "the duplicate refusal did not explain itself"
   assert_equals "$before" "$(cat "$home/data/backlog.md")" "the refused duplicate archive changed the live backlog"
   assert_absent "$home/data/backlog-archive.md" "the refused duplicate archive created an archive file"
-  pass "archive refuses an id that occurs in more than one section"
+
+  printf '# Backlog\n\n## Queued\n- [ ] dup-a - queued (repo: x) (kind: ship) (since 2026-10-02)\n\n## Done\n' > "$home/data/backlog.md"
+  printf '# Backlog\n\n## Ideas\n- [ ] dup-a - stray parked line\n\n## Queued\n' > "$home/data/backlog-archive.md"
+  before=$(cat "$home/data/backlog.md" "$home/data/backlog-archive.md")
+  out=$(run_archive "$home" archive dup-a 2>&1)
+  rc=$?
+  expect_code 2 "$rc" "archive onto a stray destination line: $out"
+  assert_equals "$before" "$(cat "$home/data/backlog.md" "$home/data/backlog-archive.md")" "the refused archive changed a file"
+  pass "archive refuses an id with extra matching lines in any section of either file"
 }
 
 test_archive_refuses_pending_captain_decision() {
@@ -476,11 +484,7 @@ test_archive_refuses_pending_captain_decision() {
   assert_contains "$out" "captain decisions" "the captain refusal did not explain itself"
   assert_equals "$before" "$(cat "$home/data/backlog.md")" "the refused captain archive changed the live backlog"
   assert_absent "$home/data/backlog-archive.md" "the refused captain archive created an archive file"
-
-  run_archive "$home" archive --allow-captain-hold call-c1 >/dev/null || fail "an explicit captain archive was refused"
-  assert_no_grep "call-c1" "$home/data/backlog.md" "the explicit captain archive left the row live"
-  assert_grep "call-c1" "$home/data/backlog-archive.md" "the explicit captain archive did not move the row"
-  pass "archive refuses a pending captain decision unless --allow-captain-hold is passed"
+  pass "archive refuses a pending captain decision"
 }
 
 test_archive_preserves_hold_links_and_body

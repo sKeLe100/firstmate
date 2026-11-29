@@ -278,7 +278,7 @@ backlog_key_noncanonical_body_lines() {  # <file> <key>
       id = rest
       sub(/[ \t].*/, "", id)
       if (capturing) exit
-      if (id == key) { capturing = 1 }
+      if (id == key && /^- \[[ x]\] /) { capturing = 1 }
       next
     }
     /^- \*\*/ {
