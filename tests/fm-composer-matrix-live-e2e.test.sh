@@ -25,10 +25,13 @@
 # harness, so no model tokens are spent, unless FM_COMPOSER_MATRIX_ROUND_TRIP=1:
 # then each selected harness is launched in an empty scratch directory, answers
 # one short prompt, and its post-turn composer must also read `empty`.
-# A launch that never reaches `empty` is asked one short prompt too: only a
-# completed reply proves a live composer was drawn, so only then is an unread
-# idle pane a misread (exit 3). A loading, migration, login, onboarding, trust,
-# or config-error screen never answers and exits 1 as a run without a verdict.
+# A launch that never reaches `empty` is asked the same prompt only under
+# FM_COMPOSER_MATRIX_ROUND_TRIP=1, and Enter is pressed only after the typed
+# text is visibly present in the pane and no known modal text is shown; only a
+# completed reply then proves a live composer was drawn, so only then is an
+# unread idle pane a misread (exit 3). Without ROUND_TRIP, nothing is typed, so
+# no prompt is spent and such a launch exits 1 as a run without a verdict, as
+# do a loading, migration, login, onboarding, trust, or config-error screen.
 # Exit 3 means a live, drawn composer was misread; any other failure exits 1.
 # An absent harness is reported
 # explicitly and skipped; a run that verified nothing fails rather than
@@ -110,12 +113,38 @@ harness_version() {  # <binary>
   "$1" --version 2>/dev/null | head -1 || printf 'version-unknown'
 }
 
+ROUND_TRIP_PROMPT='Without using tools, reply with only the words FMCANARY and DONE joined by one hyphen.'
+
+# A screen that offers a choice - folder trust, login, onboarding, or an
+# update-available dialog - is not a composer even when it echoes keys: Enter
+# there activates the highlighted choice, and on an update dialog that runs the
+# upgrade. Treating any of them as a composer could also confirm the choice the
+# guard exists to decline.
+known_modal_screen() {  # <captured pane>
+  printf '%s\n' "$1" | grep -Eiq \
+    'trust|sign[ _-]?in|log[ _-]?in|login|onboard|api[ _-]?key|authenticate|update available|update now|upgrade to|install update|new version'
+}
+
 # Ask one short prompt whose answer proves the harness's composer accepted and
-# completed input. Used by the post-turn check, and by the idle-failure path to
-# tell a drawn-but-misread composer from a startup screen that never had one.
+# completed input, pressing Enter only when the pane proves a composer took the
+# text. A modal that ignores keys never shows the literal prompt; a login field
+# echoes it too, so known modal text also withholds Enter. Returns 0 when Enter
+# was sent and 1 when the probe could not prove a composer and withheld it.
+send_round_trip_prompt_if_safe() {  # <target>
+  local target=$1 screen
+  tmux -L "$SOCKET" send-keys -t "$target" -l "$ROUND_TRIP_PROMPT" 2>/dev/null || return 1
+  sleep 1
+  screen=$(tmux -L "$SOCKET" capture-pane -p -t "$target" 2>/dev/null) || return 1
+  printf '%s\n' "$screen" | grep -Fq -- "$ROUND_TRIP_PROMPT" || return 1
+  known_modal_screen "$screen" && return 1
+  tmux -L "$SOCKET" send-keys -t "$target" Enter 2>/dev/null || return 1
+  return 0
+}
+
+# The post-turn check runs only on a pane already proven empty, so it can send
+# the prompt directly.
 send_round_trip_prompt() {  # <target>
-  tmux -L "$SOCKET" send-keys -t "$1" -l \
-    'Without using tools, reply with only the words FMCANARY and DONE joined by one hyphen.'
+  tmux -L "$SOCKET" send-keys -t "$1" -l "$ROUND_TRIP_PROMPT"
   sleep 1
   tmux -L "$SOCKET" send-keys -t "$1" Enter
 }
@@ -169,15 +198,14 @@ check_harness_idle_empty() {  # <name> <launch-cmd...>
     # A non-empty screen alone does not prove a composer was drawn: a launch
     # still on a loading or migration screen, a login or onboarding screen, an
     # update or trust modal Escape did not clear, or a config error all show
-    # text without one. Ask the round-trip prompt; only a completed reply means
-    # the composer was live and the idle read itself was wrong.
-    # Never type Enter on a trust prompt, which would trust the folder: it is an
-    # unreadable-composer state and stays a run without a verdict (exit 1).
-    if ! tmux -L "$SOCKET" capture-pane -p -t "$SESSION:$win" 2>/dev/null | grep -qi 'trust'; then
-      send_round_trip_prompt "$SESSION:$win"
-      if wait_for_round_trip_reply "$name" "$SESSION:$win"; then
-        MISREAD=1
-      fi
+    # text without one. The prompt probe that tells a drawn-but-misread composer
+    # from such a screen types keys and presses Enter, so it runs only under
+    # FM_COMPOSER_MATRIX_ROUND_TRIP=1; without it nothing is typed or spent and
+    # the launch stays a run without a verdict (exit 1).
+    if [ "${FM_COMPOSER_MATRIX_ROUND_TRIP:-0}" = 1 ] \
+      && send_round_trip_prompt_if_safe "$SESSION:$win" \
+      && wait_for_round_trip_reply "$name" "$SESSION:$win"; then
+      MISREAD=1
     fi
     printf 'not ok - %s (%s): idle composer never classified empty (last verdict: %s)\n' \
       "$name" "$version" "${verdict:-unreadable}" >&2

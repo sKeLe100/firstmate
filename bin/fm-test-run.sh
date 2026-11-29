@@ -2307,6 +2307,12 @@ families_for_changed_path() {
       printf '%s\n' "__script__:fm-supervision-host.test.sh"
       printf '%s\n' "__script__:fm-supervision-host-2.test.sh"
       ;;
+    tests/fm-composer-matrix-live-e2e.test.sh)
+      # The live guard's own script plus the synthetic-harness suite that proves
+      # its round-trip probe is gated and withholds Enter on an unknown screen.
+      printf '%s\n' "__script__:$(basename "$path")"
+      printf '%s\n' "__script__:fm-composer-matrix-probe-guard.test.sh"
+      ;;
     tests/*.test.sh)
       # A single test file change selects only that script via basename family
       # resolution in the caller; emit a marker family of __script__

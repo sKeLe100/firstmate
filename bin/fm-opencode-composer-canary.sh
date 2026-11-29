@@ -41,10 +41,13 @@
 #
 # WHAT IT NEVER DOES. It never changes composer classification, never installs,
 # upgrades, or downgrades OpenCode, and never blocks dispatch: it only reports,
-# and a failed canary leaves every other lane able to spawn. Its matrix launch
-# runs with OpenCode's own auto-update disabled so the canary cannot trigger a
-# self-upgrade mid-run; the user's configuration is not touched. It writes only
-# its own record file.
+# and a failed canary leaves every other lane able to spawn. Its matrix never
+# presses Enter blind: the idle-failure prompt is submitted only once its typed
+# text is visibly present in a pane with no known modal text, and the post-turn
+# prompt is typed only into a composer already proven empty, so it cannot accept
+# an update or trust dialog; its launch also runs with OpenCode's own auto-update
+# disabled so the canary cannot trigger a self-upgrade mid-run; the user's
+# configuration is not touched. It writes only its own record file.
 #
 # An absent OpenCode binary is silent: there is nothing to classify. An
 # unreadable installed version is reported once per check because it leaves the
