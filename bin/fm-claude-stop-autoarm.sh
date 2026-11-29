@@ -89,6 +89,10 @@
 #     keeps growing AUTOSTOW_FOLLOWUP_MARGIN tokens past the stow turn's own end
 #     (the first Stop after that wake records the baseline), one follow-up
 #     rewake per session tells the captain to /clear.
+#     A home that clears itself after the stow opts out with the presence flag
+#     config/auto-clear: the first notice drops the redundant /clear
+#     recommendation and the follow-up never fires, because that clear is the
+#     home's own driver's job.
 #     autostow_fire below owns its gates and once-per-session markers; the
 #     policy, its coverage gates, and its thresholds are owned by
 #     docs/configuration.md "Session context thresholds".
@@ -314,6 +318,9 @@ autostow_fire() {
   out=$(FM_HOME="$FM_HOME" "$SCRIPT_DIR/fm-context-usage.sh" "$transcript" 2>/dev/null) || return 1
   tokens=$(printf '%s\n' "$out" | tr ' ' '\n' | sed -n 's/^context_tokens=//p' | head -n 1)
   if [ -e "$marker" ]; then
+    # A home that clears itself after the stow owns that clear, so the
+    # redundant /clear follow-up never fires there.
+    [ -e "$CONFIG/auto-clear" ] && return 1
     # A marker whose first line is not the first wake's count, written before
     # this check existed, never follows up.
     baseline=$(sed -n '1p' "$marker" 2>/dev/null)
@@ -336,7 +343,11 @@ autostow_fire() {
   limit=$(printf '%s\n' "$out" | tr ' ' '\n' | sed -n 's/^restart_tokens=//p' | head -n 1)
   ( set -C; printf '%s\n' "$tokens" > "$marker" ) 2>/dev/null || return 1
   printf 'firstmate auto-stow - this primary session reached the restart context band (context_tokens=%s, restart_tokens=%s).\n' "$tokens" "$limit" >&2
-  printf 'Run the stow skill now (/stow) to checkpoint durable records before automatic compaction can lose detail, then recommend /clear to the captain. Never run /clear yourself. This notice fires once per session.\n' >&2
+  if [ -e "$CONFIG/auto-clear" ]; then
+    printf 'Run the stow skill now (/stow) to checkpoint durable records before automatic compaction can lose detail. Never run /clear yourself. This notice fires once per session.\n' >&2
+  else
+    printf 'Run the stow skill now (/stow) to checkpoint durable records before automatic compaction can lose detail, then recommend /clear to the captain. Never run /clear yourself. This notice fires once per session.\n' >&2
+  fi
   return 0
 }
 
