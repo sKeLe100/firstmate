@@ -153,7 +153,7 @@ SH
   if [ -d /proc ] && [ -r /proc/loadavg ]; then
     for e in /proc/*; do
       n=${e##*/}
-      case "$n" in meminfo|pressure|*[!0-9]*) [ "$n" = meminfo ] || [ "$n" = pressure ] || ln -s "$e" "$case_dir/proc/$n" 2>/dev/null ;; esac
+      case "$n" in meminfo|*[!0-9]*) [ "$n" = meminfo ] || [ "$n" = pressure ] || ln -s "$e" "$case_dir/proc/$n" 2>/dev/null ;; esac
     done
   fi
   # Deterministic PSI: healthy zero stall for cpu and memory. The real
@@ -328,6 +328,10 @@ test_spawn_gate_end_to_end() {
 # I/O load.
 test_fixture_io_stall_closes_the_io_gate() {
   local c out rc i
+  if [ ! -r /proc/loadavg ]; then
+    printf 'skip: io stall gate: needs the Linux /proc pressure fixture\n'
+    return 0
+  fi
   c=$(make_case io-stall task-io)
   auto_config "$c" 3
   set_pressure "$c" 45 45
