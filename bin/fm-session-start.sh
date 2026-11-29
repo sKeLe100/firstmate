@@ -944,21 +944,30 @@ print_status_tail() {
   done < <(tail -n "$STATUS_TAIL" "$status")
 }
 
+# status_newest_line <status>: print the capped newest status line. Returns 1
+# when the file is missing, 2 when it is empty, and 0 with the line on stdout.
+# The post-clear one-line view and the compact FLEET STATE line both read the
+# newest status through here so their rule cannot drift.
+status_newest_line() {
+  local status=$1 line
+  [ -f "$status" ] || return 1
+  line=$(tail -n 1 "$status" 2>/dev/null) || line=
+  [ -n "$line" ] || return 2
+  fm_cap_line "$line"
+}
+
 # print_status_last_line <status> <missing-text>: the post-clear digest's
 # one-line status view. The full log remains one targeted read away and its
 # path is printed with the line, so the slim re-emit never loses recoverability.
 print_status_last_line() {
-  local status=$1 missing=$2 line
-  if [ ! -f "$status" ]; then
-    printf 'last status: %s (%s)\n' "$missing" "$status"
-    return 0
-  fi
-  line=$(tail -n 1 "$status" 2>/dev/null) || line=
-  if [ -z "$line" ]; then
-    printf 'last status: (empty status log: %s)\n' "$status"
-    return 0
-  fi
-  printf 'last status: %s\n' "$(fm_cap_line "$line")"
+  local status=$1 missing=$2 line rc
+  rc=0
+  line=$(status_newest_line "$status") || rc=$?
+  case "$rc" in
+    1) printf 'last status: %s (%s)\n' "$missing" "$status"; return 0 ;;
+    2) printf 'last status: (empty status log: %s)\n' "$status"; return 0 ;;
+  esac
+  printf 'last status: %s\n' "$line"
   printf 'status log: %s\n' "$status"
 }
 
@@ -972,7 +981,7 @@ print_status_last_line() {
 # state/<id>.meta.
 print_task_compact_line() {
   local id=$1 meta=$2 endpoint_state=$3 backend=$4 window=$5 status=$6
-  local pr kind line
+  local pr kind line rc
   printf -- '--- %s --- ' "$id"
   case "$endpoint_state" in
     alive) printf 'endpoint: alive (backend=%s window=%s)' "$backend" "$window" ;;
@@ -985,16 +994,13 @@ print_task_compact_line() {
   [ -n "$kind" ] && printf ' | kind=%s' "$kind"
   pr=$(fm_meta_get "$meta" pr)
   [ -n "$pr" ] && printf ' | PR %s' "$pr"
-  if [ ! -f "$status" ]; then
-    printf ' | last status: (no status file yet)'
-  else
-    line=$(tail -n 1 "$status" 2>/dev/null) || line=
-    if [ -n "$line" ]; then
-      printf ' | last status: %s' "$(fm_cap_line "$line")"
-    else
-      printf ' | last status: (empty status log)'
-    fi
-  fi
+  rc=0
+  line=$(status_newest_line "$status") || rc=$?
+  case "$rc" in
+    1) printf ' | last status: (no status file yet)' ;;
+    2) printf ' | last status: (empty status log)' ;;
+    *) printf ' | last status: %s' "$line" ;;
+  esac
   printf ' | log: %s\n' "$status"
 }
 
