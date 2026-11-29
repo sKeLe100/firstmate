@@ -25,6 +25,10 @@
 # harness, so no model tokens are spent, unless FM_COMPOSER_MATRIX_ROUND_TRIP=1:
 # then each selected harness is launched in an empty scratch directory, answers
 # one short prompt, and its post-turn composer must also read `empty`.
+# A launch that never reaches `empty` is asked one short prompt too: only a
+# completed reply proves a live composer was drawn, so only then is an unread
+# idle pane a misread (exit 3). A loading, migration, login, onboarding, trust,
+# or config-error screen never answers and exits 1 as a run without a verdict.
 # Exit 3 means a live, drawn composer was misread; any other failure exits 1.
 # An absent harness is reported
 # explicitly and skipped; a run that verified nothing fails rather than
@@ -106,6 +110,29 @@ harness_version() {  # <binary>
   "$1" --version 2>/dev/null | head -1 || printf 'version-unknown'
 }
 
+# Ask one short prompt whose answer proves the harness's composer accepted and
+# completed input. Used by the post-turn check, and by the idle-failure path to
+# tell a drawn-but-misread composer from a startup screen that never had one.
+send_round_trip_prompt() {  # <target>
+  tmux -L "$SOCKET" send-keys -t "$1" -l \
+    'Without using tools, reply with only the words FMCANARY and DONE joined by one hyphen.'
+  sleep 1
+  tmux -L "$SOCKET" send-keys -t "$1" Enter
+}
+
+wait_for_round_trip_reply() {  # <name> <target>; 0 if the harness answered
+  local name=$1 target=$2 i=0
+  while [ "$i" -lt 45 ]; do
+    if tmux -L "$SOCKET" capture-pane -p -t "$target" -S -200 2>/dev/null | grep -q 'FMCANARY-DONE' \
+      && ! fm_pane_is_busy "$target" "$name"; then
+      return 0
+    fi
+    i=$((i + 1))
+    sleep 1
+  done
+  return 1
+}
+
 check_harness_idle_empty() {  # <name> <launch-cmd...>
   local name=$1 win="hx-$1" verdict='' i=0 budget=${FM_COMPOSER_MATRIX_LIVE_POLLS:-45} version dismissed=0 startup_screen
   shift
@@ -139,8 +166,18 @@ check_harness_idle_empty() {  # <name> <launch-cmd...>
     tmux -L "$SOCKET" capture-pane -p -t "$SESSION:$win" 2>/dev/null \
       | grep '[^[:space:]]' | tail -8 | sed 's/^/#   /' >&2
     FAILED=1
-    if tmux -L "$SOCKET" capture-pane -p -t "$SESSION:$win" 2>/dev/null | grep -q '[^[:space:]]'; then
-      MISREAD=1
+    # A non-empty screen alone does not prove a composer was drawn: a launch
+    # still on a loading or migration screen, a login or onboarding screen, an
+    # update or trust modal Escape did not clear, or a config error all show
+    # text without one. Ask the round-trip prompt; only a completed reply means
+    # the composer was live and the idle read itself was wrong.
+    # Never type Enter on a trust prompt, which would trust the folder: it is an
+    # unreadable-composer state and stays a run without a verdict (exit 1).
+    if ! tmux -L "$SOCKET" capture-pane -p -t "$SESSION:$win" 2>/dev/null | grep -qi 'trust'; then
+      send_round_trip_prompt "$SESSION:$win"
+      if wait_for_round_trip_reply "$name" "$SESSION:$win"; then
+        MISREAD=1
+      fi
     fi
     printf 'not ok - %s (%s): idle composer never classified empty (last verdict: %s)\n' \
       "$name" "$version" "${verdict:-unreadable}" >&2
@@ -160,19 +197,10 @@ check_harness_idle_empty() {  # <name> <launch-cmd...>
 # the harness answered.
 check_harness_post_turn() {  # <name> <version> <target>
   local name=$1 version=$2 target=$3 verdict='' i=0 replied=0
-  tmux -L "$SOCKET" send-keys -t "$target" -l \
-    'Without using tools, reply with only the words FMCANARY and DONE joined by one hyphen.'
-  sleep 1
-  tmux -L "$SOCKET" send-keys -t "$target" Enter
-  while [ "$i" -lt 45 ]; do
-    if tmux -L "$SOCKET" capture-pane -p -t "$target" -S -200 2>/dev/null | grep -q 'FMCANARY-DONE' \
-      && ! fm_pane_is_busy "$target" "$name"; then
-      replied=1
-      break
-    fi
-    i=$((i + 1))
-    sleep 1
-  done
+  send_round_trip_prompt "$target"
+  if wait_for_round_trip_reply "$name" "$target"; then
+    replied=1
+  fi
   i=0
   while [ "$replied" -eq 1 ] && [ "$i" -lt 10 ]; do
     sleep 1

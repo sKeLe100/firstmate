@@ -116,11 +116,11 @@ test_changed_version_passing_matrix_updates_record() {
 test_composer_misread_reports_failure_with_cause_and_strict_settings() {
   local root
   root=$(new_case misread 1.18.0 1.19.6)
-  make_matrix "$root" "printf '%s %s %s %s' \"\$FM_COMPOSER_MATRIX_LIVE\" \"\$FM_COMPOSER_MATRIX_HARNESSES\" \"\$CMX_REQUIRE_CURSORLESS_EMPTY\" \"\$FM_COMPOSER_MATRIX_ROUND_TRIP\" > '$root/guard-env'
+  make_matrix "$root" "printf '%s %s %s %s %s' \"\$FM_COMPOSER_MATRIX_LIVE\" \"\$FM_COMPOSER_MATRIX_HARNESSES\" \"\$CMX_REQUIRE_CURSORLESS_EMPTY\" \"\$FM_COMPOSER_MATRIX_ROUND_TRIP\" \"\$OPENCODE_DISABLE_AUTOUPDATE\" > '$root/guard-env'
 echo 'not ok - synthetic misread' >&2
 exit 3"
   check_report "$root" "composer detection failed (live composer matrix: synthetic misread); last-good stays 1.18.0 - idle-lane exit and park may refuse" 1.18.0
-  assert_equals '1 opencode 1 1' "$(cat "$root/guard-env")" "the guard did not receive the strict OpenCode settings"
+  assert_equals '1 opencode 1 1 1' "$(cat "$root/guard-env")" "the guard did not receive the strict OpenCode settings with auto-update disabled"
   pass "test_composer_misread_reports_failure_with_cause_and_strict_settings"
 }
 
@@ -177,8 +177,8 @@ test_unreadable_version_is_reported_and_keeps_record() {
 test_timed_out_matrix_could_not_run() {
   local root
   root=$(new_case timeout 1.18.0 1.19.6)
-  make_matrix "$root" 'sleep 30'
-  check_report "$root" "canary could not run: timed out after 1s" 1.18.0 FM_OPENCODE_CANARY_TIMEOUT=1
+  make_matrix "$root" 'exit 124'
+  check_report "$root" "canary could not run: timed out after 90s" 1.18.0
   pass "test_timed_out_matrix_could_not_run"
 }
 

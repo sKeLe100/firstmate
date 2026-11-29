@@ -36,11 +36,15 @@
 # OpenCode so one changed version does not launch every installed harness. The
 # canary requires the cursorless read to prove `empty` too, and submits one short
 # prompt so the post-turn idle composer is checked; that spends model tokens.
+# One matrix run is bounded to 90 seconds, cut further to fit the caller's
+# remaining startup-stage budget.
 #
 # WHAT IT NEVER DOES. It never changes composer classification, never installs,
-# upgrades, downgrades, or stops the OpenCode auto-updater, and never blocks
-# dispatch: it only reports, and a failed canary leaves every other lane able to
-# spawn. It writes only its own record file.
+# upgrades, or downgrades OpenCode, and never blocks dispatch: it only reports,
+# and a failed canary leaves every other lane able to spawn. Its matrix launch
+# runs with OpenCode's own auto-update disabled so the canary cannot trigger a
+# self-upgrade mid-run; the user's configuration is not touched. It writes only
+# its own record file.
 #
 # An absent OpenCode binary is silent: there is nothing to classify. An
 # unreadable installed version is reported once per check because it leaves the
@@ -55,7 +59,6 @@
 #   fm-opencode-composer-canary.sh --help    print this help
 #
 # Environment:
-#   FM_OPENCODE_CANARY_TIMEOUT      seconds bounding one matrix run (default 90, 1..600)
 #   FM_OPENCODE_CANARY_BUDGET       seconds the caller has left, set by the
 #                                   deferred startup stage; the matrix bound is
 #                                   cut to fit, and under 30s it is not run
@@ -73,11 +76,7 @@ LIVE_CMD="$FM_ROOT/tests/fm-composer-matrix-live-e2e.test.sh"
 # shellcheck source=bin/fm-timeout-lib.sh
 . "$SCRIPT_DIR/fm-timeout-lib.sh"
 
-TIMEOUT=${FM_OPENCODE_CANARY_TIMEOUT:-90}
-case "$TIMEOUT" in
-  ''|*[!0-9]*) TIMEOUT=90 ;;
-esac
-[ "$TIMEOUT" -ge 1 ] 2>/dev/null && [ "$TIMEOUT" -le 600 ] 2>/dev/null || TIMEOUT=90
+TIMEOUT=90
 
 usage() {
   sed -n '2,/^set -u$/p' "$0" | sed 's/^# \{0,1\}//; $d'
@@ -155,7 +154,7 @@ action_check() {
 
   output=$(FM_COMPOSER_MATRIX_LIVE=1 FM_COMPOSER_MATRIX_HARNESSES=opencode \
     CMX_REQUIRE_CURSORLESS_EMPTY=1 FM_COMPOSER_MATRIX_ROUND_TRIP=1 \
-    FM_COMPOSER_MATRIX_LIVE_POLLS=20 \
+    FM_COMPOSER_MATRIX_LIVE_POLLS=20 OPENCODE_DISABLE_AUTOUPDATE=1 \
     fm_run_timed "$bound" "$LIVE_CMD" 2>&1)
   rc=$?
 

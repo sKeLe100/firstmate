@@ -3166,11 +3166,12 @@ After a normal locked session start, the deferred startup stage runs [`bin/fm-op
 
 The matrix is `tests/fm-composer-matrix-live-e2e.test.sh` filtered to OpenCode through `FM_COMPOSER_MATRIX_HARNESSES`.
 The canary requires the cursorless read to prove `empty` and submits one short prompt to check the post-turn composer, so a run spends model tokens.
-The canary never changes composer classification, never installs, upgrades, or downgrades OpenCode, never touches its auto-updater, and never blocks dispatch - it only reports.
+The canary never changes composer classification, never installs, upgrades, or downgrades OpenCode, and never blocks dispatch - it only reports.
+Its matrix launch runs with OpenCode's own auto-update disabled so the canary cannot trigger a self-upgrade mid-run; the user's configuration is not touched.
 An absent OpenCode binary is silent.
 With no file, the last-good version is `1.19.5`, the version PRs 346 and 353 proved.
 
-`FM_OPENCODE_CANARY_TIMEOUT` bounds one matrix run in seconds (default 90, valid 1..600).
+One matrix run is bounded to 90 seconds.
 The deferred stage cuts that bound to what is left of `FM_STARTUP_NETWORK_TIMEOUT`, and with under 30 seconds left the canary reports that it could not run.
 The file is local to each home and not part of secondmate inherited configuration; each home proves its own installed OpenCode.
 
@@ -4234,7 +4235,6 @@ FM_WEDGE_ESCALATE_MAX_SECS=3600    # watcher-only cap on the exponential backoff
 FM_PC02_STALE_ESCALATE_SECS=600    # idle floor applied instead of any lower threshold to a harness=opencode pane whose model is a pc02-llamaswap/* model, whose normal silent turns run minutes (2x the documented-normal 4-min gap)
 FM_OPENCODE_LOG=~/.local/share/opencode/log/opencode.log   # opencode log the watcher reads for a "message=loop ... step=" line carrying that task's own recorded session id before a pc02-llamaswap/* lane escalates; a fresh step restarts the quiet spell without burning an escalation; bin/fm-free-model-probe.sh also reads it for modelID-matching "Free usage limit reached" entries
 FM_OPENCODE_LOG_TAIL_BYTES=8388608 # bytes of that shared log's tail scanned per check; bounded by bytes rather than lines so a busy fleet's traffic cannot scroll one task's own step lines out of the quiet window
-FM_OPENCODE_CANARY_TIMEOUT=90      # seconds bounding one OpenCode composer-matrix run after an update; bin/fm-opencode-composer-canary.sh owns the canary and falls back to 90 for a non-numeric or out-of-range 1..600 value
 FM_WEDGE_DEMAND_INSPECT_COUNT=3    # consecutive provably-working stale escalations on the same unchanged pane before demand-deep-inspection is added
 FM_WEDGE_GUARD_TIMEOUT_SECS=5      # seconds one guard from config/wedge-evidence-guards may run before it counts as no answer; zero or invalid values use 5
 FM_WEDGE_GUARD_DEFER_MAX=3         # consecutive windows a CRITICAL guard answer may defer one pane's wedge escalation before it fires anyway; invalid values use 3
