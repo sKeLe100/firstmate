@@ -938,6 +938,23 @@ fm_live_gate() {
   return 0
 }
 
+# fm_tmux_isolation_probe_dead <probe-output>: true when a failed
+# list-sessions probe positively reports that no server is bound on the socket.
+# tmux prints "server exited unexpectedly" when the server dies while answering,
+# which is the transient a just-killed server leaves before its socket settles:
+# the server is gone, not live, and its socket outlives it. The connect errors
+# name a socket with nothing listening. Every other failed probe stays
+# fail-closed and counts as live, because an unreadable answer proves nothing.
+fm_tmux_isolation_probe_dead() {
+  case ${1:-} in
+    *"no server running on "*) return 0 ;;
+    *"server exited unexpectedly"*) return 0 ;;
+    *"error connecting to "*" (No such file or directory)"*) return 0 ;;
+    *"error connecting to "*" (Connection refused)"*) return 0 ;;
+  esac
+  return 1
+}
+
 # fm_tmux_isolation_gate [<tmux-tmp-base>...] is the gate a test opens with
 # before it starts, kills, or cleans up a tmux server of its own. tmux resolves
 # its socket under TMUX_TMPDIR only while that directory exists and otherwise
@@ -948,7 +965,9 @@ fm_live_gate() {
 #   unshare -Urm sh -c 'mount -t tmpfs tmpfs /tmp && exec bin/fm-test-run.sh <test>'
 # and on a disposable CI runner. Each probe is bounded by
 # FM_TMUX_ISOLATION_PROBE_SECONDS (default 5): a server that does not answer
-# in time, stopped or stuck, counts as live. Otherwise it ends the script with
+# in time, stopped or stuck, counts as live. A socket whose server has already
+# exited does not (fm_tmux_isolation_probe_dead). Otherwise it ends the script
+# with
 #   skip: tmux isolation: <why>; <how to run it>
 fm_tmux_isolation_gate() {
   local base socket probe rc why='' seconds=${FM_TMUX_ISOLATION_PROBE_SECONDS:-5}
@@ -967,10 +986,12 @@ fm_tmux_isolation_gate() {
       rc=$?
       if fm_timed_out "$rc"; then
         why="the tmux server on $socket did not answer within ${seconds}s"
-      elif [ "$rc" -eq 0 ] || [ "${probe#*no server running}" = "$probe" ]; then
+      elif [ "$rc" -eq 0 ]; then
         why="a live tmux server answers on $socket"
-      else
+      elif fm_tmux_isolation_probe_dead "$probe"; then
         continue
+      else
+        why="a live tmux server answers on $socket"
       fi
       break 2
     done
