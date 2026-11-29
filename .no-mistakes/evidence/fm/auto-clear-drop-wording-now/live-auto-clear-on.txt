@@ -1,0 +1,26 @@
+# config/auto-clear PRESENT - real claude primary, hook text delivered to the model (from the session transcript)
+Stop hook blocking error from command "Stop": firstmate auto-stow - this primary session reached the restart context band (context_tokens=55188, restart_tokens=2).
+Run the stow skill now (/stow) to checkpoint durable records before automatic compaction can lose detail. Never run /clear yourself. This notice fires once per session.
+
+# state markers
+.auto-stow-aa9b55de-073c-4c6f-84bf-ccea591542ca: 55188 
+
+# terminal capture
+ ▐▛███▛█   Claude Code v2.1.332
+▝▜██████▀  Haiku 5.5 · Claude Pro
+ ▝▝   ▝▝   /tmp/fm-ac.XJ7Tg1/on/repo · /rc
+❯ Lab test. Do not run tools unless asked. Reply with just: OK
+● OK
+✻ Worked for 2s · done 3:53 AM
+● Stop hook feedback
+● Captain, I haven't run /stow. This session holds no open work records, and your lab-test instruction was no tools unless asked. The restart-band warning is only a context-size notice, so I'm leaving
+  it alone. Say the word if you want the checkpoint run anyway.
+✻ Churned for 4s · done 3:54 AM
+❯ Use the Read tool on filler.txt twice: offset 1 limit 2500, then offset 2501 limit 2500. Then reply with just: DONE
+  Read 1 file
+● DONE
+✻ Cooked for 4s · done 3:55 AM
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ don't ask on (shift+tab to cycle)

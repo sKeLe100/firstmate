@@ -1,0 +1,46 @@
+# config/auto-clear ABSENT (control) - real claude primary, hook text delivered to the model (from the session transcript)
+Stop hook blocking error from command "Stop": firstmate auto-stow - this primary session reached the restart context band (context_tokens=55186, restart_tokens=2).
+Run the stow skill now (/stow) to checkpoint durable records before automatic compaction can lose detail, then recommend /clear to the captain. Never run /clear yourself. This notice fires once per session.
+Stop hook blocking error from command "Stop": firstmate auto-stow follow-up - this primary session kept growing past the restart context band after its stow turn (context_tokens=130805, stow turn ended at context_tokens=71964).
+The stow was already asked for in this session and context keeps growing, so recommend the captain run /clear now. Never run /clear yourself. This follow-up fires once per session.
+
+# state markers
+.auto-stow-4ebd3464-7c76-4a67-beb9-c6abee5c851d: 55186 71964 
+.auto-stow-followup-4ebd3464-7c76-4a67-beb9-c6abee5c851d: 
+
+# terminal capture
+ ▐▛███▛█   Claude Code v2.1.332
+▝▜██████▀  Haiku 5.5 · Claude Pro
+ ▝▝   ▝▝   /tmp/fm-ac.XJ7Tg1/off/repo · /rc
+❯ Lab test. Do not run tools unless asked. Reply with just: OK
+● OK
+✻ Sautéed for 2s · done 3:53 AM
+● Stop hook feedback
+● Skill(stow)
+  ⎿  Loaded skill
+  Did not run 1 call
+  ⎿  $ bin/fm-startup-memory-budget.sh report; echo "---"; bin/fm-context-usage.sh; echo "---"; ls -la data/ config/ 2>/dev/null | head -50
+  ⎿  Not run · permission denied
+     │ Reason: Permission to use Bash has been denied because Claude Code is running in don't ask mode.
+● Captain, the stow pass is stalled and this session is not reset-safe yet.
+  The stow skill loaded, but the Bash tool was denied, so I couldn't run the required bin/fm-startup-memory-budget.sh report or bin/fm-context-usage.sh. I haven't read or changed any memory files, and
+  nothing was written.
+  Options:
+  1. Approve Bash for the bin/ stow scripts, and I'll run the pass now.
+  2. Run /stow yourself in a session where Bash is allowed.
+  Please don't /clear until the pass completes. The session's knowledge is still only in this conversation, and this session has no real work beyond the lab test, so the loss would be small.
+✻ Churned for 12s · done 3:54 AM
+❯ Use the Read tool on filler.txt twice: offset 1 limit 2500, then offset 2501 limit 2500. Then reply with just: DONE
+  Read 1 file
+● DONE
+✻ Churned for 4s · done 3:55 AM
+● Stop hook feedback
+● Captain, please run /clear now. This session has grown to about 131k tokens after the stow turn, past the restart band.
+  Before you clear: the stow pass never finished. The Bash tool was denied, so the memory budget report and context reading never ran, and nothing was written to memory or open-work records. Nothing
+  this session knew has been checkpointed. The session's only real content is the lab-test replies and the filler.txt read, so little is lost.
+  I haven't run /clear myself.
+✻ Churned for 2s · done 3:55 AM
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ don't ask on (shift+tab to cycle)
