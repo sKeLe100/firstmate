@@ -1,0 +1,9 @@
+== server killed while the gate's own probe is connected to it (real tmux tmux 3.6)
+[base gate] skip: tmux isolation: a live tmux server answers on <scratch>/mid2-base/tmux-1000/default; run under a private /tmp (unshare -Urm sh -c '
+[target gate] RAN
+
+== kill-server then immediately gate in the same shell (the failing test's sequence), 100 iterations
+[base gate]
+    100 RAN
+[target gate]
+    100 RAN

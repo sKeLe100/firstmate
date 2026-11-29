@@ -1,0 +1,3 @@
+== raw probe immediately after kill-server, 300 iterations
+     11 rc=1 no server running on <scratch>/race/tmux-1000/default
+    289 rc=1 server exited unexpectedly

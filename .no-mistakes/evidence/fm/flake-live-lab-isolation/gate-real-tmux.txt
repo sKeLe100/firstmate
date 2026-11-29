@@ -1,0 +1,16 @@
+tmux 3.6
+== B. raw probe output for that same death
+server exited unexpectedly
+rc=1
+== C. live server
+[target] skip: tmux isolation: a live tmux server answers on <scratch>/live/tmux-1000/default; run under a private /tmp (unshare -Urm sh -c 'mount -t tmpfs tmpfs /tmp && exec bin/fm-test-run.sh <test>')
+== D. live server whose session name is the dead-server phrase
+server exited unexpectedly: 1 windows (created Sun Nov 29 13:02:49 2026)
+[target] skip: tmux isolation: a live tmux server answers on <scratch>/spoof/tmux-1000/default; run under a private /tmp (unshare -Urm sh -c 'mount -t tmpfs tmpfs /tmp && exec bin/fm-test-run.sh <test>')
+== E. stopped server
+[target] skip: tmux isolation: the tmux server on <scratch>/stuck/tmux-1000/default did not answer within 1s; run under a private /tmp (unshare -Urm sh -c 'mount -t tmpfs tmpfs /tmp && exec bin/fm-test-run.sh <test>')
+== F. unreadable answer from real tmux (socket permission denied)
+raw: error connecting to <scratch>/perm/tmux-1000/default (Permission denied)
+[target] skip: tmux isolation: a live tmux server answers on <scratch>/perm/tmux-1000/default; run under a private /tmp (unshare -Urm sh -c 'mount -t tmpfs tmpfs /tmp && exec bin/fm-test-run.sh <test>')
+== G. one dead socket beside one live server in the same base
+[target] skip: tmux isolation: a live tmux server answers on <scratch>/mix/tmux-1000/zz-live; run under a private /tmp (unshare -Urm sh -c 'mount -t tmpfs tmpfs /tmp && exec bin/fm-test-run.sh <test>')
