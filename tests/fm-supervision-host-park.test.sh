@@ -157,11 +157,12 @@ SH
   pass "host: a Windows-tagged session-lock holder reaches the engine's lease whole"
 }
 
-# bash 5.2 can lose a trapped HUP or TERM that arrives while it parses a command
-# substitution, so a stop request must still end the real host and run its
-# cleanup there (fixed upstream in bash 5.3). BASH_ENV puts a DEBUG trap in the
-# host process only: once the test arms it, the host parses one huge
-# substitution and is signalled from a detached child during that parse.
+# bash 5.2 can lose a trapped HUP or TERM that is pending when it parses a
+# command substitution, so a stop request must still end the real host and run
+# its cleanup there (fixed upstream in bash 5.3). BASH_ENV puts a DEBUG trap in
+# the host process only: once the test arms it, the host expands two
+# substitutions in one word and is signalled from a detached child while the
+# first runs, so the signal is pending when bash 5.2 parses the second.
 test_stop_signals_survive_a_command_substitution_parse() {
   local inject signal home host watcher rc
   inject=$TMP_ROOT/stop-signal-inject.sh
@@ -170,12 +171,11 @@ if [ "${0##*/}" = fm-supervision-host.sh ] && [ "${1:-}" = park ]; then
   unset BASH_ENV
   stop_in_parse() {
     [ "$BASHPID" = "$$" ] && [ -e "$FM_HOME/stop-signal" ] || return 0
-    local signal words
+    local signal
     signal=$(cat "$FM_HOME/stop-signal")
     rm -f "$FM_HOME/stop-signal"
-    words=$(awk 'BEGIN { for (i = 0; i < 1000000; i++) printf "x " }')
     ( ( sleep 0.3; kill -"$signal" "$$" ) & )
-    eval ": \$(: $words)"
+    : "$(sleep 1)$(:)"
   }
   set -T
   trap stop_in_parse DEBUG
