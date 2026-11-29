@@ -372,8 +372,9 @@ test_failed_writes_restore_both_files() {
       # shellcheck disable=SC2016
       printf '#!/usr/bin/env bash\necho x >> "%s/calls"\n[ "$(wc -l < "%s/calls")" -ne 2 ] || exit 1\nexec "%s" "$@"\n' "$shim" "$shim" "$real" > "$shim/$tool"
     else
+      # Fail the post-move read-back list once the archive file exists.
       # shellcheck disable=SC2016
-      printf '#!/usr/bin/env bash\n[ "$1" != show ] || exit 1\nexec "%s" "$@"\n' "$real" > "$shim/$tool"
+      printf '#!/usr/bin/env bash\n[ ! -f "%s/data/backlog-archive.md" ] || exit 1\nexec "%s" "$@"\n' "$home" "$real" > "$shim/$tool"
     fi
     chmod +x "$shim/$tool"
     out=$(PATH="$shim:$PATH" run_archive "$home" archive parked-p3 2>&1)
@@ -448,9 +449,45 @@ test_wrapper_delegates_and_keeps_tasks_axi_reads() {
   pass "fm-tasks-axi.sh delegates archive and archived while ordinary reads still see only live work"
 }
 
+test_archive_refuses_duplicate_ids() {
+  local home before out rc
+  home=$(make_home duplicate)
+  printf '# Backlog\n\n## Queued\n- [ ] dup-a - queued again (repo: x) (kind: ship) (since 2026-10-02)\n\n## Done\n- [x] dup-a - finished earlier (repo: x) (kind: ship) (since 2026-09-01) (done 2026-09-02)\n' > "$home/data/backlog.md"
+  before=$(cat "$home/data/backlog.md")
+
+  out=$(run_archive "$home" archive dup-a 2>&1)
+  rc=$?
+  expect_code 2 "$rc" "archive of a duplicate id: $out"
+  assert_contains "$out" "more than once" "the duplicate refusal did not explain itself"
+  assert_equals "$before" "$(cat "$home/data/backlog.md")" "the refused duplicate archive changed the live backlog"
+  assert_absent "$home/data/backlog-archive.md" "the refused duplicate archive created an archive file"
+  pass "archive refuses an id that occurs in more than one section"
+}
+
+test_archive_refuses_pending_captain_decision() {
+  local home before out rc
+  home=$(make_home captain)
+  printf '# Backlog\n\n## Queued\n- [ ] call-c1 - decide something (repo: x) (kind: ship) (since 2026-10-02) (hold: captain call) (hold-kind: captain)\n- [ ] other-o4 - unrelated open thing (repo: x) (kind: ship) (since 2026-10-03)\n\n## Done\n' > "$home/data/backlog.md"
+  before=$(cat "$home/data/backlog.md")
+
+  out=$(run_archive "$home" archive call-c1 2>&1)
+  rc=$?
+  expect_code 2 "$rc" "archive of a pending captain decision: $out"
+  assert_contains "$out" "captain decisions" "the captain refusal did not explain itself"
+  assert_equals "$before" "$(cat "$home/data/backlog.md")" "the refused captain archive changed the live backlog"
+  assert_absent "$home/data/backlog-archive.md" "the refused captain archive created an archive file"
+
+  run_archive "$home" archive --allow-captain-hold call-c1 >/dev/null || fail "an explicit captain archive was refused"
+  assert_no_grep "call-c1" "$home/data/backlog.md" "the explicit captain archive left the row live"
+  assert_grep "call-c1" "$home/data/backlog-archive.md" "the explicit captain archive did not move the row"
+  pass "archive refuses a pending captain decision unless --allow-captain-hold is passed"
+}
+
 test_archive_preserves_hold_links_and_body
 test_unarchive_round_trips_byte_exact
 test_refusals_leave_both_files_unchanged
+test_archive_refuses_duplicate_ids
+test_archive_refuses_pending_captain_decision
 test_archive_refuses_a_live_dependent
 test_only_trailing_blocked_by_edges_refuse
 test_heading_variants_match_tasks_axi

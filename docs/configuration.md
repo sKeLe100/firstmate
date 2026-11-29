@@ -659,9 +659,13 @@ Bootstrap reports a code-root `data/backlog.md` or `data/done-archive.md` that i
 `bin/fm-tasks-axi.sh archived` lists what is parked.
 Each move reproduces the item block byte-exact, so holds, hold reasons, bodies, and `blocked-by` links survive the round trip, and the `data/task-marks.tsv` timestamps for an archived id are retained until the id leaves both files; `tasks-axi list|show --file data/backlog-archive.md` reads the result as an ordinary markdown backlog.
 Archived rows disappear from every live queue read, including the session-start digest and `bin/fm-queue-snapshot.sh`, so restore one before recording a decision on it.
+An archived `hold-until: <date>` deferral also stops resurfacing when its date passes, because time-gated reads see only the live backlog; unarchive the row to honor the deferral.
+Archiving a `hold-kind: captain` row is refused because that row is a pending decision that must stay in the live decision queue; pass `--allow-captain-hold` to park one deliberately.
+Archiving also refuses an id that occurs more than once in either file, because the move's line matcher is section-blind while classification reads only the first row, so a same-id Done history row would otherwise be dragged into the archive.
 The archive is always `backlog-archive.md` beside the live backlog.
 `Done` history is refused because it belongs to tasks-axi's configured `archive` path.
 Archiving also refuses an In flight row, a row with a `state/<id>.meta` task record, a public-followup obligation whose delivery is neither posted nor waived, and any move that would leave an open live task with a trailing `blocked-by:` edge to a moved id.
+A SIGKILL or power loss between the destination and source renames can leave the moved row in both files, where archive and unarchive both refuse it as already present; no data is lost, and the recovery is to delete the copy in the file the move was leaving, as the script header states.
 Unarchiving refuses a row whose trailing `blocked-by:` target is still open in the parked archive unless that target is restored in the same call or is already live; a pruned or finished target does not block the restore.
 Only trailing `blocked-by:` edges are considered, as tasks-axi parses them: `parent`, `discovered-from`, and `blocked-by:` text in title or hold prose never refuse a move.
 Archived ids are not reserved, because tasks-axi `add` reads only the live backlog: re-adding a parked id, as the upstream-sync item's scripted refresh does for `upstream-sync`, creates a new live row without the parked hold, and `unarchive` then refuses that id while it is in both files.

@@ -2,7 +2,7 @@
 # fm-backlog-archive.sh - park open backlog items in a second tasks-axi
 # markdown backlog and bring them back later, byte-exact.
 #
-# Usage: fm-backlog-archive.sh archive <id>...
+# Usage: fm-backlog-archive.sh archive [--allow-captain-hold] <id>...
 #        fm-backlog-archive.sh unarchive <id>...
 #        fm-backlog-archive.sh archived
 #        fm-backlog-archive.sh --help
@@ -31,7 +31,13 @@
 #
 # Refusals (nothing moves when any fires):
 #   - an absent id, or an id already at the destination;
+#   - an id that occurs more than once in either file, because the move's line
+#     matcher is section-blind while classification reads only the first row, so
+#     a same-id Done history row would otherwise be dragged into the archive;
 #   - a Done item, which belongs to tasks-axi's configured Done archive;
+#   - archiving a `hold-kind: captain` row, which is a pending decision that
+#     must stay in the live decision queue; pass --allow-captain-hold to park
+#     one deliberately;
 #   - archiving a public-followup obligation whose delivery is neither posted
 #     nor waived, as `tasks-axi rm` refuses to remove one;
 #   - archiving an `## In flight` item or one with a `state/<id>.meta` record in
@@ -49,6 +55,11 @@
 # protocol (`.lock` files, same stale/wait release shape). Both files are
 # rewritten through a temp file and rename that keeps their modes, with backups
 # restored if any write or the post-write read-back fails.
+# A SIGINT/SIGTERM/SIGHUP is caught and restores both backups. A SIGKILL or
+# power loss between the destination and source renames can leave the moved row
+# in both files, after which archive and unarchive both refuse it as "already
+# in" the other file and dotfile backups remain in data/; no data is lost, and
+# the recovery is to delete the copy in the file the move was leaving.
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -81,29 +92,46 @@ file_ends_with_lf() {
   [ "$last_byte" = "0a" ]
 }
 
-# Prints "id<TAB>state<TAB>deps<TAB>delivery" per task as tasks-axi parses it,
-# so heading variants and trailing dependency tags mean what they mean there.
+# Prints "id<TAB>state<TAB>deps<TAB>delivery<TAB>hold_kind" per task as
+# tasks-axi parses it, so heading variants and trailing dependency tags mean
+# what they mean there.
 backlog_rows() {  # <file>
   local listing
   [ -f "$1" ] || return 0
-  listing=$(cd "$FM_BACKLOG_AXI_ROOT" && tasks-axi list --file "$1" --fields delivery_state,deps) || return 1
+  listing=$(cd "$FM_BACKLOG_AXI_ROOT" && tasks-axi list --file "$1" --fields delivery_state,deps,hold_kind) || return 1
   printf '%s\n' "$listing" | awk '
-    /^  / && match($0, /,[^,]*,("[^"]*"|none)$/) {
-      split(substr($0, RSTART + 1), tail, ",")
-      delivery = tail[1]
-      deps = substr($0, RSTART + length(delivery) + 2)
-      split($0, field, ",")
-      id = substr(field[1], 3)
-      gsub(/"/, "", id)
-      gsub(/"/, "", deps)
+    /^  / {
+      line = substr($0, 3)
+      if (!match(line, /,[^,]*$/)) next
+      hold_kind = substr(line, RSTART + 1)
+      line = substr(line, 1, RSTART - 1)
+      if (!match(line, /,[^,]*,("[^"]*"|none)$/)) next
+      tail = substr(line, RSTART + 1)
+      line = substr(line, 1, RSTART - 1)
+      split(tail, parts, ",")
+      delivery = parts[1]
+      deps = substr(tail, length(parts[1]) + 2)
+      gsub(/^"|"$/, "", deps)
       gsub(/"/, "", delivery)
-      if (field[2] ~ /^(queued|in_flight|done)$/) print id "\t" field[2] "\t" deps "\t" delivery
+      split(line, field, ",")
+      id = field[1]
+      state = field[2]
+      gsub(/"/, "", id)
+      if (state ~ /^(queued|in_flight|done)$/) print id "\t" state "\t" deps "\t" delivery "\t" hold_kind
     }
   '
 }
 
 row_state() {  # <rows> <id>
   awk -F '\t' -v id="$2" '$1 == id { print $2; found = 1; exit } END { exit found ? 0 : 1 }' <<< "$1"
+}
+
+row_hold_kind() {  # <rows> <id>
+  awk -F '\t' -v id="$2" '$1 == id { print $5; found = 1; exit } END { exit found ? 0 : 1 }' <<< "$1"
+}
+
+row_occurrences() {  # <rows> <id>
+  awk -F '\t' -v id="$2" '$1 == id { count++ } END { print count + 0 }' <<< "$1"
 }
 
 # backlog_key_noncanonical_body_lines is shared with the secondmate backlog
@@ -141,11 +169,16 @@ esac
 shift
 
 IDS=()
+ALLOW_CAPTAIN_HOLD=0
 for arg in "$@"; do
   case "$arg" in
     -h | --help)
       usage
       exit 0
+      ;;
+    --allow-captain-hold)
+      [ "$MODE" = archive ] || fail "--allow-captain-hold is only valid with archive"
+      ALLOW_CAPTAIN_HOLD=1
       ;;
     -*)
       fail "unknown $MODE flag '$arg'"
@@ -264,11 +297,17 @@ TO_MOVE=()
 ALREADY=()
 MISSING=()
 DONE=()
+DUPLICATE=()
+CAPTAIN=()
 ACTIVE=()
 OWED=()
 SRC_ROWS=$(backlog_rows "$SRC_FILE") || fail "tasks-axi cannot read $SRC_FILE; nothing was moved"
 DST_ROWS=$(backlog_rows "$DST_FILE") || fail "tasks-axi cannot read $DST_FILE; nothing was moved"
 for id in ${UNIQUE[@]+"${UNIQUE[@]}"}; do
+  if [ "$(row_occurrences "$SRC_ROWS" "$id")" -gt 1 ] || [ "$(row_occurrences "$DST_ROWS" "$id")" -gt 1 ]; then
+    DUPLICATE+=("$id")
+    continue
+  fi
   if row_state "$DST_ROWS" "$id" >/dev/null; then
     ALREADY+=("$id")
     continue
@@ -276,6 +315,8 @@ for id in ${UNIQUE[@]+"${UNIQUE[@]}"}; do
   if state=$(row_state "$SRC_ROWS" "$id"); then
     if [ "$state" = "done" ]; then
       DONE+=("$id")
+    elif [ "$MODE" = archive ] && [ "$ALLOW_CAPTAIN_HOLD" -eq 0 ] && [ "$(row_hold_kind "$SRC_ROWS" "$id")" = captain ]; then
+      CAPTAIN+=("$id")
     elif [ "$MODE" = archive ] && { [ "$state" = in_flight ] || [ -e "$STATE/$id.meta" ]; }; then
       ACTIVE+=("$id")
     elif [ "$MODE" = archive ] && owes_public_reply "$SRC_ROWS" "$id"; then
@@ -299,6 +340,14 @@ if [ "${#ALREADY[@]}" -gt 0 ]; then
 fi
 if [ "${#DONE[@]}" -gt 0 ]; then
   printf 'fm-backlog-archive: refusing Done (historical) items: %s; Done history belongs to tasks-axi'"'"'s configured Done archive\n' "${DONE[*]}" >&2
+  FAILED=1
+fi
+if [ "${#DUPLICATE[@]}" -gt 0 ]; then
+  printf 'fm-backlog-archive: refusing ids that occur more than once in a backlog file: %s; remove the duplicate row first\n' "${DUPLICATE[*]}" >&2
+  FAILED=1
+fi
+if [ "${#CAPTAIN[@]}" -gt 0 ]; then
+  printf 'fm-backlog-archive: refusing pending captain decisions (hold-kind: captain): %s; answer or re-hold the call first, or pass --allow-captain-hold to park it deliberately\n' "${CAPTAIN[*]}" >&2
   FAILED=1
 fi
 if [ "${#ACTIVE[@]}" -gt 0 ]; then
@@ -521,17 +570,23 @@ mv "$DST_TMP" "$DST_FILE" || fail "cannot replace $DST_FILE"
 mv "$KEPT_FILE" "$SRC_FILE" || fail "cannot replace $SRC_FILE"
 
 # Read-back proves every moved id is readable at the destination and the live
-# file still parses. A failure restores both backups before reporting.
+# file still parses. One list parse covers every id, so a large batch does not
+# hold the sidecar locks past tasks-axi's own wait with a show call per id.
+# A failure restores both backups before reporting.
 VALID=1
 if ! ( cd "$FM_BACKLOG_AXI_ROOT" && tasks-axi list --file "$SRC_FILE" >/dev/null 2>&1 ); then
   VALID=0
 fi
-if ! ( cd "$FM_BACKLOG_AXI_ROOT" && tasks-axi list --file "$DST_FILE" >/dev/null 2>&1 ); then
-  VALID=0
+DST_AFTER=$(backlog_rows "$DST_FILE") || VALID=0
+if [ "$VALID" -eq 1 ]; then
+  for id in "${TO_MOVE[@]}"; do
+    if ! moved_state=$(row_state "$DST_AFTER" "$id"); then
+      VALID=0
+    elif [ "$moved_state" = "done" ]; then
+      VALID=0
+    fi
+  done
 fi
-for id in "${TO_MOVE[@]}"; do
-  ( cd "$FM_BACKLOG_AXI_ROOT" && tasks-axi show "$id" --file "$DST_FILE" >/dev/null 2>&1 ) || VALID=0
-done
 if [ "$VALID" -eq 0 ]; then
   printf 'fm-backlog-archive: read-back failed; restoring both files\n' >&2
   exit 2
