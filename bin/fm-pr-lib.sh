@@ -389,6 +389,15 @@ fm_pr_ignored_paths_in() {  # <scratch-dir> <project-dir> <head-commit> <list-co
     return 1
   fi
   [ -s "$scratch/paths" ] || return 0
+  if ! git -C "$project" ls-tree -r -z --full-tree "$head" > "$scratch/tree"; then
+    printf 'error: merge refused: could not read the tree of head %s in %s\n' "$head" "$project" >&2
+    return 1
+  fi
+  while IFS= read -r -d '' entry; do
+    case "$entry" in
+      160000*) mkdir -p -- "$scratch/rules/${entry#*$'\t'}" || return 1 ;;
+    esac
+  done < "$scratch/tree"
   git -C "$scratch/rules" -c core.excludesFile=/dev/null check-ignore --no-index -v -z --stdin \
     < "$scratch/paths" > "$scratch/matches" || rc=$?
   if [ "$rc" -gt 1 ]; then

@@ -162,7 +162,7 @@ fi
 
 # The shared gitignored-path guard refuses before any ref update or checkout change.
 fm_pr_ignored_paths "$PROJ" "$MERGE_HEAD" \
-  git -C "$PROJ" diff --name-only --no-renames --diff-filter=d -z "$before" "$MERGE_HEAD" || exit 1
+  git -C "$PROJ" diff --name-only --no-renames --ignore-submodules=none --diff-filter=d -z "$before" "$MERGE_HEAD" || exit 1
 
 hold_status=0
 FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" \

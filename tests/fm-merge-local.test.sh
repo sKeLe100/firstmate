@@ -336,6 +336,22 @@ test_tracked_gitignored_path_refuses_before_main_moves() {
   pass 'a force-tracked path under an ignored top-level entry refuses landing before main moves'
 }
 
+test_ignored_gitlink_refuses() {
+  local out rc=0
+  make_case gitignore-gitlink
+  printf 'vendor/\n' > "$WT/.gitignore"
+  git -C "$WT" add .gitignore
+  git -C "$WT" update-index --add --cacheinfo "160000,$BASE,vendor"
+  mkdir "$WT/vendor"
+  advance_branch
+  git -C "$PROJ" config diff.ignoreSubmodules all
+  out=$(land 2>&1) || rc=$?
+  [ "$rc" -ne 0 ] || fail "an ignored submodule landed: $out"
+  [ "$(git -C "$PROJ" rev-parse HEAD)" = "$BASE" ] || fail 'refusal moved main'
+  grep -F -- '- vendor (.gitignore:1: vendor/)' <<< "$out" >/dev/null || fail "refusal did not name the submodule: $out"
+  pass 'a submodule under a directory-only rule refuses landing'
+}
+
 seed_tracked_ignored() {
   seed_gitignore "$1"
   mkdir -p "$1/data"
@@ -451,7 +467,7 @@ fm_test_run test_two_tasks_cannot_undo_a_same_tree_landing test_branch_advance_d
   test_missing_and_malformed_head_refuse test_change_after_hold_check_refuses \
   test_diverged_default_refuses test_change_during_approval_check_refuses \
   test_snapshot_cannot_pin_a_replacement_task test_done_recording_preserves_caller_locks \
-  test_tracked_gitignored_path_refuses_before_main_moves \
+  test_tracked_gitignored_path_refuses_before_main_moves test_ignored_gitlink_refuses \
   test_removing_a_tracked_ignored_path_lands test_untouched_tracked_ignored_path_lands \
   test_rules_added_by_the_branch_apply \
   test_local_exclude_entries_do_not_refuse \
