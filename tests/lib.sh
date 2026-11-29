@@ -942,15 +942,13 @@ fm_live_gate() {
 # list-sessions probe positively reports that no server is bound on the socket.
 # tmux prints "server exited unexpectedly" when the server dies while answering,
 # which is the transient a just-killed server leaves before its socket settles:
-# the server is gone, not live, and its socket outlives it. The connect errors
-# name a socket with nothing listening. Every other failed probe stays
-# fail-closed and counts as live, because an unreadable answer proves nothing.
+# the server is gone, not live, and its socket outlives it. Every other failed
+# probe stays fail-closed and counts as live, because an unreadable answer proves
+# nothing.
 fm_tmux_isolation_probe_dead() {
   case ${1:-} in
     *"no server running on "*) return 0 ;;
     *"server exited unexpectedly"*) return 0 ;;
-    *"error connecting to "*" (No such file or directory)"*) return 0 ;;
-    *"error connecting to "*" (Connection refused)"*) return 0 ;;
   esac
   return 1
 }
@@ -986,9 +984,7 @@ fm_tmux_isolation_gate() {
       rc=$?
       if fm_timed_out "$rc"; then
         why="the tmux server on $socket did not answer within ${seconds}s"
-      elif [ "$rc" -eq 0 ]; then
-        why="a live tmux server answers on $socket"
-      elif fm_tmux_isolation_probe_dead "$probe"; then
+      elif [ "$rc" -ne 0 ] && fm_tmux_isolation_probe_dead "$probe"; then
         continue
       else
         why="a live tmux server answers on $socket"

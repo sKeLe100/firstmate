@@ -157,11 +157,20 @@ if [ -z "${FM_LAB_ISO_HOST_MARKER:-}" ] && [ -z "${FM_LAB_ISO_TMP_COPY:-}" ]; th
   # shellcheck disable=SC2016 # $1 and $2 expand in the bounded shell.
   out=$(fm_run_timed 30 env PATH="$fakebin:$PATH" bash -c '. "$1/tests/lib.sh"; fm_tmux_isolation_gate "$2"; echo RAN' _ "$ROOT" "$TMP_ROOT/transient" 2>&1)
   code=$?
+  printf '#!/usr/bin/env bash\nprintf "unrecognised probe failure\\n" >&2\nexit 1\n' \
+    >"$fakebin/tmux" || fail "cannot rewrite the transient fixture shim"
+  # shellcheck disable=SC2016 # $1 and $2 expand in the bounded shell.
+  unreadable=$(fm_run_timed 30 env PATH="$fakebin:$PATH" bash -c '. "$1/tests/lib.sh"; fm_tmux_isolation_gate "$2"; echo RAN' _ "$ROOT" "$TMP_ROOT/transient" 2>&1)
+  unreadable_code=$?
   tmux -S "$transient_socket" kill-server 2>/dev/null
   expect_code 0 "$code" "the gate returns after a probe reports an exited server: $out"
   assert_contains "$out" RAN "the gate treats 'server exited unexpectedly' as a dead server, not a live one"
   assert_not_contains "$out" "skip: tmux isolation" "a server that exited mid-probe does not stop the suite"
   pass "fm_tmux_isolation_gate treats a server that exited mid-probe as dead"
+  expect_code 0 "$unreadable_code" "the gate returns after an unrecognised probe failure: $unreadable"
+  assert_contains "$unreadable" "skip: tmux isolation: a live tmux server answers on $transient_socket" "an unrecognised probe failure counts as live"
+  assert_not_contains "$unreadable" RAN "the gate stops the suite after an unrecognised probe failure"
+  pass "fm_tmux_isolation_gate stays fail-closed on an unrecognised probe failure"
 
   # A server that accepts the connection but never answers (stopped here) must
   # not hold the gate: it gives up at its probe deadline and skips.
