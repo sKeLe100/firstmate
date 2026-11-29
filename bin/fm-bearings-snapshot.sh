@@ -36,7 +36,9 @@
 # (opencode-go/* -> opencode-go/<short-model>, pc02-llamaswap/* -> pc02,
 # otherwise <harness>/<short-model>), falling back to the bare harness when the
 # recorded model is absent or `default`; lane is null when that fallback has no
-# recorded harness.
+# recorded harness. Non-string harness or model fields from a foreign ledger are
+# treated as absent, and the label is whitespace-normalized and length-bounded
+# like the other row text.
 # A home classified
 # captain_decision because it has an open
 # captain hold still contributes each working child as its own Underway row;
@@ -761,8 +763,8 @@ MODEL=$(printf '%s' "$SNAP" | jq \
       then ($base | ltrimstr("claude-"))
       else $base end;
   def lane_of($harness; $model):
-    ($harness // "") as $h
-    | ($model // "") as $m
+    (if ($harness | type) == "string" then $harness else "" end) as $h
+    | (if ($model | type) == "string" then $model else "" end) as $m
     | if $m == "" or $m == "default" then (if $h == "" then null else $h end)
       elif ($m | startswith("pc02-llamaswap/")) then "pc02"
       else short_model($h; $m) as $short
@@ -918,7 +920,7 @@ MODEL=$(printf '%s' "$SNAP" | jq \
               | (if ($name | test("[^[:space:]]")) then $name else .id end) | trunc(70)),
         doing: ((.current_state.detail // "") as $d
                 | (if $d != "" then $d else (.hints.last_event_text // "") end) | trunc(90)),
-        lane: lane_of(.harness; .model)
+        lane: (lane_of(.harness; .model) | trunc(40))
       } ]
      + [ $secondmate_views[] as $m
          | $m.active_children[]?
@@ -930,7 +932,7 @@ MODEL=$(printf '%s' "$SNAP" | jq \
                   | (if (($name | type) == "string" and ($name | test("[^[:space:]]")))
                      then $name else ($m.id + "/" + .id) end) | trunc(70)),
             doing:((.doing // .state) | trunc(90)),
-            lane: lane_of(.harness; .model)} ]) as $in_flight_all
+            lane: (lane_of(.harness; .model) | trunc(40))} ]) as $in_flight_all
   | def is_declared_next_session_priority:
       (.priority // null) == "0"
       and ((.hold_reason // "") | test("^NEXT-SESSION PRIORITY:"));

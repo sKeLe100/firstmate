@@ -2819,6 +2819,41 @@ EOF
   pass "in_flight rows derive mechanical lane labels from harness and model"
 }
 
+test_lane_guards_non_string_inputs_and_bounds_length() {
+  local parent remote_home fakebin json
+  parent=$(make_home lane-guards)
+  make_remote_ledger_fleet "$parent" 1
+  remote_home="$TMP_ROOT/remote-ledger-home-1"
+  fakebin=$(make_remote_ledger_ssh "$parent/remote-ssh")
+  jq '
+    .active_children = [
+      {id:"numeric-harness",kind:"ship",state:"working",repo:null,
+       harness:5,model:"x",doing:"working"},
+      {id:"numeric-model",kind:"ship",state:"working",repo:null,
+       harness:"claude",model:5,doing:"working"},
+      {id:"long-model",kind:"ship",state:"working",repo:null,
+       harness:"claude",model:("anthropic/" + ("x" * 80)),doing:"working"},
+      {id:"multiline-model",kind:"ship",state:"working",repo:null,
+       harness:"claude",model:"x\ny",doing:"working"}
+    ]
+    | .counts.active_children = 4
+    | .state = "active_child_work"
+  ' "$remote_home/state/home-summary.json" > "$remote_home/state/guards-summary.json"
+  mv "$remote_home/state/guards-summary.json" "$remote_home/state/home-summary.json"
+
+  json=$(run_remote_ledger_bearings "$parent" "$fakebin" 1100) \
+    || fail "non-string lane inputs aborted the bearings snapshot"
+  printf '%s' "$json" | jq -e '
+    ([.in_flight[] | select(.id == "ledger-1/numeric-harness") | .lane] == ["x"])
+      and ([.in_flight[] | select(.id == "ledger-1/numeric-model") | .lane] == ["claude"])
+      and ([.in_flight[] | select(.id == "ledger-1/long-model") | .lane]
+             | (.[0] | startswith("claude/") and endswith("…") and length <= 41))
+      and ([.in_flight[] | select(.id == "ledger-1/multiline-model") | .lane] == ["claude/x y"])
+      and ([.in_flight[] | .lane | select(. != null) | type] | all(. == "string"))
+  ' >/dev/null || fail "lane type guards or length bounds are wrong: $json"
+  pass "lane tolerates non-string ledger fields, strips newlines, and bounds its length"
+}
+
 test_mixed_secondmate_roles_partial_state_and_captain_readiness() {
   local home fakebin hibit wheel sshhip ha canonical json
   home=$(make_home mixed-domain-regressions)
@@ -4001,6 +4036,7 @@ fm_test_run \
   test_newest_filed_gates_are_selected_before_snapshot_bounds \
   test_underway_and_gate_rows_carry_the_durable_name_and_filed_date \
   test_in_flight_rows_carry_mechanical_lane_labels \
+  test_lane_guards_non_string_inputs_and_bounds_length \
   test_mixed_secondmate_roles_partial_state_and_captain_readiness \
   test_main_captain_readiness_matches_secondmate_projection \
   test_completed_scout_report_not_pending \
