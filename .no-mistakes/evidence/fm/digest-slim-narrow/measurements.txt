@@ -1,0 +1,3 @@
+digest-base-full.txt total_bytes=34792 lines=572 fleet_state_bytes=17959 fleet_state_lines=321 order_lines=97 unique_orders=58
+digest-new-full.txt total_bytes=18668 lines=262 fleet_state_bytes=4640 fleet_state_lines=59 order_lines=58 unique_orders=58
+digest-new-reemit.txt total_bytes=17119 lines=226 fleet_state_bytes=4660 fleet_state_lines=53 order_lines=39 unique_orders=39

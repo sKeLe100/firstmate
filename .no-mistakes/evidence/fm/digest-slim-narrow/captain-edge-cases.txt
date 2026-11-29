@@ -1,0 +1,49 @@
+=== captain.md none ===
+85:  - the STANDING ORDERS excerpt said it was truncated (read data/captain.md
+97:FLEET STATE
+172:ABSENT
+174:data/captain.md
+177:NOORDERS-LINE
+181:ABSENT
+185:ABSENT
+data/captain.md
+--------------------------------------------------------------------------------
+# C
+NOORDERS-LINE
+=== captain.md only ===
+85:  - the STANDING ORDERS excerpt said it was truncated (read data/captain.md
+95:## STANDING ORDERS
+96:- ONLY-1
+99:FLEET STATE
+174:ABSENT
+176:data/captain.md
+181:ABSENT
+185:ABSENT
+data/captain.md
+--------------------------------------------------------------------------------
+
+data/captain-shared.md (shared, main-authoritative, read-only in secondmate homes)
+=== captain.md empty ===
+85:  - the STANDING ORDERS excerpt said it was truncated (read data/captain.md
+97:FLEET STATE
+172:ABSENT
+174:data/captain.md
+176:(present, empty)
+180:ABSENT
+184:ABSENT
+data/captain.md
+--------------------------------------------------------------------------------
+(present, empty)
+
+=== captain.md absent ===
+85:  - the STANDING ORDERS excerpt said it was truncated (read data/captain.md
+97:FLEET STATE
+172:ABSENT
+174:data/captain.md
+176:ABSENT
+180:ABSENT
+184:ABSENT
+data/captain.md
+--------------------------------------------------------------------------------
+ABSENT
+
