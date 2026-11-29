@@ -1,0 +1,525 @@
+===== S1/S2 round trip =====
+
+$ fm-tasks-axi.sh add blocker-b1 Fix PC02 runner --kind ship --repo x
+ok: added blocker-b1 (ship, repo x) -> Queued
+task:
+  id: blocker-b1
+  title: Fix PC02 runner
+  state: queued
+  blocked: no
+  blocked_by: none
+  held: no
+  hold_reason: "-"
+  hold_kind: "-"
+  hold_until: "-"
+  kind: ship
+  repo: x
+  priority: "-"
+  created: 2026-11-29
+  closed: "-"
+  deps: none
+  links: none
+  body: ""
+help[2]:
+  - Run `tasks-axi start blocker-b1` to move it to in flight
+  - Run `tasks-axi block blocker-b1 --by <other>` to record a dependency
+[exit 0]
+
+$ fm-tasks-axi.sh add pc02-test Paused PC02 testing --kind ship --repo x --body Notes line one.
+
+Second paragraph, with "quotes".
+ok: added pc02-test (ship, repo x) -> Queued
+task:
+  id: pc02-test
+  title: Paused PC02 testing
+  state: queued
+  blocked: no
+  blocked_by: none
+  held: no
+  hold_reason: "-"
+  hold_kind: "-"
+  hold_until: "-"
+  kind: ship
+  repo: x
+  priority: "-"
+  created: 2026-11-29
+  closed: "-"
+  deps: none
+  links: none
+  body: "Notes line one.\n\nSecond paragraph, with \"quotes\"."
+help[2]:
+  - Run `tasks-axi start pc02-test` to move it to in flight
+  - Run `tasks-axi block pc02-test --by <other>` to record a dependency
+[exit 0]
+
+$ fm-tasks-axi.sh add idle-idea Long-idle idea --kind scout --repo x
+ok: added idle-idea (scout, repo x) -> Queued
+task:
+  id: idle-idea
+  title: Long-idle idea
+  state: queued
+  blocked: no
+  blocked_by: none
+  held: no
+  hold_reason: "-"
+  hold_kind: "-"
+  hold_until: "-"
+  kind: scout
+  repo: x
+  priority: "-"
+  created: 2026-11-29
+  closed: "-"
+  deps: none
+  links: none
+  body: ""
+help[2]:
+  - Run `tasks-axi start idle-idea` to move it to in flight
+  - Run `tasks-axi block idle-idea --by <other>` to record a dependency
+[exit 0]
+
+$ fm-tasks-axi.sh block pc02-test --by blocker-b1
+ok: block pc02-test -> blocked-by blocker-b1
+help[2]:
+  - Run `tasks-axi unblock pc02-test --by <other>` to clear it
+  - Run `tasks-axi ready` to see what is still dispatchable
+[exit 0]
+
+$ fm-tasks-axi.sh hold pc02-test --reason PC02 offline; resume (later), see notes --kind external
+error: "--reason must not contain parentheses"
+code: VALIDATION_ERROR
+help[1]: Parentheses are reserved for markdown hold tags
+[exit 2]
+
+$ fm-tasks-axi.sh hold idle-idea --reason revisit someday --until 2027-01-01 --kind external
+ok: hold idle-idea -> held (external, until 2027-01-01)
+task:
+  id: idle-idea
+  title: Long-idle idea
+  state: queued
+  blocked: no
+  blocked_by: none
+  held: yes
+  hold_reason: revisit someday
+  hold_kind: external
+  hold_until: 2027-01-01
+  kind: scout
+  repo: x
+  priority: "-"
+  created: 2026-11-29
+  closed: "-"
+  deps: none
+  links: none
+  body: ""
+help[2]:
+  - Run `tasks-axi unhold idle-idea` to resume dispatch
+  - Run `tasks-axi ready --include-held` to review paused work
+[exit 0]
+
+$ fm-tasks-axi.sh show pc02-test --full
+task:
+  id: pc02-test
+  title: Paused PC02 testing
+  state: queued
+  blocked: yes
+  blocked_by: blocker-b1
+  held: no
+  hold_reason: "-"
+  hold_kind: "-"
+  hold_until: "-"
+  kind: ship
+  repo: x
+  priority: "-"
+  created: 2026-11-29
+  closed: "-"
+  deps: "blocked-by:blocker-b1"
+  links: none
+  body: "Notes line one.\n\nSecond paragraph, with \"quotes\"."
+help[2]:
+  - Run `tasks-axi unblock pc02-test --by <other>` to clear a blocker
+  - Run `tasks-axi start pc02-test` to move it to in flight
+[exit 0]
+
+$ fm-tasks-axi.sh archive pc02-test idle-idea
+archived 2 item(s) via /tmp/fmarch.Ajfq8I/home/data/backlog-archive.md: pc02-test idle-idea
+  live backlog: /tmp/fmarch.Ajfq8I/home/data/backlog.md
+[exit 0]
+--- live backlog ---
+# Backlog
+
+## In flight
+
+## Queued
+- [ ] blocker-b1 - Fix PC02 runner (repo: x) (kind: ship) (since 2026-11-29)
+
+## Done
+--- archive ---
+# Backlog
+
+## In flight
+
+## Queued
+- [ ] pc02-test - Paused PC02 testing blocked-by: blocker-b1 (repo: x) (kind: ship) (since 2026-11-29)
+  Notes line one.
+
+  Second paragraph, with "quotes".
+- [ ] idle-idea - Long-idle idea (repo: x) (kind: scout) (since 2026-11-29) (hold: revisit someday) (hold-kind: external) (hold-until: 2027-01-01)
+
+## Done
+
+$ fm-tasks-axi.sh archived
+count: 2
+tasks[2]{id,state,kind,repo,title}:
+  pc02-test,queued,ship,x,Paused PC02 testing
+  idle-idea,queued,scout,x,Long-idle idea
+help[2]:
+  - Run `tasks-axi show <id> --file=/tmp/fmarch.Ajfq8I/home/data/backlog-archive.md` for full notes on a task
+  - Run `tasks-axi ready --file=/tmp/fmarch.Ajfq8I/home/data/backlog-archive.md` to see unblocked queued work
+[exit 0]
+
+$ fm-tasks-axi.sh show pc02-test
+error: "Task \"pc02-test\" not found in this backlog"
+code: NOT_FOUND
+help[1]: Run `tasks-axi list` to see existing tasks
+[exit 1]
+
+$ fm-tasks-axi.sh unarchive pc02-test idle-idea
+unarchived 2 item(s) via /tmp/fmarch.Ajfq8I/home/data/backlog-archive.md: pc02-test idle-idea
+  live backlog: /tmp/fmarch.Ajfq8I/home/data/backlog.md
+[exit 0]
+
+$ fm-tasks-axi.sh show pc02-test --full
+task:
+  id: pc02-test
+  title: Paused PC02 testing
+  state: queued
+  blocked: yes
+  blocked_by: blocker-b1
+  held: no
+  hold_reason: "-"
+  hold_kind: "-"
+  hold_until: "-"
+  kind: ship
+  repo: x
+  priority: "-"
+  created: 2026-11-29
+  closed: "-"
+  deps: "blocked-by:blocker-b1"
+  links: none
+  body: "Notes line one.\n\nSecond paragraph, with \"quotes\"."
+help[2]:
+  - Run `tasks-axi unblock pc02-test --by <other>` to clear a blocker
+  - Run `tasks-axi start pc02-test` to move it to in flight
+[exit 0]
+--- diff backlog before/after round trip ---
+7d6
+< 
+12a12
+> 
+--- diff show before/after ---
+IDENTICAL
+
+$ fm-tasks-axi.sh ready
+count: 1
+ready[1]{id,state,kind,repo,title}:
+  blocker-b1,queued,ship,x,Fix PC02 runner
+ready_public_followups: 0 delivery-ready obligations
+help[1]:
+  - Run `tasks-axi start <id>` to dispatch one of these
+[exit 0]
+
+===== S3 dependency guards =====
+
+$ fm-tasks-axi.sh archive blocker-b1
+fm-backlog-archive: refusing blocker-b1: live task pc02-test still has a trailing blocked-by edge to it; archive the dependent too
+fm-backlog-archive: nothing was moved
+[exit 2]
+(both files unchanged)
+
+$ fm-tasks-axi.sh archive blocker-b1 pc02-test
+archived 2 item(s) via /tmp/fmarch.Ajfq8I/home/data/backlog-archive.md: blocker-b1 pc02-test
+  live backlog: /tmp/fmarch.Ajfq8I/home/data/backlog.md
+[exit 0]
+
+$ fm-tasks-axi.sh unarchive pc02-test
+fm-backlog-archive: refusing pc02-test: its trailing blocked-by target blocker-b1 is still parked; unarchive both together
+fm-backlog-archive: nothing was moved
+[exit 2]
+(both files unchanged)
+
+$ fm-tasks-axi.sh unarchive pc02-test blocker-b1
+unarchived 2 item(s) via /tmp/fmarch.Ajfq8I/home/data/backlog-archive.md: pc02-test blocker-b1
+  live backlog: /tmp/fmarch.Ajfq8I/home/data/backlog.md
+[exit 0]
+
+$ fm-tasks-axi.sh show pc02-test
+task:
+  id: pc02-test
+  title: Paused PC02 testing
+  state: queued
+  blocked: yes
+  blocked_by: blocker-b1
+  held: no
+  hold_reason: "-"
+  hold_kind: "-"
+  hold_until: "-"
+  kind: ship
+  repo: x
+  priority: "-"
+  created: 2026-11-29
+  closed: "-"
+  deps: "blocked-by:blocker-b1"
+  links: none
+  body: "Notes line one.\n\nSecond paragraph, with \"quotes\"."
+help[2]:
+  - Run `tasks-axi unblock pc02-test --by <other>` to clear a blocker
+  - Run `tasks-axi start pc02-test` to move it to in flight
+[exit 0]
+
+===== S4 lifecycle refusals =====
+
+$ fm-tasks-axi.sh add live-l1 running --kind ship --repo x
+ok: added live-l1 (ship, repo x) -> Queued
+task:
+  id: live-l1
+  title: running
+  state: queued
+  blocked: no
+  blocked_by: none
+  held: no
+  hold_reason: "-"
+  hold_kind: "-"
+  hold_until: "-"
+  kind: ship
+  repo: x
+  priority: "-"
+  created: 2026-11-29
+  closed: "-"
+  deps: none
+  links: none
+  body: ""
+help[2]:
+  - Run `tasks-axi start live-l1` to move it to in flight
+  - Run `tasks-axi block live-l1 --by <other>` to record a dependency
+[exit 0]
+
+$ fm-tasks-axi.sh start live-l1
+ok: start live-l1 -> In flight
+help[1]:
+  - Run `tasks-axi done live-l1 --pr <url>` when it ships
+[exit 0]
+
+$ fm-tasks-axi.sh add meta-m1 has record --kind ship --repo x
+ok: added meta-m1 (ship, repo x) -> Queued
+task:
+  id: meta-m1
+  title: has record
+  state: queued
+  blocked: no
+  blocked_by: none
+  held: no
+  hold_reason: "-"
+  hold_kind: "-"
+  hold_until: "-"
+  kind: ship
+  repo: x
+  priority: "-"
+  created: 2026-11-29
+  closed: "-"
+  deps: none
+  links: none
+  body: ""
+help[2]:
+  - Run `tasks-axi start meta-m1` to move it to in flight
+  - Run `tasks-axi block meta-m1 --by <other>` to record a dependency
+[exit 0]
+
+$ fm-tasks-axi.sh add done-d1 finished --kind ship --repo x
+ok: added done-d1 (ship, repo x) -> Queued
+task:
+  id: done-d1
+  title: finished
+  state: queued
+  blocked: no
+  blocked_by: none
+  held: no
+  hold_reason: "-"
+  hold_kind: "-"
+  hold_until: "-"
+  kind: ship
+  repo: x
+  priority: "-"
+  created: 2026-11-29
+  closed: "-"
+  deps: none
+  links: none
+  body: ""
+help[2]:
+  - Run `tasks-axi start done-d1` to move it to in flight
+  - Run `tasks-axi block done-d1 --by <other>` to record a dependency
+[exit 0]
+
+$ fm-tasks-axi.sh done done-d1
+ok: done done-d1 -> Done
+help[1]:
+  - Run `tasks-axi ready` to dispatch work unblocked by this
+[exit 0]
+
+$ fm-tasks-axi.sh add cap-c1 captain call --kind ship --repo x
+ok: added cap-c1 (ship, repo x) -> Queued
+task:
+  id: cap-c1
+  title: captain call
+  state: queued
+  blocked: no
+  blocked_by: none
+  held: no
+  hold_reason: "-"
+  hold_kind: "-"
+  hold_until: "-"
+  kind: ship
+  repo: x
+  priority: "-"
+  created: 2026-11-29
+  closed: "-"
+  deps: none
+  links: none
+  body: ""
+help[2]:
+  - Run `tasks-axi start cap-c1` to move it to in flight
+  - Run `tasks-axi block cap-c1 --by <other>` to record a dependency
+[exit 0]
+
+$ fm-tasks-axi.sh hold cap-c1 --reason decide --kind captain
+ok: hold cap-c1 -> held (captain)
+task:
+  id: cap-c1
+  title: captain call
+  state: queued
+  blocked: no
+  blocked_by: none
+  held: yes
+  hold_reason: decide
+  hold_kind: captain
+  hold_until: "-"
+  kind: ship
+  repo: x
+  priority: "-"
+  created: 2026-11-29
+  closed: "-"
+  deps: none
+  links: none
+  body: ""
+help[2]:
+  - Run `tasks-axi unhold cap-c1` to resume dispatch
+  - Run `tasks-axi ready --include-held` to review paused work
+[exit 0]
+
+$ fm-tasks-axi.sh archive live-l1
+fm-backlog-archive: refusing In flight items or items with a task record: live-l1
+fm-backlog-archive: nothing was moved
+[exit 2]
+(both files unchanged)
+
+$ fm-tasks-axi.sh archive meta-m1
+fm-backlog-archive: refusing In flight items or items with a task record: meta-m1
+fm-backlog-archive: nothing was moved
+[exit 2]
+(both files unchanged)
+
+$ fm-tasks-axi.sh archive done-d1
+fm-backlog-archive: refusing Done (historical) items: done-d1; Done history belongs to tasks-axi's configured Done archive
+fm-backlog-archive: nothing was moved
+[exit 2]
+(both files unchanged)
+
+$ fm-tasks-axi.sh archive nope-n1
+fm-backlog-archive: no item matched these ids in /tmp/fmarch.Ajfq8I/home/data/backlog.md: nope-n1
+fm-backlog-archive: nothing was moved
+[exit 2]
+(both files unchanged)
+
+$ fm-tasks-axi.sh archive cap-c1
+fm-backlog-archive: refusing pending captain decisions (hold-kind: captain): cap-c1; answer or re-hold the call first
+fm-backlog-archive: nothing was moved
+[exit 2]
+(both files unchanged)
+
+$ fm-tasks-axi.sh archive cap-c1 --allow-captain-hold
+fm-backlog-archive: unknown archive flag '--allow-captain-hold'
+[exit 2]
+(both files unchanged)
+
+$ fm-tasks-axi.sh archive idle-idea live-l1
+fm-backlog-archive: refusing In flight items or items with a task record: live-l1
+fm-backlog-archive: nothing was moved
+[exit 2]
+(both files unchanged)
+
+$ fm-tasks-axi.sh unarchive idle-idea
+fm-backlog-archive: already in /tmp/fmarch.Ajfq8I/home/data/backlog.md: idle-idea
+fm-backlog-archive: nothing was moved
+[exit 2]
+(both files unchanged)
+
+$ fm-tasks-axi.sh archive ../x
+fm-backlog-archive: unsafe task id '../x'
+[exit 2]
+(both files unchanged)
+
+$ fm-tasks-axi.sh public-followup --help
+usage: tasks-axi public-followup <command> [args] [flags]
+commands:
+  add <id> --request-context-file <file> --purpose <type> --expected-final-file <file> --expires-at <rfc3339>
+  bind-work <id> --relation-file <file>
+  supersede-work <id> --relation <relation-id> --successor-file <file>
+  work-event <id> --event-file <file>
+  list [--delivery-state <state>] [--work-ref <home/task>]
+  ready
+  begin-delivery <id> --payload-hash <sha256>
+  record-delivery <id> --receipt-file <file>
+  record-error <id> --error-file <file>
+  waive <id> --reason <text> --approved-by captain
+flags:
+  --json   machine-readable result with the complete typed obligation payload
+file contracts:
+  request context: request_id, platform, ctx1 binding, public_safe_summary, and RFC3339 expiries
+  expected final: type, project, required_deliverables, completion_policy
+  relation/successor: relation_id, work_ref, role, required, generation
+  event: schema_version=1, stable ids/source/generation, typed outcome, safe deliverables, successor (null unless superseded)
+  receipt: posted request/platform, attempt and chunk counts, posted_at, optional retain_until
+  error: safe state/error_code, occurred_at, optional retry time and chunk counts
+examples:
+  tasks-axi public-followup add public-final-ab --request-context-file request.json --purpose promised-final --expected-final-file expected.json --expires-at 2026-10-01T00:00:00Z --json
+  tasks-axi public-followup bind-work public-final-ab --relation-file relation.json --json
+  tasks-axi public-followup work-event public-final-ab --event-file event.json --json
+  tasks-axi public-followup ready --json
+  tasks-axi public-followup record-delivery public-final-ab --receipt-file receipt.json --json[exit 0]
+
+===== S5 stray duplicate lines =====
+
+$ fm-tasks-axi.sh archive idle-idea
+fm-backlog-archive: refusing ids that occur more than once in a backlog file: idle-idea; remove the duplicate line first
+fm-backlog-archive: nothing was moved
+[exit 2]
+(both files unchanged)
+
+$ fm-tasks-axi.sh archive idle-idea
+fm-backlog-archive: refusing ids that occur more than once in a backlog file: idle-idea; remove the duplicate line first
+fm-backlog-archive: nothing was moved
+[exit 2]
+(both files unchanged)
+
+===== S6 noncanonical body, held lock =====
+
+$ fm-tasks-axi.sh archive idle-idea
+fm-backlog-archive: refusing idle-idea: non-2-space continuation line:  one-space body
+fm-backlog-archive: nothing was moved
+[exit 2]
+(both files unchanged)
+
+$ fm-tasks-axi.sh archive idle-idea
+fm-backlog-archive: backlog is locked by another process: /tmp/fmarch.Ajfq8I/home/data/backlog.md.lock
+[exit 2]
+(both files unchanged)
+backlog-archive.md
+backlog.md

@@ -1,0 +1,13 @@
+== S11 refusal messages from concurrent archives
+      6 fm-backlog-archive: backlog is locked by another process: backlog-archive.md.lock
+== S3b pruned blocker does not block restore
+archived 1 item(s) via /tmp/fmarch.Ajfq8I/h12/data/backlog-archive.md: dep-d1
+  live backlog: /tmp/fmarch.Ajfq8I/h12/data/backlog.md
+ok: done base-b1 -> Done
+ok: removed base-b1
+unarchived 1 item(s) via /tmp/fmarch.Ajfq8I/h12/data/backlog-archive.md: dep-d1
+  live backlog: /tmp/fmarch.Ajfq8I/h12/data/backlog.md
+rc=0
+  blocked: no
+  blocked_by: none
+  deps: "blocked-by:base-b1"

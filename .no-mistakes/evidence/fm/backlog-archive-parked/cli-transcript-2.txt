@@ -1,0 +1,203 @@
+===== S2 parked hold + blocked-by round trip, byte-exact =====
+
+$ fm-tasks-axi.sh show pc02-test --full
+task:
+  id: pc02-test
+  title: Paused PC02 testing
+  state: queued
+  blocked: yes
+  blocked_by: blocker-b1
+  held: yes
+  hold_reason: "PC02 offline - resume when host is back; see notes, ok"
+  hold_kind: parked
+  hold_until: "-"
+  kind: ship
+  repo: x
+  priority: "-"
+  created: 2026-11-29
+  closed: "-"
+  deps: "blocked-by:blocker-b1"
+  links: none
+  body: "Notes: $HOME `x` \\n é.\n\nSecond paragraph."
+help[2]:
+  - Run `tasks-axi unblock pc02-test --by <other>` to clear a blocker
+  - Run `tasks-axi start pc02-test` to move it to in flight
+[exit 0]
+
+$ fm-tasks-axi.sh archive pc02-test
+archived 1 item(s) via /tmp/fmarch.Ajfq8I/h2/data/backlog-archive.md: pc02-test
+  live backlog: /tmp/fmarch.Ajfq8I/h2/data/backlog.md
+[exit 0]
+--- archive block ---
+- [ ] pc02-test - Paused PC02 testing blocked-by: blocker-b1 (repo: x) (kind: ship) (since 2026-11-29) (hold: PC02 offline - resume when host is back; see notes, ok) (hold-kind: parked)
+  Notes: $HOME `x` \n é.
+  Second paragraph.
+BLOCK BYTE-IDENTICAL in archive
+task:
+  id: pc02-test
+  title: Paused PC02 testing
+  state: queued
+  blocked: no
+  blocked_by: none
+  held: yes
+  hold_reason: "PC02 offline - resume when host is back; see notes, ok"
+  hold_kind: parked
+  hold_until: "-"
+  kind: ship
+  repo: x
+  priority: "-"
+  created: 2026-11-29
+  closed: "-"
+  deps: "blocked-by:blocker-b1"
+  links: none
+  body: "Notes: $HOME `x` \\n é.\n\nSecond paragraph."
+
+$ fm-tasks-axi.sh unarchive pc02-test
+unarchived 1 item(s) via /tmp/fmarch.Ajfq8I/h2/data/backlog-archive.md: pc02-test
+  live backlog: /tmp/fmarch.Ajfq8I/h2/data/backlog.md
+[exit 0]
+BLOCK BYTE-IDENTICAL after unarchive
+
+$ fm-tasks-axi.sh show pc02-test --full
+task:
+  id: pc02-test
+  title: Paused PC02 testing
+  state: queued
+  blocked: yes
+  blocked_by: blocker-b1
+  held: yes
+  hold_reason: "PC02 offline - resume when host is back; see notes, ok"
+  hold_kind: parked
+  hold_until: "-"
+  kind: ship
+  repo: x
+  priority: "-"
+  created: 2026-11-29
+  closed: "-"
+  deps: "blocked-by:blocker-b1"
+  links: none
+  body: "Notes: $HOME `x` \\n é.\n\nSecond paragraph."
+help[2]:
+  - Run `tasks-axi unblock pc02-test --by <other>` to clear a blocker
+  - Run `tasks-axi start pc02-test` to move it to in flight
+[exit 0]
+SHOW IDENTICAL
+files stable across repeated cycles
+# Backlog
+
+## In flight
+
+## Queued
+- [ ] blocker-b1 - Fix PC02 runner (repo: x) (kind: ship) (since 2026-11-29)
+
+- [ ] keep-k1 - unrelated (repo: x) (kind: ship) (since 2026-11-29)
+- [ ] pc02-test - Paused PC02 testing blocked-by: blocker-b1 (repo: x) (kind: ship) (since 2026-11-29) (hold: PC02 offline - resume when host is back; see notes, ok) (hold-kind: parked)
+  Notes: $HOME `x` \n é.
+
+  Second paragraph.
+## Done
+---
+# Backlog
+
+## In flight
+
+## Queued
+
+## Done
+modes: 644 644 
+backlog-archive.md
+backlog.md
+
+===== S7 heading variants + CRLF =====
+
+$ fm-tasks-axi.sh archive run-r1
+fm-backlog-archive: refusing In flight items or items with a task record: run-r1
+fm-backlog-archive: nothing was moved
+[exit 2]
+
+$ fm-tasks-axi.sh archive fin-f1
+fm-backlog-archive: refusing Done (historical) items: fin-f1; Done history belongs to tasks-axi's configured Done archive
+fm-backlog-archive: nothing was moved
+[exit 2]
+
+$ fm-tasks-axi.sh archive park-p2
+archived 1 item(s) via /tmp/fmarch.Ajfq8I/h7/data/backlog-archive.md: park-p2
+  live backlog: /tmp/fmarch.Ajfq8I/h7/data/backlog.md
+[exit 0]
+--- live
+# Backlog^M$
+^M$
+## In Flight^M$
+- [ ] run-r1 - running^M$
+^M$
+## QUEUED^M$
+- [ ] keep-k1 - kept^M$
+^M$
+## Done (recent)^M$
+- [x] fin-f1 - done^M$
+--- archive
+# Backlog$
+$
+## In flight$
+$
+## Queued$
+- [ ] park-p2 - parked (hold: later) (hold-kind: parked)^M$
+  para one^M$
+^M$
+  para two^M$
+$
+## Done$
+
+$ fm-tasks-axi.sh unarchive park-p2
+unarchived 1 item(s) via /tmp/fmarch.Ajfq8I/h7/data/backlog-archive.md: park-p2
+  live backlog: /tmp/fmarch.Ajfq8I/h7/data/backlog.md
+[exit 0]
+# Backlog^M$
+^M$
+## In Flight^M$
+- [ ] run-r1 - running^M$
+^M$
+## QUEUED^M$
+- [ ] keep-k1 - kept^M$
+- [ ] park-p2 - parked (hold: later) (hold-kind: parked)^M$
+  para one^M$
+^M$
+  para two^M$
+^M$
+## Done (recent)^M$
+- [x] fin-f1 - done^M$
+
+===== S8 prose mention does not block; public-followup refused =====
+
+$ fm-tasks-axi.sh archive base-b1
+archived 1 item(s) via /tmp/fmarch.Ajfq8I/h8/data/backlog-archive.md: base-b1
+  live backlog: /tmp/fmarch.Ajfq8I/h8/data/backlog.md
+[exit 0]
+obligation created
+
+$ fm-tasks-axi.sh archive owed-f1
+fm-backlog-archive: refusing active public-followup obligations: owed-f1; record a posted receipt or Captain-approved waiver first
+fm-backlog-archive: nothing was moved
+[exit 2]
+waived
+
+$ fm-tasks-axi.sh archive owed-f1
+fm-backlog-archive: refusing Done (historical) items: owed-f1; Done history belongs to tasks-axi's configured Done archive
+fm-backlog-archive: nothing was moved
+[exit 2]
+
+===== S9 task marks survive while parked =====
+set rc=0
+later mark write while parked rc=0
+park-p1	held-since	2026-01-01T00:00:00Z
+other-o1	k	v
+after unarchive: park-p1 held-since=2026-01-01T00:00:00Z
+
+===== S10 record export includes parked archive =====
+sync rc=0
+export byte-identical
+
+===== S11 concurrent archive + add: no lost rows =====
+archives ok=4 adds ok=10 inconsistency=0 total_rows=30 expected=30
+backlog-archive.md
+backlog.md
