@@ -24,7 +24,8 @@
 # Run explicitly with FM_COMPOSER_MATRIX_LIVE=1. No prompt is submitted to any
 # harness, so no model tokens are spent, unless FM_COMPOSER_MATRIX_ROUND_TRIP=1:
 # then each selected harness is launched in an empty scratch directory, answers
-# one short prompt, and its post-turn composer must also read `empty`.
+# one short prompt, and its post-turn composer must also read `empty`, at the
+# launch width and again resized to a narrow lane width.
 # A launch that never reaches `empty` is asked the same prompt only under
 # FM_COMPOSER_MATRIX_ROUND_TRIP=1, and Enter is pressed only after the typed
 # text is visibly present in the pane and no known modal text is shown; only a
@@ -105,7 +106,8 @@ tmux -L "$SOCKET" new-session -d -s "$SESSION" -x 220 -y 50 -c "$ROOT"
 
 HARNESS_CWD=$ROOT
 if [ "${FM_COMPOSER_MATRIX_ROUND_TRIP:-0}" = 1 ]; then
-  HARNESS_CWD="$SHIM_DIR/work"
+  # Long enough that a lane-width footer has to wrap around the path.
+  HARNESS_CWD="$SHIM_DIR/composer-matrix-lane-with-a-long-directory-name"
   mkdir "$HARNESS_CWD"
 fi
 
@@ -222,7 +224,8 @@ check_harness_idle_empty() {  # <name> <launch-cmd...>
 
 # The idle composer after a completed turn, which is the screen a finished lane
 # shows. The expected reply never appears in the prompt text, so seeing it proves
-# the harness answered.
+# the harness answered. That screen is then re-read at a narrow lane width,
+# where a vendor footer wraps into shapes the wide launch never draws.
 check_harness_post_turn() {  # <name> <version> <target>
   local name=$1 version=$2 target=$3 verdict='' i=0 replied=0
   send_round_trip_prompt "$target"
@@ -240,6 +243,7 @@ check_harness_post_turn() {  # <name> <version> <target>
     CHECKED=$((CHECKED + 1))
     pass "$name ($version): post-turn idle composer classifies empty"
     check_harness_idle_cursorless "$name" "$version" "$target"
+    check_harness_narrow "$name" "$version" "$target"
     return 0
   fi
   printf '# %s pane tail at failure:\n' "$name" >&2
@@ -253,6 +257,28 @@ check_harness_post_turn() {  # <name> <version> <target>
   else
     printf 'not ok - %s (%s): no completed reply to the round-trip prompt\n' "$name" "$version" >&2
   fi
+}
+
+check_harness_narrow() {  # <name> <version> <target>
+  local name=$1 version=$2 target=$3 verdict='' i=0
+  tmux -L "$SOCKET" resize-window -t "$target" -x 80 -y 40 \
+    || fail "$name ($version): could not resize to a narrow lane width"
+  while [ "$i" -lt 10 ]; do
+    sleep 1
+    verdict=$(fm_tmux_composer_state "$target")
+    [ "$verdict" != empty ] || break
+    i=$((i + 1))
+  done
+  if [ "$verdict" = empty ]; then
+    CHECKED=$((CHECKED + 1))
+    pass "$name ($version): narrow post-turn idle composer classifies empty"
+    check_harness_idle_cursorless "$name" "$version" "$target"
+    return 0
+  fi
+  FAILED=1
+  MISREAD=1
+  printf 'not ok - %s (%s): narrow post-turn idle composer never classified empty (last verdict: %s)\n' \
+    "$name" "$version" "${verdict:-unreadable}" >&2
 }
 
 # The same proven-idle pane read the way every cursorless backend reads it
