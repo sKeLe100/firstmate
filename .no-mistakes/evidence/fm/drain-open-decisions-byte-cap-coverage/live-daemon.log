@@ -1,0 +1,4 @@
+away daemon handle_durable_wakes on a disposable home:
+handle_durable_wakes rc=0
+queue bytes after ack: 0
+presented record: none (daemon capture does not count)

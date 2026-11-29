@@ -1,0 +1,4 @@
+base test_distinct_status_change_after_procevent_still_wakes: not ok - the distinct blocked event did not wake as a signal: check: rearm-resurface rc=1 
+base test_deferred_signal_is_delivered_when_no_acknowledgement_arrives: not ok - the deferred signal was never delivered: check: rearm-resurface rc=1 
+base test_deferred_signal_survives_a_benign_cycle: not ok - the deferred signal did not survive the benign cycle: check: rearm-resurface rc=1 
+base test_commit_error_fallback_does_not_surface_a_deferred_signal: not ok - the uncommittable status file was not enqueued by the fallback: 1795945058	1	check	procevent:delivery-src:1	check: procevent lavish delivery-src 1 rc=1 

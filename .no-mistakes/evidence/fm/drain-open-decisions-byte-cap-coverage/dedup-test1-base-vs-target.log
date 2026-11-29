@@ -1,0 +1,10 @@
+target #1: not ok - the watcher woke for a covered signal: check: rearm-resurface rc=1 
+base #1: not ok - the watcher woke for a covered signal: check: rearm-resurface rc=1 
+target #2: not ok - the watcher woke for a covered signal: check: rearm-resurface rc=1 
+base #2: not ok - the watcher woke for a covered signal: check: rearm-resurface rc=1 
+target #3: not ok - the watcher woke for a covered signal: check: rearm-resurface rc=1 
+base #3: not ok - the watcher woke for a covered signal: check: rearm-resurface rc=1 
+target #4: not ok - the watcher woke for a covered signal: check: rearm-resurface rc=1 
+base #4: not ok - the watcher woke for a covered signal: check: rearm-resurface rc=1 
+target #5: ok - one event enqueues once: its status signal never becomes a second wake rc=0 
+base #5: not ok - the watcher woke for a covered signal: check: rearm-resurface rc=1 

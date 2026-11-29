@@ -1,0 +1,12 @@
+cycle1: check: process-event result captured: procevent:delivery-src:1
+pre-drain start 1: still_supervising=no out='check: rearm-resurface' signal_records=0 seen_markers=0
+pre-drain start 2: still_supervising=no out='check: rearm-resurface' signal_records=0 seen_markers=0
+pre-drain start 3: still_supervising=no out='check: rearm-resurface' signal_records=0 seen_markers=0
+pre-drain start 4: still_supervising=no out='check: rearm-resurface' signal_records=0 seen_markers=0
+pre-drain start 5: still_supervising=no out='check: rearm-resurface' signal_records=0 seen_markers=0
+pre-drain start 6: still_supervising=no out='check: rearm-resurface' signal_records=0 seen_markers=0
+handled delivery-src 1 (never drained, so never presented)
+after handled start 1: out='check: rearm-resurface' signal_records=0
+after handled start 2: out='check: rearm-resurface' signal_records=0
+after handled start 3: out='check: rearm-resurface stalled - the same queued wake resurfaced 3 times with no drain or acknowledgement; automatic resurfacing is paused until the queue changes, a recovery is acknowledged, or the session restarts. If bin/fm-wake-drain.sh cannot run, report that blocker to the captain once instead of retrying.' signal_records=0
+after handled start 4: out='signal: HOME/state/delivery-src.status' signal_records=1

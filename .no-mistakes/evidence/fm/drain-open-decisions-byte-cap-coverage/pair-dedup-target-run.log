@@ -1,0 +1,5 @@
+ok - one event enqueues once: its status signal never becomes a second wake
+ok - an acknowledged generation cannot absorb a decision the byte cap omitted
+ok - a routine status line keeps its signal wake rather than being silently absorbed
+ok - a routine line beside a still-open decision keeps its own signal wake
+not ok - the distinct blocked event did not wake as a signal: check: rearm-resurface

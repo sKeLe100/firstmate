@@ -1,0 +1,49 @@
+=== A over-cap: omitted decision, generation acknowledged
+cycle1: check: process-event result captured: procevent:delivery-src:1
+pre-drain cycle: out='check: rearm-resurface' signal_records=0
+--- drain output (decision lines clipped)
+OPEN DECISIONS (still open, folded from the durable status logs - not just the latest line):
+OPEN DECISIONS: 7 more omitted (byte cap)
+OPEN DECISIONS: close one by answering it: bin/fm-send.sh <task> --resolve-key <key> '<answer>'
+OPEN DECISIONS: <key> is the [key=...] printed before the verb; a token inside a note is prose, not a key.
+target listed in OPEN DECISIONS: 0
+handled delivery-src 1
+post-ack cycle: out='signal: HOME/state/delivery-src.status' signal_records=1
+=== B under-cap control: presented (truncated) decision, generation acknowledged
+cycle1: check: process-event result captured: procevent:delivery-src:1
+pre-drain cycle: out='check: rearm-resurface' signal_records=0
+--- drain output (decision lines clipped)
+OPEN DECISIONS (still open, folded from the durable status logs - not just the latest line):
+delivery-src [key=default] blocked: waiting on lavish review 0000000000000000000000000000000000000000000000000
+OPEN DECISIONS: close one by answering it: bin/fm-send.sh <task> --resolve-key <key> '<answer>'
+OPEN DECISIONS: <key> is the [key=...] printed before the verb; a token inside a note is prose, not a key.
+target listed in OPEN DECISIONS: 1
+handled delivery-src 1
+post-ack cycle: out='' signal_records=0
+=== C answering an omitted vs a presented decision (rc 1 = will still wake)
+OPEN DECISIONS: 6 more omitted (byte cap)
+ omitted t33:
+  append rc=1 seen_current_rc=1
+ presented t10:
+  append rc=0 seen_current_rc=0
+=== D drains no supervisor reads
+ capture-only (away daemon):
+  rc=0
+  no record
+ branch actor:
+  rc=0
+  no record
+ stdout /dev/full:
+  rc=0
+  no record
+ stdout closed:
+  rc=0
+  no record
+ announce after only unseen drains:
+  append rc=1 seen_current_rc=1
+=== E unusable record path
+directory: rc=0 listed=1
+wake drain: HOME/state/.open-decisions-presented is not a readable regular file; presented decisions were not recorded
+  append rc=1 seen_current_rc=1
+symlink: rc=0 victim_bytes=0
+wake drain: HOME/state/.open-decisions-presented is not a readable regular file; presented decisions were not recorded

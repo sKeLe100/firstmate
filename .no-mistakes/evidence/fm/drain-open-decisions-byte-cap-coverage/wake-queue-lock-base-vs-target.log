@@ -1,0 +1,2 @@
+target: not ok - presentation lock delayed the drain for 9s rc=1 
+base: not ok - presentation lock delayed the drain for 8s rc=1 
