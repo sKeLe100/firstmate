@@ -3166,6 +3166,8 @@ After a normal locked session start, the deferred startup stage runs [`bin/fm-op
 
 The matrix is `tests/fm-composer-matrix-live-e2e.test.sh` filtered to OpenCode through `FM_COMPOSER_MATRIX_HARNESSES`.
 The canary requires the cursorless read to prove `empty` and submits one short prompt to check the post-turn composer, at the launch width and again at an 80-column lane width, so a run spends model tokens.
+Coverage is limited: OpenCode is launched at 220x50 in a non-git scratch directory with a long name, and only the post-turn idle composer is re-read at 80x40.
+Git-repository lane screens (including a branch in the footer), other narrow widths or wrapped-footer shapes, and a narrow fresh-launch screen are not covered, so a pass does not prove them.
 The canary never presses Enter blind: its idle-failure prompt is submitted only after the typed text is visibly present in the pane and no known modal text is shown, and its post-turn prompt is typed only into a composer already proven empty, so neither can accept a trust, login, or update dialog.
 Its matrix launch also runs with OpenCode's own auto-update disabled so the canary cannot trigger a self-upgrade mid-run; the user's configuration is not touched.
 The canary never changes composer classification, never installs, upgrades, or downgrades OpenCode, and never blocks dispatch - it only reports.

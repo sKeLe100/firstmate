@@ -39,6 +39,12 @@
 # One matrix run is bounded to 90 seconds, cut further to fit the caller's
 # remaining startup-stage budget.
 #
+# COVERAGE LIMIT. OpenCode is launched at 220x50 in a non-git scratch directory
+# with a long name, and only the post-turn idle composer is re-read at 80x40.
+# Not covered: git-repository lane screens (including a branch in the footer),
+# other narrow widths or wrapped-footer shapes, and a narrow fresh-launch
+# screen. A pass does not prove those.
+#
 # WHAT IT NEVER DOES. It never changes composer classification, never installs,
 # upgrades, or downgrades OpenCode, and never blocks dispatch: it only reports,
 # and a failed canary leaves every other lane able to spawn. Its matrix never
