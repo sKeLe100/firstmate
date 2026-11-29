@@ -1,0 +1,14 @@
+== GNU bash, version 5.2.21(1)-release (x86_64-pc-linux-gnu) / trap
+./bash52-lost-term-repro.sh: trap: line 2: unexpected EOF while looking for matching `)'
+SURVIVED
+EXIT-ran
+rc=0
+== GNU bash, version 5.2.21(1)-release (x86_64-pc-linux-gnu) / native
+EXIT-ran
+rc=143
+== GNU bash, version 5.3.9(1)-release (x86_64-pc-linux-gnu) / trap
+EXIT-ran
+rc=143
+== GNU bash, version 5.3.9(1)-release (x86_64-pc-linux-gnu) / native
+EXIT-ran
+rc=143

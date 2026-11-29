@@ -1,0 +1,13 @@
+# GNU bash, version 5.2.21(1)-release (x86_64-pc-linux-gnu)
+1..1
+[idle TERM] before: host=3507013 watcher=3507285 processes_with_home=6
+[idle TERM] after: rc=143 record=removed watcher=gone processes_with_home=0 leftover=
+[idle HUP] before: host=3508512 watcher=3508717 processes_with_home=6
+[idle HUP] after: rc=129 record=removed watcher=gone processes_with_home=0 leftover=
+wait_until_deadline: host_exited timed out for /tmp/fm-supervision-host.Tr9NAS/idle-INT
+[engine-turn TERM] before: host=3535124 watcher=3539291 processes_with_home=15
+[engine-turn TERM] after: rc=143 record=removed watcher=gone processes_with_home=1 leftover=
+[engine-turn HUP] before: host=3541787 watcher=3544417 processes_with_home=9
+[engine-turn HUP] after: rc=129 record=removed watcher=gone processes_with_home=0 leftover=
+wait_until_deadline: host_exited timed out for /tmp/fm-supervision-host.Tr9NAS/engine-turn-INT
+exit=0

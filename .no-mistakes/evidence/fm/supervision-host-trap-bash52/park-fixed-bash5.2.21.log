@@ -1,0 +1,8 @@
+# GNU bash, version 5.2.21(1)-release (x86_64-pc-linux-gnu)
+1..5
+ok - host: an idle engine conversation is compacted once across hosts
+ok - host: a conversation the next turn would not resume is not compacted
+ok - host: a compaction abandoned at the park boundary is not marked done
+ok - host: a Windows-tagged session-lock holder reaches the engine's lease whole
+ok - host: HUP and TERM stop it and clean up even inside a command-substitution parse
+exit=0

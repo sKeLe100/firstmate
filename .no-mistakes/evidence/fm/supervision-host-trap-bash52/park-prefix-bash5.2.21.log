@@ -1,0 +1,10 @@
+# GNU bash, version 5.2.21(1)-release (x86_64-pc-linux-gnu)
+1..5
+ok - host: an idle engine conversation is compacted once across hosts
+ok - host: a conversation the next turn would not resume is not compacted
+ok - host: a compaction abandoned at the park boundary is not marked done
+ok - host: a Windows-tagged session-lock holder reaches the engine's lease whole
+wait_until_deadline: host_exited timed out for /tmp/fm-supervision-host.3x8eVd/stop-HUP
+/tmp/fm-supervision-host.3x8eVd/stop-signal-inject.sh: trap: line 2: unexpected EOF while looking for matching `)'
+not ok - stop HUP: the host did not stop
+exit=1

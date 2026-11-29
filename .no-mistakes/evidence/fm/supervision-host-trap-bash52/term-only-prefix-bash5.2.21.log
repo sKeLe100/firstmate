@@ -1,0 +1,6 @@
+# GNU bash, version 5.2.21(1)-release (x86_64-pc-linux-gnu)
+1..1
+wait_until_deadline: host_exited timed out for /tmp/fm-supervision-host.zujTGP/stop-TERM
+/tmp/fm-supervision-host.zujTGP/stop-signal-inject.sh: trap: line 2: unexpected EOF while looking for matching `)'
+not ok - stop TERM: the host did not stop
+exit=1
