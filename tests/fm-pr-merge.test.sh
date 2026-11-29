@@ -5977,7 +5977,13 @@ test_forgejo_gitignored_paths() {
   assert_absent "$case_dir/tea-merge-called" "gitignore-forgejo: merged despite the guard"
   : > "$case_dir/tea-files-fails"
   expect_gitignore_run "$case_dir" "$FJ_URL" 1 'complete list of changed paths'
-  rm "$case_dir/tea-files-fails" "$case_dir/tea-files-page2.json"
+  rm "$case_dir/tea-files-fails"
+  : > "$case_dir/tea-files-page2.json"
+  printf '[{"filename":"data/leak.md","status":"added"}]\n' > "$case_dir/tea-files-page3.json"
+  printf '[{"filename":"src/a.py","status":"added"}]\n' > "$case_dir/tea-files-page1.json"
+  expect_gitignore_run "$case_dir" "$FJ_URL" 1 'complete list of changed paths'
+  assert_absent "$case_dir/tea-merge-called" "gitignore-forgejo: merged past an empty page"
+  rm "$case_dir/tea-files-page2.json" "$case_dir/tea-files-page3.json"
   printf '[{"filename":"data/old.md","status":"deleted"}]\n' > "$case_dir/tea-files-page1.json"
   expect_gitignore_run "$case_dir" "$FJ_URL" 0 ''
   pass "fm-pr-merge applies the gitignored-path guard to every Forgejo file page"

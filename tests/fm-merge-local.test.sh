@@ -360,6 +360,16 @@ test_removing_a_tracked_ignored_path_lands() {
   pass 'removing a tracked ignored file lands'
 }
 
+test_untouched_tracked_ignored_path_lands() {
+  make_case gitignore-untouched seed_tracked_ignored
+  printf 'new\n' > "$WT/other.txt"
+  git -C "$WT" add other.txt
+  advance_branch
+  land >/dev/null || fail 'an untouched tracked ignored file refused landing'
+  [ "$(git -C "$PROJ" rev-parse HEAD)" = "$X" ] || fail 'landing did not use X'
+  pass 'an untouched tracked ignored file does not refuse landing'
+}
+
 test_rules_added_by_the_branch_apply() {
   local out rc=0
   make_case gitignore-branch-rule
@@ -442,7 +452,8 @@ fm_test_run test_two_tasks_cannot_undo_a_same_tree_landing test_branch_advance_d
   test_diverged_default_refuses test_change_during_approval_check_refuses \
   test_snapshot_cannot_pin_a_replacement_task test_done_recording_preserves_caller_locks \
   test_tracked_gitignored_path_refuses_before_main_moves \
-  test_removing_a_tracked_ignored_path_lands test_rules_added_by_the_branch_apply \
+  test_removing_a_tracked_ignored_path_lands test_untouched_tracked_ignored_path_lands \
+  test_rules_added_by_the_branch_apply \
   test_local_exclude_entries_do_not_refuse \
   test_nested_gitignore_rules_do_not_refuse test_unreadable_rules_or_path_list_refuses \
   test_clean_path_lands_on_project_with_gitignore test_project_without_gitignore_lands_cleanly

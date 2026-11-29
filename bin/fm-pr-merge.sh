@@ -1617,7 +1617,7 @@ fm_pr_changed_paths() {
       while [ "$page" -le 100 ]; do
         json=$(tea api --login "$FORGEJO_LOGIN" --repo "$PR_OWNER/$PR_REPO" \
           "/repos/{owner}/{repo}/pulls/$PR_NUMBER/files?limit=50&page=$page") || return 1
-        count=$(printf '%s' "$json" | jq -r 'if type == "array" then length else error("not a file list") end') || return 1
+        count=$(printf '%s' "$json" | jq -rs 'if length == 1 and (.[0] | type) == "array" then .[0] | length else error("not a file list") end') || return 1
         [ "$count" != 0 ] || return 0
         printf '%s' "$json" | jq -j '.[] | select(.status != "deleted")
           | if (.filename | type) == "string" then .filename + "\u0000" else error("no path") end' || return 1
