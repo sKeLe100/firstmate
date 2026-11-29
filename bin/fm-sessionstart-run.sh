@@ -58,11 +58,14 @@
 # qualifies as primary gets one created here before the scope check runs, so
 # the first session takes the helm without a manual `mkdir state`.
 #
-# WALL-CLOCK CAP: the whole run is one child bounded at 150s, above the
-# digest's own 120s bound and below the 180s registered hook timeout. This is
-# containment, not a proven-cause fix: a sleeping session-start child was seen
-# to outlive both of those bounds, and the operation it was blocked in is
-# unknown. docs/sessionstart-nudge.md owns the details.
+# WALL-CLOCK CAP: the whole run is one child bounded at 150s by default, above
+# the digest's own 120s bound and below the 180s registered hook timeout. The
+# cap is kept a small margin above a longer FM_SESSION_START_TIMEOUT, so the
+# digest's stage-naming STARTUP TRUNCATED banner is still delivered first;
+# FM_SESSIONSTART_TIMEOUT overrides the cap itself. This is containment, not a
+# proven-cause fix: a sleeping session-start child was seen to outlive both of
+# those bounds, and the operation it was blocked in is unknown.
+# docs/sessionstart-nudge.md owns the details.
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -76,32 +79,58 @@ CONVERSATION_FILE="$STATE/.session-start-conversation"
 # shellcheck source=bin/fm-timeout-lib.sh
 . "$SCRIPT_DIR/fm-timeout-lib.sh"
 
+# The effective cap is 150s unless an operator overrides it with
+# FM_SESSIONSTART_TIMEOUT. The cap is also kept a small margin above the digest's
+# own FM_SESSION_START_TIMEOUT bound, because the digest must reach its
+# stage-naming STARTUP TRUNCATED banner before this containment cap TERMs it.
+# A non-numeric or non-positive value is not a bound, so it is ignored rather
+# than passed on.
+sessionstart_cap() {
+  local cap=150 budget=
+  case "${FM_SESSIONSTART_TIMEOUT:-}" in
+    ''|0|0*|*[!0-9]*) ;;
+    *) cap=$FM_SESSIONSTART_TIMEOUT ;;
+  esac
+  case "${FM_SESSION_START_TIMEOUT:-}" in
+    ''|0|0*|*[!0-9]*) ;;
+    *) budget=$FM_SESSION_START_TIMEOUT ;;
+  esac
+  if [ -n "$budget" ]; then
+    [ $((budget + 5)) -le "$cap" ] || cap=$((budget + 5))
+  fi
+  printf '%s\n' "$cap"
+}
+
 if [ -z "${FM_SESSIONSTART_BOUNDED:-}" ]; then
+  SESSIONSTART_CAP=$(sessionstart_cap)
   # The watchdog gets its own process group so that it survives a SIGKILL of the
   # caller's group, sees its owner gone, and ends the run.
   if command -v perl >/dev/null 2>&1; then
     set -m
-    fm_timeout_background fm_exec_timed 150 2 env FM_SESSIONSTART_BOUNDED=1 \
+    fm_timeout_background fm_exec_timed "$SESSIONSTART_CAP" 2 env FM_SESSIONSTART_BOUNDED=1 \
       "$SCRIPT_DIR/fm-sessionstart-run.sh" "$@"
     SESSIONSTART_WATCHDOG=$!
     set +m
     wait "$SESSIONSTART_WATCHDOG"
   else
-    fm_run_timed 150 env FM_SESSIONSTART_BOUNDED=1 \
+    fm_run_timed "$SESSIONSTART_CAP" env FM_SESSIONSTART_BOUNDED=1 \
       "$SCRIPT_DIR/fm-sessionstart-run.sh" "$@"
   fi
   SESSIONSTART_RC=$?
   case "$SESSIONSTART_RC" in
     0|3) exit "$SESSIONSTART_RC" ;;
-    # The bound could not be set up and nothing ran: run unbounded below.
-    125) ;;
     124)
-      printf 'STARTUP CAPPED - the session-open hook hit its 150s wall-clock cap; the session opened anyway. Run bin/fm-session-start.sh to finish taking the helm.\n'
+      printf 'STARTUP CAPPED - the session-open hook hit its %ss wall-clock cap; the session opened anyway. Run bin/fm-session-start.sh to finish taking the helm.\n' \
+        "$SESSIONSTART_CAP"
       exit 0
       ;;
     *)
-      printf 'STARTUP FAILED - the session-open hook ended with status %s before finishing. Run bin/fm-session-start.sh to finish taking the helm.\n' \
-        "$SESSIONSTART_RC"
+      if [ "$SESSIONSTART_RC" -eq 125 ]; then
+        printf 'STARTUP FAILED - the session-open hook could not set up its wall-clock cap (status 125), so it did not run. Check that TMPDIR is writable, then run bin/fm-session-start.sh to finish taking the helm.\n'
+      else
+        printf 'STARTUP FAILED - the session-open hook ended with status %s before finishing. Run bin/fm-session-start.sh to finish taking the helm.\n' \
+          "$SESSIONSTART_RC"
+      fi
       case " $* " in *' --pi-prerequisite '*) exit "$SESSIONSTART_RC" ;; esac
       exit 0
       ;;

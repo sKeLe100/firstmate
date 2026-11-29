@@ -28,7 +28,8 @@
 #       own KILL escalation, with no status recorded by the bounded command,
 #       also collapses into 124: there it means the bound fired, not that the
 #       command chose to die. 125 means the bound could not be set up and the
-#       command was not run (the bash mechanism without a writable TMPDIR). A
+#       command was not run (no writable TMPDIR for the status file, on either
+#       the bash or the external mechanism). A
 #       pipe or file on standard input reaches the
 #       command on every mechanism. The timeout and bash mechanisms background
 #       the command and restore that redirected stdin afterwards; they do not
@@ -195,7 +196,7 @@ fm_run_bash_timeout() {
 fm_run_external_timeout() {
   local runner=$1 seconds=$2 status_file runner_pid runner_rc command_rc polls=0
   shift 2
-  status_file=$(mktemp "${TMPDIR:-/tmp}/fm-timeout-status.XXXXXX" 2>/dev/null) || status_file=/dev/null
+  status_file=$(mktemp "${TMPDIR:-/tmp}/fm-timeout-status.XXXXXX" 2>/dev/null) || return 125
   # Run the executable path asynchronously (never a bare name: that is the omp
   # timeout builtin, and backgrounding it leaves $! empty) so its pid - also
   # the process-group id created by GNU/BSD timeout without --foreground -
@@ -220,7 +221,7 @@ fm_run_external_timeout() {
   # `set -e` caller here, before the cleanup and reap below.
   fm_timeout_wait "$runner_pid" && runner_rc=0 || runner_rc=$?
   command_rc=$(cat "$status_file" 2>/dev/null || true)
-  [ "$status_file" = /dev/null ] || rm -f "$status_file" 2>/dev/null || true
+  rm -f "$status_file" 2>/dev/null || true
   if [ -n "${interrupted:-}" ]; then
     command_rc=
     runner_rc=124

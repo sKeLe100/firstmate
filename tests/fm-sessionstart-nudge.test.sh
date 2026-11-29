@@ -1208,7 +1208,8 @@ test_run_reports_a_failed_session_start_as_digest_text() {
 }
 
 # Test-only seam: shrink the staged copy's 150s outer bound, leaving nested
-# bounds and the real runner untouched.
+# bounds and the real runner untouched. Both cap branches are covered: the
+# perl-backed fm_exec_timed and the perl-less fm_run_timed.
 make_capped_run_primary() {  # <root>
   make_run_primary "$1"
   cat >> "$1/bin/fm-timeout-lib.sh" <<'SH'
@@ -1218,6 +1219,13 @@ fm_exec_timed() {
   shift
   [ "$seconds" != 150 ] || seconds=2
   unshortened_fm_exec_timed "$seconds" "$@"
+}
+eval "unshortened_$(declare -f fm_run_timed)"
+fm_run_timed() {
+  local seconds=$1
+  shift
+  [ "$seconds" != 150 ] || seconds=2
+  unshortened_fm_run_timed "$seconds" "$@"
 }
 SH
 }
@@ -1297,32 +1305,90 @@ test_run_reports_an_unexpected_child_death() {
   pass "run wrapper: an unexpected child death is reported and stays a failure for Pi"
 }
 
-test_run_stays_silent_without_a_writable_tmpdir() {
-  local root="$TMP_ROOT/run-no-tmp" out status=0
-  make_run_primary "$root"
-  out=$(TMPDIR="$TMP_ROOT/missing-tmpdir" FM_GATE_REFUSE_BYPASS=0 run_hook "$root/." --source resume </dev/null 2>&1) || status=$?
-  expect_code 0 "$status" "resume with an unwritable TMPDIR"
-  assert_not_contains "$out" "STARTUP " "an unusable TMPDIR produced a false failure line"
-  pass "run wrapper: an unusable TMPDIR does not report a false cap"
-}
-
-test_run_stays_silent_when_the_bound_cannot_be_set_up() {
-  local root="$TMP_ROOT/run-no-bound" bare="$TMP_ROOT/run-no-bound-path" out status=0 dir tool
-  make_run_primary "$root"
-  mkdir -p "$bare"
+# A PATH that mirrors RUN_PATH but omits perl, so the wrapper takes its
+# fm_run_timed cap branch instead of the fm_exec_timed watchdog.
+make_perl_less_path() {  # <dir>
+  local dir=$1 entry tool
+  mkdir -p "$dir"
   local IFS=:
-  for dir in $RUN_PATH; do
-    for tool in "$dir"/*; do
-      case "${tool##*/}" in perl|timeout|gtimeout) continue ;; esac
-      [ -e "$bare/${tool##*/}" ] || ln -s "$tool" "$bare/${tool##*/}" 2>/dev/null || true
+  for entry in $RUN_PATH; do
+    for tool in "$entry"/*; do
+      case "${tool##*/}" in perl) continue ;; esac
+      [ -e "$dir/${tool##*/}" ] || ln -s "$tool" "$dir/${tool##*/}" 2>/dev/null || true
     done
   done
   unset IFS
-  out=$(TMPDIR="$TMP_ROOT/missing-tmpdir" RUN_PATH="$bare" run_hook "$root" --source resume </dev/null 2>/dev/null) || status=$?
-  expect_code 0 "$status" "resume when the bound cannot be set up"
-  assert_not_contains "$out" "STARTUP " "a bound setup failure was reported as a startup failure"
-  [ -n "$out" ] || fail "resume did not run when the bound could not be set up"
-  pass "run wrapper: a bound that cannot be set up still runs the open"
+}
+
+test_run_reports_a_bound_it_cannot_set_up() {
+  local root="$TMP_ROOT/run-no-bound" bare="$TMP_ROOT/run-no-bound-path" out status=0
+  make_run_primary "$root"
+  make_perl_less_path "$bare"
+  printf '%s\n' '#!/usr/bin/env bash' 'echo DIGEST-RAN' > "$root/bin/fm-session-start.sh"
+  out=$(TMPDIR="$TMP_ROOT/missing-tmpdir" RUN_PATH="$bare" run_hook "$root" --source startup </dev/null 2>&1) || status=$?
+  expect_code 0 "$status" "startup when the bound cannot be set up"
+  assert_contains "$out" "STARTUP FAILED" "a bound setup failure was silent"
+  assert_contains "$out" "status 125" "a bound setup failure did not name its status"
+  assert_not_contains "$out" "DIGEST-RAN" "the open ran uncapped when the cap could not be set up"
+  assert_not_contains "$out" "STARTUP CAPPED" "a setup failure was reported as the cap"
+  pass "run wrapper: a cap that cannot be set up refuses with STARTUP FAILED instead of running uncapped"
+}
+
+test_run_caps_a_stalled_digest_without_perl() {
+  local root="$TMP_ROOT/run-stalled-no-perl" bare="$TMP_ROOT/run-stalled-no-perl-path" out status=0 start elapsed
+  make_capped_run_primary "$root"
+  make_perl_less_path "$bare"
+  # shellcheck disable=SC2016 # Expands in the stub, not here.
+  printf '%s\n' '#!/usr/bin/env bash' 'echo $$ > "$FM_HOME/digest.pid"' 'exec sleep 60' \
+    > "$root/bin/fm-session-start.sh"
+  start=$(date +%s)
+  out=$(RUN_PATH="$bare" run_hook "$root" --source startup </dev/null 2>&1) || status=$?
+  elapsed=$(( $(date +%s) - start ))
+  expect_code 0 "$status" "capped startup without perl"
+  assert_contains "$out" "STARTUP CAPPED" "the perl-less cap branch did not report itself"
+  [ "$elapsed" -lt 15 ] || fail "the perl-less cap waited on the digest (${elapsed}s)"
+  [ -s "$root/digest.pid" ] || fail "the perl-less cap never started the digest"
+  ! kill -0 "$(cat "$root/digest.pid")" 2>/dev/null || fail "the digest survived the perl-less cap"
+  pass "run wrapper: the perl-less cap branch ends a stalled digest and says so"
+}
+
+test_run_cap_honors_a_longer_digest_budget() {
+  local root="$TMP_ROOT/run-cap-budget"
+  make_run_primary "$root"
+  cat >> "$root/bin/fm-timeout-lib.sh" <<'SH'
+eval "recorded_$(declare -f fm_exec_timed)"
+fm_exec_timed() {
+  local seconds=$1
+  printf '%s\n' "$seconds" > "$FM_HOME/cap.seconds"
+  shift
+  recorded_fm_exec_timed "$seconds" "$@"
+}
+eval "recorded_$(declare -f fm_run_timed)"
+fm_run_timed() {
+  local seconds=$1
+  printf '%s\n' "$seconds" > "$FM_HOME/cap.seconds"
+  shift
+  recorded_fm_run_timed "$seconds" "$@"
+}
+SH
+  printf '%s\n' '#!/usr/bin/env bash' 'exit 0' > "$root/bin/fm-session-start.sh"
+  cap_expect() {
+    local expected=$1 label=$2 out
+    rm -f "$root/cap.seconds"
+    out=$(run_hook "$root" --source startup </dev/null 2>&1) || fail "$label: hook exited nonzero: $out"
+    [ "$(cat "$root/cap.seconds" 2>/dev/null)" = "$expected" ] ||
+      fail "$label: expected a ${expected}s cap, got '$(cat "$root/cap.seconds" 2>/dev/null)'"
+  }
+  (
+    unset FM_SESSION_START_TIMEOUT FM_SESSIONSTART_TIMEOUT
+    cap_expect 150 "default cap"
+    FM_SESSION_START_TIMEOUT=170 cap_expect 175 "a longer digest budget raises the cap above itself"
+    FM_SESSION_START_TIMEOUT=90 cap_expect 150 "a shorter digest budget never lowers the cap"
+    FM_SESSIONSTART_TIMEOUT=200 cap_expect 200 "an explicit cap override wins over the default"
+    FM_SESSIONSTART_TIMEOUT=200 FM_SESSION_START_TIMEOUT=250 \
+      cap_expect 255 "a longer digest budget still wins over an explicit override"
+  )
+  pass "run wrapper: the cap honors the digest budget and the explicit override"
 }
 
 test_genuine_primary_nudges
@@ -1353,8 +1419,9 @@ test_run_caps_a_stalled_nested_digest
 test_run_dies_with_a_group_killed_caller
 test_run_keeps_the_recursion_guard_out_of_the_session_start
 test_run_reports_an_unexpected_child_death
-test_run_stays_silent_without_a_writable_tmpdir
-test_run_stays_silent_when_the_bound_cannot_be_set_up
+test_run_reports_a_bound_it_cannot_set_up
+test_run_caps_a_stalled_digest_without_perl
+test_run_cap_honors_a_longer_digest_budget
 test_pi_startup_classifies_cli_continuations
 test_pi_sessionstart_generation_prerequisite
 test_pi_reload_releases_sessionstart_exit_listener

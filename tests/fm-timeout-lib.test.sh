@@ -550,6 +550,32 @@ test_run_timed_reaps_and_restores_under_errexit() {
   pass "fm_run_timed reaps and restores caller state under set -e"
 }
 
+# The status file is how the external and bash mechanisms tell a bound hit from
+# a command's own death. When it cannot be created, the bound cannot be set up,
+# so the command must not run: 125, never an unbounded run and never a false 124.
+test_run_timed_refuses_without_a_writable_status_file() {
+  local mechanism dir rc
+  for mechanism in external bash; do
+    if [ "$mechanism" = external ] && [ ! -x "$TIMEOUT_ONLY/timeout" ]; then
+      pass "fm_run_timed $mechanism status-file setup (skipped: no timeout binary on this host)"
+      continue
+    fi
+    dir="$TMP_ROOT/no-status-$mechanism"
+    rm -rf "$dir"
+    mkdir -p "$dir"
+    rc=0
+    (
+      . "$ROOT/bin/fm-timeout-lib.sh"
+      PATH="$TIMEOUT_ONLY" TMPDIR="$dir/missing" \
+        FM_TIMEOUT_MECHANISM_OVERRIDE=${mechanism#external} \
+        fm_run_timed 5 bash -c ': > "$1"' _ "$dir/ran"
+    ) || rc=$?
+    [ "$rc" -eq 125 ] || fail "$mechanism: a missing status file did not refuse with 125 (rc=$rc)"
+    [ ! -e "$dir/ran" ] || fail "$mechanism: the command ran although the bound could not be set up"
+  done
+  pass "fm_run_timed refuses with 125 instead of running when the status file cannot be created"
+}
+
 test_run_timed_delivers_piped_stdin_on_every_mechanism() {
   local payload=piped-stdin-payload out rc mechanism timeout_path perl_bin dir
   dir="$TMP_ROOT/stdin"
@@ -1120,6 +1146,7 @@ test_run_timed_passes_a_natural_exit_through_a_fired_bound
 test_run_timed_keeps_stdout_and_nonzero_status_when_a_function_shadows_timeout
 test_run_timed_cancellation_ends_nested_bounds
 test_run_timed_reaps_and_restores_under_errexit
+test_run_timed_refuses_without_a_writable_status_file
 test_run_timed_delivers_piped_stdin_on_every_mechanism
 test_term_ends_a_cooperative_command_at_the_bound
 test_kill_ends_a_term_ignoring_command_after_the_grace

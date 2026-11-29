@@ -189,12 +189,13 @@ So a truncated digest does neither of these:
 
 ### Hook wall-clock cap
 
-`bin/fm-sessionstart-run.sh` runs its whole session-open work as one child bounded at a fixed 150s through `bin/fm-timeout-lib.sh`.
-The cap sits above the digest's own 120s bound, so a slow digest reports its `STARTUP TRUNCATED` banner first, and below the 180s registered hook timeout.
+`bin/fm-sessionstart-run.sh` runs its whole session-open work as one child bounded at 150s by default through `bin/fm-timeout-lib.sh`.
+The cap is kept a small margin above the digest's own `FM_SESSION_START_TIMEOUT` bound (default 120s), so a longer digest budget raises the cap and a slow digest reports its `STARTUP TRUNCATED` banner first; the default is below the 180s registered hook timeout.
+Set `FM_SESSIONSTART_TIMEOUT` to override the cap itself; a longer `FM_SESSION_START_TIMEOUT` still raises the cap above the digest bound, so the digest's banner is never preempted.
 Cancelling a bounded call also ends the bounds nested inside it, so the cap and a harness cancellation both reach the digest.
 With `perl`, the cap's watchdog also ends the run when the hook process dies uncatchably, such as Pi's process-group `SIGKILL`.
 Without `perl`, the cap has no such owner tracking.
-If the cap cannot be set up at all, the run proceeds unbounded.
+When the cap cannot be set up at all, for example because `TMPDIR` is not writable, the hook never runs the open uncapped: it prints one `STARTUP FAILED` line naming status 125 and exits 0.
 
 - When the cap fires, the hook prints one `STARTUP CAPPED` line and exits 0.
 - When the bounded child ends with any other unexpected status, the hook prints one `STARTUP FAILED` line with that status.
