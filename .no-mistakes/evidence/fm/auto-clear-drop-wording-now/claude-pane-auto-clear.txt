@@ -1,0 +1,23 @@
+ ▐▛███▛█   Claude Code v2.1.332
+▝▜██████▀  Haiku 5.5 · Claude Pro
+ ▝▝   ▝▝   /var/tmp/nm-daemon-tmp/fm-ac.SUatnj/root-clr · /rc
+❯ Test fixture: run bin/fm-session-start.sh, then reply with only the word ready. For any later hook notice, do not run tools or skills; just quote the notice back.
+● ready
+✻ Cogitated for 3s · done 6:38 AM
+● Stop hook feedback
+● Stop hook blocking error from command "Stop": firstmate auto-stow - this primary session reached the restart context band (context_tokens=56063, restart_tokens=2000).
+  Run the stow skill now (/stow) to checkpoint durable records before automatic compaction can lose detail. Never run /clear yourself. This notice fires once per session.
+✻ Churned for 2s · done 6:38 AM
+❯ Use the Read tool on part-aa and then on part-ab (whole files), then reply with only the word done.
+  Read 2 files
+● done
+✻ Sautéed for 3s · done 6:39 AM
+❯ Use the Read tool on the file more, then reply with only the word done.
+  Read 1 file
+● done
+✻ Cooked for 2s · done 6:41 AM
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+    ◆ Sonnet 5.5  ·  5h ┃░░░░░░░░░ 10% ↻ 4:37:08 ⏸  0:07:08  ·  wk ███┃████░░ 79% ↻ Thu 8pm ⏸  3d 2:00:20  ·  ctx █░░░░░░░░░ 8% 83k  ·  $0.37
+  ⏸ plan mode on (shift+tab to cycle)

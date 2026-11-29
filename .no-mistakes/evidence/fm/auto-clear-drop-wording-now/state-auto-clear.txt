@@ -1,0 +1,2 @@
+config/: auto-clear context-thresholds startup-memory-budget supervision-host-off 
+state/.auto-stow-d96ddcac-231a-4391-8b07-4c3d600763c1: 56063 
