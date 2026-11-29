@@ -59,12 +59,13 @@
 # the first session takes the helm without a manual `mkdir state`.
 #
 # WALL-CLOCK CAP: the whole run is one child bounded at 150s by default, above
-# the digest's own 120s bound and below the 180s registered hook timeout. The
-# cap is kept a small margin above a longer FM_SESSION_START_TIMEOUT, so the
-# digest's stage-naming STARTUP TRUNCATED banner is still delivered first;
-# FM_SESSIONSTART_TIMEOUT overrides the cap itself. This is containment, not a
-# proven-cause fix: a sleeping session-start child was seen to outlive both of
-# those bounds, and the operation it was blocked in is unknown.
+# the digest's own 120s bound and below the 180s registered hook timeout. A
+# longer FM_SESSION_START_TIMEOUT raises the cap 5s above itself, so the
+# digest's stage-naming STARTUP TRUNCATED banner is still delivered first, up to
+# a 170s cap; the digest budget is clamped to 165s here to stay under it. This
+# is containment, not a proven-cause fix: a sleeping session-start child was
+# seen to outlive both of those bounds, and the operation it was blocked in is
+# unknown.
 # docs/sessionstart-nudge.md owns the details.
 set -u
 
@@ -79,30 +80,17 @@ CONVERSATION_FILE="$STATE/.session-start-conversation"
 # shellcheck source=bin/fm-timeout-lib.sh
 . "$SCRIPT_DIR/fm-timeout-lib.sh"
 
-# The effective cap is 150s unless an operator overrides it with
-# FM_SESSIONSTART_TIMEOUT. The cap is also kept a small margin above the digest's
-# own FM_SESSION_START_TIMEOUT bound, because the digest must reach its
-# stage-naming STARTUP TRUNCATED banner before this containment cap TERMs it.
-# A non-numeric or non-positive value is not a bound, so it is ignored rather
-# than passed on.
-sessionstart_cap() {
-  local cap=150 budget=
-  case "${FM_SESSIONSTART_TIMEOUT:-}" in
-    ''|0|0*|*[!0-9]*) ;;
-    *) cap=$FM_SESSIONSTART_TIMEOUT ;;
-  esac
-  case "${FM_SESSION_START_TIMEOUT:-}" in
-    ''|0|0*|*[!0-9]*) ;;
-    *) budget=$FM_SESSION_START_TIMEOUT ;;
-  esac
-  if [ -n "$budget" ]; then
-    [ $((budget + 5)) -le "$cap" ] || cap=$((budget + 5))
-  fi
-  printf '%s\n' "$cap"
-}
-
 if [ -z "${FM_SESSIONSTART_BOUNDED:-}" ]; then
-  SESSIONSTART_CAP=$(sessionstart_cap)
+  SESSIONSTART_CAP=150
+  SESSIONSTART_BUDGET=${FM_SESSION_START_TIMEOUT:-}
+  case "$SESSIONSTART_BUDGET" in *[!0-9]*) SESSIONSTART_BUDGET= ;; esac
+  if [ "$SESSIONSTART_BUDGET" -gt 145 ] 2>/dev/null; then
+    if [ "$SESSIONSTART_BUDGET" -gt 165 ]; then
+      SESSIONSTART_BUDGET=165
+      export FM_SESSION_START_TIMEOUT=$SESSIONSTART_BUDGET
+    fi
+    SESSIONSTART_CAP=$((10#$SESSIONSTART_BUDGET + 5))
+  fi
   # The watchdog gets its own process group so that it survives a SIGKILL of the
   # caller's group, sees its owner gone, and ends the run.
   if command -v perl >/dev/null 2>&1; then

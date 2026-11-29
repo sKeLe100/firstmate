@@ -1371,7 +1371,9 @@ fm_run_timed() {
   recorded_fm_run_timed "$seconds" "$@"
 }
 SH
-  printf '%s\n' '#!/usr/bin/env bash' 'exit 0' > "$root/bin/fm-session-start.sh"
+  # shellcheck disable=SC2016 # Expands in the stub, not here.
+  printf '%s\n' '#!/usr/bin/env bash' 'echo "budget=${FM_SESSION_START_TIMEOUT:-unset}"' \
+    > "$root/bin/fm-session-start.sh"
   cap_expect() {
     local expected=$1 label=$2 out
     rm -f "$root/cap.seconds"
@@ -1380,15 +1382,16 @@ SH
       fail "$label: expected a ${expected}s cap, got '$(cat "$root/cap.seconds" 2>/dev/null)'"
   }
   (
-    unset FM_SESSION_START_TIMEOUT FM_SESSIONSTART_TIMEOUT
+    unset FM_SESSION_START_TIMEOUT
     cap_expect 150 "default cap"
-    FM_SESSION_START_TIMEOUT=170 cap_expect 175 "a longer digest budget raises the cap above itself"
+    FM_SESSION_START_TIMEOUT=160 cap_expect 165 "a longer digest budget raises the cap above itself"
+    FM_SESSION_START_TIMEOUT=0160 cap_expect 165 "a leading-zero budget is read as decimal"
     FM_SESSION_START_TIMEOUT=90 cap_expect 150 "a shorter digest budget never lowers the cap"
-    FM_SESSIONSTART_TIMEOUT=200 cap_expect 200 "an explicit cap override wins over the default"
-    FM_SESSIONSTART_TIMEOUT=200 FM_SESSION_START_TIMEOUT=250 \
-      cap_expect 255 "a longer digest budget still wins over an explicit override"
-  )
-  pass "run wrapper: the cap honors the digest budget and the explicit override"
+    FM_SESSION_START_TIMEOUT=0200 cap_expect 170 "the cap stays below the 180s hook timeout"
+    out=$(FM_SESSION_START_TIMEOUT=200 run_hook "$root" --source startup </dev/null 2>&1)
+    assert_contains "$out" "budget=165" "the digest budget was not held below the cap"
+  ) || exit 1
+  pass "run wrapper: the cap honors the digest budget below the hook timeout"
 }
 
 test_genuine_primary_nudges

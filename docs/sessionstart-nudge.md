@@ -190,8 +190,9 @@ So a truncated digest does neither of these:
 ### Hook wall-clock cap
 
 `bin/fm-sessionstart-run.sh` runs its whole session-open work as one child bounded at 150s by default through `bin/fm-timeout-lib.sh`.
-The cap is kept a small margin above the digest's own `FM_SESSION_START_TIMEOUT` bound (default 120s), so a longer digest budget raises the cap and a slow digest reports its `STARTUP TRUNCATED` banner first; the default is below the 180s registered hook timeout.
-Set `FM_SESSIONSTART_TIMEOUT` to override the cap itself; a longer `FM_SESSION_START_TIMEOUT` still raises the cap above the digest bound, so the digest's banner is never preempted.
+A digest budget (`FM_SESSION_START_TIMEOUT`, default 120s) above 145s raises the cap to 5s above itself, so a slow digest reports its `STARTUP TRUNCATED` banner first.
+The cap never exceeds 170s, which keeps it below the 180s registered hook timeout so a banner still reaches the session.
+The hook therefore clamps a digest budget above 165s to 165s.
 Cancelling a bounded call also ends the bounds nested inside it, so the cap and a harness cancellation both reach the digest.
 With `perl`, the cap's watchdog also ends the run when the hook process dies uncatchably, such as Pi's process-group `SIGKILL`.
 Without `perl`, the cap has no such owner tracking.
