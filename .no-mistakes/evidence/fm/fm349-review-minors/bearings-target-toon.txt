@@ -1,0 +1,66 @@
+schema: fm-bearings.v1
+home: target-toon/parent
+generated: "2026-09-01T22:00:00Z"
+prs: "not_requested (run: /bearings include PRs)"
+claude_accounts[1]{label,dir,status,reason,five_hour_percent_remaining,five_hour_resets_at,seven_day_percent_remaining,seven_day_resets_at,read_at}:
+  default,~/.claude-secondary,ok,null,93,"2026-11-29T06:20:00.270998+00:00",32,"2026-12-04T01:00:00.271023+00:00","2026-11-29T02:26:39.381Z"
+contributions: 
+  scope: owned contributions per home
+  known: 0
+  checked: 0
+  counts: 
+    captain: 0
+    fleet: 0
+    maintainer: 0
+    nobody: 0
+  complete: false
+  proven_clear: false
+  unmeasured_homes: 1
+  unreadable_records: 0
+  unmeasured: 0
+  stale_verdicts: 0
+  missing_verdicts: 0
+  captain_omitted: 0
+  captain: []
+in_flight[16]{id,kind,state,repo,name,doing,lane}:
+  m-claude,ship,unknown,sample,Main m-claude,"backend target gone: fm-lab-none:fm-m-claude",claude/sonnet-5-5
+  m-long,ship,unknown,sample,Main m-long,"backend target gone: fm-lab-none:fm-m-long",codex/gpt-yyyyyyyyyyyyyyyyyyyyyyyyyyyyyy…
+  m-opencodego,ship,unknown,sample,Main m-opencodego,"backend target gone: fm-lab-none:fm-m-opencodego",opencode-go/deepseek-v4.1-flash
+  m-openrouter,ship,unknown,sample,Main m-openrouter,"backend target gone: fm-lab-none:fm-m-openrouter",opencode/claude-x
+  m-pi,ship,unknown,sample,Main m-pi,"backend target gone: fm-lab-none:fm-m-pi",pi/claude-sonnet-5-5
+  ledger-1/num-harness,ship,working,null,ledger-1/num-harness,working,x
+  ledger-1/num-model,ship,working,null,ledger-1/num-model,working,claude
+  ledger-1/both-num,ship,working,null,ledger-1/both-num,working,null
+  ledger-1/obj-arr,ship,working,null,ledger-1/obj-arr,working,null
+  ledger-1/bools,ship,working,null,ledger-1/bools,working,null
+  ledger-1/nulls,ship,working,null,ledger-1/nulls,working,null
+  ledger-1/absent,ship,working,null,ledger-1/absent,working,null
+  ledger-1/long-model,ship,working,null,ledger-1/long-model,working,claude/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+  ledger-1/long-harness,ship,working,null,ledger-1/long-harness,working,hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh…
+  ledger-1/multiline,ship,working,null,ledger-1/multiline,working,claude/x y z
+  ledger-1/healthy,ship,working,null,ledger-1/healthy,working,codex/gpt-5.5
+secondmates[1]{id,state,doing,provenance,freshness,stale,invalid_ids,age_seconds,contradiction,reason}:
+  ledger-1,active_child_work,"num-harness: working; num-model: working; both-num: working; obj-arr: working; bools: working; nulls: working; absent: w…",structured-home,fresh,false,"",100,false,"-"
+secondmate_reconcile[1]{id,spawn_gen,host,kind,ids}:
+  ledger-1,null,host-1,null,"[]"
+decisions_open[1]{id,key,verb,summary,question,owner,declared_priority,since,created_at}:
+  ledger-1/remote-parked,remote-parked,captain-hold,"Remote parked hold: parked","Remote parked hold: parked",ledger-1,false,null,null
+landed: []
+gates[1]{id,title,blocked_by,reason,owner,deferred_since,filed}:
+  remote-aged,Remote aged hold,"-","held 40d: choose a route",ledger-1,null,null
+reports: []
+recorded_prs: []
+unhealthy_endpoints[5]{id,backend,target,exists,agent}:
+  m-claude,tmux,"fm-lab-none:fm-m-claude",false,not_checked
+  m-long,tmux,"fm-lab-none:fm-m-long",false,not_checked
+  m-opencodego,tmux,"fm-lab-none:fm-m-opencodego",false,not_checked
+  m-openrouter,tmux,"fm-lab-none:fm-m-openrouter",false,not_checked
+  m-pi,tmux,"fm-lab-none:fm-m-pi",false,not_checked
+omitted[7]{surface,reveal}:
+  backlog item bodies,"--fields bodies"
+  task paths,"--fields paths"
+  watch/steer actions,"--fields actions"
+  healthy endpoint detail,"--fields endpoints"
+  full scout-report inventory,"--all-reports"
+  "captain holds bucketed blocked, dated, or aged: 1","--all-decisions"
+  live PR discovery + checks,"--include-prs"

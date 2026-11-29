@@ -1,0 +1,27 @@
+# Pre-change script (4622891f) on synthetic child ledger
+== b-numharness: exit 1, no output
+jq: error (at <stdin>:1104): number (5) and string ("/") cannot be added
+fm-bearings-snapshot: projection failed
+== b-nummodel: exit 1, no output
+jq: error (at <stdin>:1104): startswith() requires string inputs
+fm-bearings-snapshot: projection failed
+== multiline model lane (raw newline reaches output)
+{"id":"ledger-1/multiline","lane":"claude/x\ny"}
+
+# Target (cc16e45a), same inputs and more: exit 0
+{"id":"m-claude","lane":"claude/sonnet-5-5"}
+{"id":"m-long","lane":"codex/gpt-yyyyyyyyyyyyyyyyyyyyyyyyyyyyyy…"}
+{"id":"m-opencodego","lane":"opencode-go/deepseek-v4.1-flash"}
+{"id":"m-openrouter","lane":"opencode/claude-x"}
+{"id":"m-pi","lane":"pi/claude-sonnet-5-5"}
+{"id":"ledger-1/num-harness","lane":"x"}
+{"id":"ledger-1/num-model","lane":"claude"}
+{"id":"ledger-1/both-num","lane":null}
+{"id":"ledger-1/obj-arr","lane":null}
+{"id":"ledger-1/bools","lane":null}
+{"id":"ledger-1/nulls","lane":null}
+{"id":"ledger-1/absent","lane":null}
+{"id":"ledger-1/long-model","lane":"claude/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…"}
+{"id":"ledger-1/long-harness","lane":"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh…"}
+{"id":"ledger-1/multiline","lane":"claude/x y z"}
+{"id":"ledger-1/healthy","lane":"codex/gpt-5.5"}

@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# usage: drive.sh <code-root> <workdir> <children-json> <fmt:json|toon>
+set -u
+CODE=$1; TMP_ROOT=$2; CHILDREN=$3; FMT=$4
+. "$CODE/tests/lib.sh"
+HELP=$5
+eval "$(sed -n '/^write_remote_home_summary()/,/^# End-to-end Domain Alpha/p' "$HELP")"
+BEARINGS="${SNAP:-$CODE/bin/fm-bearings-snapshot.sh}"; ROOT=$CODE
+mkdir -p "$TMP_ROOT"; P=$TMP_ROOT/parent
+make_remote_ledger_fleet "$P" 1
+R=$TMP_ROOT/remote-ledger-home-1
+F=$(make_remote_ledger_ssh "$P/remote-ssh")
+jq --argjson c "$CHILDREN" '.active_children=($c|map({kind:"ship",state:"working",repo:null,doing:"working"}+.))|.counts.active_children=($c|length)|.state="active_child_work"' "$R/state/home-summary.json" > "$R/state/n" && mv "$R/state/n" "$R/state/home-summary.json"
+# main-home workers (recorded meta path)
+mkdir -p "$P/projects/wt"; printf '## In flight\n' > "$P/data/backlog.md"
+add() { printf -- '- [ ] %s - Main %s (repo: sample) (kind: ship)\n' "$1" "$1" >> "$P/data/backlog.md"; fm_write_meta "$P/state/$1.meta" "window=fm-lab-none:fm-$1" "worktree=$P/projects/wt" "project=sample" "harness=$2" "model=$3" kind=ship mode=no-mistakes; }
+add m-claude claude claude-sonnet-5-5
+add m-opencodego opencode opencode-go/deepseek-v4.1-flash
+add m-openrouter opencode openrouter/anthropic/claude-x
+add m-pi pi anthropic/claude-sonnet-5-5
+add m-long codex "gpt-$(printf 'y%.0s' $(seq 90))"
+mkdir -p "$TMP_ROOT/tmux"; export TMUX_TMPDIR=$TMP_ROOT/tmux; unset TMUX
+if [ "$FMT" = toon ]; then
+  eval "$(declare -f run_remote_ledger_bearings | sed 's/"$BEARINGS" --json/"$BEARINGS"/')"
+fi
+run_remote_ledger_bearings "$P" "$F" 1100
