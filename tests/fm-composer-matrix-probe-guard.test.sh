@@ -15,6 +15,8 @@ set -u
 
 # shellcheck source=tests/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+# shellcheck source=bin/fm-timeout-lib.sh
+. "$ROOT/bin/fm-timeout-lib.sh"
 
 GUARD="$ROOT/tests/fm-composer-matrix-live-e2e.test.sh"
 TMP_ROOT=$(fm_test_tmproot fm-composer-matrix-probe-guard)
@@ -47,10 +49,23 @@ EOF
 
 composer_body() {
   cat <<'EOF'
-printf '\n\n  Choose an option\n\n'
-while IFS= read -r line; do
-  printf '%s\n' "$line" >> "$MARKER"
-  printf 'FMCANARY-DONE\n'
+stty -echo -icanon 2>/dev/null || true
+typed=
+draw() {
+  printf '\033[H\033[2J\n  Choose an option\n\n'
+  printf '  ┃  %s\n  ┃  %s\n\n' "${typed:0:60}" "${typed:60}"
+  printf '  ● Tip Run opencode upgrade to update, or /connect to\n  add API keys\n\n'
+}
+draw
+while IFS= read -r -n 1 key; do
+  if [ -n "$key" ]; then
+    [[ $key == [[:print:]] ]] || continue
+    typed+=$key
+    draw
+  else
+    printf '%s\n' "$typed" >> "$MARKER"
+    printf 'FMCANARY-DONE\n'
+  fi
 done
 while :; do sleep 1; done
 EOF
@@ -61,10 +76,10 @@ EOF
 run_guard() {
   local root=$1 out=$2 status=0
   shift 2
-  env PATH="$root/bin:$PATH" MARKER="$root/entered" \
+  fm_run_timed 60 env PATH="$root/bin:$PATH" MARKER="$root/entered" \
     FM_COMPOSER_MATRIX_LIVE=1 FM_COMPOSER_MATRIX_HARNESSES=opencode \
     FM_COMPOSER_MATRIX_LIVE_POLLS=3 FM_COMPOSER_MATRIX_ROUND_TRIP="${ROUND_TRIP:-0}" \
-    "$@" timeout 60 bash "$GUARD" >"$out" 2>&1 || status=$?
+    "$@" bash "$GUARD" >"$out" 2>&1 || status=$?
   printf '%s\n' "$status"
 }
 

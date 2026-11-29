@@ -113,7 +113,7 @@ harness_version() {  # <binary>
   "$1" --version 2>/dev/null | head -1 || printf 'version-unknown'
 }
 
-ROUND_TRIP_PROMPT='Without using tools, reply with only the words FMCANARY and DONE joined by one hyphen.'
+ROUND_TRIP_PROMPT='No tools. Reply FMCANARY and DONE joined by a hyphen.'
 
 # A screen that offers a choice - folder trust, login, onboarding, or an
 # update-available dialog - is not a composer even when it echoes keys: Enter
@@ -121,7 +121,7 @@ ROUND_TRIP_PROMPT='Without using tools, reply with only the words FMCANARY and D
 # upgrade. Treating any of them as a composer could also confirm the choice the
 # guard exists to decline.
 known_modal_screen() {  # <captured pane>
-  printf '%s\n' "$1" | grep -Eiq \
+  printf '%s\n' "$1" | sed '/● Tip /,/^[[:space:]]*$/d' | grep -Eiq \
     'trust|sign[ _-]?in|log[ _-]?in|login|onboard|api[ _-]?key|authenticate|update available|update now|upgrade to|install update|new version'
 }
 

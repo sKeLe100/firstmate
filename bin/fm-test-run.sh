@@ -538,7 +538,8 @@ family_for_basename() {
     fm-transition-lib.test.sh|\
     fm-host-memory.test.sh|\
     fm-test-run.test.sh|fm-test-isolation-proof.test.sh|fm-test-tap-verify.test.sh|\
-    fm-test-linux.test.sh|fm-opencode-composer-canary.test.sh)
+    fm-test-linux.test.sh|fm-opencode-composer-canary.test.sh|\
+    fm-composer-matrix-probe-guard.test.sh)
       printf '%s\n' pure-contract-unit
       ;;
     fm-daemon.test.sh|fm-guard-stale-banner.test.sh|fm-pi-watch-extension.test.sh|\
