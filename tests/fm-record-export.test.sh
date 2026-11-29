@@ -597,7 +597,7 @@ test_archive_retry_removes_stale_files_from_a_partial_generation() {
 }
 
 test_archive_revalidates_sources_immediately_before_publication() {
-  local home export_root archive archive_pid rc=0 wait_count=0 index first_stale
+  local home export_root archive archive_pid worker_pid rc=0 wait_count=0 index stage stage_pid
   home=$(make_home archive-final-revalidate)
   export_root="$TMP_ROOT/export-archive-final-revalidate"
   printf '%s\n' "$export_root" > "$home/config/record-export-root"
@@ -612,28 +612,33 @@ test_archive_revalidates_sources_immediately_before_publication() {
     index=$((index + 1))
   done
 
-  # Directory iteration is not lexical, so the archive may remove any entry
-  # first and 00000.msg may be removed near the very end. Observe the first
-  # enumerated entry, which the removal walks before any other: polling a later
-  # entry can miss the window and let the archive publish before this test
-  # changes its source.
-  first_stale=$(python3 - "$archive/inbox" <<'PY'
-import os
-import sys
-print(os.listdir(sys.argv[1])[0])
-PY
-  ) || fail "could not select a stale archive entry"
+  # Capture is complete only once the staging generation carries its manifest,
+  # and the archive writes that manifest before it removes the stale generation
+  # and revalidates. Freeze the filesystem worker at that point so the source
+  # change below lands deterministically after capture and before the final
+  # comparison, instead of racing the remaining removal work. The staging
+  # directory names its writer, so the freeze targets exactly that process.
   run_export "$home" archive-task task-a > "$home/archive.out" 2> "$home/archive.err" &
   archive_pid=$!
-  while [ -e "$archive/inbox/$first_stale" ]; do
-    kill -0 "$archive_pid" 2>/dev/null || break
+  while kill -0 "$archive_pid" 2>/dev/null; do
+    stage=$(find "$export_root/archive/task-a" -maxdepth 2 \
+      -path '*/.archive-stage-*/manifest.v1.json' -print -quit 2>/dev/null || true)
+    [ -z "$stage" ] || break
     wait_count=$((wait_count + 1))
     [ "$wait_count" -le 1000 ] || break
     sleep 0.01
   done
-  [ ! -e "$archive/inbox/$first_stale" ] \
-    || { wait "$archive_pid" || true; fail "archive did not begin replacing its stale partial generation"; }
+  [ -n "$stage" ] || { wait "$archive_pid" || true; fail "archive never staged a manifest before publication"; }
+  stage_pid=${stage##*/.archive-stage-}
+  stage_pid=${stage_pid%%-*}
+  case "$stage_pid" in
+    ''|*[!0-9]*) wait "$archive_pid" || true; fail "archive staging generation did not name its worker" ;;
+  esac
+  worker_pid=$stage_pid
+  kill -STOP "$worker_pid" \
+    || { wait "$archive_pid" || true; fail "could not freeze the archive filesystem worker"; }
   printf 'changed after final comparison\n' >> "$home/state/task-a.status"
+  kill -CONT "$worker_pid"
   wait "$archive_pid" || rc=$?
   [ "$rc" -ne 0 ] || fail "archive committed after a source changed during stale-generation replacement"
   assert_absent "$archive/manifest.v1.json" "archive committed a manifest after its final source comparison"
