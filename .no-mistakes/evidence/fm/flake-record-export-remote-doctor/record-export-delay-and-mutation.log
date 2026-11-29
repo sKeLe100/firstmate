@@ -1,0 +1,20 @@
+1
+== base, 3s delay before source change
+not ok - archive committed after a source changed during stale-generation replacement
+rc=1
+1
+== head, 3s delay before source change
+ok - teardown archive revalidates sources immediately before publication
+rc=0
+sed: couldn't edit /dev/null: not a regular file
+== mutation: no final source revalidation -> test_archive_revalidates_sources_immediately_before_publication
+not ok - archive committed after a source changed during stale-generation replacement
+rc=1
+sed: couldn't edit /dev/null: not a regular file
+== mutation: no final source revalidation -> test_archive_detects_a_source_change_during_capture
+not ok - archive committed while a source changed during capture
+rc=1
+sed: couldn't edit /dev/null: not a regular file
+== mutation: no live-generations parent check -> test_sync_detects_destination_parent_replacement
+not ok - sync committed after its destination parent was replaced
+rc=1

@@ -1,0 +1,24 @@
+== head fm-remote-doctor.test.sh: 4 concurrent full runs started as async jobs (SIGINT ignored on entry), 16 CPU burners
+run 1 rc=1
+ok - a foreign-born session is left to the operator, whose --fix takes it over through launchd
+not ok - --fix did not replace the stale worker identity: expected exit 0, got 1
+run 2 rc=1
+ok - a foreign-born session is left to the operator, whose --fix takes it over through launchd
+not ok - a stalled Directory Services lookup blocked doctor for 10s
+run 3 rc=1
+ok - a foreign-born session is left to the operator, whose --fix takes it over through launchd
+not ok - --fix did not replace the stale worker identity: expected exit 0, got 1
+run 4 rc=1
+ok - a foreign-born session is left to the operator, whose --fix takes it over through launchd
+not ok - --fix did not replace the stale worker identity: expected exit 0, got 1
+== pre-fix (46df0742~1) doctor test, async job, no extra load
+rc=1
+ok - a foreign-born session is left to the operator, whose --fix takes it over through launchd
+not ok - --fix did not replace the stale worker identity: expected exit 0, got 1
+== head doctor test, single async run, 16 CPU burners
+rc=1
+ok - a foreign-born session is left to the operator, whose --fix takes it over through launchd
+not ok - --fix did not replace the stale worker identity: expected exit 0, got 1
+not ok - --fix did not replace the stale worker identity: expected exit 0, got 1
+
+NOTE: setup caveat for this log: GNU timeout restored SIGINT, so the 'SIGINT ignored' label above is wrong; the trees were non-git archive copies, where 'stale worker identity' also failed with no load. Authoritative INT results are in remote-doctor-int.log.

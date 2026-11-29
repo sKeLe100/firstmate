@@ -1,0 +1,6 @@
+== base: 3 race tests, 40 runs (8 concurrent), 32 CPU burners
+xargs rc=124
+passed: 32/40
+== head: 3 race tests, 40 runs (8 concurrent), 32 CPU burners
+xargs rc=0
+passed: 40/40

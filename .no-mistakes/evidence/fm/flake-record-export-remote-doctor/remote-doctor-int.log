@@ -1,0 +1,8 @@
+== pre-fix (parent of 46df0742), SIGINT ignored on entry, no load
+rc=1
+not ok - the doctor did not handle INT during takeover: expected exit 130, got 1
+not ok - the doctor did not handle INT during takeover: expected exit 130, got 1
+== head worktree, SIGINT ignored on entry, 16 CPU burners
+rc=0
+ok - a foreign-born session is left to the operator, whose --fix takes it over through launchd
+ok - a Linux host verifies rex without any Aqua-specific requirement
