@@ -426,7 +426,7 @@ test_nested_gitignore_rules_do_not_refuse() {
 test_unreadable_rules_or_path_list_refuses() {
   local read out rc real_git
   real_git=$(command -v git)
-  for read in --diff-filter=d 'cat-file blob'; do
+  for read in --diff-filter=d 'cat-file blob' 'ls-tree -r'; do
     make_case "gitignore-unreadable-${read//[^a-z]/}" seed_gitignore
     record_done || fail 'unreadable-read done was not accepted'
     mkdir -p "$CASE/fakebin"
@@ -442,7 +442,7 @@ SH
     grep -F -- 'merge refused: could not read' <<< "$out" >/dev/null || fail "no diagnostic for $read: $out"
     [ "$(git -C "$PROJ" rev-parse HEAD)" = "$BASE" ] || fail "a failed $read moved main"
   done
-  pass 'a failed rules or path-list read refuses landing'
+  pass 'a failed rules, path-list or head-tree read refuses landing'
 }
 
 test_clean_path_lands_on_project_with_gitignore() {
