@@ -42,12 +42,11 @@
 #      recording remote_host= is a remote secondmate: its worktree and endpoint
 #      live on that host, so the local worktree and pane reads are skipped and
 #      the remote host is asked for the endpoint's recovery-grade state
-#      (fm-on.sh + fm-remote-secondmate-control.sh state). alive falls through
-#      to the routed status log; dead/missing report the remote verdict; an
-#      unreachable host (SSH exit 255) reports unknown-remote, never a false
-#      gone/dead. Any other empty answer - a remote job transport that returned
-#      no endpoint verdict (status 125), a lost or truncated stdout (status 0),
-#      or another answered failure - was not judged at all, so it reads as
+#      (fm-on.sh + fm-remote-secondmate-control.sh state). Only a status 0 read
+#      carries a verdict: alive falls through to the routed status log;
+#      dead/missing report the remote verdict. SSH exit 255 reports the host
+#      unreachable as unknown-remote, never a false gone/dead. Any other
+#      non-zero status, whatever it printed, or an empty status 0 answer is
 #      inconclusive (not alive, not dead) and never promotes the routed log.
 #   2. Matching no-mistakes run for this crew's branch AND current code identity,
 #      active or terminal (from `axi status`, or the coarse `no-mistakes runs`
@@ -397,36 +396,23 @@ LOG_VERB=$(status_line_verb "$LOG_LINE")
 # recovery-grade state over the same fm-on.sh transport fm-send uses, then read
 # current activity from the routed status log exactly as for a local
 # secondmate when the endpoint positively answers alive.
-# fm-on.sh returns the SSH transport's exit status unchanged, so only exit 255
-# proves the host unreachable, and an unreachable host is reported as
-# unknown-remote - explicitly NOT proof of death - so a transport blip never
-# reads as a torn down or dead mate.
-# An empty answer under any other status means the host ANSWERED but its job
-# transport never returned an endpoint verdict (for example a remote job worker
-# replaced mid-job, status 125, or a lost or truncated stdout, status 0). The
-# endpoint was never actually read, so it is neither alive nor dead: it is
-# reported as inconclusive, and the routed status log is NOT promoted to current
-# state, because a dead mate must not look busy for as long as the transport
-# keeps failing. Only the remote host's own alive/dead/missing verdict may
-# report an endpoint state, and only dead/missing may say it is actually gone.
+# fm-on.sh returns the SSH transport's exit status unchanged, so exit 255 is
+# reported as unknown-remote unreachable - explicitly NOT proof of death - so a
+# transport blip never reads as a torn down or dead mate.
+# Any other non-zero status (for example 125 from a remote job worker replaced
+# mid-job, or a local routing failure before SSH ran), and an empty status 0
+# answer, never read the endpoint, so whatever was printed is no verdict. It is
+# reported as inconclusive, without claiming the host was reached, and the
+# routed status log is NOT promoted to current state, because a dead mate must
+# not look busy for as long as the read keeps failing. Only a status 0
+# dead/missing answer may say the endpoint is actually gone.
 if [ -n "$REMOTE_HOST" ]; then
   REMOTE_RC=0
   REMOTE_STATE=$(FM_HOME="$FM_HOME" "$SCRIPT_DIR/fm-on.sh" "$ID" \
     fm-remote-secondmate-control.sh state "$ID" < /dev/null 2>/dev/null) || REMOTE_RC=$?
   REMOTE_STATE=$(printf '%s\n' "$REMOTE_STATE" | tail -1)
-  case "$REMOTE_STATE" in
-    alive|dead|missing) REMOTE_VERDICT=$REMOTE_STATE ;;
-    '')
-      if [ "$REMOTE_RC" = 255 ]; then
-        REMOTE_VERDICT=unreachable
-      else
-        REMOTE_VERDICT=inconclusive
-      fi
-      ;;
-    *) REMOTE_VERDICT=state ;;
-  esac
-  case "$REMOTE_VERDICT" in
-    alive)
+  case "$REMOTE_RC:$REMOTE_STATE" in
+    0:alive)
       if [ -n "$LOG_VERB" ]; then
         LOG_STATE=$(map_log_state "$LOG_LINE")
         if [ "$LOG_STATE" != unknown ]; then
@@ -435,17 +421,17 @@ if [ -n "$REMOTE_HOST" ]; then
       fi
       emit unknown remote-endpoint "alive on $REMOTE_HOST (an idle secondmate is healthy)"
       ;;
-    dead|missing)
-      emit unknown remote-endpoint "remote endpoint $REMOTE_VERDICT on $REMOTE_HOST"
+    0:dead|0:missing)
+      emit unknown remote-endpoint "remote endpoint $REMOTE_STATE on $REMOTE_HOST"
       ;;
-    unreachable)
+    255:*)
       emit unknown remote-endpoint "unknown-remote: $REMOTE_HOST unreachable (not proof of death)"
       ;;
-    inconclusive)
-      emit unknown remote-endpoint "host reachable; endpoint not read on $REMOTE_HOST (status $REMOTE_RC; no verdict - not alive, not proof of death)"
+    0:?*)
+      emit unknown remote-endpoint "unknown-remote: endpoint state '$REMOTE_STATE' on $REMOTE_HOST (not proof of death)"
       ;;
     *)
-      emit unknown remote-endpoint "unknown-remote: endpoint state '$REMOTE_STATE' on $REMOTE_HOST (not proof of death)"
+      emit unknown remote-endpoint "endpoint not read on $REMOTE_HOST (status $REMOTE_RC; no verdict - not alive, not proof of death)"
       ;;
   esac
 fi

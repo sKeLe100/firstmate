@@ -3787,6 +3787,43 @@ test_remote_answered_other_failure_is_inconclusive() {
   pass "fm-crew-state remote: an answered failure reads inconclusive, never alive or dead"
 }
 
+test_remote_failed_read_output_is_not_a_verdict() {
+  reset_fakes
+  local d out rc status printed
+  d=$(setup_remote_case remote-failed-output)
+  make_fakebin "$d" >/dev/null
+  printf 'working: refactoring the quota adapter\n' > "$d/state/rsm.status"
+  for status in 125 255; do
+    for printed in alive dead missing unreadable; do
+      out=$(FM_FAKE_REMOTE_STATE_OUT=$printed FM_FAKE_SSH_RC=$status run_remote_crew_state "$d" rsm); rc=$?
+      expect_code 0 "$rc" "a failed remote read printing $printed exits 0"
+      assert_contains "$out" "state: unknown" "status $status output $printed is no verdict"
+      assert_contains "$out" "source: remote-endpoint" "status $status never promotes the routed log"
+      assert_not_contains "$out" "alive on remote-mac" "status $status output $printed must not read alive"
+      assert_not_contains "$out" "remote endpoint $printed" "status $status output $printed is not an endpoint state"
+      if [ "$status" = 255 ]; then
+        assert_contains "$out" "remote-mac unreachable" "SSH exit 255 reads unreachable"
+      else
+        assert_contains "$out" "endpoint not read on remote-mac" "status $status reads inconclusive"
+      fi
+    done
+  done
+  pass "fm-crew-state remote: output from a failed read is never a verdict"
+}
+
+test_remote_unrouted_read_does_not_claim_reachability() {
+  reset_fakes
+  local d out rc
+  d=$(setup_remote_case remote-unrouted)
+  make_fakebin "$d" >/dev/null
+  : > "$d/data/secondmates.md"
+  out=$(run_remote_crew_state "$d" rsm); rc=$?
+  expect_code 0 "$rc" "an unrouted remote read exits 0"
+  assert_contains "$out" "endpoint not read on remote-mac" "an unrouted read is inconclusive"
+  assert_not_contains "$out" "reachable" "a host never contacted is not claimed reachable"
+  pass "fm-crew-state remote: a read that never left this host claims no reachability"
+}
+
 test_remote_dead_reports_remote_verdict() {
   reset_fakes
   local d out rc
@@ -7111,6 +7148,8 @@ test_remote_answered_worker_stopped_reads_inconclusive
 test_remote_answered_worker_stopped_idle_reads_inconclusive
 test_remote_empty_success_reads_inconclusive
 test_remote_answered_other_failure_is_inconclusive
+test_remote_failed_read_output_is_not_a_verdict
+test_remote_unrouted_read_does_not_claim_reachability
 test_remote_dead_reports_remote_verdict
 test_missing_meta
 test_mismatched_state_override_is_ignored
