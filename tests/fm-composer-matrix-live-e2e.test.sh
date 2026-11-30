@@ -28,9 +28,10 @@
 # launch width and again resized to a narrow lane width.
 # A launch that never reaches `empty` is asked the same prompt only under
 # FM_COMPOSER_MATRIX_ROUND_TRIP=1, and Enter is pressed only after the typed
-# text is visibly present in the pane and no known modal text is shown; only a
-# completed reply then proves a live composer was drawn, so only then is an
-# unread idle pane a misread (exit 3). Without ROUND_TRIP, nothing is typed, so
+# text is visibly present in the pane and no known modal text is shown. The typed
+# text is first cleared and the composer re-read: `empty` means it was only slow
+# to draw, which exits 1. Otherwise only a completed reply proves a live composer
+# was drawn, so only then is an unread idle pane a misread (exit 3). Without ROUND_TRIP, nothing is typed, so
 # no prompt is spent and such a launch exits 1 as a run without a verdict, as
 # do a loading, migration, login, onboarding, trust, or config-error screen.
 # Exit 3 means a live, drawn composer was misread; any other failure exits 1.
@@ -126,17 +127,28 @@ known_modal_screen() {  # <captured pane>
 # Ask one short prompt whose answer proves the harness's composer accepted and
 # completed input, pressing Enter only when the pane proves a composer took the
 # text. A modal that ignores keys never shows the literal prompt; a login field
-# echoes it too, so known modal text also withholds Enter. Returns 0 when Enter
-# was sent and 1 when the probe could not prove a composer and withheld it.
-send_round_trip_prompt_if_safe() {  # <target>
+# echoes it too, so known modal text also withholds Enter. A composer proven that
+# way may only have been slow to draw, so the prompt is cleared and the idle
+# composer re-read before it is typed again and submitted. Returns 0 when Enter
+# was sent and 1 when it was withheld: no composer was proven, or the re-read
+# was `empty`.
+type_round_trip_prompt_visibly() {  # <target>
   local target=$1 screen
   tmux -L "$SOCKET" send-keys -t "$target" -l "$ROUND_TRIP_PROMPT" 2>/dev/null || return 1
   sleep 1
   screen=$(tmux -L "$SOCKET" capture-pane -p -t "$target" 2>/dev/null) || return 1
   printf '%s\n' "$screen" | grep -Fq -- "$ROUND_TRIP_PROMPT" || return 1
-  known_modal_screen "$screen" && return 1
-  tmux -L "$SOCKET" send-keys -t "$target" Enter 2>/dev/null || return 1
-  return 0
+  ! known_modal_screen "$screen"
+}
+
+send_round_trip_prompt_if_safe() {  # <target>
+  local target=$1
+  type_round_trip_prompt_visibly "$target" || return 1
+  tmux -L "$SOCKET" send-keys -t "$target" C-u 2>/dev/null || return 1
+  sleep 1
+  [ "$(fm_tmux_composer_state "$target")" != empty ] || return 1
+  type_round_trip_prompt_visibly "$target" || return 1
+  tmux -L "$SOCKET" send-keys -t "$target" Enter 2>/dev/null
 }
 
 # The post-turn check runs only on a pane already proven empty, so it can send
@@ -188,7 +200,6 @@ check_harness_idle_empty() {  # <name> <launch-cmd...>
     fi
     sleep 1
   done
-  [ "$verdict" = empty ] || verdict=$(fm_tmux_composer_state "$SESSION:$win")
   if [ "$verdict" != empty ]; then
     printf '# %s pane tail at failure:\n' "$name" >&2
     tmux -L "$SOCKET" capture-pane -p -t "$SESSION:$win" 2>/dev/null \

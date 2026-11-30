@@ -58,7 +58,39 @@ draw() {
 }
 draw
 while IFS= read -r -n 1 key; do
-  if [ -n "$key" ]; then
+  if [ "$key" = $'\025' ]; then
+    typed=
+    draw
+  elif [ -n "$key" ]; then
+    [[ $key == [[:print:]] ]] || continue
+    typed+=$key
+    draw
+  else
+    printf '%s\n' "$typed" >> "$MARKER"
+    printf 'FMCANARY-DONE\n'
+  fi
+done
+while :; do sleep 1; done
+EOF
+}
+
+# A launch still loading when the polls end: it draws its composer only once
+# printable input arrives, and that composer reads `empty` when it holds no text.
+late_composer_body() {
+  cat <<'EOF'
+stty -echo -icanon 2>/dev/null || true
+typed=
+draw() {
+  local row=$'\033[38;2;128;128;128mAsk anything... "Fix broken tests"\033[0m'
+  [ -z "$typed" ] || row=$typed
+  printf '\033[H\033[2J  ┃\n  ┃  %s\n  ┃\n  ┃  Build · GPT-5.5 OpenAI\n  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀\033[2;6H' "$row"
+}
+printf '\n  Loading...\n'
+while IFS= read -r -n 1 key; do
+  if [ "$key" = $'\025' ]; then
+    typed=
+    draw
+  elif [ -n "$key" ]; then
     [[ $key == [[:print:]] ]] || continue
     typed+=$key
     draw
@@ -144,8 +176,23 @@ test_round_trip_sends_enter_on_a_visible_composer() {
   pass "test_round_trip_sends_enter_on_a_visible_composer"
 }
 
+test_round_trip_counts_no_misread_for_a_slow_composer() {
+  local root out status
+  tmux_ready || { pass "skip: tmux absent"; return 0; }
+  root="$TMP_ROOT/late-composer"
+  make_harness "$root" 1.20.0 "$(late_composer_body)"
+  out="$root/out.txt"
+
+  status=$(ROUND_TRIP=1 run_guard "$root" "$out")
+  expect_code 1 "$status" "a composer that was only slow to draw is not a misread"
+  [ ! -e "$root/entered" ] || fail "the guard submitted its probe to a composer that reads empty"
+  assert_not_contains "$(cat "$out")" "observed a composer misread" "a slow composer was reported as a misread"
+  pass "test_round_trip_counts_no_misread_for_a_slow_composer"
+}
+
 fm_test_run \
   test_without_round_trip_nothing_is_typed \
   test_round_trip_withholds_enter_on_modal_text \
   test_round_trip_withholds_enter_when_text_never_appears \
-  test_round_trip_sends_enter_on_a_visible_composer
+  test_round_trip_sends_enter_on_a_visible_composer \
+  test_round_trip_counts_no_misread_for_a_slow_composer
