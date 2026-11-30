@@ -52,8 +52,7 @@
 #                  quota-axi is read with --full so each Claude lane carries its
 #                  accountLocator config-dir path; lane and account are
 #                  attributed by that path, never by the provider array order
-#                  (which is not the configured profile order). --full forces a
-#                  fresh vendor read and ignores the cache max-age.
+#                  (which is not the configured profile order).
 #                  One `lane: google-api` row summarises the paid Google Gemini
 #                  ledger at <data>/tools/gemini-spend.tsv, appended by the
 #                  private caller tools/gemini-ask.py (columns epoch, time_et,

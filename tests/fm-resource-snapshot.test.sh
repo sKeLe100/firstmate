@@ -369,6 +369,38 @@ EOF
   pass "Claude lane and account attribution follow the account path, not the provider array order"
 }
 
+test_quota_keyless_claude_row_attribution() {
+  local rec home fb out rc dir
+  rec=$(make_home quota-keyless fresh); home=${rec%%|*}; fb=${rec#*|}
+  write_fixtures fixture
+  dir="$TMP_ROOT/quota-keyless"
+  write_json "$dir/quota.json" '{
+    "schemaVersion": 6,
+    "generatedAt": "2026-11-20T00:00:00Z",
+    "providers": [
+      {"provider":"claude","plan":"pro","accountKey":"a",
+       "state":{"status":"fresh","stale":false},
+       "windows":[{"id":"seven_day","percentRemaining":71,"resetsAt":"2026-11-23T00:00:00Z","pace":{"status":"ahead"}}]}
+    ]}'
+  printf '#!/usr/bin/env bash\ncat %q\n' "$dir/quota.json" > "$fb/quota-axi"
+
+  out=$(run_snapshot "$home" "$fb" --json 2>&1); rc=$?
+  expect_code 0 "$rc" "keyless quota render with two profiles"
+  printf '%s\n' "$out" > "$dir/two.json"
+  jq -e '(.quota | length) == 1 and .quota[0].lane == "claude:unknown" and .quota[0].account == "-"' \
+    "$dir/two.json" >/dev/null \
+    || fail "a keyless row among several profiles must stay unattributed: $(jq -c '.quota' "$dir/two.json")"
+
+  printf '%s\n' 'orchestrator=/home/test/.claude-secondary' > "$home/config/claude-roles"
+  out=$(run_snapshot "$home" "$fb" --json 2>&1); rc=$?
+  expect_code 0 "$rc" "keyless quota render with one profile"
+  printf '%s\n' "$out" > "$dir/one.json"
+  jq -e '(.quota | length) == 1 and .quota[0].lane == "claude#2" and .quota[0].account == "/home/test/.claude-secondary"' \
+    "$dir/one.json" >/dev/null \
+    || fail "a keyless row with one profile must belong to it: $(jq -c '.quota' "$dir/one.json")"
+  pass "a keyless Claude row is attributed only when exactly one profile is configured"
+}
+
 test_google_api_spend_row() {
   local rec home fb out rc expected_reading
   rec=$(make_home google-spend fresh); home=${rec%%|*}; fb=${rec#*|}
@@ -1834,6 +1866,7 @@ test_pc02_offload_slots_counts_inherited_flock
 test_failed_quota_is_labelled_not_zero
 test_rate_limited_quota_is_not_zero
 test_quota_attribution_follows_account_path
+test_quota_keyless_claude_row_attribution
 test_google_api_spend_row
 test_google_api_absent_ledger_is_silent
 test_google_api_bad_rows_are_reported
