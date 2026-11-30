@@ -19,7 +19,10 @@
 #
 #   version unchanged              nothing is printed and nothing runs.
 #   changed, matrix passes         the new version is recorded as last-good and
-#                                  the line says so.
+#                                  the line says so, prefixed `BOOTSTRAP_INFO:`
+#                                  so it wakes nobody. If the record cannot be
+#                                  written, the line has no prefix, says so, and
+#                                  every later check runs the matrix again.
 #   changed, composer misread      the guard exits 3; the last-good record is
 #                                  kept and the line says detection failed,
 #                                  names the guard's first failure, and says
@@ -169,7 +172,7 @@ action_check() {
 
   if [ "$rc" -eq 0 ]; then
     if record_write "$installed"; then
-      printf 'OPENCODE_CANARY: opencode %s composer detection passed (live composer matrix); recorded as last-good (was %s)\n' \
+      printf 'BOOTSTRAP_INFO: OPENCODE_CANARY: opencode %s composer detection passed (live composer matrix); recorded as last-good (was %s)\n' \
         "$installed" "$last_good"
     else
       printf 'OPENCODE_CANARY: opencode %s composer detection passed (live composer matrix); could not record it as last-good (was %s)\n' \

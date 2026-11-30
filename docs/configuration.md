@@ -3161,7 +3161,7 @@ The canary makes the next such release visible instead of silent.
 After a normal locked session start, the deferred startup stage runs [`bin/fm-opencode-composer-canary.sh`](../bin/fm-opencode-composer-canary.sh) which compares `opencode --version` with this record and prints at most one `OPENCODE_CANARY:` line:
 
 - Version unchanged: silent, and nothing runs.
-- Version changed and the composer matrix passes: the new version is written to this file and the line says it passed.
+- Version changed and the composer matrix passes: the new version is written to this file and the line says it passed, carried as a `BOOTSTRAP_INFO:` no-action record so it queues no wake; if the file cannot be written, the line says so without that prefix and the next check runs the matrix again.
 - Version changed and a live composer is misread: the file keeps its previous last-good version and the line says detection failed and idle-lane exit and park may refuse OpenCode lanes.
 - Version changed and the check cannot reach a verdict (no tmux or live guard, too little time, a launch, setup, quota, auth, or reply failure, or a timeout): the line says `canary could not run: <reason>`, the file is kept, and the next check tries again.
 

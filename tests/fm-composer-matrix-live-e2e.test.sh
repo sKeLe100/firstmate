@@ -36,9 +36,9 @@
 # Exit 3 means a live, drawn composer was misread; any other failure exits 1.
 # An absent harness is reported
 # explicitly and skipped; a run that verified nothing fails rather than
-# passing vacuously. FM_COMPOSER_MATRIX_HARNESSES names a comma- or
-# space-separated subset to verify (bin/fm-opencode-composer-canary.sh asks for
-# `opencode` only after that harness's version changes). Refresh
+# passing vacuously. FM_COMPOSER_MATRIX_HARNESSES names the one harness to
+# verify (bin/fm-opencode-composer-canary.sh asks for `opencode` only after that
+# harness's version changes). Refresh
 # docs/verification/runtime-backends.md ("Composer
 # classification matrix") from this guard's output after any harness upgrade.
 #
@@ -54,18 +54,14 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 fm_live_gate opt-in FM_COMPOSER_MATRIX_LIVE tmux
 
-# FM_COMPOSER_MATRIX_HARNESSES restricts the sweep to a comma- or space-separated
-# subset of the harness names above, skipping the shell/zellij probes that are
+# FM_COMPOSER_MATRIX_HARNESSES restricts the sweep to the one harness name it
+# exactly matches, skipping the shell/zellij probes that are
 # irrelevant to a single-harness question. bin/fm-opencode-composer-canary.sh
 # sets it to `opencode` so an OpenCode update re-verifies only the harness whose
 # version changed, instead of launching every installed harness.
 MATRIX_HARNESSES=${FM_COMPOSER_MATRIX_HARNESSES:-}
 matrix_harness_selected() {  # <name>
-  [ -z "$MATRIX_HARNESSES" ] && return 0
-  case " $(printf '%s' "$MATRIX_HARNESSES" | tr ',' ' ') " in
-    *" $1 "*) return 0 ;;
-  esac
-  return 1
+  [ -z "$MATRIX_HARNESSES" ] || [ "$MATRIX_HARNESSES" = "$1" ]
 }
 
 SOCKET="fm-cmx-live-$$"
@@ -192,6 +188,7 @@ check_harness_idle_empty() {  # <name> <launch-cmd...>
     fi
     sleep 1
   done
+  [ "$verdict" = empty ] || verdict=$(fm_tmux_composer_state "$SESSION:$win")
   if [ "$verdict" != empty ]; then
     printf '# %s pane tail at failure:\n' "$name" >&2
     tmux -L "$SOCKET" capture-pane -p -t "$SESSION:$win" 2>/dev/null \

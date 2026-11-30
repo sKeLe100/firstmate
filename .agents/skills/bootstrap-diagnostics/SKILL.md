@@ -39,7 +39,8 @@ When any diagnostic needs captain attention, report the plain consequence and re
   The work is safe on that branch ref; restore the primary to its default branch with the printed `git -C <root> checkout <default>`, then re-validate that branch in a proper worktree.
   This is the only sanctioned firstmate-initiated git write to the primary, and it is a non-destructive branch switch that strands nothing.
 - `OPENCODE_CANARY: ...` - the installed OpenCode version changed since the last-good record, and `bin/fm-opencode-composer-canary.sh` re-ran the composer matrix; it arrives with the deferred network checks.
-  A `passed` line needs no action: the new version is now the last-good record.
+  A `BOOTSTRAP_INFO: OPENCODE_CANARY: ... passed` line needs no action: the new version is now the last-good record.
+  A `passed ...; could not record it as last-good` line leaves the old record, so every locked session start reruns the matrix and spends model tokens; report the unwritable `config/opencode-last-good-version` record.
   A `composer detection failed` line means idle OpenCode lanes may refuse to exit or park and panes can pile up; report that consequence and the OpenCode version to the captain, and point at `tests/fm-composer-matrix-live-e2e.test.sh` rather than changing composer classification or holding unrelated dispatch.
   A `canary could not run` or `could not read the installed opencode version` line is not evidence of a misread; report that the version is unverified, with the stated reason.
   Never downgrade OpenCode, re-enable or disable its auto-updater, or edit the last-good record without the captain's explicit word.

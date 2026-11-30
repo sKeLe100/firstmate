@@ -84,7 +84,7 @@ check_report() {
   out="$root/out.txt"
   status=$(run_canary "$root" "$out" "$@")
   expect_code 0 "$status" "canary check"
-  assert_equals 1 "$(grep -c '^OPENCODE_CANARY:' "$out" || true)" "expected exactly one line: $(cat "$out")"
+  assert_equals 1 "$(grep -Ec '^(BOOTSTRAP_INFO: )?OPENCODE_CANARY:' "$out" || true)" "expected exactly one line: $(cat "$out")"
   assert_contains "$(cat "$out")" "$expected" "unexpected canary line"
   assert_equals "$record" "$(record_of "$root/cfg")" "unexpected last-good record"
 }
@@ -110,6 +110,7 @@ test_changed_version_passing_matrix_updates_record() {
   root=$(new_case pass 1.18.0 1.19.6)
   make_matrix "$root" 'exit 0'
   check_report "$root" "opencode 1.19.6 composer detection passed" 1.19.6
+  assert_equals 'BOOTSTRAP_INFO:' "$(cut -d' ' -f1 "$root/out.txt")" "a clean pass was not a no-action record"
   pass "test_changed_version_passing_matrix_updates_record"
 }
 
@@ -122,6 +123,17 @@ exit 3"
   check_report "$root" "composer detection failed (live composer matrix: synthetic misread); last-good stays 1.18.0 - idle-lane exit and park may refuse" 1.18.0
   assert_equals '1 opencode 1 1 1' "$(cat "$root/guard-env")" "the guard did not receive the strict OpenCode settings with auto-update disabled"
   pass "test_composer_misread_reports_failure_with_cause_and_strict_settings"
+}
+
+test_passing_matrix_with_unwritable_record_stays_actionable() {
+  local root
+  root=$(new_case unwritable 1.18.0 1.19.6)
+  make_matrix "$root" 'exit 0'
+  printf '#!/usr/bin/env bash\nexit 1\n' > "$root/bin/mv"
+  chmod 0755 "$root/bin/mv"
+  check_report "$root" "composer detection passed (live composer matrix); could not record it as last-good" 1.18.0
+  assert_not_contains "$(cat "$root/out.txt")" "BOOTSTRAP_INFO:" "an unrecorded pass was marked no-action"
+  pass "test_passing_matrix_with_unwritable_record_stays_actionable"
 }
 
 # --- 2. no verdict, absence, and unreadable input ----------------------------
@@ -185,6 +197,7 @@ test_timed_out_matrix_could_not_run() {
 fm_test_run \
   test_unchanged_version_is_silent_and_runs_no_matrix \
   test_changed_version_passing_matrix_updates_record \
+  test_passing_matrix_with_unwritable_record_stays_actionable \
   test_composer_misread_reports_failure_with_cause_and_strict_settings \
   test_non_detection_failure_is_could_not_run_without_the_lane_warning \
   test_missing_matrix_could_not_run \
