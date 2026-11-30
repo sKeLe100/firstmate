@@ -3354,6 +3354,40 @@ fm_wake_status_mark_current() {  # <state> <status-file>
   fm_wake_status_seen_commit "$1" "$2" "$size" "$ident"
 }
 
+# The OPEN DECISIONS entries the last supervisor-visible drain presented, one
+# task<TAB>key<TAB>verb<TAB>note row each with the uncapped note.
+# bin/fm-wake-drain.sh is the only writer; the coverage gates only read it. A
+# missing or unusable file proves nothing was presented.
+fm_wake_open_decisions_presented_path() {  # <state>
+  printf '%s/.open-decisions-presented\n' "$1"
+}
+
+fm_wake_open_decisions_presented_usable() {  # <path>
+  [ -f "$1" ] && [ ! -L "$1" ] && [ -r "$1" ]
+}
+
+fm_wake_open_decisions_presented_commit() {  # <state> <rows>
+  local path tmp=''
+  path=$(fm_wake_open_decisions_presented_path "$1")
+  if { [ -e "$path" ] || [ -L "$path" ]; } && ! fm_wake_open_decisions_presented_usable "$path"; then
+    printf 'wake drain: %s is not a readable regular file; presented decisions were not recorded\n' "$path" >&2
+    return 1
+  fi
+  if tmp=$(mktemp "$path.tmp.XXXXXX") && printf '%s' "$2" > "$tmp" && _fm_atomic_replace "$tmp" "$path"; then
+    return 0
+  fi
+  [ -z "$tmp" ] || rm -f -- "$tmp"
+  printf 'wake drain: %s could not be replaced; presented decisions were not recorded\n' "$path" >&2
+  return 1
+}
+
+fm_wake_open_decision_presented() {  # <state> <status-file> <key> <verb> <note>
+  local path task=${2##*/}
+  path=$(fm_wake_open_decisions_presented_path "$1")
+  fm_wake_open_decisions_presented_usable "$path" || return 1
+  grep -Fxq -- "${task%.status}"$'\t'"$3"$'\t'"$4"$'\t'"$5" "$path"
+}
+
 # Guarded self-announced status append - the one dedup primitive for the status
 # lines THIS home's own machinery writes as bookkeeping it has already presented
 # in the very turn or tick that writes them (answerer-closes resolved lines, a
@@ -3372,7 +3406,7 @@ fm_wake_status_mark_current() {  # <state> <status-file>
 #   - "already read" means the watcher's classified seen offset equals the
 #     pre-append size, or the OPEN DECISIONS fold cursor does and every
 #     non-blank line the watcher has not classified yet is a keyed
-#     needs-decision or blocked line, which OPEN DECISIONS listed as open. The
+#     needs-decision or blocked line recorded as presented by OPEN DECISIONS. The
 #     fold reads bytes it never prints, so a worker's `failed:`, `paused:`,
 #     `working:`, `resolved` or verb-less line there must still wake, and so
 #     must a captain-held line, which raises the watcher's needs-decision
@@ -3395,7 +3429,7 @@ fm_wake_status_mark_current() {  # <state> <status-file>
 # (the safe direction), 2 the append itself failed.
 fm_wake_status_append_self_announced() {  # <state> <status-file> <line>...
   local state=$1 file=$2 line appended=0 pre_size='' pre_ident='' post_size post_ident
-  local classified folded lag span_rc=0
+  local classified folded lag span_rc=0 verb key note
   local LC_ALL=C stamped=()
   shift 2
   _fm_wake_require_classify || return 1
@@ -3422,12 +3456,15 @@ fm_wake_status_append_self_announced() {  # <state> <status-file> <line>...
     lag=$(_fm_status_read_span "$file" "$classified" "$((pre_size - classified))") || return 1
     while IFS= read -r line || [ -n "$line" ]; do
       case "$line" in *[![:space:]]*) ;; *) continue ;; esac
-      case "$(status_line_verb "$line")" in
+      verb=$(status_line_verb "$line")
+      case "$verb" in
         needs-decision|blocked) ;;
         *) return 1 ;;
       esac
       _fm_key_before_colon "$line" || _fm_key_at_note_head "$line" >/dev/null || return 1
-      _fm_decision_key "$line" >/dev/null || return 1
+      key=$(_fm_decision_key "$line") || return 1
+      note=$(status_line_note "$line")
+      fm_wake_open_decision_presented "$state" "$file" "$key" "$verb" "$note" || return 1
     done <<EOF
 $lag
 EOF

@@ -140,9 +140,12 @@ test_procevent_generation_absorbs_its_own_status_signal() {
   [ "$(queue_kind_count "$state" check)" -ge 1 ] \
     || fail "the process-event check record did not survive: $(cat "$state/.wake-queue")"
 
-  # The supervisor acknowledges the generation it drained. That proves it
+  # The supervisor drains, which presents the decision, then acknowledges the
+  # generation it drained. That proves it
   # consumed a wake naming this task while this status content was already on
   # disk, so the change is now settled - still no second record, and no wake.
+  FM_STATE_OVERRIDE="$state" "$DRAIN" >/dev/null 2>&1 \
+    || fail "the drain that presents the decision failed"
   pe_case "$dir" handled delivery-src 1 >/dev/null \
     || fail "the captured generation could not be acknowledged"
   watch_bg "$dir" "$out3" 1
@@ -158,6 +161,46 @@ test_procevent_generation_absorbs_its_own_status_signal() {
     || fail "a duplicate signal record was enqueued after acknowledgement: $(cat "$state/.wake-queue")"
 
   pass "one event enqueues once: its status signal never becomes a second wake"
+}
+
+# --- Test 1a: acknowledging a generation never absorbs a decision the OPEN
+# DECISIONS byte cap omitted ---
+
+test_omitted_decision_is_not_absorbed_by_acknowledgement() {
+  local dir state out1 out2 drain_out payload i other
+  dir=$(make_case procevent-omitted); state="$dir/state"
+  out1="$dir/watch1.out"; out2="$dir/watch2.out"; drain_out="$dir/drain.out"
+
+  payload=$(printf '%0180d' 0)
+  for i in $(seq 10 33); do
+    other="$state/aaa$i.status"
+    printf 'needs-decision [key=k%s]: pick %s\n' "$i" "$payload" > "$other"
+    prime_status_seen "$state" "$other" || fail "could not prime an earlier decision"
+  done
+  printf 'blocked: waiting on lavish review %s\n' "$payload" > "$state/delivery-src.status"
+  seed_captured_procevent_result "$dir" delivery-src \
+    || fail "the fixture captured no process-event result"
+
+  watch_bg "$dir" "$out1"
+  wait_for_exit "$!" 150 || fail "the watcher never surfaced the queued process-event result"
+
+  FM_STATE_OVERRIDE="$state" "$DRAIN" > "$drain_out" 2>/dev/null || fail "the over-cap drain failed"
+  grep -F 'more omitted (byte cap)' "$drain_out" >/dev/null \
+    || fail "the fixture did not exceed the byte cap: $(cat "$drain_out")"
+  grep '^delivery-src \[key=' "$drain_out" >/dev/null \
+    && fail "the fixture did not omit the decision under test"
+  pe_case "$dir" handled delivery-src 1 >/dev/null \
+    || fail "the captured generation could not be acknowledged"
+
+  watch_bg "$dir" "$out2" 1
+  wait_for_exit "$!" 150 \
+    || fail "an omitted decision was absorbed by its acknowledgement: $(cat "$out2")"
+  grep -F "signal: $state/delivery-src.status" "$out2" >/dev/null \
+    || fail "the omitted decision did not wake as a signal: $(cat "$out2")"
+  [ "$(queue_kind_count "$state" signal)" -eq 1 ] \
+    || fail "the omitted decision was not enqueued: $(cat "$state/.wake-queue")"
+
+  pass "an acknowledged generation cannot absorb a decision the byte cap omitted"
 }
 
 # --- Test 1b: a routine status line is never absorbed - only the signal
@@ -442,6 +485,7 @@ test_signal_without_any_procevent_wakes_normally() {
 }
 
 test_procevent_generation_absorbs_its_own_status_signal
+test_omitted_decision_is_not_absorbed_by_acknowledgement
 test_routine_status_line_is_never_absorbed
 test_routine_line_beside_an_open_decision_is_never_absorbed
 test_distinct_status_change_after_procevent_still_wakes

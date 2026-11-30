@@ -9,6 +9,11 @@
 # /proc/loadavg in tests), and on a supervision-host home the supervision
 # session's new and unprocessed outcomes (BRANCH OUTCOMES), then assert liveness.
 #
+# state/.open-decisions-presented records the OPEN DECISIONS entries that the last
+# main-actor presentation wrote to stdout; the watcher and self-announce coverage
+# gates read it. FM_WAKE_DRAIN_CAPTURE_ONLY=1 marks a drain whose output no
+# supervisor reads, which leaves that record unchanged.
+#
 # Keep sequence-bound row consumption independent from generation-bound episode
 # retirement; docs/watcher-continuity.md owns the recovery contract.
 # Every scratch file this script mints (.main-eligible-rows.tmp.*,
@@ -475,10 +480,17 @@ EOF
 # fm-classify-lib.sh's "incremental (cursor-backed) open-decisions fold").
 # Bounded and silent: prints nothing when no decision is open, which is the
 # common case.
+#
+# The byte cap can hold entries back, and an open decision is not thereby a
+# presented one. OPEN_DECISIONS_PRESENTED_ROWS collects the uncapped fold fields
+# of the entries actually emitted; print_status_sections records them for the
+# coverage gates (bin/fm-wake-lib.sh) once the output has reached stdout.
+OPEN_DECISIONS_PRESENTED_ROWS=
 print_open_decisions_section() {
   local snapshot=${1:-} open task key verb note line item_bytes=220 global_bytes=4000
   local output='' used=0 shown=0 omitted=0 bytes
 
+  OPEN_DECISIONS_PRESENTED_ROWS=
   if [ -n "$snapshot" ]; then
     open=$(scan_open_decisions_snapshot "$STATE" "$snapshot") || return 1
   else
@@ -511,6 +523,7 @@ print_open_decisions_section() {
 "
     used=$((used + bytes))
     shown=$((shown + 1))
+    OPEN_DECISIONS_PRESENTED_ROWS+="$task"$'\t'"$key"$'\t'"$verb"$'\t'"$note"$'\n'
   done <<EOF
 $open
 EOF
@@ -864,10 +877,20 @@ print_process_census() {
   printf 'PROCESS CENSUS (load5 %s above 8 on this host; top CPU by task worktree): %s\n' "$load5" "${groups:-no processes sampled}"
 }
 
+# Only the main actor's drain, with a reader on its stdout, is a supervisor-visible
+# presentation. A failed write is diagnosed by the helper and never fails the drain.
+record_open_decisions_presented() {  # <rows>
+  [ "$ACTOR" = main ] && [ "${FM_WAKE_DRAIN_CAPTURE_ONLY:-0}" != 1 ] || return 0
+  fm_wake_open_decisions_presented_commit "$STATE" "$1" || true
+}
+
 print_status_sections() {
   local snapshot=${1:-} fully_presented=${2:-} acknowledged prepared
   if [ -z "$snapshot" ]; then snapshot=$(status_presentation_snapshot "$STATE") || return 1; fi
-  [ -n "$snapshot" ] || return 0
+  if [ -z "$snapshot" ]; then
+    record_open_decisions_presented ''
+    return 0
+  fi
   acknowledged=$(status_acknowledge_presented_snapshot "$STATE" "$snapshot" "$fully_presented") || return 1
   prepared=$(mktemp "$STATE/.status-presentation.prepared.XXXXXX") || return 1
   if ! {
@@ -887,6 +910,7 @@ print_status_sections() {
     rm -f -- "$prepared"
     return 1
   fi
+  record_open_decisions_presented "$OPEN_DECISIONS_PRESENTED_ROWS"
   if ! status_commit_presentation_snapshot "$STATE" "$acknowledged"; then
     rm -f -- "$prepared"
     return 1
@@ -921,7 +945,7 @@ print_status_presentation() {  # [<deduped-raw-rows>]
       fully_presented=$(printf '%s\n' "$annotation_manifest" | awk -F '\t' '$2 == "direct" { sub(/\.status$/, "", $1); print $1 }') || rc=1
     fi
   fi
-  if [ "$rc" -eq 0 ] && [ -n "$snapshot" ]; then print_status_sections "$snapshot" "$fully_presented" || rc=1; fi
+  if [ "$rc" -eq 0 ]; then print_status_sections "$snapshot" "$fully_presented" || rc=1; fi
   fm_lock_release "$lock"
   return "$rc"
 }

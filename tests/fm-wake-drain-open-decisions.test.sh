@@ -215,8 +215,104 @@ test_over_long_decision_note_is_capped_with_a_marker() {
   pass "an over-long open decision is cut to its per-item budget with the shared truncation marker"
 }
 
+# The 4000-byte cap omits entries, and an omitted entry was never delivered: the
+# watcher's coverage gate and the self-announced append must both fail toward
+# waking until a drain has actually printed it.
+gate() {  # <state> <function> <args>...
+  local state=$1
+  shift
+  FM_STATE_OVERRIDE="$state" bash -c '. "$1"; shift; "$@"' _ "$ROOT/bin/fm-wake-lib.sh" "$@"
+}
+
+# bin/fm-watch.sh returns before acquiring its singleton lock or entering its
+# blocking loop when sourced (its `BASH_SOURCE[0] != $0` guard), so load the real
+# source graph and call the gate function rather than extracting source ranges.
+presented() {  # <state> <status-file>
+  FM_HOME="$1" FM_STATE_OVERRIDE="$1" FM_CONFIG_OVERRIDE="$1/config" bash -c '
+    mkdir -p "$FM_CONFIG_OVERRIDE"
+    . "$1/fm-wake-lib.sh"
+    . "$1/fm-classify-lib.sh"
+    . "$1/fm-watch.sh"
+    fm_watch_status_change_is_presented "$2"
+  ' _ "$ROOT/bin" "$2"
+}
+
+test_over_cap_omission_is_not_treated_as_delivered() {
+  local dir state i task payload out rc
+  dir=$(make_case open-decisions-over-cap)
+  state="$dir/state"
+  out="$dir/drain.out"
+  payload=$(printf '%0180d' 0)
+  for i in $(seq 1 24); do
+    task=$(printf 'task%02d' "$i")
+    printf 'needs-decision [key=k%02d]: pick option %s\n' "$i" "$payload" > "$state/$task.status"
+  done
+
+  FM_STATE_OVERRIDE="$state" "$DRAIN" > "$out" || fail "drain failed over an over-cap decision set"
+  grep -F 'more omitted (byte cap)' "$out" >/dev/null || fail "the byte-cap omission was not disclosed: $(cat "$out")"
+  grep '^task24 ' "$out" >/dev/null && fail "the fixture did not omit the tail decision"
+  presented "$state" "$state/task01.status" || fail "a printed decision did not read as presented"
+  presented "$state" "$state/task24.status" && fail "an omitted decision was treated as delivered"
+
+  grep '^task23 ' "$out" >/dev/null && fail "the fixture did not omit a second decision"
+  rc=0
+  gate "$state" fm_wake_status_append_self_announced "$state" "$state/task23.status" \
+    'resolved [key=k23]: answered: unseen' || rc=$?
+  [ "$rc" -eq 1 ] || fail "an answer over an omitted decision did not fail toward waking (rc=$rc)"
+
+  for i in $(seq 1 22); do
+    task=$(printf 'task%02d' "$i")
+    printf 'resolved [key=k%02d]: closed\n' "$i" >> "$state/$task.status"
+  done
+  FM_STATE_OVERRIDE="$state" "$DRAIN" > "$out" || fail "drain failed after the head closed"
+  grep '^task24 ' "$out" >/dev/null || fail "the tail decision was not presented once it fit"
+  presented "$state" "$state/task24.status" || fail "a presented decision did not read as presented"
+  gate "$state" fm_wake_status_append_self_announced "$state" "$state/task24.status" \
+    'resolved [key=k24]: answered: seen' \
+    || fail "an answer over a presented decision was not self-announced (rc=$?)"
+  pass "an omitted open decision is not covered until a drain actually presents it"
+}
+
+test_only_a_visible_main_presentation_is_recorded() {
+  local dir state fakebin manifest err real_cat
+  dir=$(make_case open-decisions-unseen)
+  state="$dir/state"
+  fakebin="$dir/failing-cat"
+  manifest="$state/.open-decisions-presented"
+  err="$dir/drain.err"
+  printf 'needs-decision [key=k1]: pick one\n' > "$state/task1.status"
+
+  FM_WAKE_DRAIN_CAPTURE_ONLY=1 FM_STATE_OVERRIDE="$state" "$DRAIN" >/dev/null 2>&1 \
+    || fail "capture-only drain failed"
+  presented "$state" "$state/task1.status" && fail "a capture-only drain recorded a presentation"
+  printf '1\n' > "$state/.branch-eligible-rows"
+  FM_SUPERVISION_ACTOR=branch FM_STATE_OVERRIDE="$state" "$DRAIN" >/dev/null 2>&1 \
+    || fail "branch drain failed"
+  presented "$state" "$state/task1.status" && fail "a branch drain recorded a main presentation"
+  real_cat=$(command -v cat)
+  mkdir -p "$fakebin"
+  printf '#!/usr/bin/env bash\ncase "$*" in *.status-presentation.prepared.*) exit 1 ;; esac\nexec %q "$@"\n' \
+    "$real_cat" > "$fakebin/cat"
+  chmod +x "$fakebin/cat"
+  PATH="$fakebin:$PATH" FM_STATE_OVERRIDE="$state" "$DRAIN" >/dev/null 2>&1 \
+    || fail "drain with a failing presentation write failed"
+  presented "$state" "$state/task1.status" && fail "a failed presentation was recorded"
+
+  mkdir "$manifest"
+  FM_STATE_OVERRIDE="$state" "$DRAIN" >/dev/null 2>"$err" || fail "an invalid manifest path failed the drain"
+  grep -F '.open-decisions-presented' "$err" >/dev/null || fail "an invalid manifest path was silent"
+  presented "$state" "$state/task1.status" && fail "an invalid manifest read as presented"
+  rmdir "$manifest"
+
+  FM_STATE_OVERRIDE="$state" "$DRAIN" >/dev/null 2>&1 || fail "visible drain failed"
+  presented "$state" "$state/task1.status" || fail "a visible main drain recorded no presentation"
+  pass "only a visible main presentation is recorded, and a bad record path is diagnosed"
+}
+
 test_buried_decision_still_surfaces
 test_over_long_decision_note_is_capped_with_a_marker
+test_over_cap_omission_is_not_treated_as_delivered
+test_only_a_visible_main_presentation_is_recorded
 test_explicit_resolution_closes_it
 test_later_unrelated_terminal_line_does_not_close_it
 test_reserved_key_namespace_is_owned_by_its_library
