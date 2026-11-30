@@ -1,0 +1,78 @@
+Synthetic truth: ~/.claude = 10% left, resets Mon Dec 7; ~/.claude-secondary = 100% left, resets Thu Dec 3
+
+== base: two accounts, session CLAUDE_CONFIG_DIR=<unset> (TOON, as /fleet reads it)
+quota[6]{lane,account,plan,window,pct_remaining,resets_et,pace,state,read_utc,reading_utc,reason,spent_usd,stop_usd,remaining_usd,calls,spent_24h_usd,spent_7d_usd}:
+  claude#1,~/.claude,max,five_hour,90,"2026-11-30 20:00 EST",ahead,fresh,"2026-11-30T20:19:10Z","2026-11-30T20:19:11.605Z","-",null,null,null,null,null,null
+  claude#1,~/.claude,max,seven_day,10,"2026-12-07 10:00 EST",ahead,fresh,"2026-11-30T20:19:10Z","2026-11-30T20:19:11.605Z","-",null,null,null,null,null,null
+  claude#2,~/.claude-secondary,max,five_hour,90,"2026-11-30 20:00 EST",ahead,fresh,"2026-11-30T20:19:10Z","2026-11-30T20:19:11.605Z","-",null,null,null,null,null,null
+  claude#2,~/.claude-secondary,max,seven_day,100,"2026-12-03 10:00 EST",behind,fresh,"2026-11-30T20:19:10Z","2026-11-30T20:19:11.605Z","-",null,null,null,null,null,null
+  opencode-go,"-","-","-",null,"-","-",auth_required,"2026-11-30T20:19:10Z","2026-11-30T20:19:11.605Z",opencode_go_credential_unavailable,null,null,null,null,null,null
+  codex,"-","-","-",null,"-","-",auth_required,"2026-11-30T20:19:10Z","2026-11-30T20:19:11.605Z",Codex sign-in required,null,null,null,null,null,null
+
+== target: two accounts, session CLAUDE_CONFIG_DIR=<unset> (TOON, as /fleet reads it)
+quota[6]{lane,account,plan,window,pct_remaining,resets_et,pace,state,read_utc,reading_utc,reason,spent_usd,stop_usd,remaining_usd,calls,spent_24h_usd,spent_7d_usd}:
+  claude#1,~/.claude,max,five_hour,90,"2026-11-30 20:00 EST",ahead,fresh,"2026-11-30T20:19:13Z","2026-11-30T20:19:13.485Z","-",null,null,null,null,null,null
+  claude#1,~/.claude,max,seven_day,10,"2026-12-07 10:00 EST",ahead,fresh,"2026-11-30T20:19:13Z","2026-11-30T20:19:13.485Z","-",null,null,null,null,null,null
+  claude#2,~/.claude-secondary,max,five_hour,90,"2026-11-30 20:00 EST",ahead,fresh,"2026-11-30T20:19:13Z","2026-11-30T20:19:13.554Z","-",null,null,null,null,null,null
+  claude#2,~/.claude-secondary,max,seven_day,100,"2026-12-03 10:00 EST",behind,fresh,"2026-11-30T20:19:13Z","2026-11-30T20:19:13.554Z","-",null,null,null,null,null,null
+  opencode-go,"-","-","-",null,"-","-",auth_required,"2026-11-30T20:19:13Z","2026-11-30T20:19:13.567Z",opencode_go_credential_unavailable,null,null,null,null,null,null
+  codex,"-","-","-",null,"-","-",auth_required,"2026-11-30T20:19:13Z","2026-11-30T20:19:13.567Z",Codex sign-in required,null,null,null,null,null,null
+
+== base: two accounts, session CLAUDE_CONFIG_DIR=.claude-secondary (TOON, as /fleet reads it)
+quota[6]{lane,account,plan,window,pct_remaining,resets_et,pace,state,read_utc,reading_utc,reason,spent_usd,stop_usd,remaining_usd,calls,spent_24h_usd,spent_7d_usd}:
+  claude#1,~/.claude,max,five_hour,90,"2026-11-30 20:00 EST",ahead,fresh,"2026-11-30T20:19:14Z","2026-11-30T20:19:15.326Z","-",null,null,null,null,null,null
+  claude#1,~/.claude,max,seven_day,100,"2026-12-03 10:00 EST",behind,fresh,"2026-11-30T20:19:14Z","2026-11-30T20:19:15.326Z","-",null,null,null,null,null,null
+  claude#2,~/.claude-secondary,max,five_hour,90,"2026-11-30 20:00 EST",ahead,fresh,"2026-11-30T20:19:14Z","2026-11-30T20:19:15.326Z","-",null,null,null,null,null,null
+  claude#2,~/.claude-secondary,max,seven_day,10,"2026-12-07 10:00 EST",ahead,fresh,"2026-11-30T20:19:14Z","2026-11-30T20:19:15.326Z","-",null,null,null,null,null,null
+  opencode-go,"-","-","-",null,"-","-",auth_required,"2026-11-30T20:19:14Z","2026-11-30T20:19:15.326Z",opencode_go_credential_unavailable,null,null,null,null,null,null
+  codex,"-","-","-",null,"-","-",auth_required,"2026-11-30T20:19:14Z","2026-11-30T20:19:15.326Z",Codex sign-in required,null,null,null,null,null,null
+
+== target: two accounts, session CLAUDE_CONFIG_DIR=.claude-secondary (TOON, as /fleet reads it)
+quota[6]{lane,account,plan,window,pct_remaining,resets_et,pace,state,read_utc,reading_utc,reason,spent_usd,stop_usd,remaining_usd,calls,spent_24h_usd,spent_7d_usd}:
+  claude#1,~/.claude,max,five_hour,90,"2026-11-30 20:00 EST",ahead,fresh,"2026-11-30T20:19:16Z","2026-11-30T20:19:17.386Z","-",null,null,null,null,null,null
+  claude#1,~/.claude,max,seven_day,10,"2026-12-07 10:00 EST",ahead,fresh,"2026-11-30T20:19:16Z","2026-11-30T20:19:17.386Z","-",null,null,null,null,null,null
+  claude#2,~/.claude-secondary,max,five_hour,90,"2026-11-30 20:00 EST",ahead,fresh,"2026-11-30T20:19:16Z","2026-11-30T20:19:17.329Z","-",null,null,null,null,null,null
+  claude#2,~/.claude-secondary,max,seven_day,100,"2026-12-03 10:00 EST",behind,fresh,"2026-11-30T20:19:16Z","2026-11-30T20:19:17.329Z","-",null,null,null,null,null,null
+  opencode-go,"-","-","-",null,"-","-",auth_required,"2026-11-30T20:19:16Z","2026-11-30T20:19:17.398Z",opencode_go_credential_unavailable,null,null,null,null,null,null
+  codex,"-","-","-",null,"-","-",auth_required,"2026-11-30T20:19:16Z","2026-11-30T20:19:17.398Z",Codex sign-in required,null,null,null,null,null,null
+
+== target: reversed claude-accounts order, session on secondary
+["claude#1","~/.claude","five_hour",90,"2026-11-30 20:00 EST","fresh","-"]
+["claude#1","~/.claude","seven_day",10,"2026-12-07 10:00 EST","fresh","-"]
+["claude#2","~/.claude-secondary","five_hour",90,"2026-11-30 20:00 EST","fresh","-"]
+["claude#2","~/.claude-secondary","seven_day",100,"2026-12-03 10:00 EST","fresh","-"]
+
+== target: second read within 60s (cached)
+["claude#1","~/.claude","five_hour",90,"2026-11-30 20:00 EST","stale","cached reading"]
+["claude#1","~/.claude","seven_day",10,"2026-12-07 10:00 EST","stale","cached reading"]
+["claude#2","~/.claude-secondary","five_hour",90,"2026-11-30 20:00 EST","stale","cached reading"]
+["claude#2","~/.claude-secondary","seven_day",100,"2026-12-03 10:00 EST","stale","cached reading"]
+vendor requests on second read: 0
+
+== target: secondary rate limited (429)
+["claude#1","~/.claude","five_hour",90,"2026-11-30 20:00 EST","fresh","-"]
+["claude#1","~/.claude","seven_day",10,"2026-12-07 10:00 EST","fresh","-"]
+["claude#2","~/.claude-secondary","-",null,"-","rate_limited","Claude quota endpoint rate limited retry 2026-11-30T20:21:25.143Z"]
+
+== target: claude-roles only (no claude-accounts)
+["claude#1","~/.claude","five_hour",90,"2026-11-30 20:00 EST","fresh","-"]
+["claude#1","~/.claude","seven_day",10,"2026-12-07 10:00 EST","fresh","-"]
+["claude#2","~/.claude-secondary","five_hour",90,"2026-11-30 20:00 EST","fresh","-"]
+["claude#2","~/.claude-secondary","seven_day",100,"2026-12-03 10:00 EST","fresh","-"]
+
+== target: single account home (only .claude-secondary), one configured profile
+["claude#2","~/.claude-secondary","five_hour",90,"2026-11-30 20:00 EST","fresh","-"]
+["claude#2","~/.claude-secondary","seven_day",100,"2026-12-03 10:00 EST","fresh","-"]
+
+== target: single account, nothing configured
+["claude:unknown","-","five_hour",90,"2026-11-30 20:00 EST","fresh","-"]
+["claude:unknown","-","seven_day",10,"2026-12-07 10:00 EST","fresh","-"]
+
+== raw quota-axi, one listed profile: locator present?
+{"accountKey":null,"accountLocator":null,"s":"fresh"}
+
+== single account, nothing configured: base vs target
+["claude:-","-","five_hour",90,"2026-11-30 20:00 EST","fresh","-"]
+["claude:-","-","seven_day",10,"2026-12-07 10:00 EST","fresh","-"]
+["claude:unknown","-","five_hour",90,"2026-11-30 20:00 EST","fresh","-"]
+["claude:unknown","-","seven_day",10,"2026-12-07 10:00 EST","fresh","-"]
