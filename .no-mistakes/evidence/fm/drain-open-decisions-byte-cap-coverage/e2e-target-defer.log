@@ -1,0 +1,24 @@
+=== S6 unacknowledged fresh decision stays deferred ({run-worktree})
+  watcher rc=0 
+  | check: process-event result captured: procevent:zzz-src:1
+  begin-handling rc=0
+ successor cycle 2:
+  watcher rc=0 
+  | check: rearm-resurface
+  signal records=0 seen-marker=0
+ successor cycle 3:
+  watcher rc=0 
+  | check: rearm-resurface
+  signal records=0 seen-marker=0
+=== S6 unacknowledged fresh decision stays deferred (/var/tmp/nm-daemon-tmp/fm-e2e.v35Ypi/base)
+  watcher rc=0 
+  | check: process-event result captured: procevent:zzz-src:1
+  begin-handling rc=0
+ successor cycle 2:
+  watcher rc=0 
+  | check: rearm-resurface
+  signal records=0 seen-marker=0
+ successor cycle 3:
+  watcher rc=0 
+  | check: rearm-resurface
+  signal records=0 seen-marker=0

@@ -1,0 +1,60 @@
+=== S1 over cap: omitted decision, generation acknowledged
+ cycle1 (surface check wake):
+  watcher rc=0 
+  | check: process-event result captured: procevent:zzz-src:1
+ cycle2 (not yet drained or acknowledged):
+  watcher rc=0 
+  | check: rearm-resurface
+  signal records=0
+ drain rc=0
+  > OPEN DECISIONS: 7 more omitted (byte cap)
+  zzz-src listed in OPEN DECISIONS: 0
+ handled rc=0
+ cycle3 (acknowledged):
+  watcher rc=0 
+  | signal: /var/tmp/nm-daemon-tmp/fm-e2e.v35Ypi/lab.y1Y3bL/state/zzz-src.status
+  signal records=1
+ next drain shows the omitted line:
+  > wake annotation: latest wake-EVENT observed at drain, not current state: zzz-src.status: blocked: waiting on lavish revi
+=== S2 fits: presented decision, generation acknowledged
+ cycle1 (surface check wake):
+  watcher rc=0 
+  | check: process-event result captured: procevent:zzz-src:1
+ cycle2 (not yet drained or acknowledged):
+  watcher rc=0 
+  | check: rearm-resurface
+  signal records=0
+ drain rc=0
+  > zzz-src [key=default] blocked: waiting on lavish review
+  zzz-src listed in OPEN DECISIONS: 1
+ handled rc=0
+ cycle3 (acknowledged):
+  watcher rc=124 (still waiting: no wake)
+  signal records=0
+=== S3 real fm-send --resolve-key over omitted vs presented decision
+ [omitted] listed: 0
+  fm-send rc=0
+  s fm-gate-refuse: gate agent lifecycle permitted only against lab home /var/tmp/nm-daemon-tmp/fm-e2e.v35Ypi/lab.D56krP
+  s WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+  resolved lines=1
+  watcher rc=0 
+  | signal: /var/tmp/nm-daemon-tmp/fm-e2e.v35Ypi/lab.D56krP/state/zzz-ans.status
+ [presented] listed: 1
+  fm-send rc=0
+  s fm-gate-refuse: gate agent lifecycle permitted only against lab home /var/tmp/nm-daemon-tmp/fm-e2e.v35Ypi/lab.YjxcWy
+  s WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+  resolved lines=1
+  watcher rc=124 (still waiting: no wake)
+=== S4 drains nobody reads do not record a presentation
+  branch drain rc=0: record=<none>
+  away daemon handle_durable_wakes rc=1: record=<none>
+  stdout /dev/full drain rc=0: record=<none>
+  stdout closed drain rc=0: record=<none>
+  record path is a directory: rc=0
+  e wake drain: /var/tmp/nm-daemon-tmp/fm-e2e.v35Ypi/lab.ACWqm8/state/.open-decisions-presented is not a readable regular file; presented decisions were not recorded
+  normal main drain rc=0: record=t1|a|needs-decision|pick one
+  after resolve rc=0: record=
+=== S5 presented notes with tabs/backslash/unicode/over-long/stamped text still match
+  t1 presented rc=0
+  t2 presented rc=0
+  t3 presented rc=0

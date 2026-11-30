@@ -1,0 +1,13 @@
+=== S6 unacknowledged fresh decision stays deferred (successor cycle repeated past rearm-resurface)
+  watcher rc=0 
+  | check: process-event result captured: procevent:zzz-src:1
+  watcher rc=0 
+  | check: rearm-resurface
+ repeat successor cycle:
+  watcher rc=0 
+  | check: rearm-resurface
+  signal records=0 seen-marker=0
+=== S7 away daemon's real wake handling (capture-only drain) with a queued wake
+  daemon handled: heartbeat
+  rc=0 queue-bytes=0 presentation-cursor=written record=<none>
+  control, main drain: record=t1|a|needs-decision|pick one

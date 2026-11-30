@@ -1,0 +1,30 @@
+=== S1 over cap: omitted decision, generation acknowledged
+ cycle1 (surface check wake):
+  watcher rc=0 
+  | check: process-event result captured: procevent:zzz-src:1
+ cycle2 (not yet drained or acknowledged):
+  watcher rc=0 
+  | check: rearm-resurface
+  signal records=0
+ drain rc=0
+  > OPEN DECISIONS: 7 more omitted (byte cap)
+  zzz-src listed in OPEN DECISIONS: 0
+ handled rc=0
+ cycle3 (acknowledged):
+  watcher rc=124 (still waiting: no wake)
+  signal records=0
+=== S2 fits: presented decision, generation acknowledged
+ cycle1 (surface check wake):
+  watcher rc=0 
+  | check: process-event result captured: procevent:zzz-src:1
+ cycle2 (not yet drained or acknowledged):
+  watcher rc=0 
+  | check: rearm-resurface
+  signal records=0
+ drain rc=0
+  > zzz-src [key=default] blocked: waiting on lavish review
+  zzz-src listed in OPEN DECISIONS: 1
+ handled rc=0
+ cycle3 (acknowledged):
+  watcher rc=124 (still waiting: no wake)
+  signal records=0

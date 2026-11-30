@@ -1,0 +1,6 @@
+[omitted] real watcher surfaced the check wake; verdict before drain: defer
+  listed=0 verdict after drain, unacknowledged: defer
+  verdict after handled: deliver
+[presented] real watcher surfaced the check wake; verdict before drain: defer
+  listed=1 verdict after drain, unacknowledged: defer
+  verdict after handled: covered

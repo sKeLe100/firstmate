@@ -1,0 +1,12 @@
+=== S3 real fm-send --resolve-key over omitted vs presented decision
+ [omitted] listed: 0
+  fm-send rc=0
+  s WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+  resolved lines=1
+  watcher rc=124 (still waiting: no wake)
+ [presented] listed: 1
+  fm-send rc=0
+  s WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+  resolved lines=1
+  watcher rc=124 (still waiting: no wake)
+=== S4 drains nobody reads do not record a presentation
