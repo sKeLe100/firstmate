@@ -1,0 +1,11 @@
+$ cat config/opencode-last-good-version
+1.19.4
+$ opencode --version
+1.19.5
+$ fm-opencode-composer-canary.sh check   # version changed
+BOOTSTRAP_INFO: OPENCODE_CANARY: opencode 1.19.5 composer detection passed (live composer matrix); recorded as last-good (was 1.19.4)
+exit=0 elapsed=40s
+$ cat config/opencode-last-good-version
+1.19.5
+$ fm-opencode-composer-canary.sh check   # unchanged
+exit=0 elapsed=3s

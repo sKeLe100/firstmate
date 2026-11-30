@@ -1,0 +1,8 @@
+### real opencode 1.19.5, composer classifier from before PR 346 (2d5daea5^)
+OPENCODE_CANARY: opencode 1.19.5 composer detection failed (live composer matrix: opencode (1.19.5): a proven-idle composer read cursorless as unknown, expected empty; away-mode delivery to this pane would defer forever); last-good stays 1.19.4 - idle-lane exit and park may refuse OpenCode lanes
+exit=0 elapsed=33s
+record: 1.19.4
+### real opencode 1.19.5, composer classifier from before PR 353 (bd817099^)
+OPENCODE_CANARY: opencode 1.19.5 composer detection failed (live composer matrix: opencode (1.19.5): a proven-idle composer read cursorless as unknown, expected empty; away-mode delivery to this pane would defer forever); last-good stays 1.19.4 - idle-lane exit and park may refuse OpenCode lanes
+exit=0 elapsed=28s
+record: 1.19.4

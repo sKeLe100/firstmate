@@ -1,0 +1,22 @@
+### real opencode, classifier forced to never recognise the screen (simulated redraw): idle home-screen misread
+OPENCODE_CANARY: opencode 1.19.5 composer detection failed (live composer matrix: opencode (1.19.5): idle composer never classified empty (last verdict: unknown)); last-good stays 1.19.4 - idle-lane exit and park may refuse OpenCode lanes
+exit=0 elapsed=45s record=1.19.4
+
+### real opencode, model endpoint unreachable (no reply)
+OPENCODE_CANARY: opencode 1.19.5 canary could not run: opencode (1.19.5): no completed reply to the round-trip prompt; composer detection stays unverified, last-good stays 1.19.4
+exit=0 elapsed=62s record=1.19.4
+
+### only 20s of startup budget left
+OPENCODE_CANARY: opencode 1.19.5 canary could not run: too little of the startup stage budget is left; composer detection stays unverified, last-good stays 1.19.4
+exit=0 elapsed=2s record=1.19.4
+
+### tmux not on PATH
+OPENCODE_CANARY: opencode 1.19.5 canary could not run: tmux or the live composer matrix is unavailable; composer detection stays unverified, last-good stays 1.19.4
+exit=0 elapsed=2s record=1.19.4
+
+### opencode not on PATH
+exit=0 elapsed=0s record=1.19.4
+
+### synthetic opencode whose --version hangs
+OPENCODE_CANARY: could not read the installed opencode version; composer detection stays unverified against last-good 1.19.4
+exit=0 elapsed=10s record=1.19.4

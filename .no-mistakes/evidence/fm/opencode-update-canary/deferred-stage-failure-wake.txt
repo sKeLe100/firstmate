@@ -1,0 +1,22 @@
+$ fm-startup-network.sh start --locked 1  (locked lab home, pre-PR-353 classifier, real opencode, no digest harvests)
+start exit=0
+wait exit=0
+completed off the startup path in 31s: GitHub authentication, dead-secondmate relaunch, secondmate convergence, pending handoff delivery, project clone refresh with its drift reporting, inactive terminal-outcome reconciliation, and the OpenCode composer canary.
+fatal: not a git repository (or any parent up to mount point /)
+Stopping at filesystem boundary (GIT_DISCOVERY_ACROSS_FILESYSTEM not set).
+fatal: not a git repository (or any parent up to mount point /)
+Stopping at filesystem boundary (GIT_DISCOVERY_ACROSS_FILESYSTEM not set).
+OPENCODE_CANARY: opencode 1.19.5 composer detection failed (live composer matrix: opencode (1.19.5): a proven-idle composer read cursorless as unknown, expected empty; away-mode delivery to this pane would defer forever); last-good stays 1.19.4 - idle-lane exit and park may refuse OpenCode lanes
+These ran AFTER the sections above were composed, so re-read any record a line here names.
+TIMINGS - where the deferred network checks spent their time (ms):
+  phase       gh-auth                                    start=+844     elapsed=373
+  phase       secondmate-liveness                        start=+1258    elapsed=18
+  phase       secondmate-sync                            start=+1294    elapsed=56
+  phase       handoff-delivery                           start=+1366    elapsed=3
+  phase       upstream-autosync                          start=+1379    elapsed=2
+  phase       fleet-sync                                 start=+1249    elapsed=2041
+  stage       network-checks probe_sweeps                start=+117     elapsed=31089
+  slowest: stage network-checks probe_sweeps 31089ms, phase fleet-sync 2041ms, phase gh-auth 373ms
+--- wake queue
+1796074236	1	check	startup-network	check: startup-network: deferred startup network checks finished (done); read them with /tmp/fm-old.ELprZb/bin/fm-startup-network.sh report
+--- record: 1.19.4

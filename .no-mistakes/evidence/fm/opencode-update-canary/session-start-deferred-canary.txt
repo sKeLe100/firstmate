@@ -1,0 +1,43 @@
+$ bin/fm-session-start.sh  (disposable locked lab home, record 1.19.4; returned in 21s)
+NETWORK CHECKS
+================================================================================
+IN PROGRESS - the deferred network checks have not finished yet.
+NOT yet confirmed: GitHub authentication, dead-secondmate relaunch, secondmate convergence, pending handoff delivery, project clone refresh with its drift reporting, inactive terminal-outcome reconciliation, and the OpenCode composer canary.
+Started 10s ago, bounded at 120s.
+Only a FAILED or otherwise actionable result arrives as a `check: startup-network` wake; a clean success stays silent.
+The durable result is readable on demand with {run-worktree}/bin/fm-startup-network.sh report; until it finishes, treat none of it as confirmed.
+
+================================================================================
+
+$ fm-startup-network.sh wait 150
+exit=0
+
+$ fm-startup-network.sh report
+completed off the startup path in 52s: GitHub authentication, dead-secondmate relaunch, secondmate convergence, pending handoff delivery, project clone refresh with its drift reporting, inactive terminal-outcome reconciliation, and the OpenCode composer canary.
+BOOTSTRAP_INFO: OPENCODE_CANARY: opencode 1.19.5 composer detection passed (live composer matrix); recorded as last-good (was 1.19.4)
+These ran AFTER the sections above were composed, so re-read any record a line here names.
+TIMINGS - where the deferred network checks spent their time (ms):
+  phase       gh-auth                                    start=+2768    elapsed=777
+  phase       secondmate-liveness                        start=+3611    elapsed=44
+  phase       secondmate-sync                            start=+3700    elapsed=175
+  phase       handoff-delivery                           start=+3924    elapsed=9
+  phase       upstream-autosync                          start=+4003    elapsed=7
+  phase       fleet-sync                                 start=+3590    elapsed=3171
+  stage       network-checks probe_sweeps                start=+397     elapsed=51587
+  slowest: stage network-checks probe_sweeps 51587ms, phase fleet-sync 3171ms, phase gh-auth 777ms
+
+--- status
+state=done
+pid=4186834
+started=1796073939
+finished=1796073991
+rc=0
+locked=1
+phases=probe,sweeps
+generation=1796073939.4184305.4174127
+lock_pid=3905990
+report_published=1
+--- record: 1.19.5
+--- wake queue
+--- timings
+v1	stage	network-checks	397	51587	probe_sweeps
