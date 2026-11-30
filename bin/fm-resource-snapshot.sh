@@ -49,10 +49,12 @@
 #                  provider's refreshedAt, else the document's generatedAt);
 #                  no projection is ever rendered as a fact. The six spend
 #                  fields are empty on every provider-window row.
-#                  quota-axi is read with --full so each Claude lane carries its
+#                  quota-axi is read with --full for each Claude row's
 #                  accountLocator config-dir path; lane and account are
 #                  attributed by that path, never by the provider array order
-#                  (which is not the configured profile order).
+#                  (which is not the configured profile order). A row without
+#                  a locator takes the sole configured profile; with zero or
+#                  several it is lane claude:unknown, account "-".
 #                  One `lane: google-api` row summarises the paid Google Gemini
 #                  ledger at <data>/tools/gemini-spend.tsv, appended by the
 #                  private caller tools/gemini-ask.py (columns epoch, time_et,
