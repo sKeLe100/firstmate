@@ -1,0 +1,49 @@
+ssnudge.log:ok - run wrapper: startup runs the full digest and never also nudges
+ssnudge.log:ok - run wrapper: clear and compact re-emit the digest without repeating startup sweeps
+ssnudge.log:ok - run wrapper forwards only stale-cache rebuild sources to immutable-baseline instruction refresh
+ssnudge.log:ok - run wrapper refreshes a compact even when startup completion is unproven
+ssnudge.log:ok - run wrapper: clear falls back to full startup when completion is unproven
+ssnudge.log:ok - run wrapper: clear accepts completion only from the current harness
+ssnudge.log:ok - run wrapper: resume delegates to the nudge instead of re-running the digest
+ssnudge.log:ok - run wrapper: the hook payload's source field drives routing with no explicit argument
+ssnudge.log:ok - run wrapper: an unrecognized or absent source takes the helm rather than skipping it
+ssnudge.log:ok - run wrapper: a repeated startup for the same completed conversation is silent, and only for the live owner
+ssnudge.log:ok - run wrapper: a new conversation under the same live session gets the full digest once and is then silent
+ssnudge.log:ok - run wrapper: ordinary ineligible opens stay silent-zero and Pi preflight gets an explicit silent stand-down
+ssnudge.log:ok - run wrapper: a fresh primary checkout gets its missing state dir created, a linked worktree still does not
+ssnudge.log:ok - run wrapper: a fresh primary that cannot create its state dir says so on stderr, then stands down
+ssnudge.log:ok - run wrapper: a session start that cannot take the lock still opens the session and says so
+ssnudge.log:ok - run wrapper: the wall-clock cap ends a stalled nested digest and says so
+ssnudge.log:ok - run wrapper: a group SIGKILL of the caller ends the session start and its digest
+ssnudge.log:ok - run wrapper: the recursion guard does not reach descendants
+ssnudge.log:ok - run wrapper: an unexpected child death is reported and stays a failure for Pi
+ssnudge.log:ok - run wrapper: a cap that cannot be set up refuses with STARTUP FAILED instead of running uncapped
+ssnudge.log:ok - run wrapper: the perl-less cap branch ends a stalled digest and says so
+ssnudge.log:ok - run wrapper: the cap honors the digest budget below the hook timeout
+nm-testrun.log:ok - fm_run_timed cancellation reaches nested bounded commands
+nm-testrun.log:ok - fm_run_timed reaps and restores caller state under set -e
+nm-testrun.log:ok - fm_timed_out accepts 124 and 137 and nothing else
+not ok - tests/fm-watch-triage-waits.test.sh exceeded the per-script bound of 1500s and was terminated
+FM_TEST_END 2026-12-01T18:26:30Z tests/fm-watch-triage-waits.test.sh exit=124 duration_ms=1500648 gate_skip=false
+not ok - restart result directory never appeared
+FM_TEST_END 2026-12-01T19:03:07Z tests/fm-secondmate-restart.test.sh exit=1 duration_ms=143902 gate_skip=false
+ok - run wrapper: resume delegates to the nudge instead of re-running the digest
+ok - run wrapper: the hook payload's source field drives routing with no explicit argument
+ok - run wrapper: an unrecognized or absent source takes the helm rather than skipping it
+ok - run wrapper: a repeated startup for the same completed conversation is silent, and only for the live owner
+ok - run wrapper: a new conversation under the same live session gets the full digest once and is then silent
+ok - run wrapper: ordinary ineligible opens stay silent-zero and Pi preflight gets an explicit silent stand-down
+ok - run wrapper: a fresh primary checkout gets its missing state dir created, a linked worktree still does not
+ok - run wrapper: a fresh primary that cannot create its state dir says so on stderr, then stands down
+ok - run wrapper: a session start that cannot take the lock still opens the session and says so
+ok - run wrapper: the wall-clock cap ends a stalled nested digest and says so
+ok - run wrapper: a group SIGKILL of the caller ends the session start and its digest
+ok - run wrapper: the recursion guard does not reach descendants
+ok - run wrapper: an unexpected child death is reported and stays a failure for Pi
+ok - run wrapper: a cap that cannot be set up refuses with STARTUP FAILED instead of running uncapped
+ok - run wrapper: the perl-less cap branch ends a stalled digest and says so
+ok - run wrapper: the cap honors the digest budget below the hook timeout
+ok - Pi distinguishes header-proven restored CLI sessions from named create-if-missing startups
+ok - Pi provider preflight owns one generation-bound startup prerequisite with deterministic fallback, replacement, cancellation, timeout, and truncation
+ok - Pi reload shutdown releases its exit listener and stale startup generation
+ok - Pi retains a bounded digest prefix and loudly marks oversized preflight delivery

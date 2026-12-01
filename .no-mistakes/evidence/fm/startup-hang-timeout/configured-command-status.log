@@ -1,0 +1,24 @@
+Configured command: bin/fm-test-run.sh --changed --exclude-family real-herdr-gated --exclude-quarantined --pc02-if-idle
+Selection: 221 scripts (deps of the changed bin/fm-timeout-lib.sh and bin/fm-sessionstart-run.sh).
+Run 1 (this turn): hosted runner, auto jobs=4, started 12:54:48, cut by an external 4500s bound at 14:09:49.
+  Completed before the cut: 113 scripts, 111 pass, 2 fail:
+    FM_TEST_END 2026-12-01T18:26:30Z tests/fm-watch-triage-waits.test.sh exit=124 duration_ms=1500648  (hit the runner's own 1500s per-script bound)
+    FM_TEST_END 2026-12-01T19:03:07Z tests/fm-secondmate-restart.test.sh exit=1 duration_ms=143902   (not ok - restart result directory never appeared)
+  Not started before the cut: 107 scripts.
+
+Isolated rerun of the secondmate failure on head:
+  $ tests/fm-secondmate-restart.test.sh   -> exit=0, 24 ok, 0 not ok (119s)
+
+tests/fm-watch-triage-waits.test.sh is the documented longest suite (hint 1196801 ms in docs/fm-test-portable-shards.md);
+it neither sources bin/fm-timeout-lib.sh nor calls fm-sessionstart-run.sh, so the change under validation does not reach it.
+
+Change-local suites, run directly:
+  tests/fm-timeout-lib.test.sh        -> exit=0 (all cases ok)
+  tests/fm-sessionstart-nudge.test.sh -> exit=0 (all cases ok, including every run-wrapper cap case)
+
+Additional targeted reruns on head:
+  tests/fm-gotmp.test.sh                      exit=0 (9s)
+  tests/fm-test-lib-watchdog-reap.test.sh      exit=0 (16s)
+  tests/fm-claude-stop-autostow.test.sh        exit=0 (14s)
+  tests/fm-pi-windows-shell-invocation.test.sh exit=0 (1s)
+  tests/fm-session-start.test.sh               still progressing at a 300s local cap, 68 ok, 0 not ok (long suite, no failure seen)

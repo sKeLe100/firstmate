@@ -1,0 +1,75 @@
+
+### SCENARIO 1: a stalled nested digest is capped at the real 150s, reported, and reaped
+exit=0 elapsed=150s
+--- hook output ---
+DIGEST START pid=3355648
+Terminated                 "$SCRIPT_DIR/fm-session-start.sh" --source "$SOURCE"
+STARTUP CAPPED - the session-open hook hit its 150s wall-clock cap; the session opened anyway. Run bin/fm-session-start.sh to finish taking the helm.
+--- end ---
+DIGEST_REAPED pid=3355689
+
+### SCENARIO 2: a group SIGKILL of the hook caller ends the session start and its digest
+digest running pid=3439200; SIGKILL the hook's whole process group -3439110
+DIGEST_REAPED_AFTER_GROUP_KILL pid=3439200
+NO_ORPHAN_SESSION_START for /var/tmp/nm-daemon-tmp/nm-live-cap.s19QXm/live-groupkill
+
+### SCENARIO 3: an unexpected bounded-child death is reported with its status, exit 0
+exit=0
+--- hook output ---
+DIGEST DIED
+--- end ---
+pi-prerequisite exit=0
+--- hook output ---
+DIGEST DIED
+--- end ---
+
+### SCENARIO 4: a real digest on a fresh primary still opens normally with no cap notice
+exit=0 elapsed=6s
+--- hook output (first 20 lines) ---
+
+================================================================================
+SESSION START - /var/tmp/nm-daemon-tmp/nm-live-cap.s19QXm/live-normal
+================================================================================
+
+LOCK
+--------------------------------------------------------------------------------
+lock acquired: harness pid 1721177
+
+HOME ROLE
+--------------------------------------------------------------------------------
+fm-role: user (default)
+
+BOOTSTRAP
+--------------------------------------------------------------------------------
+MISSING: treehouse (install: curl -fsSL https://kunchenguid.github.io/treehouse/install.sh | sh)
+MISSING: no-mistakes (install: curl -fsSL https://raw.githubusercontent.com/kunchenguid/no-mistakes/main/docs/install.sh | sh)
+MISSING: gh-axi (install: npm install -g gh-axi && gh-axi setup hooks)
+MISSING: chrome-devtools-axi (install: npm install -g chrome-devtools-axi && chrome-devtools-axi setup hooks)
+MISSING: tasks-axi (install: npm install -g tasks-axi)
+--- end ---
+NO_CAP_NOTICE
+
+### SCENARIO 5: a digest budget above the hook timeout is clamped and never preempts the banner
+exit=0
+--- hook output ---
+child sees FM_SESSION_START_TIMEOUT=165
+--- end ---
+
+### SCENARIO 6: a cap that cannot be set up refuses with STARTUP FAILED (status 125) and never runs the digest
+exit=0
+--- hook output ---
+STARTUP FAILED - the session-open hook could not set up its wall-clock cap (status 125), so it did not run. Check that TMPDIR is writable, then run bin/fm-session-start.sh to finish taking the helm.
+--- end ---
+
+### SCENARIO 7: TERM to a bounded call reaches the bound nested inside it
+nested pid=3446991; TERM to the bounded caller's process group -3446937
+NESTED_ENDED_WITH_CALLER
+
+WORKDIR=/var/tmp/nm-daemon-tmp/nm-live-cap.s19QXm
+
+NOTE on SCENARIO 3 above: a digest that itself exits 1 is deliberately swallowed by the
+run wrapper's existing `"$SCRIPT_DIR/fm-session-start.sh" --source "$SOURCE" || true`,
+so the session still opens and no failure line is due. That case is not the cap's
+"unexpected death" path. The real unexpected-death path is the bounded child dying by
+signal; see startup-cap-unexpected-death.log (status 137 reported, exit 0, 137 kept
+under --pi-prerequisite).

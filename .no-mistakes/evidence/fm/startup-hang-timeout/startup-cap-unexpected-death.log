@@ -1,0 +1,6 @@
+### bounded child SIGKILLed mid-startup (unexpected status, not the cap)
+STARTUP FAILED - the session-open hook ended with status 137 before finishing. Run bin/fm-session-start.sh to finish taking the helm.
+exit=0
+### same run under --pi-prerequisite
+STARTUP FAILED - the session-open hook ended with status 137 before finishing. Run bin/fm-session-start.sh to finish taking the helm.
+exit=137
