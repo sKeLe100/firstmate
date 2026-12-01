@@ -1439,6 +1439,40 @@ An offloaded run places its runner `TMPDIR` inside the per-run PC02 mirror, so i
 [`bin/fm-pc02-hygiene.sh`](../bin/fm-pc02-hygiene.sh) exposes those readings plus the stale-root and old-process inventory as a cheap read-only report for firstmate's heartbeat host check: `MemAvailable`, `/tmp` and disk use, the count and size of stale test roots with the first 50 counted paths named (`stale_test_root=`), and test processes older than the idle bound. The capacity readings are the pre-claim floors; the stale-root and old-process counts gate only this report, not the offload's slot claim. It never kills a process or removes a test root, and exits 1 with a named `pressure=` list when a bound is crossed; [docs/pc02-outage-runbook.md](pc02-outage-runbook.md) owns the manual reclamation sequence.
 [`bin/fm-pc02-hygiene-lib.sh`](../bin/fm-pc02-hygiene-lib.sh) owns the readings, floor and stale-root rules, and the offload's header lists every override; `tests/fm-pc02-test-offload.test.sh` and `tests/fm-pc02-hygiene.test.sh` pin them without contacting PC02.
 
+## Validation host routing (config/validation-hosts)
+
+The optional local, gitignored `config/validation-hosts` file lets this home spread no-mistakes validation runs across two daemons: the primary daemon on this host and a second daemon on another SSH-reachable host.
+Without the file only the primary daemon is used and behavior is unchanged.
+The file is a `key=value` file; the primary block names this host and the overflow block names the second daemon:
+
+```text
+primary_name=pc01
+primary_ssh=                       # empty or "-" means this host
+primary_nm_home=/home/sean/.no-mistakes
+primary_max=4
+overflow_name=pc02
+overflow_ssh=pc02
+overflow_nm_home=/home/sean_/fm-validation/nm-home
+overflow_max=4
+overflow_mirror_root=/mnt/e/fm-validation/clones
+```
+
+`<phase>_max` is that host's no-mistakes `max_concurrent_runs`; run selection never reads it from the daemon, so a host whose configured count disagrees with its daemon can be overfilled.
+[`bin/fm-nm-host.sh`](../bin/fm-nm-host.sh) owns the routing:
+`status` prints `health`, active non-terminal runs, `max` and free slots per host;
+`select` prints the first healthy host with a free slot, primary first, and exits non-zero when every host is full;
+`exec` runs a no-mistakes command on the chosen host; and
+`sync` fast-forwards the current branch from origin after a remote run pushed fixes.
+A run parked at an approval gate counts as active and keeps its slot, matching the daemon.
+An unreadable health or slot reading counts as no free slot, so a probe blip can never overfill a host.
+
+The host choice is sticky per task worktree: the first `exec` records the host in that worktree's own git directory, so later `status`, `respond` and `sync` calls keep talking to the same daemon even when slot counts change.
+`--host` forces one host for a single invocation, and `reset` clears the record.
+For the overflow host, `exec` mirrors the project from its `origin` into `overflow_mirror_root/<project>` on a first use, initializes its no-mistakes gate there, pushes the current commit, and runs the command in a per-branch worktree beside the mirror root.
+The no-mistakes CLI, daemon socket, gate and run worktrees therefore all stay on the host that runs the validation; the two machines never share a filesystem.
+The mirrored clone, run worktrees and test evidence should live on that host's largest external drive that already holds project files, while the daemon root, its unix socket and its state database stay on a POSIX filesystem because WSL drvfs does not support `AF_UNIX` sockets.
+Workers route a validation by invoking `bin/fm-nm-host.sh exec -- <no-mistakes args>` in place of `no-mistakes`; `config/brief-include.md` can carry that standing instruction for a home.
+
 ## Captain Preferences (data/captain.md / data/captain-shared.md)
 
 Domain-local preferences for one captain's fleet live locally in each home's `data/captain.md`; it is gitignored. In a full startup its `## STANDING ORDERS` blocks print whole ahead of FLEET STATE, and the remainder prints in the context digest after `data/projects.md` and optional `data/secondmates.md`.
