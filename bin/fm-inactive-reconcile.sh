@@ -302,6 +302,21 @@ status_line_span() { # <status-file> <line>
   printf '%s\t%s\n' "$start" "$after"
 }
 
+# A line whose presentation can retire an inactive outcome is the outcome's own
+# terminal line. The reconciler's last status line is not always terminal: a
+# persistent child may append routine prose after its outcome, and a signal
+# annotation or a later captain-facing backstop event then proves nothing about
+# the earlier outcome line.
+status_line_is_terminal_outcome() { # <line>
+  local verb
+  status_is_paused "$1" && return 0
+  verb=$(status_line_verb "$1")
+  case "$verb" in
+    done|failed) return 0 ;;
+  esac
+  return 1
+}
+
 # A terminal outcome the silent-ledger fallback must not present twice is proven
 # presented only by evidence that the terminal line itself reached the captain:
 # the drain's outcome backstop recorded printing that exact event, or a signal
@@ -311,6 +326,7 @@ status_line_span() { # <status-file> <line>
 # queued signal row annotates only the lines past it.
 signal_path_presents_terminal() { # <task> <terminal-line>
   local task=$1 line=$2 queued path cursor start after span backstop
+  status_line_is_terminal_outcome "$line" || return 1
   path="$STATE/$task.status"
   span=$(status_line_span "$path" "$line") || return 1
   start=${span%%$'\t'*}

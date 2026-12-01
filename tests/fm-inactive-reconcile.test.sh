@@ -1616,12 +1616,40 @@ test_cursor_passed_queued_signal_does_not_suppress_inactive_outcome() {
   pass "a queued signal row that cannot carry the terminal line does not suppress the inactive-outcome wake"
 }
 
+# The reconciler's last status line is not always the outcome line: a persistent
+# child can append routine prose after its terminal outcome. Absorbing on the
+# prose line's presentation retires the receipt while the outcome line was never
+# printed, so a non-terminal last line must still queue the inactive outcome.
+test_non_terminal_last_line_does_not_absorb_terminal_outcome() {
+  make_world prose-after-outcome
+  write_child "$MAIN" child "$(printf 'note: summary of work\ndone: PR https://example.test/owner/repo/pull/1 checks green')"
+  saturate_outcome_backstop "$MAIN"
+  printf '%s\t1\tcheck\tother\tcheck: unrelated\n' "$(date +%s)" >> "$MAIN/state/.wake-queue"
+  printf '1\n' > "$MAIN/state/.wake-queue.seq"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain.out" 2> "$WORLD/drain.err"
+  ! grep -F 'child done:' "$WORLD/drain.out" >/dev/null \
+    || fail "fixture: the drain printed the child's terminal line: $(cat "$WORLD/drain.out")"
+  printf 'note: cleanup finished\n' >> "$MAIN/state/child.status"
+  age "$MAIN/state/child.status"
+  printf '%s\t2\tsignal\tchild.status\tsignal:%s/state/child.status\n' \
+    "$(date +%s)" "$MAIN" >> "$MAIN/state/.wake-queue"
+  printf '2\n' > "$MAIN/state/.wake-queue.seq"
+  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 1 ] \
+    || fail "a non-terminal last status line absorbed a terminal outcome it never proved presented"
+  [ "$(outcome_count "$MAIN" pending)" = 1 ] \
+    || fail "a non-terminal last status line left no receipt for the captain"
+  pass "a non-terminal last status line does not absorb an unpresented terminal outcome"
+}
+
 test_main_direct_terminal_presentation_receipt
 test_queued_signal_presentation_suppresses_inactive_outcome_wake
 test_rewritten_status_file_resets_presented_line
 test_presented_signal_line_suppresses_inactive_outcome_wake
 test_cursor_advance_alone_does_not_suppress_inactive_outcome
 test_cursor_passed_queued_signal_does_not_suppress_inactive_outcome
+test_non_terminal_last_line_does_not_absorb_terminal_outcome
 test_busy_agent_withholds_terminal_outcome
 test_relaunched_idle_agent_withholds_terminal_outcome
 test_idle_finished_agent_keeps_terminal_outcome
