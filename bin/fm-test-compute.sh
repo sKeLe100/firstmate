@@ -51,9 +51,16 @@
 # private repositories and other projects use the existing local path, never a
 # public relay or mirror. No paid runner label or quota purchase is requested.
 #
-# A clean committed HEAD travels as a git bundle over the dispatch inputs,
-# without publishing a GitHub ref. The payload is capped at 60000 bytes (below
-# GitHub's 65535-character input limit); dirty/large/unsupported snapshots fall
+# A clean committed HEAD travels as a git bundle over the dispatch inputs. The
+# payload is capped at 60000 bytes (below GitHub's 65535-character input limit).
+# A snapshot over that cap is copied directly into the PC02 user home that the
+# fm-pc02 self-hosted runner runs under and dispatched to that runner, which
+# restores from the local bundle; nothing is published to the source repository.
+# The router removes the copy after the run and reports on stderr a copy it
+# could not remove. An unavailable PC02 runner or a failed copy falls back to
+# local admission, and the local fallback keeps the existing PC02 then PC01
+# order. An oversized snapshot never uses a GitHub-hosted or GitLab runner,
+# because neither can read the PC02 copy. Dirty and unsupported snapshots fall
 # back before dispatch. The bundle requires the locally known origin/main base
 # to be fetchable from the source repository. The workflow must first land on
 # the source default branch; before that, dispatch automatically falls back.
@@ -62,7 +69,8 @@
 # empty repository with the public CI template on firstmate-compute. An existing
 # project must have that dedicated branch installed; other branches are preserved.
 # It never creates projects
-# or accounts. Pipeline variables carry the same bounded public-source snapshot.
+# or accounts. Pipeline variables carry the same bounded public-source snapshot,
+# so an oversized snapshot never enters this tier.
 # No token is read, printed or saved by this script; glab owns authentication.
 #
 # Three scripts depend on local host facilities that the hosted runners do not
@@ -97,6 +105,9 @@
 #   FM_TEST_COMPUTE_RUN_SECS    execution/monitor bound (default 10800)
 #   FM_TEST_COMPUTE_POLL_SECS   foreground poll cadence (default 10)
 #   FM_TEST_COMPUTE_API_SECS    per API request bound (default 30)
+#   FM_PC02_OFFLOAD_HOST        ssh target for an oversized snapshot's direct
+#                              copy to the PC02 runner (default: pc02)
+#   FM_PC02_OFFLOAD_SYNC_TIMEOUT_SECS bound for that direct copy (default: 180)
 #   FM_TEST_COMPUTE_GITLAB_PROJECT existing dedicated GitLab project
 #                              (default sean.morden1993/firstmate-ci)
 #   FM_TEST_COMPUTE_RUNNER_LABEL the workflow's resolved runs-on label, set by
@@ -200,14 +211,20 @@ fi
 if [ "$mode" = restore ]; then
   [ "$#" = 1 ] || error 'restore requires a payload file'
   python3 - "$1" <<'PY'
-import base64, json, pathlib, subprocess, sys
+import base64, json, os, pathlib, subprocess, sys
 p=json.load(open(sys.argv[1]))
 assert p['version']==1 and len(p['sha'])==40 and len(p['base'])==40
 bundle=pathlib.Path(sys.argv[1]).with_suffix('.bundle')
-bundle.write_bytes(base64.b64decode(p['bundle'], validate=True))
-if p['bundle']:
+bundle.write_bytes(base64.b64decode(p.get('bundle',''), validate=True))
+if p.get('bundle'):
     subprocess.run(['git','bundle','verify',str(bundle)],check=True)
     subprocess.run(['git','fetch',str(bundle),'HEAD'],check=True)
+elif p.get('transfer'):
+    path=p['transfer']
+    expected=os.path.join(os.path.expanduser('~'),'.fm-test-compute-transfer')
+    assert os.path.dirname(path)==expected and path.endswith('.bundle'), 'invalid transfer path'
+    subprocess.run(['git','bundle','verify',path],check=True)
+    subprocess.run(['git','fetch',path,'HEAD'],check=True)
 subprocess.run(['git','checkout','--detach',p['sha']],check=True)
 assert subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()==p['sha']
 subprocess.run(['git','update-ref','refs/remotes/origin/main',p['base']],check=True)
@@ -271,8 +288,23 @@ for name in QUEUE RUN POLL API; do
   case "$value" in ''|*[!0-9]*|0) error "FM_TEST_COMPUTE_${name}_SECS must be a positive integer" ;; esac
   printf -v "$name" '%s' "$value"
 done
+# An oversized snapshot is copied directly to the PC02 runner host, and that
+# copy is removed on every exit path, including the exec into local admission
+# where an EXIT trap never runs.
+transfer_host=${FM_PC02_OFFLOAD_HOST:-pc02}
+transfer_sync=${FM_PC02_OFFLOAD_SYNC_TIMEOUT_SECS:-180}
+case "$transfer_sync" in ''|*[!0-9]*|0) error 'FM_PC02_OFFLOAD_SYNC_TIMEOUT_SECS must be a positive integer' ;; esac
+transfer_path=
+drop_transfer() {
+  [ -n "$transfer_path" ] || return 0
+  timeout "$API" ssh -o BatchMode=yes -o ConnectTimeout=15 "$transfer_host" \
+    "rm -f $(printf '%q' "$transfer_path")" > /dev/null 2>&1 \
+    || echo "fm-test-compute: could not remove the snapshot copy $transfer_host:$transfer_path" >&2
+  transfer_path=
+}
 local_run() {
   echo "fm-test-compute: $1; falling back to local admission" >&2
+  drop_transfer
   if [ -n "${work:-}" ]; then rm -rf "$work"; fi
   if [ "$mode" = test ]; then exec "$SELF_DIR/fm-pc02-test-offload.sh" "${ARGS[@]}"; fi
   exec "$SELF_DIR/fm-pc02-test-offload.sh" --lint-partitions
@@ -333,7 +365,7 @@ cancel() {
   fi
 }
 # shellcheck disable=SC2329 # Invoked by EXIT trap.
-cleanup() { if [ "$finished" = 0 ]; then cancel || true; fi; rm -rf "$work"; }
+cleanup() { if [ "$finished" = 0 ]; then cancel || true; fi; drop_transfer; rm -rf "$work"; }
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
@@ -396,13 +428,17 @@ p=dict(version=1,sha=sha,base=base,repo=repo,kind=mode,partitions=parts,bundle=b
 (w/'payload.json').write_text(json.dumps(p,separators=(',',':')))
 PY
 then local_run 'selection cannot be distributed without loss'; fi
-[ "$(wc -c < "$work/payload.json")" -lt 60000 ] || local_run 'snapshot exceeds dispatch input limit'
 if [ "$mode" = test ] && ! python3 -c 'import json,sys; raise SystemExit(not json.load(open(sys.argv[1]))["partitions"])' "$work/payload.json"; then
   local_run 'test selection has no hosted-capable partitions'
 fi
 metadata=$(api "/repos/$repo" --jq '[.private,.default_branch] | @tsv') || local_run 'source visibility unavailable'
 IFS=$'\t' read -r private default_branch <<< "$metadata"
 [ "$private" = false ] && [[ "$default_branch" =~ ^[A-Za-z0-9_./-]+$ ]] || local_run 'private or unverified source: hosted relay forbidden'
+# An oversized bundle cannot ride the dispatch input. It is transferred to the
+# PC02 runner host just before dispatch, once an idle self-hosted runner is
+# known, and that copy is removed after the run.
+over_cap=0
+[ "$(wc -c < "$work/payload.json")" -lt 60000 ] || over_cap=1
 runner_label=; saturated=0
 # Each dispatch gets a fresh request id so discovery never finds a cancelled run.
 # The runner input is sent only when routing to self-hosted, so a hosted dispatch
@@ -647,12 +683,42 @@ PY
   [ "$result_rc" = 0 ] || return "$result_rc"
   [ "$state" = success ] || { indeterminate "GitLab pipeline $run_id finished $state without a failing receipt"; return; }
 }
-if repo_has_queued_runs && runner_label=$(idle_runner_label); then
+if [ "$over_cap" = 1 ]; then
+  command -v ssh >/dev/null 2>&1 || local_run 'snapshot exceeds dispatch input limit and ssh is unavailable'
+  runner_label=$(idle_runner_label) || local_run 'snapshot exceeds dispatch input limit and no idle PC02 runner is available'
+  # shellcheck disable=SC2016 # remote expansion: the PC02 shell resolves $HOME.
+  remote_home=$(timeout "$API" ssh -o BatchMode=yes -o ConnectTimeout=15 "$transfer_host" 'printf %s "$HOME"' 2>/dev/null) \
+    || local_run 'snapshot exceeds dispatch input limit and PC02 is unreachable'
+  remote_home=${remote_home%$'\r'}
+  case "$remote_home" in /*) ;; *) local_run 'snapshot exceeds dispatch input limit and PC02 reported no home directory' ;; esac
+  transfer_dir=$remote_home/.fm-test-compute-transfer
+  transfer_id=$(python3 -c 'import uuid; print(uuid.uuid4().hex)') || exit 1
+  transfer_path=$transfer_dir/$transfer_id.bundle
+  if ! timeout "$API" ssh -o BatchMode=yes -o ConnectTimeout=15 "$transfer_host" \
+      "mkdir -p $(printf '%q' "$transfer_dir") && chmod 700 $(printf '%q' "$transfer_dir")" > /dev/null 2>&1 \
+    || ! timeout "$transfer_sync" ssh -o BatchMode=yes -o ConnectTimeout=15 "$transfer_host" \
+      "cat > $(printf '%q' "$transfer_path") && test -s $(printf '%q' "$transfer_path")" < "$work/source.bundle" > /dev/null 2>&1; then
+    local_run 'snapshot exceeds dispatch input limit and the PC02 transfer failed'
+  fi
+  python3 - "$work" "$transfer_path" <<'PY'
+import json,pathlib,sys
+w=pathlib.Path(sys.argv[1]); p=json.load(open(w/'payload.json'))
+p['bundle']=''; p['transfer']=sys.argv[2]
+(w/'payload.json').write_text(json.dumps(p,separators=(',',':')))
+PY
+  [ "$(wc -c < "$work/payload.json")" -lt 60000 ] || local_run 'snapshot plan exceeds dispatch input limit'
+  echo "fm-test-compute: oversized snapshot transferred to $transfer_host; routing to self-hosted label $runner_label" >&2
+elif repo_has_queued_runs && runner_label=$(idle_runner_label); then
   echo "fm-test-compute: repository has queued runs; routing to idle self-hosted label $runner_label" >&2
 fi
 prepare_dispatch
 try_github
 rc=$?
+# A transferred snapshot can only run on the PC02 runner that holds its copy,
+# so a fallback there is local admission, never GitLab or a second hosted try.
+if [ "$rc" = 75 ] && [ "$over_cap" = 1 ]; then
+  local_run 'transferred snapshot needs the PC02 runner'
+fi
 # Only a confirmed saturation cancel reroutes; other 75s keep the tier order.
 if [ "$rc" = 75 ] && [ "$saturated" = 1 ] && [ -z "$runner_label" ] && runner_label=$(idle_runner_label); then
   run_id=; finished=0

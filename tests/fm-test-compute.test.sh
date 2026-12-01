@@ -225,9 +225,23 @@ print(json.dumps(dict(empty_repo=scenario in ('gitlab-bootstrap','gitlab-bootstr
 MOCK
 cat > "$TMP_ROOT/tools/ssh" <<'MOCK'
 #!/usr/bin/env bash
-printf '%s\n' "${PC02_SWITCH:-off}"
-exit "${PC02_SSH_RC:-0}"
+case " $* " in
+  *'printf %s "$HOME"'*) printf '%s\n' "${PC02_HOME:-/home/pc02}"; exit "${PC02_SSH_RC:-0}" ;;
+  *'mkdir -p '*) : ;;
+  *'cat > '*) cat >/dev/null; exit "${PC02_TRANSFER_RC:-0}" ;;
+  *'rm -f '*) printf '%s\n' "$*" >> "${TEST_COMPUTE_DATA}/transfer-rm"; exit "${PC02_RM_RC:-0}" ;;
+  *) printf '%s\n' "${PC02_SWITCH:-off}"; exit "${PC02_SSH_RC:-0}" ;;
+esac
 MOCK
+real_git=$(command -v git)
+cat > "$TMP_ROOT/tools/git" <<GIT
+#!/usr/bin/env bash
+if [ "\${1:-}" = push ]; then
+  printf '%s\n' "\$*" >> "\${TEST_COMPUTE_DATA}/git-push"
+  exit 1
+fi
+exec "$real_git" "\$@"
+GIT
 chmod +x "$TMP_ROOT/tools/"*
 export PATH="$TMP_ROOT/tools:$PATH" FM_TEST_COMPUTE_QUEUE_SECS=1 FM_TEST_COMPUTE_POLL_SECS=1 FM_TEST_COMPUTE_API_SECS=3
 export FM_TEST_COMPUTE_DISABLE=0 CI=true GITHUB_ACTIONS=false GITLAB_CI=false
@@ -650,6 +664,38 @@ git -C "$fixture" checkout -q --detach "$base"
 [ "$(git -C "$fixture" rev-parse HEAD)" = "$sha" ] || fail 'bundle restore changed commit identity'
 [ -f "$fixture/tests/sample.test.sh" ] || fail 'bundle did not restore committed file'
 pass 'unpushed git bundle restores the exact committed head'
+# A transferred snapshot carries no bundle and restores from its PC02 copy.
+# Run it in a repo that does not already hold the commit, so ignoring the
+# transfer field would fail instead of passing on a local object.
+transfer_target="$TMP_ROOT/transfer-target"
+git init -q "$transfer_target"
+git -C "$transfer_target" fetch -q "$fixture" "refs/remotes/origin/main:refs/remotes/origin/main"
+git -C "$transfer_target" checkout -q --detach "$base"
+cp "$ROOT/bin/fm-test-compute.sh" "$transfer_target/bin/fm-test-compute.sh"
+if git -C "$transfer_target" cat-file -e "$sha" 2>/dev/null; then fail 'transfer restore oracle already held the commit'; fi
+transfer_home="$TMP_ROOT/home"
+mkdir -p "$transfer_home/.fm-test-compute-transfer"
+transfer_bundle="$transfer_home/.fm-test-compute-transfer/transfer.bundle"
+git -C "$fixture" bundle create "$transfer_bundle" HEAD "^$base"
+python3 - "$TMP_ROOT/transfer-payload.json" "$sha" "$base" "$transfer_bundle" <<'PY'
+import json,sys
+json.dump(dict(version=1,sha=sys.argv[2],base=sys.argv[3],repo='example/firstmate',kind='test',partitions={},bundle='',transfer=sys.argv[4]),open(sys.argv[1],'w'))
+PY
+HOME="$transfer_home" "$transfer_target/bin/fm-test-compute.sh" restore "$TMP_ROOT/transfer-payload.json" > "$TMP_ROOT/transfer-restore.log" 2>&1 || fail 'transfer copy restore failed'
+[ "$(git -C "$transfer_target" rev-parse HEAD)" = "$sha" ] || fail 'transfer copy restore changed commit identity'
+[ -f "$transfer_target/tests/sample.test.sh" ] || fail 'transfer copy did not restore committed file'
+pass 'a transferred snapshot restores from its PC02 copy into a repo that lacked the commit'
+python3 - "$TMP_ROOT/transfer-bad.json" "$sha" "$base" <<'PY'
+import json,sys
+json.dump(dict(version=1,sha=sys.argv[2],base=sys.argv[3],repo='example/firstmate',kind='test',partitions={},bundle='',transfer='/etc/passwd.bundle'),open(sys.argv[1],'w'))
+PY
+set +e
+HOME="$transfer_home" "$transfer_target/bin/fm-test-compute.sh" restore "$TMP_ROOT/transfer-bad.json" > "$TMP_ROOT/transfer-bad.log" 2>&1
+bad_rc=$?
+set -e
+[ "$bad_rc" -ne 0 ] || fail 'restore accepted a transfer path outside the PC02 transfer directory'
+grep -q 'invalid transfer path' "$TMP_ROOT/transfer-bad.log" || fail 'restore did not name the refused transfer path'
+pass 'restore refuses a transfer path outside the PC02 transfer directory'
 SUITE_RC=7 "$router" worker portable-parallel-1 "$TMP_ROOT/worker" "$TMP_ROOT/payload.json" > "$TMP_ROOT/worker.log" 2>&1 && fail 'worker hid test exit' || rc=$?
 expect_code 1 "$rc" 'failed worker returns failure'
 python3 - "$TMP_ROOT/worker/result.json" <<'PY'
@@ -870,16 +916,64 @@ assert_contains "$output" 'source is outside public Firstmate scope' 'outside-re
 pass 'repositories outside public Firstmate fall back locally before any hosted call'
 git -C "$fixture" remote set-url origin "$origin_original"
 
-rm -f "$TMP_ROOT/data/"*
 python3 -c 'import os,sys; sys.stdout.buffer.write(os.urandom(100000))' > "$fixture/tests/incompressible.bin"
 git -C "$fixture" add tests/incompressible.bin
 git -C "$fixture" -c user.name=Test -c user.email=test@example.invalid commit -qm 'add incompressible payload'
-set +e
-output=$("$router" test --changed --exclude-family real-herdr-gated 2>&1)
-result=$?
-set -e
+big_sha=$(git -C "$fixture" rev-parse HEAD)
+RUNNERS='fm-pc02:online:idle' run_route success
 expect_code 0 "$result" "$output"
-assert_contains "$output" 'snapshot exceeds dispatch input limit' 'oversized snapshot did not name its local fallback reason'
-[ ! -e "$TMP_ROOT/data/calls" ] || fail 'oversized snapshot contacted hosted services'
-pass 'oversized snapshots fall back locally before any hosted call'
+assert_contains "$output" 'result: success' 'an oversized snapshot did not reach the PC02 runner'
+assert_contains "$output" 'oversized snapshot transferred to pc02; routing to self-hosted label fm-pc02' 'an oversized snapshot did not name its transfer route'
+python3 - "$TMP_ROOT/data/request" "$big_sha" <<'PY'
+import json,re,sys
+inputs=json.load(open(sys.argv[1]))['inputs']
+snapshot=json.loads(inputs['snapshot'])
+assert snapshot['sha']==sys.argv[2], snapshot['sha']
+assert not snapshot.get('bundle'), 'a transferred snapshot still carried the bundle'
+path=snapshot.get('transfer','')
+assert re.fullmatch(r'/home/pc02/\.fm-test-compute-transfer/[0-9a-f]{32}\.bundle', path), path
+assert snapshot['partitions'], 'a large snapshot lost its partition plan'
+assert inputs.get('runner')=='fm-pc02', inputs.get('runner')
+PY
+[ -e "$TMP_ROOT/data/transfer-rm" ] || fail 'the PC02 copy was not removed after the run'
+[ ! -e "$TMP_ROOT/data/git-push" ] || fail 'an oversized snapshot pushed to the source repository'
+pass 'a snapshot over the input cap is copied to the PC02 runner and dispatched there'
+
+RUNNERS='fm-pc02:online:idle' run_route success lint
+expect_code 0 "$result" "$output"
+assert_contains "$output" 'result: success' 'an oversized lint snapshot did not reach the PC02 runner'
+[ -e "$TMP_ROOT/data/transfer-rm" ] || fail 'an oversized lint run kept its PC02 copy'
+pass 'an oversized lint snapshot uses the same PC02 copy path'
+
+RUNNERS='fm-pc02:online:idle' run_route failure
+expect_code 1 "$result" "$output"
+[[ "$output" != *'local:'* ]] || fail 'a failed transferred run fell back locally'
+[ -e "$TMP_ROOT/data/transfer-rm" ] || fail 'a failed transferred run kept its PC02 copy'
+pass 'a failed PC02-dispatched run still removes its copy'
+
+RUNNERS='fm-pc02:online:idle' PC02_TRANSFER_RC=1 run_route success
+expect_code 0 "$result" "$output"
+assert_contains "$output" 'snapshot exceeds dispatch input limit and the PC02 transfer failed' 'a failed PC02 copy did not name its fallback reason'
+assert_contains "$output" 'local:' 'a failed PC02 copy did not reach local admission'
+[ ! -e "$TMP_ROOT/data/request" ] || fail 'a failed PC02 copy dispatched hosted work'
+pass 'a snapshot whose PC02 copy fails falls back locally'
+
+RUNNERS='fm-pc02:online:idle' PC02_RM_RC=1 run_route success
+expect_code 0 "$result" "$output"
+assert_contains "$output" 'could not remove the snapshot copy pc02:/home/pc02/.fm-test-compute-transfer/' 'a failed copy removal was silent'
+pass 'a PC02 copy that cannot be removed is named without changing the result'
+
+RUNNERS='fm-pc02:online:busy' run_route success
+expect_code 0 "$result" "$output"
+assert_contains "$output" 'snapshot exceeds dispatch input limit and no idle PC02 runner is available' 'an oversized snapshot with no idle runner did not name its fallback reason'
+assert_contains "$output" 'local:' 'an oversized snapshot with no idle runner did not reach local admission'
+pass 'an oversized snapshot with no idle PC02 runner falls back locally'
+
+RUNNERS='fm-pc02:online:idle' run_route github-unavailable
+expect_code 0 "$result" "$output"
+assert_contains "$output" 'local:' 'a transferred snapshot whose PC02 dispatch was unavailable did not fall back'
+[[ "$output" != *'trying GitLab'* ]] || fail 'a transferred snapshot tried GitLab'
+[ ! -e "$TMP_ROOT/data/gitlab-payload" ] || fail 'a transferred snapshot reached GitLab'
+[ -e "$TMP_ROOT/data/transfer-rm" ] || fail 'an unavailable PC02 dispatch kept its copy'
+pass 'a transferred snapshot never falls through to a runner that cannot read its copy'
 echo '# all test-compute tests passed' 
