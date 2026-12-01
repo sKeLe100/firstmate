@@ -2039,7 +2039,6 @@ test_wedge_threshold_defers_to_an_executing_validation_run() {
     'fixing|validating (fixing)|fixing' \
     'queued-pending|run active (pending)|queued' \
     'queued-queued|run active (queued)|queued' \
-    'queued-bare|run active|queued' \
     'ci-running|ci running|ci'; do
     name=${spec%%|*}; rest=${spec#*|}; verdict="state: working · source: run-step · ${rest%%|*} · run: 01RUNLIVE"; step=${rest##*|}
     dir=$(wedge_threshold_fixture "live-$name" 'working: handed to validation' 0)
@@ -2115,20 +2114,21 @@ test_wedge_threshold_defers_to_an_executing_validation_run() {
     || fail "a replacement run inherited the previous run's recheck age: $(cat "$out")"
   [ "$(cat "$state/.validating-since-$key")" = 01RUNLIVE ] \
     || fail "a replacement run did not rebind the deferral chain"
-  pass "a running or fixing validation run is deferred on the long recheck cadence rather than wedge-escalated"
+  pass "an executing, queued or CI-monitoring validation run is deferred on the long recheck cadence rather than wedge-escalated"
 }
 
 # Every run state that does not prove a live named run keeps the unchanged
 # ladder even where the flag is armed: a parked gate, a failed/terminal run, a
-# coarse ledger row, a verdict naming no run, no run at all, and an unreadable
-# verdict. A queued/pending run and a green run awaiting merge are covered by the
-# deferring test above.
+# run record with no readable status, a coarse ledger row, a verdict naming no
+# run, no run at all, and an unreadable verdict. A queued/pending run and a green
+# run awaiting merge are covered by the deferring test above.
 test_wedge_threshold_escalates_when_no_run_is_executing() {
   local dir state fakebin out capture window key n spec name verdict
   window="test:fm-wedge"; key=$(watch_window_key "$window")
   for spec in \
     'parked|state: parked · source: run-step · parked at awaiting_approval: 2 finding(s) · run: 01RUNLIVE' \
     'failed|state: failed · source: run-step · run failed · run: 01RUNLIVE' \
+    'queue-unreadable|state: working · source: run-step · run active · run: 01RUNLIVE' \
     'coarse|state: working · source: run-step · validating (background run)' \
     'runless|state: working · source: run-step · validating (running)' \
     'absent|state: working · source: pane · busy' \
@@ -2151,7 +2151,7 @@ test_wedge_threshold_escalates_when_no_run_is_executing() {
     [ ! -e "$state/.validating-since-$key" ] \
       || fail "a $name run started a validating deferral chain"
   done
-  pass "parked, failed, coarse, runless, absent and unreadable runs keep the unchanged wedge ladder"
+  pass "parked, failed, empty-status, coarse, runless, absent and unreadable runs keep the unchanged wedge ladder"
 }
 
 # Absent config/wedge-defer-validating an executing run is no deferral at all:

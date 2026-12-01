@@ -1316,7 +1316,7 @@ The flag is home-local and is not inherited by secondmate homes.
 ## Validating-run deferral (config/wedge-defer-validating)
 
 The optional local, gitignored `config/wedge-defer-validating` presence flag opts this home into a default-off deferral in the watcher's wedge timer.
-With it present, a provably-working pane about to escalate is deferred to the `FM_PAUSE_RESURFACE_SECS` recheck cadence when its crew's attributed no-mistakes run is live for a named run: executing a round (`validating (running)` or `validating (fixing)`), admitted and queued behind the concurrency cap (`run active`, `run active (pending)`, `run active (queued)`), or monitoring CI (`ci running`), because the worker is correctly idle behind its own drive call in every case.
+With it present, a provably-working pane about to escalate is deferred to the `FM_PAUSE_RESURFACE_SECS` recheck cadence when its crew's attributed no-mistakes run is live for a named run: executing a round (`validating (running)` or `validating (fixing)`), admitted and queued behind the concurrency cap (`run active (pending)`, `run active (queued)`), or monitoring CI (`ci running`), because the worker is correctly idle behind its own drive call in every case.
 It also defers a terminal pane whose run finished green and is only awaiting the PR merge or close (`checks green: PR ready for review`), so a finished lane waiting on the captain to land its PR is a bounded wait rather than a suspected wedge.
 The recheck names that run instead of reporting a suspected wedge, the escalation count does not rise, and a run that is parked, failed or cancelled, coarse, absent or unreadable keeps the ladder.
 The away-mode daemon has no such deferral of its own.

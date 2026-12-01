@@ -2886,7 +2886,7 @@ crew_gate_awaits_human_decision() {  # <id> [state-line] -> <run-id> on stdout
 # Only a whole component bin/fm-crew-state.sh mints for an id-addressed run step
 # counts, together with its whole `run: <id>` component: the executing
 # `validating (running)` / `validating (fixing)` steps, the admitted-but-queued
-# `run active`, `run active (pending)` and `run active (queued)` shapes, and the
+# `run active (pending)` and `run active (queued)` shapes, and the
 # CI-monitoring `ci running` step. A parked, failed/cancelled/terminal, coarse
 # `validating (background run)`, runless or unreadable verdict is not this
 # evidence, because none of them proves a live run for a named id. A terminal
@@ -2910,7 +2910,6 @@ crew_run_is_validating() {  # <id> -> "<run-id> <step>" on stdout
     case "$part" in
       'validating (running)') step=running ;;
       'validating (fixing)') step=fixing ;;
-      'run active') step=queued ;;
       'run active (pending)') step=queued ;;
       'run active (queued)') step=queued ;;
       'ci running') step=ci ;;
@@ -2939,7 +2938,7 @@ crew_run_awaits_merge() {  # <id> -> <run-id> on stdout
   line=$("$FM_CREW_STATE_BIN" "$id" 2>/dev/null) || true
   case "$line" in state:*) ;; *) return 1 ;; esac
   state=${line#state: }; state=${state%% *}
-  case "$state" in working|done) ;; *) return 1 ;; esac
+  [ "$state" = done ] || return 1
   src=${line#*source: }; src=${src%% *}
   [ "$src" = run-step ] || return 1
   rest="$line · "
