@@ -572,8 +572,11 @@ case "$endpoint" in
     page=${endpoint##*page=}
     if [ -f "$log_dir/tea-files-page$page.json" ]; then
       cat "$log_dir/tea-files-page$page.json"
-    else
+    elif [ "$page" = 1 ]; then
       printf '[]\n'
+    else
+      # Forgejo 17.0.2 answers a page past the end with a literal null.
+      printf 'null\n'
     fi
     ;;
   */status|*/status\?*)
@@ -5986,6 +5989,7 @@ test_forgejo_gitignored_paths() {
   rm "$case_dir/tea-files-page2.json" "$case_dir/tea-files-page3.json"
   printf '[{"filename":"data/old.md","status":"deleted"}]\n' > "$case_dir/tea-files-page1.json"
   expect_gitignore_run "$case_dir" "$FJ_URL" 0 ''
+  assert_grep 'files?limit=50&page=2' "$case_dir/tea.log" "gitignore-forgejo: never read past page 1"
   pass "fm-pr-merge applies the gitignored-path guard to every Forgejo file page"
 }
 
