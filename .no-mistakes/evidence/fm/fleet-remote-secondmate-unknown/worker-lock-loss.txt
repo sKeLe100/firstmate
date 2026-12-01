@@ -1,0 +1,12 @@
+## target 7c8c7f67
+stale serving loop exited rc=0
+job staged after the loss: state=queued
+lock owner intact: yes
+worker stderr:
+remote-job-worker: lost worker lock ownership; stopping this stale serving loop
+
+## base a725b94d
+stale serving loop STILL RUNNING 5s after losing the lock
+job staged after the loss: state=done
+lock owner intact: yes
+worker stderr:

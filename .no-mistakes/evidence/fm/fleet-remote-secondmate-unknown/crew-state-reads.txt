@@ -1,0 +1,53 @@
+## 1. idle real Claude in Herdr lab pane, no status log
+$ [/tmp/fmv.9BLrIY/ssh-local] fm-crew-state.sh pc02-mate
+state: unknown · source: remote-endpoint · alive on pc02-lab (an idle secondmate is healthy)
+(reader rc=0)
+
+## 2. same, with routed status log
+working: reviewing PC02 backlog
+$ [/tmp/fmv.9BLrIY/ssh-local] fm-crew-state.sh pc02-mate
+state: working · source: status-log · reviewing PC02 backlog · remote endpoint alive on pc02-lab
+(reader rc=0)
+
+## 3. unreachable host: real OpenSSH to a closed localhost port (status log still says working)
+ssh: connect to host 127.0.0.1 port 1: Connection timed out
+(raw fm-on rc=255)
+$ [/tmp/fmv.9BLrIY/ssh-down] fm-crew-state.sh pc02-mate
+state: unknown · source: remote-endpoint · unknown-remote: pc02-lab unreachable (not proof of death)
+(reader rc=0)
+
+## 4. local routing failure before SSH (registry record absent)
+$ [/tmp/fmv.9BLrIY/ssh-local] fm-crew-state.sh pc02-mate
+state: unknown · source: remote-endpoint · endpoint not read on pc02-lab (status 1; no verdict - not alive, not proof of death)
+(reader rc=0)
+## 5. real job worker SIGKILLed mid-read; replacement reclaims the job (status log still says working)
+$ fm-crew-state.sh pc02-mate
+state: unknown · source: remote-endpoint · endpoint not read on pc02-lab (status 125; no verdict - not alive, not proof of death)
+
+## 6. Claude exited, pane left as bare shell
+$ fm-crew-state.sh pc02-mate
+state: unknown · source: remote-endpoint · remote endpoint dead on pc02-lab
+
+## 7. pane closed
+$ fm-crew-state.sh pc02-mate
+state: unknown · source: remote-endpoint · remote endpoint missing on pc02-lab
+
+## 8. synthetic transport results (stdout + exit status injected at the ssh boundary)
+-- stdout='alive' status=125
+$ fm-crew-state.sh pc02-mate
+state: unknown · source: remote-endpoint · endpoint not read on pc02-lab (status 125; no verdict - not alive, not proof of death)
+-- stdout='dead' status=125
+$ fm-crew-state.sh pc02-mate
+state: unknown · source: remote-endpoint · endpoint not read on pc02-lab (status 125; no verdict - not alive, not proof of death)
+-- stdout='alive' status=255
+$ fm-crew-state.sh pc02-mate
+state: unknown · source: remote-endpoint · unknown-remote: pc02-lab unreachable (not proof of death)
+-- stdout='' status=0
+$ fm-crew-state.sh pc02-mate
+state: unknown · source: remote-endpoint · endpoint not read on pc02-lab (status 0; no verdict - not alive, not proof of death)
+-- stdout='dead' status=1
+$ fm-crew-state.sh pc02-mate
+state: unknown · source: remote-endpoint · endpoint not read on pc02-lab (status 1; no verdict - not alive, not proof of death)
+
+## 9. base commit reader (a725b94d) for the same status-125 empty read
+state: unknown · source: remote-endpoint · unknown-remote: pc02-lab unreachable or endpoint unreadable (not proof of death)
