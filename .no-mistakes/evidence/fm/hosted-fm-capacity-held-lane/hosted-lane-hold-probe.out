@@ -1,0 +1,27 @@
+base path:              /var/tmp/nm-daemon-tmp/fm-hosted-lane.uH0xMC/base
+tasks-axi launcher dir: ~/.npm-global/bin
+node dir:               ~/.local/bin
+node beside launcher:   no
+node reachable from base path: no
+
+### layout: hosted (base path + tasks-axi launcher dir, no node dir)
+  capacity: free_lanes=2 reason=ok lanes=3 target=5 secondmates=0 load1=0.50 cores=8 mem_free_pct=60 disk_free_mb=20480
+  Lanes: 3 running of 5 target, 2 open.
+  Host: load 0.50 on 8 cores, memory free 60%, disk free 20480 MB.
+
+### layout: fixed (base path + tasks-axi launcher dir + node dir)
+  capacity: free_lanes=3 reason=ok lanes=2 target=5 secondmates=0 load1=0.50 cores=8 mem_free_pct=60 disk_free_mb=20480
+  Lanes: 2 running of 5 target, 3 open.
+  Host: load 0.50 on 8 cores, memory free 60%, disk free 20480 MB.
+
+### raw captain-held read through the shipped helper, both layouts
+  [hosted]
+    env: ‘node’: No such file or directory
+    row-list exit=127
+  [fixed]
+    count: 1
+    tasks[1]{id,state,kind,repo,title,hold_kind}:
+      held-ship,in_flight,ship,"-",work held for the captain,captain
+    help[1]:
+      - Run `tasks-axi show <id> --file=/var/tmp/nm-daemon-tmp/fm-hold-probe.0ZHFBT/home/data/backlog.md` for full notes on a task
+    row-list exit=0

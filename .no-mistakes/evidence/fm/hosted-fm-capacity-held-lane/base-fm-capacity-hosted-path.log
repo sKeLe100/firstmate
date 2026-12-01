@@ -1,0 +1,10 @@
+ok - absent config/lane-capacity reports counts and no target
+ok - the Constrained line is printed only when config/lane-capacity exists
+ok - a target yields open lanes, full, and never a negative count
+not ok - a captain-held record must not hold a lane: capacity: free_lanes=unknown reason=no-target lanes=2 target=none secondmates=0 load1=0.50 cores=8 mem_free_pct=60 disk_free_mb=20480
+Lanes: 2 running, no target set (config/lane-capacity absent).
+Host: load 0.50 on 8 cores, memory free 60%, disk free 20480 MB. (missing: 'lanes=1 ')
+--- output ---
+capacity: free_lanes=unknown reason=no-target lanes=2 target=none secondmates=0 load1=0.50 cores=8 mem_free_pct=60 disk_free_mb=20480
+Lanes: 2 running, no target set (config/lane-capacity absent).
+Host: load 0.50 on 8 cores, memory free 60%, disk free 20480 MB.

@@ -1,0 +1,34 @@
+shadow base path:  /var/tmp/nm-daemon-tmp/fm-hosted-lane.uH0xMC/base
+node in base path: no
+ambient node:      ~/.local/bin/node
+tasks-axi:         ~/.npm-global/bin/tasks-axi
+
+### pre-change test file, hosted-compute base path (expected: FAIL lanes=2)
+exit=1  log=~/.no-mistakes/evidence/01M8SXRCJBZMQFQR7QEKC15J3R/base-fm-capacity-hosted-path.log
+  ok - absent config/lane-capacity reports counts and no target
+  ok - the Constrained line is printed only when config/lane-capacity exists
+  ok - a target yields open lanes, full, and never a negative count
+  not ok - a captain-held record must not hold a lane: capacity: free_lanes=unknown reason=no-target lanes=2 target=none secondmates=0 load1=0.50 cores=8 mem_free_pct=60 disk_free_mb=20480
+  not ok - a captain-held record must not hold a lane: capacity: free_lanes=unknown reason=no-target lanes=2 target=none secondmates=0 load1=0.50 cores=8 mem_free_pct=60 disk_free_mb=20480
+  Host: load 0.50 on 8 cores, memory free 60%, disk free 20480 MB.
+
+### post-change test file, hosted-compute base path (expected: PASS)
+exit=0  log=~/.no-mistakes/evidence/01M8SXRCJBZMQFQR7QEKC15J3R/target-fm-capacity-hosted-path.log
+  ok - absent config/lane-capacity reports counts and no target
+  ok - the Constrained line is printed only when config/lane-capacity exists
+  ok - a target yields open lanes, full, and never a negative count
+  ok - done, dead, and captain-held records hold no lane
+  # all fm-capacity tests passed
+
+### post-change test file, local base path with node (expected: PASS)
+exit=0  log=~/.no-mistakes/evidence/01M8SXRCJBZMQFQR7QEKC15J3R/target-fm-capacity-local-path.log
+  # all fm-capacity tests passed
+
+### post-change test file, unusable node interpreter (expected: FAIL lanes=2, no skip)
+exit=1  log=~/.no-mistakes/evidence/01M8SXRCJBZMQFQR7QEKC15J3R/target-fm-capacity-broken-node-guard.log
+  not ok - a captain-held record must not hold a lane: capacity: free_lanes=unknown reason=no-target lanes=2 target=none secondmates=0 load1=0.50 cores=8 mem_free_pct=60 disk_free_mb=20480
+
+### product-level lane count under both layouts
+  log=~/.no-mistakes/evidence/01M8SXRCJBZMQFQR7QEKC15J3R/hosted-lane-hold-probe.out
+    free_lanes=2 reason=ok lanes=3
+    free_lanes=3 reason=ok lanes=2
