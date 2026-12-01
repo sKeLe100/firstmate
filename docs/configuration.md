@@ -3158,6 +3158,84 @@ Arm the check once per home with `bin/fm-tool-update-check.sh arm`.
 - So a budget larger than that timeout allows is cut down to what fits instead of being refused, and the cut is reported in the report line.
 - A budget that is not a whole number from 1 to 120 is still refused outright.
 
+## Fleet versions (config/versions-snapshot.json and state/versions-snapshot.json)
+
+`bin/fm-versions-collect.sh` writes one daily machine-readable inventory of how far behind the fleet's tools, runtimes, hosted services, projects, and project dependencies are, and what each project last changed, released, and merged.
+It reports only: it never installs, updates, restarts, or edits anything.
+`bin/fm-versions-snapshot.sh` renders the cached snapshot for `/fleet`; `--summary` is the one-line `/fleet` header, the default is the full report, `--section` names one table, and `--json` prints the raw snapshot.
+`bin/fm-versions-collect.sh`'s header owns the probe mechanics and fixture seams; this section owns the two schemas.
+
+**What is collected, and from which native tool**
+
+- Tools and CLIs: the existing [`config/watched-tools.json`](#watched-tool-updates-configwatched-toolsjson) entry list, plus a small built-in public release source for the fleet's own tooling whose installed CLI identity was verified.
+- Runtimes and system: built-in probes for node, npm, python3, pip3, git, docker, wsl, and the NVIDIA driver on PC01, plus any configured entries.
+- Hosted services: built-in probes for Tailscale, Forgejo (its own `/api/v1/version` when the binary is absent), and the Forgejo runner, plus any configured entries.
+- Projects: each `data/projects.md` clone's `git describe` tag, commits since that tag, last change and author, and `gh`'s latest merged PR.
+- Dependencies: each project's own tooling; `npm outdated`/`npm audit` for Node and `pip list --outdated`/`pip-audit` for a Python virtualenv.
+  Gradle and other ecosystems are reported with a reason rather than probed by an invented method.
+- PC02: one bounded ssh batch reading its runtimes, services, and project git facts when a host is configured.
+
+**Schedule**
+
+- `bin/fm-versions-collect.sh arm` writes `state/versions.check.sh` and binds it with `bin/fm-check-register.sh`, so the existing watcher dispatches it on its normal `FM_CHECK_INTERVAL` cadence.
+- The shim runs `start`, which does nothing until the snapshot is `interval_seconds` old (default 86400); the collection then detaches in its own process group so the watcher's short per-check bound cannot cut it short.
+- A lock makes concurrent starts single-flight, and `disarm` stops the schedule.
+- Nothing here is a Windows scheduled task, and `/fleet` never collects synchronously.
+
+**`config/versions-snapshot.json` (optional, local, gitignored)**
+
+```json
+{
+  "pc02_host": "pc02",
+  "pc02_projects_root": "/mnt/e/Projects",
+  "projects_dir": "<home>/projects",
+  "interval_seconds": 86400,
+  "runtimes": [
+    {
+      "name": "<label>",
+      "command": "<bare executable on PATH>",
+      "version_args": ["<optional args, default --version>"],
+      "published": {"source": "npm", "package": "<package>"},
+      "version_url": "<optional https URL whose body leads with the version>"
+    }
+  ],
+  "services": [
+    {
+      "name": "<label>",
+      "command": "<bare executable on PATH>",
+      "version_args": ["<optional args, default --version>"],
+      "published": {"source": "github", "repo": "<owner/repo>"},
+      "url": "<optional service URL>",
+      "state_command": "<optional shell command printing its running state>"
+    }
+  ]
+}
+```
+
+- `published` is `{"source":"npm","package":"<name>"}` or `{"source":"github","repo":"<owner/repo>"}` and may also carry `announce_pattern`/`announce_args` like a watched tool.
+- `pc02_host` is an ssh alias already in `~/.ssh/config`; when it and `pc02_projects_root` are absent, PC02 is reported as not configured, never guessed.
+- A malformed config never stops the sweep: the collector records the reason in `unavailable[]` and falls back to the built-in probes.
+- `FM_VERSIONS_PC02_HOST`, `FM_VERSIONS_PROJECTS_DIR`, `FM_VERSIONS_STATE_DIR`, `FM_VERSIONS_NOW`, and the probe/budget bounds override their config or defaults for a run; the collector header owns the full list.
+
+**`state/versions-snapshot.json` (schema `fm-versions-snapshot.v1`)**
+
+Every section is a flat array; every row carries `read_utc`, and every row that could not be read carries a `reason`.
+
+- `tools[]`, `runtimes[]`, `services[]`: `machine, kind, name, installed, latest, behind, security, source, url, state, reason, read_utc`.
+  `behind` is `current|patch|minor|major|ahead|unknown`, `security` is `yes|no|unknown`, and `state` is `-` unless a service reports one.
+- `projects[]`: `machine, name, current_release, release_date, merged_unreleased, last_change, last_change_author, last_merged_pr, last_merged_pr_author, last_merged_pr_url, last_worked, reason, read_utc`.
+- `dependencies[]`: `machine, project, ecosystem, outdated, total, major, security, reason, read_utc`.
+- `dependency_findings[]`: `machine, project, ecosystem, name, installed, latest, kind (major|security), severity, read_utc`.
+  This array intentionally holds only security issues and major-version gaps, never every outdated package.
+- `unavailable[]`: `machine, source, reason, read_utc`; a source that could not be read is named here, not folded into a zero count.
+- Top level: `schema, generated, generated_epoch`, then the arrays above.
+
+**Fork-only reason**
+
+This collector and its reader are shared `bin/` scripts and the `/fleet` wiring is in the shared `fleet` skill.
+A private file could not serve: the `/fleet` command itself lives only in the shared skill, the collector reads the shared `bin/` tree that every secondmate home also runs, and a private `data/tools` copy would be absent from a clean checkout and from secondmate homes.
+The user-specific inputs stay private where the fork rule wants them, in `config/versions-snapshot.json` and `config/watched-tools.json`.
+
 ## OpenCode composer-update canary (config/opencode-last-good-version)
 
 `config/opencode-last-good-version` is a local, gitignored one-line record of the last OpenCode release proven to classify an idle composer correctly.

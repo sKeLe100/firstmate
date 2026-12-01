@@ -1,0 +1,29 @@
+{
+  "pc02_host": "pc02",
+  "pc02_projects_root": "/mnt/e/Projects",
+  "interval_seconds": 86400,
+  "runtimes": [
+    {
+      "name": "node",
+      "command": "node",
+      "version_args": ["--version"],
+      "version_url": "https://nodejs.org/dist/index.json"
+    },
+    {
+      "name": "npm",
+      "command": "npm",
+      "version_args": ["--version"],
+      "published": {"source": "npm", "package": "npm"}
+    }
+  ],
+  "services": [
+    {
+      "name": "tailscale",
+      "command": "tailscale",
+      "version_args": ["version"],
+      "published": {"source": "github", "repo": "tailscale/tailscale"},
+      "url": "https://login.tailscale.com",
+      "state_command": "tailscale status --json 2>/dev/null | jq -r \".BackendState // \\\"unknown\\\"\""
+    }
+  ]
+}

@@ -470,6 +470,10 @@
       "audience": "operator-example"
     },
     {
+      "path": "docs/examples/versions-snapshot.json",
+      "audience": "operator-example"
+    },
+    {
       "path": "docs/examples/watched-tools.json",
       "audience": "operator-example"
     },
