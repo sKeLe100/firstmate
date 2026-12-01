@@ -420,6 +420,7 @@ test_gnu_timeout_kills_a_term_ignoring_command_after_the_grace() {
   exec_timed "$fb" 1 2 bash -c 'trap "" TERM; exec sleep 300' || rc=$?
   elapsed=$((SECONDS - started))
   verdict=$( . "$ROOT/bin/fm-timeout-lib.sh"; fm_timed_out "$rc" && echo expired)
+  # shellcheck disable=SC2031 # rc is assigned in this shell; the sourced library's own local rc is not ours.
   [ "$verdict" = expired ] || fail "the GNU path's expiry status $rc is not a timed-out status"
   [ "$elapsed" -ge 3 ] || fail "the GNU path ended a TERM-ignoring command before bound plus grace (${elapsed}s)"
   [ "$elapsed" -lt 20 ] || fail "the GNU path did not kill a TERM-ignoring command after the grace (${elapsed}s)"
@@ -570,7 +571,9 @@ test_run_timed_refuses_without_a_writable_status_file() {
         FM_TIMEOUT_MECHANISM_OVERRIDE=${mechanism#external} \
         fm_run_timed 5 bash -c ': > "$1"' _ "$dir/ran"
     ) || rc=$?
+    # shellcheck disable=SC2031 # mechanism is this shell's loop variable; the sourced library's own local is not ours.
     [ "$rc" -eq 125 ] || fail "$mechanism: a missing status file did not refuse with 125 (rc=$rc)"
+    # shellcheck disable=SC2031 # same loop variable, unmodified by the subshell.
     [ ! -e "$dir/ran" ] || fail "$mechanism: the command ran although the bound could not be set up"
   done
   pass "fm_run_timed refuses with 125 instead of running when the status file cannot be created"
