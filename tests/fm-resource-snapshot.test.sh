@@ -401,6 +401,71 @@ test_quota_keyless_claude_row_attribution() {
   pass "a keyless Claude row is attributed only when exactly one profile is configured"
 }
 
+test_agy_quota_windows_sentinel_and_stale() {
+  local rec home fb out rc dir
+  rec=$(make_home quota-agy fresh); home=${rec%%|*}; fb=${rec#*|}
+  write_fixtures fixture
+  dir="$TMP_ROOT/quota-agy"
+  mkdir -p "$dir"
+  write_json "$dir/quota.json" '{
+    "schemaVersion": 6,
+    "generatedAt": "2026-11-20T00:00:00Z",
+    "providers": [
+      {"provider":"agy","label":"Antigravity",
+       "state":{"status":"stale","stale":true,"error":"cached reading"},
+       "windows":[
+         {"id":"gemini_5h","percentRemaining":100,"resetsAt":"1970-01-01T00:00:00Z","pace":{"status":"unknown"}},
+         {"id":"gemini_weekly","percentRemaining":0,"resetsAt":"2026-11-23T00:00:00Z","pace":{"status":"unknown"}},
+         {"id":"claude_gpt_5h","percentRemaining":80,"resetsAt":"1970-01-01T00:00:00Z","pace":{"status":"ahead"}},
+         {"id":"claude_gpt_weekly","percentRemaining":90,"resetsAt":"2026-11-23T00:00:00Z","pace":{"status":"behind"}}]},
+      {"provider":"claude","label":"Claude","accountKey":"a",
+       "state":{"status":"fresh","stale":false},
+       "windows":[{"id":"five_hour","percentRemaining":50,"resetsAt":"2026-11-23T00:00:00Z","pace":{"status":"behind"}}]}]}'
+  printf '#!/usr/bin/env bash\ncat %q\n' "$dir/quota.json" > "$fb/quota-axi"
+
+  out=$(run_snapshot "$home" "$fb" --json 2>&1); rc=$?
+  expect_code 0 "$rc" "agy quota render"
+  printf '%s\n' "$out" > "$dir/out.json"
+  jq -e '[.quota[] | select(.lane == "agy")] | length == 4' "$dir/out.json" >/dev/null \
+    || fail "agy must render four pool windows: $(jq -c '.quota' "$dir/out.json")"
+  jq -e '[.quota[] | select(.lane == "agy") | .window] == ["gemini_5h","gemini_weekly","claude_gpt_5h","claude_gpt_weekly"]' \
+    "$dir/out.json" >/dev/null \
+    || fail "agy windows must render gemini before claude_gpt, 5h before weekly: $(jq -c '[.quota[] | select(.lane == "agy") | .window]' "$dir/out.json")"
+  jq -e '.quota[] | select(.lane == "agy" and .window == "gemini_5h")
+    | .pct_remaining == 100 and .resets_et == "-" and .plan == "Antigravity"' \
+    "$dir/out.json" >/dev/null \
+    || fail "a 1970 resetsAt must render as -, never as an epoch reset: $(jq -c '.quota[] | select(.lane == "agy")' "$dir/out.json")"
+  jq -e '[.quota[] | select(.lane == "claude:unknown") | .plan] == ["-"]' "$dir/out.json" >/dev/null \
+    || fail "only agy may stand its label in for an absent plan: $(jq -c '.quota[] | select(.lane == "claude:unknown")' "$dir/out.json")"
+  jq -e '.quota[] | select(.lane == "agy" and .window == "gemini_weekly") | .pct_remaining == 0' \
+    "$dir/out.json" >/dev/null || fail "a fully spent agy window must render 0, not blank"
+  jq -e '.quota[] | select(.lane == "agy" and .window == "claude_gpt_weekly")
+    | .pct_remaining == 90 and .pace == "behind" and .resets_et != "-"' \
+    "$dir/out.json" >/dev/null || fail "a real agy reset must render its time"
+  jq -e '([.quota[] | select(.lane == "agy") | .state] | unique) == ["stale"]
+    and ([.quota[] | select(.lane == "agy") | .reason] | unique) == ["cached reading"]' \
+    "$dir/out.json" >/dev/null \
+    || fail "a stale agy reading must keep its state and reason: $(jq -c '.quota[] | select(.lane == "agy")' "$dir/out.json")"
+  pass "Antigravity gemini and claude_gpt windows render in order with percent, reset, pace, and staleness"
+}
+
+test_no_remote_records_do_not_raise() {
+  local rec home fb out rc err
+  rec=$(make_home no-remote fresh); home=${rec%%|*}; fb=${rec#*|}
+  : > "$home/data/secondmates.md"
+  err="$TMP_ROOT/no-remote.err"
+  out=$(env PATH="$fb:$BASE_PATH" FM_HOME="$home" FM_RESOURCE_NOW="$NOW" \
+    FM_RESOURCE_SKIP_REMOTE=1 \
+    FAKE_QUOTA_JSON="$TMP_ROOT/fixture/quota.json" \
+    "$SNAP" --json 2>"$err"); rc=$?
+  expect_code 0 "$rc" "snapshot with no remote records"
+  printf '%s\n' "$out" > "$TMP_ROOT/no-remote.json"
+  [ ! -s "$err" ] || fail "an absent remote record must not raise: $(cat "$err")"
+  jq -e 'has("testing")' "$TMP_ROOT/no-remote.json" >/dev/null \
+    || fail "the testing section must still render"
+  pass "an absent remote record neither raises nor drops the testing section"
+}
+
 test_google_api_spend_row() {
   local rec home fb out rc expected_reading
   rec=$(make_home google-spend fresh); home=${rec%%|*}; fb=${rec#*|}
@@ -1867,6 +1932,8 @@ test_failed_quota_is_labelled_not_zero
 test_rate_limited_quota_is_not_zero
 test_quota_attribution_follows_account_path
 test_quota_keyless_claude_row_attribution
+test_agy_quota_windows_sentinel_and_stale
+test_no_remote_records_do_not_raise
 test_google_api_spend_row
 test_google_api_absent_ledger_is_silent
 test_google_api_bad_rows_are_reported
