@@ -315,6 +315,92 @@ test_rate_limited_quota_is_not_zero() {
   pass "a rate-limited quota read shows state and retry, never 0 percent"
 }
 
+test_quota_attribution_follows_account_path() {
+  local rec home fb out rc dir
+  rec=$(make_home quota-attrib fresh); home=${rec%%|*}; fb=${rec#*|}
+  write_fixtures fixture
+  dir="$TMP_ROOT/quota-attrib"
+  mkdir -p "$dir"
+  # The configured profile order is .claude then .claude-secondary, but the
+  # provider array arrives reversed. Account identity is carried only when
+  # quota-axi is asked for --full, so the no-locator document is what an
+  # un-flagged read would produce.
+  write_json "$dir/quota-full.json" '{
+    "schemaVersion": 6,
+    "generatedAt": "2026-11-20T00:00:00Z",
+    "providers": [
+      {"provider":"claude","plan":"pro","accountLocator":{"kind":"config-dir","path":"/home/test/.claude-secondary"},"accountKey":"b",
+       "state":{"status":"fresh","stale":false},
+       "windows":[{"id":"seven_day","percentRemaining":83,"resetsAt":"2026-11-23T00:00:00Z","pace":{"status":"behind"}}]},
+      {"provider":"claude","plan":"pro","accountLocator":{"kind":"config-dir","path":"/home/test/.claude"},"accountKey":"a",
+       "state":{"status":"fresh","stale":false},
+       "windows":[{"id":"seven_day","percentRemaining":71,"resetsAt":"2026-11-23T00:00:00Z","pace":{"status":"ahead"}}]}
+    ]}'
+  write_json "$dir/quota-nofull.json" '{
+    "schemaVersion": 6,
+    "generatedAt": "2026-11-20T00:00:00Z",
+    "providers": [
+      {"provider":"claude","plan":"pro","accountKey":"b",
+       "state":{"status":"fresh","stale":false},
+       "windows":[{"id":"seven_day","percentRemaining":83,"resetsAt":"2026-11-23T00:00:00Z","pace":{"status":"behind"}}]},
+      {"provider":"claude","plan":"pro","accountKey":"a",
+       "state":{"status":"fresh","stale":false},
+       "windows":[{"id":"seven_day","percentRemaining":71,"resetsAt":"2026-11-23T00:00:00Z","pace":{"status":"ahead"}}]}
+    ]}'
+  cat > "$fb/quota-axi" <<EOF
+#!/usr/bin/env bash
+full=0
+for arg in "\$@"; do [ "\$arg" = --full ] && full=1; done
+if [ "\$full" = 1 ]; then cat '$dir/quota-full.json'; else cat '$dir/quota-nofull.json'; fi
+EOF
+  chmod +x "$fb/quota-axi"
+  out=$(run_snapshot "$home" "$fb" --json 2>&1); rc=$?
+  expect_code 0 "$rc" "quota attribution render"
+  printf '%s\n' "$out" > "$TMP_ROOT/quota-attrib.json"
+  # The account path, not the provider array position, decides lane and account.
+  jq -e '.quota[] | select(.account == "/home/test/.claude" and .window == "seven_day")
+    | .lane == "claude#1" and .pct_remaining == 71' \
+    "$TMP_ROOT/quota-attrib.json" >/dev/null \
+    || fail "the .claude account must stay claude#1 even when listed second: $(jq -c '.quota' "$TMP_ROOT/quota-attrib.json")"
+  jq -e '.quota[] | select(.account == "/home/test/.claude-secondary" and .window == "seven_day")
+    | .lane == "claude#2" and .pct_remaining == 83' \
+    "$TMP_ROOT/quota-attrib.json" >/dev/null \
+    || fail "the .claude-secondary account must stay claude#2 even when listed first: $(jq -c '.quota' "$TMP_ROOT/quota-attrib.json")"
+  pass "Claude lane and account attribution follow the account path, not the provider array order"
+}
+
+test_quota_keyless_claude_row_attribution() {
+  local rec home fb out rc dir
+  rec=$(make_home quota-keyless fresh); home=${rec%%|*}; fb=${rec#*|}
+  write_fixtures fixture
+  dir="$TMP_ROOT/quota-keyless"
+  write_json "$dir/quota.json" '{
+    "schemaVersion": 6,
+    "generatedAt": "2026-11-20T00:00:00Z",
+    "providers": [
+      {"provider":"claude","plan":"pro","accountKey":"a",
+       "state":{"status":"fresh","stale":false},
+       "windows":[{"id":"seven_day","percentRemaining":71,"resetsAt":"2026-11-23T00:00:00Z","pace":{"status":"ahead"}}]}
+    ]}'
+  printf '#!/usr/bin/env bash\ncat %q\n' "$dir/quota.json" > "$fb/quota-axi"
+
+  out=$(run_snapshot "$home" "$fb" --json 2>&1); rc=$?
+  expect_code 0 "$rc" "keyless quota render with two profiles"
+  printf '%s\n' "$out" > "$dir/two.json"
+  jq -e '(.quota | length) == 1 and .quota[0].lane == "claude:unknown" and .quota[0].account == "-"' \
+    "$dir/two.json" >/dev/null \
+    || fail "a keyless row among several profiles must stay unattributed: $(jq -c '.quota' "$dir/two.json")"
+
+  printf '%s\n' 'orchestrator=/home/test/.claude-secondary' > "$home/config/claude-roles"
+  out=$(run_snapshot "$home" "$fb" --json 2>&1); rc=$?
+  expect_code 0 "$rc" "keyless quota render with one profile"
+  printf '%s\n' "$out" > "$dir/one.json"
+  jq -e '(.quota | length) == 1 and .quota[0].lane == "claude#2" and .quota[0].account == "/home/test/.claude-secondary"' \
+    "$dir/one.json" >/dev/null \
+    || fail "a keyless row with one profile must belong to it: $(jq -c '.quota' "$dir/one.json")"
+  pass "a keyless Claude row is attributed only when exactly one profile is configured"
+}
+
 test_google_api_spend_row() {
   local rec home fb out rc expected_reading
   rec=$(make_home google-spend fresh); home=${rec%%|*}; fb=${rec#*|}
@@ -1779,6 +1865,8 @@ test_drive_health_pc01_snapshot_fallbacks_and_failures
 test_pc02_offload_slots_counts_inherited_flock
 test_failed_quota_is_labelled_not_zero
 test_rate_limited_quota_is_not_zero
+test_quota_attribution_follows_account_path
+test_quota_keyless_claude_row_attribution
 test_google_api_spend_row
 test_google_api_absent_ledger_is_silent
 test_google_api_bad_rows_are_reported

@@ -49,6 +49,12 @@
 #                  provider's refreshedAt, else the document's generatedAt);
 #                  no projection is ever rendered as a fact. The six spend
 #                  fields are empty on every provider-window row.
+#                  quota-axi is read with --full for each Claude row's
+#                  accountLocator config-dir path; lane and account are
+#                  attributed by that path, never by the provider array order
+#                  (which is not the configured profile order). A row without
+#                  a locator takes the sole configured profile; with zero or
+#                  several it is lane claude:unknown, account "-".
 #                  One `lane: google-api` row summarises the paid Google Gemini
 #                  ledger at <data>/tools/gemini-spend.tsv, appended by the
 #                  private caller tools/gemini-ask.py (columns epoch, time_et,
@@ -1307,9 +1313,9 @@ collect_quota() {
   fi
   if [ -n "$profiles" ]; then
     out=$(fm_run_timed "$QUOTA_TIMEOUT" env QUOTA_AXI_CLAUDE_PROFILES="$profiles" \
-      quota-axi --json --max-age 60s --no-credential-refresh 2>/dev/null </dev/null)
+      quota-axi --json --full --max-age 60s --no-credential-refresh 2>/dev/null </dev/null)
   else
-    out=$(fm_run_timed "$QUOTA_TIMEOUT" quota-axi --json --max-age 60s --no-credential-refresh 2>/dev/null </dev/null)
+    out=$(fm_run_timed "$QUOTA_TIMEOUT" quota-axi --json --full --max-age 60s --no-credential-refresh 2>/dev/null </dev/null)
   fi
   rc=$?
   if [ "$rc" -ne 0 ] || ! printf '%s' "$out" | jq -e '.providers | type == "array"' >/dev/null 2>&1; then
@@ -1328,10 +1334,14 @@ collect_quota() {
       ($path // "") | if endswith("claude-secondary") then "claude#2"
         elif endswith("/.claude") or . == "" then "claude#1"
         else "claude:" + (split("/") | last) end;
-    def lane($p; $ci; $paths):
+    def cpath($p; $paths):
+      ($p.accountLocator.path // "") as $path
+      | if $path != "" then $path
+        elif ($paths | length) == 1 then $paths[0]
+        else "" end;
+    def lane($p; $paths):
       if $p.provider == "claude" then
-        (($p.accountLocator.path // "") as $path
-         | if $path != "" then ($path | clabel(.)) else (($paths[$ci] // "-") | clabel(.)) end)
+        (cpath($p; $paths) | if . != "" then clabel(.) else "claude:unknown" end)
       elif $p.provider == "opencode-go" then "opencode-go"
       elif $p.provider == "codex" then "codex"
       else $p.provider end;
@@ -1346,17 +1356,15 @@ collect_quota() {
     def winorder: { five_hour: 0, seven_day: 1, rolling: 2, weekly: 3, monthly: 4 };
     (.generatedAt // "-") as $gen
     | ($profiles | split(":") | map(select(length > 0))) as $paths
-    | .providers as $all
-    | ($all | map(select(.provider == "claude"))) as $claudes
-    | [ $all[] | select(.provider == "claude" or .provider == "opencode-go" or .provider == "codex")
+    | [ .providers[]
+        | select(.provider == "claude" or .provider == "opencode-go" or .provider == "codex")
         | . as $p
-        | (($claudes | map(.accountKey) | index($p.accountKey)) // 0) as $ci
-        | {p: $p, ci: $ci, lane: lane($p; $ci; $paths)} ]
+        | {p: $p, lane: lane($p; $paths)} ]
     | sort_by(.lane | if . == "claude#1" then 0 elif . == "claude#2" then 1 elif . == "opencode-go" then 2 else 3 end)
     | .[] as $row
     | ($row.p) as $p
     | ($row.lane) as $lane
-    | (if $p.provider == "claude" then (($p.accountLocator.path // "") as $path | if $path != "" then $path else ($paths[$row.ci] // "-") end) else "-" end) as $account
+    | (if $p.provider == "claude" then (cpath($p; $paths) | if . != "" then . else "-" end) else "-" end) as $account
     | ($p.state.refreshedAt // $gen // "-") as $reading
     | ($p | stateof) as $state
     | if (($p.windows // []) | length) == 0 or ($state != "fresh" and $state != "stale") then
