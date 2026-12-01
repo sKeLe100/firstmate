@@ -1,0 +1,5 @@
+{"lane":"claude#1","plan":"-","window":"five_hour"}
+{"lane":"agy","plan":"Antigravity","window":"gemini_5h"}
+{"lane":"agy","plan":"Antigravity","window":"gemini_weekly"}
+{"lane":"agy","plan":"Antigravity","window":"claude_gpt_5h"}
+{"lane":"agy","plan":"Antigravity","window":"claude_gpt_weekly"}

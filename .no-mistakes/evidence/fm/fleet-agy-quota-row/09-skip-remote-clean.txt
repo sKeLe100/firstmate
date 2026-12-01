@@ -1,0 +1,4 @@
+command: FM_RESOURCE_SKIP_REMOTE=1 bin/fm-resource-snapshot.sh --json  (home with no secondmates.md, no remote records)
+exit=0
+stderr_bytes=0
+{"has_testing":true,"testing_rows":6,"has_compute":true,"agy_rows":["gemini_5h"]}

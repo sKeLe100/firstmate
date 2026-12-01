@@ -1,0 +1,3 @@
+fed window order (quota-axi JSON): ["claude_gpt_weekly","gemini_weekly","claude_gpt_5h","gemini_5h"]
+rendered agy window order:        ["gemini_5h","gemini_weekly","claude_gpt_5h","claude_gpt_weekly"]
+required order:                   ["gemini_5h","gemini_weekly","claude_gpt_5h","claude_gpt_weekly"]

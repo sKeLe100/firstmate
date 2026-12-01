@@ -1,0 +1,4 @@
+gemini_5h	100	-
+gemini_weekly	50	-
+claude_gpt_5h	80	-
+claude_gpt_weekly	90	2026-12-07 04:30 EST

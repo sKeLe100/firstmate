@@ -1,0 +1,7 @@
+### same provider window carrying a 1970-01-01T00:00:00Z resetsAt
+base commit af4aa9db (before this change):
+{"lane":"claude#1","window":"five_hour","pct_remaining":100,"resets_et":"1969-12-31 19:00 EST"}
+{"lane":"claude#1","window":"seven_day","pct_remaining":40,"resets_et":"2026-12-07 04:30 EST"}
+target commit 64ad871f (this change):
+{"lane":"claude#1","window":"five_hour","pct_remaining":100,"resets_et":"-"}
+{"lane":"claude#1","window":"seven_day","pct_remaining":40,"resets_et":"2026-12-07 04:30 EST"}

@@ -1,0 +1,6 @@
+claude#1	five_hour	61
+claude#2	five_hour	83
+opencode-go	rolling	99
+codex	720h	44
+agy	gemini_5h	71
+agy	gemini_weekly	34

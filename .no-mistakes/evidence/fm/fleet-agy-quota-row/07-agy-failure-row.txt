@@ -1,0 +1,1 @@
+[{"lane":"agy","account":"-","plan":"Antigravity","window":"-","pct_remaining":null,"resets_et":"-","pace":"-","state":"error","read_utc":"2026-12-01T14:10:46Z","reading_utc":"2026-12-01T13:00:00Z","reason":"Antigravity/agy has no accessible endpoint","spent_usd":null,"stop_usd":null,"remaining_usd":null,"calls":null,"spent_24h_usd":null,"spent_7d_usd":null}]

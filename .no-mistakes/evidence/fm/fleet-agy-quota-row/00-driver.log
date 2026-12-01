@@ -1,0 +1,20 @@
+
+== S1 agy quota rows render with percent, reset, pace (fresh reading)
+
+== S2 the four windows render in canonical order despite input order
+
+== S3 a pre-2000 resetsAt renders as no reset time, real resets still show
+
+== S4 a spent agy window renders 0 and a stale reading stays stale
+
+== S5 real quota-axi output feeds the agy rows (real CLI + its snapshot seam)
+
+== S6 adding agy leaves the other spend lanes and their order intact
+
+== S7 an unavailable agy reading is labelled instead of being filtered out
+
+== S8 an absent plan falls back to the provider label for agy only
+
+== S9 skipping the remote read with no remote records neither raises nor drops testing
+
+== ALL SCENARIOS PASSED

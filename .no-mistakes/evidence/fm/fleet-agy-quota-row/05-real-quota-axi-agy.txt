@@ -1,0 +1,120 @@
+### real `quota-axi --json --full --no-credential-refresh` agy reading (served from QUOTA_AXI_SNAPSHOT)
+{
+  "provider": "agy",
+  "plan": "Google AI Pro",
+  "state": {
+    "status": "fresh",
+    "stale": false,
+    "sourcesTried": [
+      "snapshot"
+    ],
+    "refreshedAt": "2026-12-01T12:59:00Z",
+    "reused": true
+  },
+  "windows": [
+    {
+      "id": "gemini_weekly",
+      "percentRemaining": 34,
+      "resetsAt": "2026-12-06T21:15:00Z",
+      "pace": "ahead"
+    },
+    {
+      "id": "gemini_5h",
+      "percentRemaining": 71,
+      "resetsAt": "2026-12-01T17:00:00Z",
+      "pace": "behind"
+    },
+    {
+      "id": "claude_gpt_weekly",
+      "percentRemaining": 58,
+      "resetsAt": "2026-12-07T09:30:00Z",
+      "pace": "ahead"
+    },
+    {
+      "id": "claude_gpt_5h",
+      "percentRemaining": 92,
+      "resetsAt": "2026-12-01T15:45:00Z",
+      "pace": "behind"
+    }
+  ]
+}
+
+### fleet snapshot quota rows produced from it
+[
+  {
+    "lane": "agy",
+    "account": "-",
+    "plan": "Google AI Pro",
+    "window": "gemini_5h",
+    "pct_remaining": 71,
+    "resets_et": "2026-12-01 12:00 EST",
+    "pace": "behind",
+    "state": "stale",
+    "read_utc": "2026-12-01T14:10:28Z",
+    "reading_utc": "2026-12-01T12:59:00Z",
+    "reason": "cached reading",
+    "spent_usd": null,
+    "stop_usd": null,
+    "remaining_usd": null,
+    "calls": null,
+    "spent_24h_usd": null,
+    "spent_7d_usd": null
+  },
+  {
+    "lane": "agy",
+    "account": "-",
+    "plan": "Google AI Pro",
+    "window": "gemini_weekly",
+    "pct_remaining": 34,
+    "resets_et": "2026-12-06 16:15 EST",
+    "pace": "ahead",
+    "state": "stale",
+    "read_utc": "2026-12-01T14:10:28Z",
+    "reading_utc": "2026-12-01T12:59:00Z",
+    "reason": "cached reading",
+    "spent_usd": null,
+    "stop_usd": null,
+    "remaining_usd": null,
+    "calls": null,
+    "spent_24h_usd": null,
+    "spent_7d_usd": null
+  },
+  {
+    "lane": "agy",
+    "account": "-",
+    "plan": "Google AI Pro",
+    "window": "claude_gpt_5h",
+    "pct_remaining": 92,
+    "resets_et": "2026-12-01 10:45 EST",
+    "pace": "behind",
+    "state": "stale",
+    "read_utc": "2026-12-01T14:10:28Z",
+    "reading_utc": "2026-12-01T12:59:00Z",
+    "reason": "cached reading",
+    "spent_usd": null,
+    "stop_usd": null,
+    "remaining_usd": null,
+    "calls": null,
+    "spent_24h_usd": null,
+    "spent_7d_usd": null
+  },
+  {
+    "lane": "agy",
+    "account": "-",
+    "plan": "Google AI Pro",
+    "window": "claude_gpt_weekly",
+    "pct_remaining": 58,
+    "resets_et": "2026-12-07 04:30 EST",
+    "pace": "ahead",
+    "state": "stale",
+    "read_utc": "2026-12-01T14:10:28Z",
+    "reading_utc": "2026-12-01T12:59:00Z",
+    "reason": "cached reading",
+    "spent_usd": null,
+    "stop_usd": null,
+    "remaining_usd": null,
+    "calls": null,
+    "spent_24h_usd": null,
+    "spent_7d_usd": null
+  }
+]

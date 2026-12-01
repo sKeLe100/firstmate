@@ -1,0 +1,6 @@
+quota[4]{lane,account,plan,window,pct_remaining,resets_et,pace,state,read_utc,reading_utc,reason,spent_usd,stop_usd,remaining_usd,calls,spent_24h_usd,spent_7d_usd}:
+  agy,"-",Google AI Pro,gemini_5h,71,"2026-12-01 12:00 EST",ahead,fresh,"2026-12-01T14:10:00Z","2026-12-01T12:59:00Z","-",null,null,null,null,null,null
+  agy,"-",Google AI Pro,gemini_weekly,34,"2026-12-06 16:15 EST",behind,fresh,"2026-12-01T14:10:00Z","2026-12-01T12:59:00Z","-",null,null,null,null,null,null
+  agy,"-",Google AI Pro,claude_gpt_5h,92,"2026-12-01 10:45 EST",behind,fresh,"2026-12-01T14:10:00Z","2026-12-01T12:59:00Z","-",null,null,null,null,null,null
+  agy,"-",Google AI Pro,claude_gpt_weekly,58,"2026-12-07 04:30 EST",ahead,fresh,"2026-12-01T14:10:00Z","2026-12-01T12:59:00Z","-",null,null,null,null,null,null
+workers: []
