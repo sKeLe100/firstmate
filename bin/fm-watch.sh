@@ -76,13 +76,17 @@
 #                          re-surfaces once per PAUSE_RESURFACE_SECS, and a pane
 #                          that writes nothing keeps the unchanged schedule.
 #                          Where config/wedge-defer-validating arms it, a
-#                          pane whose crew's attributed no-mistakes run is
-#                          running or fixing is not a wedge candidate: the
-#                          worker is idle behind its own drive call, so it is
-#                          deferred to the same long recheck cadence
-#                          (wedge_defer_validating), while a parked, terminal,
-#                          ci-monitoring, absent or unreadable run, or a home
-#                          without that flag, escalates unchanged.
+#                          pane whose crew's attributed no-mistakes run is live
+#                          for a named run (executing, admitted and queued
+#                          behind the concurrency cap, or monitoring CI) is not
+#                          a wedge candidate: the worker is idle behind its own
+#                          drive call, so it is deferred to the same long
+#                          recheck cadence (wedge_defer_validating), and a
+#                          terminal pane whose run finished green awaiting the
+#                          PR merge is deferred the same way
+#                          (wedge_defer_mergewait), while a parked, failed or
+#                          cancelled, coarse, absent or unreadable run, or a
+#                          home without that flag, escalates unchanged.
 #                          A pane whose recorded endpoint holds no agent at all is
 #                          not a wedge and is reported ONCE instead of escalating
 #                          on that cadence forever (wedge_dead_record); only the
@@ -1873,28 +1877,31 @@ EOF
   return 0
 }
 
-# Drop a window's write- and validating-deferral chains wherever its stale
-# bookkeeping resets, so the bounded re-surface cadence is measured from the
-# CURRENT quiet stretch and a long-finished one cannot make the next deferral
-# resurface immediately. The guard-deferral run (wedge_defer_guard) ends at the
-# same resets, so its cap counts only consecutive guard deferrals of one
-# unbroken quiet stretch.
+# Drop a window's write-, validating-, and merge-wait-deferral chains wherever
+# its stale bookkeeping resets, so the bounded re-surface cadence is measured
+# from the CURRENT quiet stretch and a long-finished one cannot make the next
+# deferral resurface immediately. The guard-deferral run (wedge_defer_guard)
+# ends at the same resets, so its cap counts only consecutive guard deferrals
+# of one unbroken quiet stretch.
 clear_write_tracking() {  # <window-key>
   local key=$1
   rm -f "$STATE/.writing-since-$key" "$STATE/.writing-resurfaced-$key" "$STATE/.guard-deferrals-$key" \
-    "$STATE/.validating-since-$key" "$STATE/.validating-resurfaced-$key"
+    "$STATE/.validating-since-$key" "$STATE/.validating-resurfaced-$key" \
+    "$STATE/.mergewait-since-$key" "$STATE/.mergewait-resurfaced-$key"
 }
 
 # Defer ONE wedge escalation for a pane whose crew's attributed no-mistakes run is
-# running or fixing (crew_run_is_validating in fm-classify-lib.sh). The worker is
-# correctly idle behind its own drive call while the pipeline executes the round,
-# so the quiet pane is positive liveness rather than a wedge candidate; a parked,
-# terminal, absent or unreadable run keeps the unchanged schedule.
+# live for a named run: executing a round, admitted and queued behind the
+# concurrency cap, or monitoring CI (crew_run_is_validating in
+# fm-classify-lib.sh). The worker is correctly idle behind its own drive call in
+# every case, so the quiet pane is positive liveness rather than a wedge
+# candidate; a parked, failed/cancelled, absent or unreadable run keeps the
+# unchanged schedule.
 # Deliberately the same DEFERRAL shape as wedge_defer_writing rather than a
 # cancellation: the idle timer restarts, and a .validating-since-<key> marker
-# holding the run id ages the chain, so a run record that keeps saying running
-# with nothing executing it still re-surfaces once every PAUSE_RESURFACE_SECS
-# through resurface_absorbed. A different run id starts a new chain.
+# holding the run id ages the chain, so a run record that keeps saying live with
+# nothing executing it still re-surfaces once every PAUSE_RESURFACE_SECS through
+# resurface_absorbed. A different run id starts a new chain.
 # The escalation counter is left alone, as the other deferrals leave it.
 # OFF unless the home creates config/wedge-defer-validating: absent the flag the
 # crew state is never read here and the ladder is byte-identical.
@@ -1909,8 +1916,32 @@ wedge_defer_validating() {  # <window> <since-file> <triage-label> <idle-age> <t
   vage=$(age_of "$vsf")
   date +%s > "$since_file"
   resurface_absorbed "$win" "$STATE/.validating-resurfaced-$key" "$vage" \
-    "stale: $win (idle ${age}s, no-mistakes run $run validating ($step) for ${vage}s, rechecked on a long cadence not a wedge; confirm the run is still progressing)"
-  triage_log "absorbed $label (no-mistakes run $run validating ($step), idle ${age}s): $win"
+    "stale: $win (idle ${age}s, no-mistakes run $run in progress ($step) for ${vage}s, rechecked on a long cadence not a wedge; confirm the run is still progressing)"
+  triage_log "absorbed $label (no-mistakes run $run in progress ($step), idle ${age}s): $win"
+}
+
+# Defer ONE wedge escalation for a pane whose crew's attributed no-mistakes run
+# finished green and is only waiting on the PR to be merged or closed
+# (crew_run_awaits_merge in fm-classify-lib.sh). The worker is correctly idle
+# while firstmate or the captain lands the PR, so the quiet pane is a bounded
+# wait rather than a wedge candidate; a run that is not green, names no id, or is
+# unreadable keeps the unchanged schedule.
+# Same DEFERRAL shape and flag ownership as wedge_defer_validating: the idle timer
+# restarts, a .mergewait-since-<key> marker holding the run id ages the chain, and
+# the shared PAUSE_RESURFACE_SECS cadence bounds a green PR that never lands so it
+# re-surfaces once per cadence instead of disappearing.
+wedge_defer_mergewait() {  # <window> <since-file> <triage-label> <idle-age> <task>
+  local win=$1 since_file=$2 label=$3 age=$4 task=$5 run key msf mage
+  [ -e "$CONFIG/wedge-defer-validating" ] || return 1
+  run=$(crew_run_awaits_merge "$task") || return 1
+  key=$(window_key "$win")
+  msf="$STATE/.mergewait-since-$key"
+  [ "$(cat "$msf" 2>/dev/null || true)" = "$run" ] || printf '%s' "$run" > "$msf"
+  mage=$(age_of "$msf")
+  date +%s > "$since_file"
+  resurface_absorbed "$win" "$STATE/.mergewait-resurfaced-$key" "$mage" \
+    "stale: $win (idle ${age}s, no-mistakes run $run checks green awaiting PR merge for ${mage}s, rechecked on a long cadence not a wedge; confirm the PR is still live)"
+  triage_log "absorbed $label (no-mistakes run $run checks green awaiting merge, idle ${age}s): $win"
 }
 
 # Recorded worktree of a task (empty when unknown); the pause discriminator reads
@@ -2266,11 +2297,12 @@ wedge_write_escalation_count() {  # <window> <window-key> <escalation-file> <sin
 # where it still consults that probe before returning rather than short-circuiting
 # ahead of it, and behind the same gate - nothing escalates after it either, so
 # there too the probe's own re-arm of the shared idle timer is what paces it.
-# The opt-in validating-run consult (wedge_defer_validating) runs after those three,
-# so an endpoint with no agent left in it is still reported once even while its
-# run executes; its crew-state read keeps the same one-per-threshold bound
-# because its deferral restarts the idle timer. A T3 Code window gets one more
-# consult after that (wedge_defer_t3code_running): its transcript can stay
+# The opt-in validating-run consults (wedge_defer_validating for a live run, then
+# wedge_defer_mergewait for a green run awaiting its PR merge) run after those
+# three, so an endpoint with no agent left in it is still reported once even
+# while its run executes; each crew-state read keeps the same one-per-threshold
+# bound because its deferral restarts the idle timer. A T3 Code window gets one
+# more consult after those (wedge_defer_t3code_running): its transcript can stay
 # byte-identical through a long tool call, so the shared thread classification
 # is rechecked before active work is reported as a wedge. The opt-in operator
 # guard consult (wedge_guard_evidence) runs after all of these, so a dead or
@@ -2416,6 +2448,9 @@ wedge_timer_check() {  # <window> <since-file> <triage-label> <escalation-count-
           return 0
         fi
         if wedge_defer_validating "$win" "$since_file" "$label" "$age" "$task"; then
+          return 0
+        fi
+        if wedge_defer_mergewait "$win" "$since_file" "$label" "$age" "$task"; then
           return 0
         fi
         if wedge_defer_t3code_running "$win" "$since_file" "$label" "$age"; then
@@ -2882,8 +2917,8 @@ clear_pause_state() {  # <window-key>
 }
 
 # The hash-scoped half of clear_pause_tracking: the stale suppressor, its wedge
-# timer, escalation count, and any cap markers that episode fired, and both
-# deferral chains the timer can take - the write- and validating-deferral
+# timer, escalation count, and any cap markers that episode fired, and every
+# deferral chain the timer can take - the write-, validating-, and merge-wait
 # chains and the wait-deferral throttle.
 # Split out so a caller
 # that must keep a window's DECLARATION-scoped pause state - its .paused-* flag,
@@ -5457,6 +5492,17 @@ EOF
               wedge_episode_end "$key" 0 1
               clear_write_tracking "$key"
               triage_log "absorbed stale (open captain call already surfaced for this status): $w"
+            elif [ -e "$CONFIG/wedge-defer-validating" ] && crew_run_awaits_merge "$task" >/dev/null; then
+              # The crew's attributed run finished green and is only awaiting the
+              # PR merge, so this idle pane is a bounded wait, not a wedge. Absorb
+              # the first sight and start the wedge timer so later polls reach the
+              # ladder's merge-wait deferral on its long recheck cadence instead of
+              # re-escalating every FM_STALE_ESCALATE_SECS.
+              printf '%s' "$h" > "$sf"
+              wedge_episode_end "$key"
+              wedge_start_timer "$key"
+              clear_write_tracking "$key"
+              triage_log "absorbed stale (checks green awaiting PR merge): $w"
             else
               stale_reason=$(stale_reason_naming_dialog "stale: $w" "$dialog")
               fm_wake_append stale "$w" "$stale_reason" || exit 1

@@ -2879,14 +2879,20 @@ crew_gate_awaits_human_decision() {  # <id> [state-line] -> <run-id> on stdout
 }
 
 # 0 if crew <id>'s authoritative current state is an attributed no-mistakes run
-# whose step is running or fixing: the pipeline itself is executing a round, and
-# the worker is correctly idle behind its own drive call.
-# Only the whole `validating (running)` or `validating (fixing)` component that
-# bin/fm-crew-state.sh mints for an id-addressed run step counts, together with
-# its whole `run: <id>` component. A parked, terminal, ci-monitoring, coarse
+# that is live for a named run: the pipeline is executing a round, or the run is
+# admitted and queued behind the concurrency cap, or it is monitoring CI. The
+# worker is correctly idle behind its own drive call in every case, so a static
+# pane is positive liveness rather than a wedge candidate.
+# Only a whole component bin/fm-crew-state.sh mints for an id-addressed run step
+# counts, together with its whole `run: <id>` component: the executing
+# `validating (running)` / `validating (fixing)` steps, the admitted-but-queued
+# `run active (pending)` and `run active (queued)` shapes, and the
+# CI-monitoring `ci running` step. A parked, failed/cancelled/terminal, coarse
 # `validating (background run)`, runless or unreadable verdict is not this
-# evidence, because none of them proves a round is executing for a named run.
-# On success it prints `<run-id> <running|fixing>`.
+# evidence, because none of them proves a live run for a named id. A terminal
+# green run that is only awaiting the PR merge is a separate wait owned by
+# crew_run_awaits_merge below.
+# On success it prints `<run-id> <running|fixing|queued|ci>`.
 # Same cost and caveat as crew_absorb_class: one fm-crew-state.sh read.
 crew_run_is_validating() {  # <id> -> "<run-id> <step>" on stdout
   local id=$1 line state src rest part step='' run=''
@@ -2904,12 +2910,49 @@ crew_run_is_validating() {  # <id> -> "<run-id> <step>" on stdout
     case "$part" in
       'validating (running)') step=running ;;
       'validating (fixing)') step=fixing ;;
+      'run active (pending)') step=queued ;;
+      'run active (queued)') step=queued ;;
+      'ci running') step=ci ;;
       "run: "?*) run=${part#run: } ;;
     esac
   done
   [ -n "$step" ] && [ -n "$run" ] || return 1
   case "$run" in *[[:space:]]*) return 1 ;; esac
   printf '%s %s\n' "$run" "$step"
+}
+
+# 0 if crew <id>'s attributed no-mistakes run has finished with green checks and
+# is only waiting on the PR to be merged or closed: the worker is correctly
+# idle, not a wedge suspect. This is the terminal counterpart to
+# crew_run_is_validating above - the run step reports `state: done`, so the
+# ordinary working predicate cannot claim it, but the detail names green checks
+# awaiting merge, which is an unambiguous wait rather than a possible wedge.
+# Only the whole `checks green: PR ready for review` prefix (with any trailing
+# ` (still monitoring for merge/close)` or PR URL) minted for an id-addressed
+# run step counts, together with its whole `run: <id>` component.
+# On success it prints the run id.
+# Same cost and caveat as crew_absorb_class: one fm-crew-state.sh read.
+crew_run_awaits_merge() {  # <id> -> <run-id> on stdout
+  local id=$1 line state src rest part green='' run=''
+  [ -n "$id" ] || return 1
+  line=$("$FM_CREW_STATE_BIN" "$id" 2>/dev/null) || true
+  case "$line" in state:*) ;; *) return 1 ;; esac
+  state=${line#state: }; state=${state%% *}
+  [ "$state" = "done" ] || return 1
+  src=${line#*source: }; src=${src%% *}
+  [ "$src" = run-step ] || return 1
+  rest="$line · "
+  while [ -n "$rest" ]; do
+    part=${rest%% · *}
+    rest=${rest#* · }
+    case "$part" in
+      'checks green: PR ready for review'*) green=1 ;;
+      "run: "?*) run=${part#run: } ;;
+    esac
+  done
+  [ -n "$green" ] && [ -n "$run" ] || return 1
+  case "$run" in *[[:space:]]*) return 1 ;; esac
+  printf '%s\n' "$run"
 }
 
 # --- stalled waits ----------------------------------------------------------

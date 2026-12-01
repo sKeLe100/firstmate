@@ -360,6 +360,122 @@ test_terminal_stale_surfaced() {
   pass "a stale pane sitting on a terminal status is surfaced (queue + exit)"
 }
 
+# --- a finished green run awaiting the PR merge is a bounded wait, not a wedge -
+# A crew whose attributed run finished green waits for firstmate or the captain
+# to land the PR. Its pane is idle and its last status line is terminal, so the
+# captain-relevant-but-finished log line would surface on every new hash. In a
+# home that armed config/wedge-defer-validating the run step's own
+# "checks green: PR ready for review" detail explains the quiet, so the first
+# sight is absorbed and later polls defer on the long recheck cadence.
+test_terminal_stale_awaiting_merge_absorbed() {
+  local dir state fakebin out capture_file window key pane_hash sig pid
+  dir=$(make_case terminal-stale-awaiting-merge); state="$dir/state"; fakebin="$dir/fakebin"
+  mkdir -p "$dir/config"; : > "$dir/config/wedge-defer-validating"
+  out="$dir/watch.out"; capture_file="$dir/pane.txt"
+  window="test:fm-mergewait"
+  printf 'checks green, waiting for merge' > "$capture_file"
+  printf 'window=%s\nkind=ship\nharness=grok\nbackend=tmux\n' "$window" > "$state/merged.meta"
+  printf 'done: PR https://example.test/pr/9 checks green\n' > "$state/merged.status"
+  sig=$(seen_sig "$state/merged.status"); printf '%s' "$sig" > "$state/.seen-merged_status"
+  key=$(watch_window_key "$window")
+  pane_hash=$(hash_text "checks green, waiting for merge")
+  printf '%s' "$pane_hash" > "$state/.hash-$key"
+  printf '1\n' > "$state/.count-$key"
+  export FM_FAKE_CREW_STATE='state: done · source: run-step · checks green: PR ready for review (still monitoring for merge/close) · run: 01RUNLIVE'
+
+  # First sight is absorbed and starts the bounded wedge timer.
+  PATH="$fakebin:$PATH" FM_FAKE_TMUX_WINDOW="$window" FM_FAKE_TMUX_CAPTURE="$capture_file" \
+    FM_STATE_OVERRIDE="$state" FM_CONFIG_OVERRIDE="$dir/config" FM_CREW_STATE_BIN="$fakebin/fm-crew-state.sh" \
+    FM_STALE_ESCALATE_SECS=999 FM_POLL=1 FM_SIGNAL_GRACE=1 FM_CHECK_INTERVAL=999999 FM_HEARTBEAT=999999 "$WATCH" > "$out" &
+  pid=$!
+  if ! wait_poll_cycle "$state" "$pid"; then
+    reap "$pid"; fail "watcher exited for a merge-awaiting stale the run-step explains (should absorb): $(cat "$out")"
+  fi
+  [ ! -s "$out" ] || fail "a merge-awaiting stale printed a wake reason during absorb: $(cat "$out")"
+  [ ! -s "$state/.wake-queue" ] || fail "a merge-awaiting stale enqueued a wake during absorb"
+  [ -s "$state/.stale-since-$key" ] || fail "a merge-awaiting stale did not start its bounded wedge timer"
+  reap "$pid"
+  ack_stopped_cycle "$state" || fail "could not acknowledge the merge-awaiting watcher stop"
+
+  # Past the threshold the ladder defers on the long recheck cadence, not a wedge.
+  echo $(( $(date +%s) - 500 )) > "$state/.stale-since-$key"
+  : > "$out"
+  PATH="$fakebin:$PATH" FM_FAKE_TMUX_WINDOW="$window" FM_FAKE_TMUX_CAPTURE="$capture_file" \
+    FM_STATE_OVERRIDE="$state" FM_CONFIG_OVERRIDE="$dir/config" FM_CREW_STATE_BIN="$fakebin/fm-crew-state.sh" \
+    FM_STALE_ESCALATE_SECS=240 FM_POLL=1 FM_SIGNAL_GRACE=1 FM_CHECK_INTERVAL=999999 FM_HEARTBEAT=999999 "$WATCH" > "$out" &
+  pid=$!
+  if ! wait_poll_cycle "$state" "$pid"; then
+    reap "$pid"; fail "watcher exited while deferring a merge-awaiting stale (should absorb): $(cat "$out")"
+  fi
+  [ ! -s "$state/.wake-queue" ] || fail "a merge-awaiting stale escalated past the threshold"
+  [ "$(cat "$state/.mergewait-since-$key" 2>/dev/null || true)" = 01RUNLIVE ] \
+    || fail "the merge-wait deferral chain was not bound to its run"
+  unset FM_FAKE_CREW_STATE
+  reap "$pid"
+  pass "a green run awaiting the PR merge is absorbed as a bounded wait instead of wedge-escalated"
+}
+
+# Absent config/wedge-defer-validating the same green verdict is no deferral at
+# all, at either merge-wait site: the terminal first sight surfaces on the
+# unchanged schedule and the ladder past the threshold keeps escalating, neither
+# of which starts a merge-wait chain or spends the current-state read the
+# deferral would.
+test_terminal_stale_awaiting_merge_is_off_until_armed() {
+  local dir state fakebin out capture_file window key pane_hash sig pid probes
+  local verdict='state: done · source: run-step · checks green: PR ready for review (still monitoring for merge/close) · run: 01RUNLIVE'
+  dir=$(make_case terminal-stale-awaiting-merge-unarmed)
+  state="$dir/state"; fakebin="$dir/fakebin"; out="$dir/watch.out"; capture_file="$dir/pane.txt"
+  mkdir -p "$dir/config"
+  [ ! -e "$dir/config/wedge-defer-validating" ] \
+    || fail "the unarmed fixture armed the flag, so it proves nothing"
+  window="test:fm-mergewait"; key=$(watch_window_key "$window")
+  printf 'checks green, waiting for merge' > "$capture_file"
+  printf 'window=%s\nkind=ship\nharness=grok\nbackend=tmux\n' "$window" > "$state/merged.meta"
+  printf 'done: PR https://example.test/pr/9 checks green\n' > "$state/merged.status"
+  sig=$(seen_sig "$state/merged.status"); printf '%s' "$sig" > "$state/.seen-merged_status"
+  pane_hash=$(hash_text "checks green, waiting for merge")
+  printf '%s' "$pane_hash" > "$state/.hash-$key"
+  printf '1\n' > "$state/.count-$key"
+  export FM_FAKE_CREW_STATE="$verdict"
+
+  # The terminal first sight surfaces instead of absorbing.
+  PATH="$fakebin:$PATH" FM_FAKE_TMUX_WINDOW="$window" FM_FAKE_TMUX_CAPTURE="$capture_file" \
+    FM_STATE_OVERRIDE="$state" FM_CONFIG_OVERRIDE="$dir/config" FM_CREW_STATE_BIN="$fakebin/fm-crew-state.sh" \
+    FM_STALE_ESCALATE_SECS=999 FM_POLL=1 FM_SIGNAL_GRACE=1 FM_CHECK_INTERVAL=999999 FM_HEARTBEAT=999999 "$WATCH" > "$out" &
+  pid=$!
+  wait_for_exit_scaled "$pid" 100 \
+    || { reap "$pid"; fail "an unarmed home never surfaced a merge-awaiting stale: $(cat "$out")"; }
+  grep -Fx "stale: $window" "$out" >/dev/null \
+    || fail "an unarmed home did not print the terminal stale wake for a merge-awaiting stale: $(cat "$out")"
+  [ "$(wedge_stale_wakes "$state" "$window")" -eq 1 ] \
+    || fail "an unarmed home queued $(wedge_stale_wakes "$state" "$window") stale wake(s) for a merge-awaiting stale"
+  [ ! -e "$state/.mergewait-since-$key" ] \
+    || fail "an unarmed home started a merge-wait deferral chain"
+  ack_stopped_cycle "$state" || fail "could not acknowledge the unarmed merge-awaiting surface"
+
+  # Past the threshold the ladder escalates rather than deferring, and the
+  # unarmed consult is never reached, so no current-state read is spent.
+  echo $(( $(date +%s) - 500 )) > "$state/.stale-since-$key"
+  : > "$out"
+  export FM_FAKE_CREW_STATE_LOG="$dir/crew-state.calls"
+  : > "$FM_FAKE_CREW_STATE_LOG"
+  PATH="$fakebin:$PATH" FM_FAKE_TMUX_WINDOW="$window" FM_FAKE_TMUX_CAPTURE="$capture_file" \
+    FM_STATE_OVERRIDE="$state" FM_CONFIG_OVERRIDE="$dir/config" FM_CREW_STATE_BIN="$fakebin/fm-crew-state.sh" \
+    FM_STALE_ESCALATE_SECS=240 FM_POLL=1 FM_SIGNAL_GRACE=1 FM_CHECK_INTERVAL=999999 FM_HEARTBEAT=999999 "$WATCH" > "$out" &
+  pid=$!
+  wait_for_exit_scaled "$pid" 100 \
+    || { reap "$pid"; fail "an unarmed home stopped escalating a merge-awaiting stale: $(cat "$out")"; }
+  grep -F 'possible wedge, escalation 1' "$out" >/dev/null \
+    || fail "an unarmed home lost the wedge escalation for a merge-awaiting stale: $(cat "$out")"
+  [ ! -e "$state/.mergewait-since-$key" ] \
+    || fail "an unarmed home started a merge-wait deferral chain on the ladder"
+  probes=$(wc -l < "$FM_FAKE_CREW_STATE_LOG" | tr -d ' ')
+  unset FM_FAKE_CREW_STATE FM_FAKE_CREW_STATE_LOG
+  [ "$probes" -eq 0 ] \
+    || fail "an unarmed home spent $probes current-state read(s) on a merge-awaiting stale"
+  pass "with config/wedge-defer-validating absent a green run awaiting its PR merge keeps the unchanged stale surface and wedge ladder"
+}
+
 # --- stale pane, STALE terminal status overridden by an active run: absorbed ---
 # Regression for the 2026-07 herdr false-surface incidents: a crew's own status
 # log gets no new entry once firstmate hands it to a no-mistakes validation
@@ -1972,29 +2088,55 @@ arm_validating() {  # <case-dir>
 }
 
 test_wedge_threshold_defers_to_an_executing_validation_run() {
-  local dir state fakebin out capture window key n verdict step queued
+  local dir state fakebin out capture window key n verdict queued spec rest name
   window="test:fm-wedge"; key=$(watch_window_key "$window")
 
-  for step in running fixing; do
-    verdict="state: working · source: run-step · validating ($step) · run: 01RUNLIVE"
-    dir=$(wedge_threshold_fixture "validating-$step" 'working: handed to validation' 0)
+  # Every authoritative state that proves a named run is live for this crew: an
+  # executing round, an admitted run still queued behind the concurrency cap, and
+  # a run monitoring CI. Each is the worker correctly idle behind its own drive
+  # call, so each takes the bounded recheck instead of the wedge ladder.
+  for spec in \
+    'running|validating (running)' \
+    'fixing|validating (fixing)' \
+    'queued-pending|run active (pending)' \
+    'queued-queued|run active (queued)' \
+    'ci-running|ci running'; do
+    name=${spec%%|*}; rest=${spec#*|}; verdict="state: working · source: run-step · ${rest%%|*} · run: 01RUNLIVE"
+    dir=$(wedge_threshold_fixture "live-$name" 'working: handed to validation' 0)
     arm_validating "$dir"
     state="$dir/state"; fakebin="$dir/fakebin"; out="$dir/watch.out"; capture="$dir/pane.txt"
     n=1
     while [ "$n" -le 3 ]; do
       wedge_threshold_round "$state" "$fakebin" "$out" "$capture" "$window" "$verdict" absorb \
-        || fail "a $step validation run wedge-escalated at threshold $n: $(cat "$out")"
+        || fail "a $name validation run wedge-escalated at threshold $n: $(cat "$out")"
       n=$((n + 1))
     done
     [ "$(wedge_stale_wakes "$state" "$window")" -eq 0 ] \
-      || fail "a $step validation run queued a stale wake: $(cat "$state/.wake-queue")"
+      || fail "a $name validation run queued a stale wake: $(cat "$state/.wake-queue")"
     grep -F 'possible wedge' "$out" >/dev/null \
-      && fail "a $step validation run was reported as a possible wedge: $(cat "$out")"
+      && fail "a $name validation run was reported as a possible wedge: $(cat "$out")"
     [ ! -e "$state/.wedge-escalations-$key" ] \
-      || fail "a $step validation run counted $(cat "$state/.wedge-escalations-$key") wedge escalation(s)"
+      || fail "a $name validation run counted $(cat "$state/.wedge-escalations-$key") wedge escalation(s)"
     [ "$(cat "$state/.validating-since-$key" 2>/dev/null || true)" = 01RUNLIVE ] \
-      || fail "the $step deferral chain was not bound to its run"
+      || fail "the $name deferral chain was not bound to its run"
   done
+
+  # A run that finished green and is only awaiting the PR merge is a bounded wait
+  # too: the merge-wait deferral absorbs it on the same long recheck cadence.
+  verdict='state: done · source: run-step · checks green: PR ready for review · run: 01RUNLIVE'
+  dir=$(wedge_threshold_fixture 'mergewait' 'working: handed to validation' 0)
+  arm_validating "$dir"
+  state="$dir/state"; fakebin="$dir/fakebin"; out="$dir/watch.out"; capture="$dir/pane.txt"
+  n=1
+  while [ "$n" -le 3 ]; do
+    wedge_threshold_round "$state" "$fakebin" "$out" "$capture" "$window" "$verdict" absorb \
+      || fail "a green run awaiting merge wedge-escalated at threshold $n: $(cat "$out")"
+    n=$((n + 1))
+  done
+  [ "$(wedge_stale_wakes "$state" "$window")" -eq 0 ] \
+    || fail "a green run awaiting merge queued a stale wake: $(cat "$state/.wake-queue")"
+  [ "$(cat "$state/.mergewait-since-$key" 2>/dev/null || true)" = 01RUNLIVE ] \
+    || fail "the merge-wait deferral chain was not bound to its run"
 
   # The deferral is bounded, not a cancellation: a run record that keeps saying
   # running for longer than the recheck cadence is rechecked once, worded as the
@@ -2009,7 +2151,7 @@ test_wedge_threshold_defers_to_an_executing_validation_run() {
   set_mtime "$(( $(date +%s) - 2000 ))" "$state/.validating-since-$key"
   FM_TEST_PAUSE_RESURFACE=240 wedge_threshold_round "$state" "$fakebin" "$out" "$capture" "$window" "$verdict" exit \
     || fail "a validation run older than the recheck cadence was never rechecked: $(cat "$out")"
-  grep -F 'no-mistakes run 01RUNLIVE validating (running)' "$out" >/dev/null \
+  grep -F 'no-mistakes run 01RUNLIVE in progress (running)' "$out" >/dev/null \
     || fail "the validating recheck did not name its run: $(cat "$out")"
   grep -F 'rechecked on a long cadence not a wedge; confirm the run is still progressing' "$out" >/dev/null \
     || fail "the validating recheck lost its action: $(cat "$out")"
@@ -2033,21 +2175,21 @@ test_wedge_threshold_defers_to_an_executing_validation_run() {
     || fail "a replacement run inherited the previous run's recheck age: $(cat "$out")"
   [ "$(cat "$state/.validating-since-$key")" = 01RUNLIVE ] \
     || fail "a replacement run did not rebind the deferral chain"
-  pass "a running or fixing validation run is deferred on the long recheck cadence rather than wedge-escalated"
+  pass "an executing, queued or CI-monitoring validation run is deferred on the long recheck cadence rather than wedge-escalated"
 }
 
-# Every run state that does not prove a round is executing keeps the unchanged
-# ladder even where the flag is armed: a parked gate, a terminal run, a ci
-# monitor, a coarse ledger row, a verdict naming no run, no run at all, and an
-# unreadable verdict.
+# Every run state that does not prove a live named run keeps the unchanged
+# ladder even where the flag is armed: a parked gate, a failed/terminal run, a
+# run record with no readable status, a coarse ledger row, a verdict naming no
+# run, no run at all, and an unreadable verdict. A queued/pending run and a green
+# run awaiting merge are covered by the deferring test above.
 test_wedge_threshold_escalates_when_no_run_is_executing() {
   local dir state fakebin out capture window key n spec name verdict
   window="test:fm-wedge"; key=$(watch_window_key "$window")
   for spec in \
     'parked|state: parked · source: run-step · parked at awaiting_approval: 2 finding(s) · run: 01RUNLIVE' \
     'failed|state: failed · source: run-step · run failed · run: 01RUNLIVE' \
-    'done|state: done · source: run-step · checks green: PR ready for review · run: 01RUNLIVE' \
-    'ci|state: working · source: run-step · ci running · run: 01RUNLIVE' \
+    'queue-unreadable|state: working · source: run-step · run active · run: 01RUNLIVE' \
     'coarse|state: working · source: run-step · validating (background run)' \
     'runless|state: working · source: run-step · validating (running)' \
     'absent|state: working · source: pane · busy' \
@@ -2070,7 +2212,7 @@ test_wedge_threshold_escalates_when_no_run_is_executing() {
     [ ! -e "$state/.validating-since-$key" ] \
       || fail "a $name run started a validating deferral chain"
   done
-  pass "parked, terminal, ci-monitoring, coarse, runless, absent and unreadable runs keep the unchanged wedge ladder"
+  pass "parked, failed, empty-status, coarse, runless, absent and unreadable runs keep the unchanged wedge ladder"
 }
 
 # Absent config/wedge-defer-validating an executing run is no deferral at all:
