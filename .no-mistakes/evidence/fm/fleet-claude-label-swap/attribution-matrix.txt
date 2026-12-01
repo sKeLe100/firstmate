@@ -1,0 +1,84 @@
+
+## base primary-first unset
+exit=0
+claude#1	~/.claude	five_hour	95	2026-11-30 22:00 EST	fresh	-
+claude#1	~/.claude	seven_day	90	2026-12-07 12:00 EST	fresh	-
+claude#2	~/.claude-secondary	five_hour	95	2026-11-30 22:00 EST	fresh	-
+claude#2	~/.claude-secondary	seven_day	0	2026-12-03 12:00 EST	fresh	-
+
+## base primary-first primary
+exit=0
+claude#1	~/.claude	five_hour	95	2026-11-30 22:00 EST	fresh	-
+claude#1	~/.claude	seven_day	90	2026-12-07 12:00 EST	fresh	-
+claude#2	~/.claude-secondary	five_hour	95	2026-11-30 22:00 EST	fresh	-
+claude#2	~/.claude-secondary	seven_day	0	2026-12-03 12:00 EST	fresh	-
+
+## base primary-first secondary
+exit=0
+claude#1	~/.claude	five_hour	95	2026-11-30 22:00 EST	fresh	-
+claude#1	~/.claude	seven_day	0	2026-12-03 12:00 EST	fresh	-
+claude#2	~/.claude-secondary	five_hour	95	2026-11-30 22:00 EST	fresh	-
+claude#2	~/.claude-secondary	seven_day	90	2026-12-07 12:00 EST	fresh	-
+
+## base secondary-first unset
+exit=0
+claude#1	~/.claude	five_hour	95	2026-11-30 22:00 EST	fresh	-
+claude#1	~/.claude	seven_day	0	2026-12-03 12:00 EST	fresh	-
+claude#2	~/.claude-secondary	five_hour	95	2026-11-30 22:00 EST	fresh	-
+claude#2	~/.claude-secondary	seven_day	90	2026-12-07 12:00 EST	fresh	-
+
+## base secondary-first primary
+exit=0
+claude#1	~/.claude	five_hour	95	2026-11-30 22:00 EST	fresh	-
+claude#1	~/.claude	seven_day	0	2026-12-03 12:00 EST	fresh	-
+claude#2	~/.claude-secondary	five_hour	95	2026-11-30 22:00 EST	fresh	-
+claude#2	~/.claude-secondary	seven_day	90	2026-12-07 12:00 EST	fresh	-
+
+## base secondary-first secondary
+exit=0
+claude#1	~/.claude	five_hour	95	2026-11-30 22:00 EST	fresh	-
+claude#1	~/.claude	seven_day	90	2026-12-07 12:00 EST	fresh	-
+claude#2	~/.claude-secondary	five_hour	95	2026-11-30 22:00 EST	fresh	-
+claude#2	~/.claude-secondary	seven_day	0	2026-12-03 12:00 EST	fresh	-
+
+## new primary-first unset
+exit=0
+claude#1	~/.claude	five_hour	95	2026-11-30 22:00 EST	fresh	-
+claude#1	~/.claude	seven_day	90	2026-12-07 12:00 EST	fresh	-
+claude#2	~/.claude-secondary	five_hour	95	2026-11-30 22:00 EST	fresh	-
+claude#2	~/.claude-secondary	seven_day	0	2026-12-03 12:00 EST	fresh	-
+
+## new primary-first primary
+exit=0
+claude#1	~/.claude	five_hour	95	2026-11-30 22:00 EST	fresh	-
+claude#1	~/.claude	seven_day	90	2026-12-07 12:00 EST	fresh	-
+claude#2	~/.claude-secondary	five_hour	95	2026-11-30 22:00 EST	fresh	-
+claude#2	~/.claude-secondary	seven_day	0	2026-12-03 12:00 EST	fresh	-
+
+## new primary-first secondary
+exit=0
+claude#1	~/.claude	five_hour	95	2026-11-30 22:00 EST	fresh	-
+claude#1	~/.claude	seven_day	90	2026-12-07 12:00 EST	fresh	-
+claude#2	~/.claude-secondary	five_hour	95	2026-11-30 22:00 EST	fresh	-
+claude#2	~/.claude-secondary	seven_day	0	2026-12-03 12:00 EST	fresh	-
+
+## new secondary-first unset
+exit=0
+claude#1	~/.claude	five_hour	95	2026-11-30 22:00 EST	fresh	-
+claude#1	~/.claude	seven_day	90	2026-12-07 12:00 EST	fresh	-
+claude#2	~/.claude-secondary	five_hour	95	2026-11-30 22:00 EST	fresh	-
+claude#2	~/.claude-secondary	seven_day	0	2026-12-03 12:00 EST	fresh	-
+
+## new secondary-first primary
+exit=0
+claude#1	~/.claude	five_hour	95	2026-11-30 22:00 EST	fresh	-
+claude#1	~/.claude	seven_day	90	2026-12-07 12:00 EST	fresh	-
+claude#2	~/.claude-secondary	five_hour	95	2026-11-30 22:00 EST	fresh	-
+claude#2	~/.claude-secondary	seven_day	0	2026-12-03 12:00 EST	fresh	-
+
+## new secondary-first secondary
+exit=0
+claude#1	~/.claude	five_hour	95	2026-11-30 22:00 EST	fresh	-
+claude#1	~/.claude	seven_day	90	2026-12-07 12:00 EST	fresh	-
+claude#2	~/.claude-secondary	five_hour	95	2026-11-30 22:00 EST	fresh	-
+claude#2	~/.claude-secondary	seven_day	0	2026-12-03 12:00 EST	fresh	-

@@ -1,0 +1,50 @@
+
+## new only-secondary unset
+exit=0
+claude#1	~/.claude	five_hour	95	2026-11-30 22:00 EST	fresh	-
+claude#1	~/.claude	seven_day	90	2026-12-07 12:00 EST	fresh	-
+claude#2	~/.claude-secondary	five_hour	95	2026-11-30 22:00 EST	fresh	-
+claude#2	~/.claude-secondary	seven_day	0	2026-12-03 12:00 EST	fresh	-
+
+## new only-secondary secondary
+exit=0
+claude#1	~/.claude	five_hour	95	2026-11-30 22:00 EST	fresh	-
+claude#1	~/.claude	seven_day	90	2026-12-07 12:00 EST	fresh	-
+claude#2	~/.claude-secondary	five_hour	95	2026-11-30 22:00 EST	fresh	-
+claude#2	~/.claude-secondary	seven_day	0	2026-12-03 12:00 EST	fresh	-
+
+## new none unset
+exit=0
+claude:unknown	-	five_hour	95	2026-11-30 22:00 EST	fresh	-
+claude:unknown	-	seven_day	90	2026-12-07 12:00 EST	fresh	-
+
+## new none secondary
+exit=0
+claude:unknown	-	five_hour	95	2026-11-30 22:00 EST	fresh	-
+claude:unknown	-	seven_day	0	2026-12-03 12:00 EST	fresh	-
+
+# cached re-read within 60s (second run reuses cache; vendor request count must not grow)
+vendor requests after 1st=4 after 2nd=4
+claude#1	~/.claude	five_hour	95	2026-11-30 22:00 EST	stale	cached reading
+claude#1	~/.claude	seven_day	90	2026-12-07 12:00 EST	stale	cached reading
+claude#2	~/.claude-secondary	five_hour	95	2026-11-30 22:00 EST	stale	cached reading
+claude#2	~/.claude-secondary	seven_day	0	2026-12-03 12:00 EST	stale	cached reading
+
+# primary account rejected by vendor (401)
+
+## new primary-first secondary
+exit=0
+claude#1	~/.claude	-		-	auth_required	Claude sign-in required
+claude#2	~/.claude-secondary	five_hour	95	2026-11-30 22:00 EST	fresh	-
+claude#2	~/.claude-secondary	seven_day	0	2026-12-03 12:00 EST	fresh	-
+
+# secondary account rejected by vendor (401)
+
+## new primary-first secondary
+exit=0
+claude#1	~/.claude	five_hour	95	2026-11-30 22:00 EST	fresh	-
+claude#1	~/.claude	seven_day	90	2026-12-07 12:00 EST	fresh	-
+claude#2	~/.claude-secondary	-		-	auth_required	Claude sign-in required
+
+# leak check: token/email/org strings in the full snapshot output
+matches=0  quota rows=6
