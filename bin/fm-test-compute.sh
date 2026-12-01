@@ -60,7 +60,10 @@
 # could not remove. An unavailable PC02 runner or a failed copy falls back to
 # local admission. An oversized Test selection of two or more scripts that falls
 # back is split between the two hosts and run at once: half through the PC02
-# then PC01 offload order, half on PC01 under the heavy-run slot; a failure in
+# then PC01 offload order, half on PC01. Every PC01 execution of a half takes
+# the heavy-run slot (waiting up to the run bound), so when PC02 cannot be used
+# the halves run one after the other. A --changed selection keeps its automatic
+# per-script bounds on PC01. A failure in
 # either half fails the run, else a no-verdict 77 in either half is returned.
 # Lint and every other fallback keep the existing PC02 then PC01 order.
 # An oversized snapshot never uses a GitHub-hosted or GitLab runner,
@@ -308,7 +311,8 @@ drop_transfer() {
 }
 over_cap=0
 spread_run() {
-  local script i=0 pids pid status rc=0 pc01=() pc02=()
+  local script i=0 pids pid status rc=0 pc01=() pc02=() bounds=()
+  case " ${ARGS[*]} " in *' --changed '*) bounds=(--changed-bounds) ;; esac
   while IFS= read -r script; do
     if [ $((i % 2)) = 0 ]; then pc02+=("$script"); else pc01+=("$script"); fi
     i=$((i + 1))
@@ -317,14 +321,13 @@ spread_run() {
   rm -rf "$work"
   trap - EXIT
   echo "fm-test-compute: spreading the oversized selection: ${#pc02[@]} script(s) through PC02 admission, ${#pc01[@]} on PC01" >&2
-  "$SELF_DIR/fm-pc02-test-offload.sh" "${pc02[@]}" &
+  FM_PC02_OFFLOAD_LOCAL_ADMIT_WAIT_SECS=$RUN \
+    "$SELF_DIR/fm-pc02-test-offload.sh" ${bounds[@]+"${bounds[@]}"} "${pc02[@]}" &
   pids=$!
-  (
-    # shellcheck source=bin/fm-heavy-admission-lib.sh
-    . "$SELF_DIR/fm-heavy-admission-lib.sh"
-    fm_heavy_admit tests:spread || exit
-    exec "$SELF_DIR/fm-test-run.sh" "${pc01[@]}"
-  ) &
+  # shellcheck disable=SC2016 # expands in the child shell.
+  bash -c '. "$1" || exit; FM_HEAVY_WAIT_SECS=$2 fm_heavy_admit tests:spread || exit; shift 2; exec "$@"' \
+    fm-test-compute-spread "$SELF_DIR/fm-heavy-admission-lib.sh" "$RUN" \
+    "$SELF_DIR/fm-test-run.sh" ${bounds[@]+"${bounds[@]}"} "${pc01[@]}" &
   pids="$pids $!"
   # shellcheck disable=SC2064 # Both child pids are fixed from here on.
   trap "kill $pids 2>/dev/null; exit 130" INT
