@@ -1477,7 +1477,55 @@ SH
   pass "reconciliation state reads set no-forge mode"
 }
 
+# A done status line the watcher's signal path already presents must not also
+# arrive as a check: inactive-outcome wake for the same task and generation.
+# While the signal wake is still queued the signal path owns the presentation.
+test_queued_signal_presentation_suppresses_inactive_outcome_wake() {
+  make_world queued-signal-dup
+  write_child "$MAIN" child 'done: PR https://example.test/owner/repo/pull/1 checks green'
+  printf '%s\t1\tsignal\tchild.status\tsignal:%s/state/child.status\n' \
+    "$(date +%s)" "$MAIN" >> "$MAIN/state/.wake-queue"
+  printf '1\n' > "$MAIN/state/.wake-queue.seq"
+  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 0 ] \
+    || fail "a queued signal presentation still minted a duplicate inactive-outcome wake"
+  [ "$(outcome_count "$MAIN" pending)" = 0 ] \
+    || fail "a queued signal presentation left the inactive-outcome receipt pending"
+  [ "$(outcome_count "$MAIN" presented)" = 1 ] \
+    || fail "a queued signal presentation did not retire the receipt as presented"
+  pass "a queued signal presentation suppresses the duplicate inactive-outcome wake"
+}
+
+# After the signal wake is presented and acknowledged, the drain's own durable
+# presentation cursor proves the terminal line already reached the captain; a
+# later scan must not re-present it as an inactive outcome.
+test_presented_signal_line_suppresses_inactive_outcome_wake() {
+  local err seq generation
+  make_world presented-signal-dup
+  write_child "$MAIN" child 'done: PR https://example.test/owner/repo/pull/1 checks green'
+  printf '%s\t1\tsignal\tchild.status\tsignal:%s/state/child.status\n' \
+    "$(date +%s)" "$MAIN" >> "$MAIN/state/.wake-queue"
+  printf '1\n' > "$MAIN/state/.wake-queue.seq"
+  err="$WORLD/drain.err"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" >/dev/null 2> "$err"
+  seq=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through \([0-9][0-9]*\) --recovery-generation .*/\1/p' "$err")
+  generation=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--recovery-generation \([A-Za-z0-9._-][A-Za-z0-9._-]*\)$/\1/p' "$err")
+  [ -n "$seq" ] && [ -n "$generation" ] \
+    || { cat "$err"; fail "signal presentation did not require durable acknowledgement"; }
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    --ack-through "$seq" --recovery-generation "$generation" \
+    || fail "signal acknowledgement failed"
+  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 0 ] \
+    || fail "a terminal line the drain already presented was queued again as an inactive outcome"
+  [ "$(outcome_count "$MAIN" presented)" = 1 ] \
+    || fail "an already-presented terminal line did not retire its inactive-outcome receipt"
+  pass "an already-presented signal line suppresses the duplicate inactive-outcome wake"
+}
+
 test_main_direct_terminal_presentation_receipt
+test_queued_signal_presentation_suppresses_inactive_outcome_wake
+test_presented_signal_line_suppresses_inactive_outcome_wake
 test_busy_agent_withholds_terminal_outcome
 test_relaunched_idle_agent_withholds_terminal_outcome
 test_idle_finished_agent_keeps_terminal_outcome
