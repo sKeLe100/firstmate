@@ -56,8 +56,10 @@
 # A snapshot over that cap is copied directly into the PC02 user home that the
 # fm-pc02 self-hosted runner runs under and dispatched to that runner, which
 # restores from the local bundle; nothing is published to the source repository.
-# The router removes the copy after the run and reports on stderr a copy it
-# could not remove. An unavailable PC02 runner or a failed copy falls back to
+# The dispatch input carries only a random transfer id, and restore rebuilds the
+# bundle path under the runner's own home from it, refusing any value that is not
+# a uuid4. The router removes the copy after the run and reports on stderr a copy
+# it could not remove. An unavailable PC02 runner or a failed copy falls back to
 # local admission, and the local fallback keeps the existing PC02 then PC01
 # order. An oversized snapshot never uses a GitHub-hosted or GitLab runner,
 # because neither can read the PC02 copy. Dirty and unsupported snapshots fall
@@ -211,7 +213,7 @@ fi
 if [ "$mode" = restore ]; then
   [ "$#" = 1 ] || error 'restore requires a payload file'
   python3 - "$1" <<'PY'
-import base64, json, os, pathlib, subprocess, sys
+import base64, json, os, pathlib, re, subprocess, sys, uuid
 p=json.load(open(sys.argv[1]))
 assert p['version']==1 and len(p['sha'])==40 and len(p['base'])==40
 bundle=pathlib.Path(sys.argv[1]).with_suffix('.bundle')
@@ -220,9 +222,10 @@ if p.get('bundle'):
     subprocess.run(['git','bundle','verify',str(bundle)],check=True)
     subprocess.run(['git','fetch',str(bundle),'HEAD'],check=True)
 elif p.get('transfer'):
-    path=p['transfer']
-    expected=os.path.join(os.path.expanduser('~'),'.fm-test-compute-transfer')
-    assert os.path.dirname(path)==expected and path.endswith('.bundle'), 'invalid transfer path'
+    transfer_id=p['transfer']
+    assert isinstance(transfer_id,str) and re.fullmatch(r'[0-9a-f]{32}',transfer_id) \
+        and uuid.UUID(transfer_id).version==4, 'invalid transfer id'
+    path=os.path.join(os.path.expanduser('~'),'.fm-test-compute-transfer',transfer_id+'.bundle')
     subprocess.run(['git','bundle','verify',path],check=True)
     subprocess.run(['git','fetch',path,'HEAD'],check=True)
 subprocess.run(['git','checkout','--detach',p['sha']],check=True)
@@ -700,7 +703,7 @@ if [ "$over_cap" = 1 ]; then
       "cat > $(printf '%q' "$transfer_path") && test -s $(printf '%q' "$transfer_path")" < "$work/source.bundle" > /dev/null 2>&1; then
     local_run 'snapshot exceeds dispatch input limit and the PC02 transfer failed'
   fi
-  python3 - "$work" "$transfer_path" <<'PY'
+  python3 - "$work" "$transfer_id" <<'PY'
 import json,pathlib,sys
 w=pathlib.Path(sys.argv[1]); p=json.load(open(w/'payload.json'))
 p['bundle']=''; p['transfer']=sys.argv[2]

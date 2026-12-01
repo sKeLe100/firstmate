@@ -675,9 +675,10 @@ cp "$ROOT/bin/fm-test-compute.sh" "$transfer_target/bin/fm-test-compute.sh"
 if git -C "$transfer_target" cat-file -e "$sha" 2>/dev/null; then fail 'transfer restore oracle already held the commit'; fi
 transfer_home="$TMP_ROOT/home"
 mkdir -p "$transfer_home/.fm-test-compute-transfer"
-transfer_bundle="$transfer_home/.fm-test-compute-transfer/transfer.bundle"
+transfer_id=0123456789ab4def8123456789abcdef
+transfer_bundle="$transfer_home/.fm-test-compute-transfer/$transfer_id.bundle"
 git -C "$fixture" bundle create "$transfer_bundle" HEAD "^$base"
-python3 - "$TMP_ROOT/transfer-payload.json" "$sha" "$base" "$transfer_bundle" <<'PY'
+python3 - "$TMP_ROOT/transfer-payload.json" "$sha" "$base" "$transfer_id" <<'PY'
 import json,sys
 json.dump(dict(version=1,sha=sys.argv[2],base=sys.argv[3],repo='example/firstmate',kind='test',partitions={},bundle='',transfer=sys.argv[4]),open(sys.argv[1],'w'))
 PY
@@ -685,17 +686,19 @@ HOME="$transfer_home" "$transfer_target/bin/fm-test-compute.sh" restore "$TMP_RO
 [ "$(git -C "$transfer_target" rev-parse HEAD)" = "$sha" ] || fail 'transfer copy restore changed commit identity'
 [ -f "$transfer_target/tests/sample.test.sh" ] || fail 'transfer copy did not restore committed file'
 pass 'a transferred snapshot restores from its PC02 copy into a repo that lacked the commit'
-python3 - "$TMP_ROOT/transfer-bad.json" "$sha" "$base" <<'PY'
+for bad_transfer in '/etc/passwd.bundle' '12345678123412348123456789abcdef' 'deadbeef'; do
+python3 - "$TMP_ROOT/transfer-bad.json" "$sha" "$base" "$bad_transfer" <<'PY'
 import json,sys
-json.dump(dict(version=1,sha=sys.argv[2],base=sys.argv[3],repo='example/firstmate',kind='test',partitions={},bundle='',transfer='/etc/passwd.bundle'),open(sys.argv[1],'w'))
+json.dump(dict(version=1,sha=sys.argv[2],base=sys.argv[3],repo='example/firstmate',kind='test',partitions={},bundle='',transfer=sys.argv[4]),open(sys.argv[1],'w'))
 PY
 set +e
 HOME="$transfer_home" "$transfer_target/bin/fm-test-compute.sh" restore "$TMP_ROOT/transfer-bad.json" > "$TMP_ROOT/transfer-bad.log" 2>&1
 bad_rc=$?
 set -e
-[ "$bad_rc" -ne 0 ] || fail 'restore accepted a transfer path outside the PC02 transfer directory'
-grep -q 'invalid transfer path' "$TMP_ROOT/transfer-bad.log" || fail 'restore did not name the refused transfer path'
-pass 'restore refuses a transfer path outside the PC02 transfer directory'
+[ "$bad_rc" -ne 0 ] || fail "restore accepted a non-uuid4 transfer id ($bad_transfer)"
+grep -q 'invalid transfer id' "$TMP_ROOT/transfer-bad.log" || fail "restore did not name the refused transfer id ($bad_transfer)"
+done
+pass 'restore refuses anything but a bare uuid4 transfer id'
 SUITE_RC=7 "$router" worker portable-parallel-1 "$TMP_ROOT/worker" "$TMP_ROOT/payload.json" > "$TMP_ROOT/worker.log" 2>&1 && fail 'worker hid test exit' || rc=$?
 expect_code 1 "$rc" 'failed worker returns failure'
 python3 - "$TMP_ROOT/worker/result.json" <<'PY'
@@ -930,8 +933,9 @@ inputs=json.load(open(sys.argv[1]))['inputs']
 snapshot=json.loads(inputs['snapshot'])
 assert snapshot['sha']==sys.argv[2], snapshot['sha']
 assert not snapshot.get('bundle'), 'a transferred snapshot still carried the bundle'
-path=snapshot.get('transfer','')
-assert re.fullmatch(r'/home/pc02/\.fm-test-compute-transfer/[0-9a-f]{32}\.bundle', path), path
+transfer_id=snapshot.get('transfer','')
+assert re.fullmatch(r'[0-9a-f]{32}', transfer_id), transfer_id
+assert not transfer_id.endswith('.bundle') and '/' not in transfer_id, transfer_id
 assert snapshot['partitions'], 'a large snapshot lost its partition plan'
 assert inputs.get('runner')=='fm-pc02', inputs.get('runner')
 PY
