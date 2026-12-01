@@ -1523,8 +1523,41 @@ test_presented_signal_line_suppresses_inactive_outcome_wake() {
   pass "an already-presented signal line suppresses the duplicate inactive-outcome wake"
 }
 
+# A rewritten status file is a new presentation identity. The cursor the drain
+# committed for the old file must not suppress the same terminal verb written by
+# a new incarnation, so the inactive-outcome wake still fires.
+test_rewritten_status_file_resets_presented_line() {
+  local err seq generation rewritten
+  make_world rewritten-signal-dup
+  write_child "$MAIN" child 'done: PR https://example.test/owner/repo/pull/1 checks green'
+  printf '%s\t1\tsignal\tchild.status\tsignal:%s/state/child.status\n' \
+    "$(date +%s)" "$MAIN" >> "$MAIN/state/.wake-queue"
+  printf '1\n' > "$MAIN/state/.wake-queue.seq"
+  err="$WORLD/drain.err"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" >/dev/null 2> "$err"
+  seq=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through \([0-9][0-9]*\) --recovery-generation .*/\1/p' "$err")
+  generation=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--recovery-generation \([A-Za-z0-9._-][A-Za-z0-9._-]*\)$/\1/p' "$err")
+  [ -n "$seq" ] && [ -n "$generation" ] \
+    || { cat "$err"; fail "signal presentation did not require durable acknowledgement"; }
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    --ack-through "$seq" --recovery-generation "$generation" \
+    || fail "signal acknowledgement failed"
+  # Byte-identical content in a new file, so only the recorded identity differs.
+  rewritten="$WORLD/child.status.rewritten"
+  cp "$MAIN/state/child.status" "$rewritten"
+  mv -f "$rewritten" "$MAIN/state/child.status"
+  age "$MAIN/state/child.status"
+  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 1 ] \
+    || fail "a rewritten status file was suppressed by the old file's presentation cursor"
+  [ "$(outcome_count "$MAIN" pending)" = 1 ] \
+    || fail "a rewritten status file's outcome was not left for the captain"
+  pass "a rewritten status file resets the presentation cursor so its outcome still reaches the captain"
+}
+
 test_main_direct_terminal_presentation_receipt
 test_queued_signal_presentation_suppresses_inactive_outcome_wake
+test_rewritten_status_file_resets_presented_line
 test_presented_signal_line_suppresses_inactive_outcome_wake
 test_busy_agent_withholds_terminal_outcome
 test_relaunched_idle_agent_withholds_terminal_outcome

@@ -1464,8 +1464,10 @@ FM_REARM_RESURFACE_REASON=
 # Rows this session's drain has already printed, keyed by their presentation
 # identity. fm-wake-drain.sh records them; fm_wake_queue_has_unpresented reads
 # them so a recovery arm is not woken merely to re-print outcomes main already
-# saw. Generation-scoped by the session-lock owner, so a new session replays
-# what the previous one may never have handled.
+# saw. Each row is scoped to the presenting session-lock owner and recovery
+# episode, so a new session, a dead lock owner, or a re-arm that reopens the
+# episode treats the row as unpresented and replays what may never have been
+# handled.
 FM_WAKE_PRESENTED_ROWS="$STATE/.presented-wake-rows"
 
 fm_rearm_resurface_decide() {
@@ -1512,45 +1514,70 @@ fm_rearm_resurface_decide() {
   fi
 }
 
-fm_wake_presentation_generation() {
-  sed -n '1p' "$STATE/.lock" 2>/dev/null | tr -d '[:space:]'
+# The session-lock owner this presentation belongs to. A presentation under a
+# dead or different owner is not evidence about the current session.
+fm_wake_presentation_owner() {
+  local pid
+  pid=$(sed -n '1p' "$STATE/.lock" 2>/dev/null | tr -d '[:space:]') || return 1
+  case "$pid" in ''|*[!0-9]*) return 1 ;; esac
+  fm_pid_alive "$pid" || return 1
+  printf '%s\n' "$pid"
 }
 
-# Record the rows a drain just printed as presented for this session generation.
+# The recovery-episode generation the presentation belongs to. A re-arm that
+# reopens the episode mints a fresh generation, so its recovery is not the
+# episode the rows were printed in and must resurface them.
+fm_wake_presentation_episode() {
+  local line
+  line=$(sed -n '1p' "$STATE/.watcher-down" 2>/dev/null) || return 1
+  case "$line" in
+    pending:handling:*|pending:downtime:*|announced:handling:*|announced:downtime:*|acked:handling:*|acked:downtime:*) ;;
+    *) return 1 ;;
+  esac
+  line=${line##*:}
+  case "$line" in ''|*[!A-Za-z0-9._-]*) return 1 ;; esac
+  printf '%s\n' "$line"
+}
+
+# Record the rows a drain just printed as presented for this session owner and
+# recovery episode.
 fm_wake_record_presented_rows() {  # <rows-text>
-  local rows=$1 gen tmp
-  gen=$(fm_wake_presentation_generation)
+  local rows=$1 owner episode scope tmp
   [ -n "$rows" ] || return 0
+  owner=$(fm_wake_presentation_owner) || return 0
+  episode=$(fm_wake_presentation_episode) || return 0
+  scope="$owner"$'\t'"$episode"
   tmp=$(mktemp "$FM_WAKE_PRESENTED_ROWS.tmp.XXXXXX") || return 1
   if [ -f "$FM_WAKE_PRESENTED_ROWS" ] && [ ! -L "$FM_WAKE_PRESENTED_ROWS" ]; then
-    awk -F '\t' -v gen="$gen" 'index($0, gen "\t") == 1' "$FM_WAKE_PRESENTED_ROWS" > "$tmp" 2>/dev/null || { rm -f "$tmp"; return 1; }
+    awk -F '\t' -v scope="$scope" 'index($0, scope "\t") == 1' "$FM_WAKE_PRESENTED_ROWS" > "$tmp" 2>/dev/null || { rm -f "$tmp"; return 1; }
   fi
-  printf '%s\n' "$rows" | awk -F '\t' -v gen="$gen" '
+  printf '%s\n' "$rows" | awk -F '\t' -v scope="$scope" '
     NF >= 5 && ($3 == "stale" || $3 == "check") {
       ident = $3 "\034" $4
       if ($3 == "check") ident = ident "\034" $5
-      print gen "\t" ident
+      print scope "\t" ident
     }
   ' >> "$tmp" || { rm -f "$tmp"; return 1; }
   LC_ALL=C sort -u "$tmp" -o "$tmp" || { rm -f "$tmp"; return 1; }
   mv -f -- "$tmp" "$FM_WAKE_PRESENTED_ROWS" || { rm -f "$tmp"; return 1; }
 }
 
-# 0 when at least one queued outcome has not been presented in this session,
-# 1 when every queued stale/check outcome is already presented and no signal
-# row is waiting, 2 when the ledger is unavailable (the caller wakes).
+# 0 when at least one queued outcome has not been presented in this session and
+# recovery episode, 1 when every queued stale/check outcome is already presented
+# and no signal row is waiting, 2 when the ledger or its scope is unavailable
+# (the caller wakes).
 fm_wake_queue_has_unpresented() {
-  local gen
+  local owner episode
   [ -f "$FM_WAKE_PRESENTED_ROWS" ] && [ -r "$FM_WAKE_PRESENTED_ROWS" ] \
     && [ ! -L "$FM_WAKE_PRESENTED_ROWS" ] || return 2
-  gen=$(fm_wake_presentation_generation)
-  awk -F '\t' -v gen="$gen" -v ledger="$FM_WAKE_PRESENTED_ROWS" '
+  owner=$(fm_wake_presentation_owner) || return 0
+  episode=$(fm_wake_presentation_episode) || return 0
+  awk -F '\t' -v owner="$owner" -v episode="$episode" -v ledger="$FM_WAKE_PRESENTED_ROWS" '
     BEGIN {
       while ((getline line < ledger) > 0) {
-        tab = index(line, "\t")
-        if (tab <= 0) continue
-        if (substr(line, 1, tab - 1) != gen) continue
-        presented[substr(line, tab + 1)] = 1
+        if (split(line, field, "\t") != 3) continue
+        if (field[1] != owner || field[2] != episode) continue
+        presented[field[3]] = 1
       }
     }
     NF >= 5 {
