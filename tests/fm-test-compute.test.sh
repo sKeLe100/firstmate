@@ -57,6 +57,7 @@ fi
 printf 'local:'; printf ' <%s>' "$@"; echo
 exit "${LOCAL_RC:-0}"
 LOCAL
+printf 'fm_heavy_admit() { echo "admitted $1" >&2; }\n' > "$fixture/bin/fm-heavy-admission-lib.sh"
 cat > "$fixture/bin/fm-lint.sh" <<'LINT'
 #!/usr/bin/env bash
 if [ "$*" = --partition-count ]; then printf '%s\n' "${LINT_PARTITION_COUNT-4}"; exit 0; fi
@@ -110,7 +111,7 @@ if args[:2]==['run','download']:
         d=out/k; d.mkdir(parents=True); (d/'result.json').write_text(json.dumps(receipt(k))); (d/'run.log').write_text('evidence '+k+'\n')
     sys.exit(0)
 assert args[0]=='api'
-a=args[1:]; method=a.pop(0) if a[0] in ('POST','GET','DELETE','PUT','PATCH','HEAD') else 'GET'; path=a[0]
+a=args[1:]; method=a.pop(0) if a[0] in ('POST','GET') else 'GET'; path=a[0]
 if path.endswith('/cancel'):
     if scenario in ('cancel-failure','github-timeout-cancel-failure'): sys.exit(1)
     (w/('cancelled-124' if '/runs/124/' in path else 'cancelled')).touch(); sys.exit(0)
@@ -229,7 +230,7 @@ case " $* " in
   *'printf %s "$HOME"'*) printf '%s\n' "${PC02_HOME:-/home/pc02}"; exit "${PC02_SSH_RC:-0}" ;;
   *'mkdir -p '*) : ;;
   *'cat > '*) cat >/dev/null; exit "${PC02_TRANSFER_RC:-0}" ;;
-  *'rm -f '*) printf '%s\n' "$*" >> "${TEST_COMPUTE_DATA}/transfer-rm"; exit 0 ;;
+  *'rm -f '*) printf '%s\n' "$*" >> "${TEST_COMPUTE_DATA}/transfer-rm"; exit "${PC02_RM_RC:-0}" ;;
   *) printf '%s\n' "${PC02_SWITCH:-off}"; exit "${PC02_SSH_RC:-0}" ;;
 esac
 MOCK
@@ -954,9 +955,23 @@ pass 'a failed PC02-dispatched run still removes its copy'
 RUNNERS='fm-pc02:online:idle' PC02_TRANSFER_RC=1 run_route success
 expect_code 0 "$result" "$output"
 assert_contains "$output" 'snapshot exceeds dispatch input limit and the PC02 transfer failed' 'a failed PC02 copy did not name its fallback reason'
-assert_contains "$output" 'local:' 'a failed PC02 copy did not reach local admission'
+assert_contains "$output" 'local: <tests/sample.test.sh>' 'the oversized fallback did not send half through PC02 admission'
+assert_contains "$output" 'ran: <tests/derived.test.sh>' 'the oversized fallback did not run the other half on PC01'
+assert_contains "$output" 'admitted tests:spread' 'the PC01 half skipped heavy-run admission'
 [ ! -e "$TMP_ROOT/data/request" ] || fail 'a failed PC02 copy dispatched hosted work'
-pass 'a snapshot whose PC02 copy fails falls back locally'
+pass 'a snapshot whose PC02 copy fails is spread across PC02 and PC01'
+
+for codes in '1 0 1' '0 1 1' '77 0 77' '77 1 1'; do
+  read -r pc02_rc pc01_rc want <<< "$codes"
+  LOCAL_RC=$pc02_rc SUITE_RC=$pc01_rc RUNNERS='fm-pc02:online:busy' run_route success
+  expect_code "$want" "$result" "$output"
+done
+pass 'a spread fallback fails on either half and keeps a no-verdict stop'
+
+RUNNERS='fm-pc02:online:idle' PC02_RM_RC=1 run_route success
+expect_code 0 "$result" "$output"
+assert_contains "$output" 'could not remove the snapshot copy pc02:/home/pc02/.fm-test-compute-transfer/' 'a failed copy removal was silent'
+pass 'a PC02 copy that cannot be removed is named without changing the result'
 
 RUNNERS='fm-pc02:online:busy' run_route success
 expect_code 0 "$result" "$output"

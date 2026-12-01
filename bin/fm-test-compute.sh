@@ -56,9 +56,14 @@
 # A snapshot over that cap is copied directly into the PC02 user home that the
 # fm-pc02 self-hosted runner runs under and dispatched to that runner, which
 # restores from the local bundle; nothing is published to the source repository.
-# The router removes the copy after the run. An unavailable PC02 runner or a failed copy falls back to
-# local admission, and the local fallback keeps the existing PC02 then PC01
-# order. An oversized snapshot never uses a GitHub-hosted or GitLab runner,
+# The router removes the copy after the run and reports on stderr a copy it
+# could not remove. An unavailable PC02 runner or a failed copy falls back to
+# local admission. An oversized Test selection of two or more scripts that falls
+# back is split between the two hosts and run at once: half through the PC02
+# then PC01 offload order, half on PC01 under the heavy-run slot; a failure in
+# either half fails the run, else a no-verdict 77 in either half is returned.
+# Lint and every other fallback keep the existing PC02 then PC01 order.
+# An oversized snapshot never uses a GitHub-hosted or GitLab runner,
 # because neither can read the PC02 copy. Dirty and unsupported snapshots fall
 # back before dispatch. The bundle requires the locally known origin/main base
 # to be fetchable from the source repository. The workflow must first land on
@@ -297,12 +302,49 @@ transfer_path=
 drop_transfer() {
   [ -n "$transfer_path" ] || return 0
   timeout "$API" ssh -o BatchMode=yes -o ConnectTimeout=15 "$transfer_host" \
-    "rm -f $(printf '%q' "$transfer_path")" > /dev/null 2>&1 || true
+    "rm -f $(printf '%q' "$transfer_path")" > /dev/null 2>&1 \
+    || echo "fm-test-compute: could not remove the snapshot copy $transfer_host:$transfer_path" >&2
   transfer_path=
+}
+over_cap=0
+spread_run() {
+  local script i=0 pids pid status rc=0 pc01=() pc02=()
+  while IFS= read -r script; do
+    if [ $((i % 2)) = 0 ]; then pc02+=("$script"); else pc01+=("$script"); fi
+    i=$((i + 1))
+  done < "$work/list"
+  grep -E '^FM_TEST_QUARANTIN(ED|E_SUMMARY) ' "$work/list.err" || true
+  rm -rf "$work"
+  trap - EXIT
+  echo "fm-test-compute: spreading the oversized selection: ${#pc02[@]} script(s) through PC02 admission, ${#pc01[@]} on PC01" >&2
+  "$SELF_DIR/fm-pc02-test-offload.sh" "${pc02[@]}" &
+  pids=$!
+  (
+    # shellcheck source=bin/fm-heavy-admission-lib.sh
+    . "$SELF_DIR/fm-heavy-admission-lib.sh"
+    fm_heavy_admit tests:spread || exit
+    exec "$SELF_DIR/fm-test-run.sh" "${pc01[@]}"
+  ) &
+  pids="$pids $!"
+  # shellcheck disable=SC2064 # Both child pids are fixed from here on.
+  trap "kill $pids 2>/dev/null; exit 130" INT
+  # shellcheck disable=SC2064
+  trap "kill $pids 2>/dev/null; exit 143" TERM
+  for pid in $pids; do
+    wait "$pid"
+    status=$?
+    case "$status" in
+      0) ;;
+      77) [ "$rc" != 0 ] || rc=77 ;;
+      *) rc=$status ;;
+    esac
+  done
+  exit "$rc"
 }
 local_run() {
   echo "fm-test-compute: $1; falling back to local admission" >&2
   drop_transfer
+  if [ "$over_cap" = 1 ] && [ "$mode" = test ] && [ "$(wc -l < "$work/list")" -gt 1 ]; then spread_run; fi
   if [ -n "${work:-}" ]; then rm -rf "$work"; fi
   if [ "$mode" = test ]; then exec "$SELF_DIR/fm-pc02-test-offload.sh" "${ARGS[@]}"; fi
   exec "$SELF_DIR/fm-pc02-test-offload.sh" --lint-partitions
@@ -426,17 +468,16 @@ p=dict(version=1,sha=sha,base=base,repo=repo,kind=mode,partitions=parts,bundle=b
 (w/'payload.json').write_text(json.dumps(p,separators=(',',':')))
 PY
 then local_run 'selection cannot be distributed without loss'; fi
+# An oversized bundle cannot ride the dispatch input. It is transferred to the
+# PC02 runner host just before dispatch, once an idle self-hosted runner is
+# known, and that copy is removed after the run.
+[ "$(wc -c < "$work/payload.json")" -lt 60000 ] || over_cap=1
 if [ "$mode" = test ] && ! python3 -c 'import json,sys; raise SystemExit(not json.load(open(sys.argv[1]))["partitions"])' "$work/payload.json"; then
   local_run 'test selection has no hosted-capable partitions'
 fi
 metadata=$(api "/repos/$repo" --jq '[.private,.default_branch] | @tsv') || local_run 'source visibility unavailable'
 IFS=$'\t' read -r private default_branch <<< "$metadata"
 [ "$private" = false ] && [[ "$default_branch" =~ ^[A-Za-z0-9_./-]+$ ]] || local_run 'private or unverified source: hosted relay forbidden'
-# An oversized bundle cannot ride the dispatch input. It is transferred to the
-# PC02 runner host just before dispatch, once an idle self-hosted runner is
-# known, and that copy is removed after the run.
-over_cap=0
-[ "$(wc -c < "$work/payload.json")" -lt 60000 ] || over_cap=1
 runner_label=; saturated=0
 # Each dispatch gets a fresh request id so discovery never finds a cancelled run.
 # The runner input is sent only when routing to self-hosted, so a hosted dispatch

@@ -16,7 +16,7 @@ on:
         required: true
         type: string
       runner:
-        description: Runner label; a self-hosted label is sent only when hosted runners are saturated
+        description: Runner label; a self-hosted label is sent only when hosted runners are saturated or the snapshot is oversized
         required: false
         type: choice
         default: ubuntu-latest
