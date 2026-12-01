@@ -44,8 +44,7 @@ case "$*" in
   '--list --lane portable-parallel-9') echo tests/derived.test.sh ;;
   '--list --lane real-herdr-gated') echo tests/fm-herdr-sample.test.sh ;;
   '--list --lane '*) : ;;
-  *) if [ -n "${SPREAD_TRACE:-}" ]; then echo "start $*" >> "$SPREAD_TRACE"; sleep 2; echo end >> "$SPREAD_TRACE"; fi
-     if [ -n "${REMOTE_TRACE:-}" ]; then printf 'remote=%s\n' "${FM_PC02_OFFLOAD_REMOTE:-unset}" >> "$REMOTE_TRACE"; fi; printf 'ran:'; printf ' <%s>' "$@"; echo; exit "${SUITE_RC:-0}" ;;
+  *) if [ -n "${REMOTE_TRACE:-}" ]; then printf 'remote=%s\n' "${FM_PC02_OFFLOAD_REMOTE:-unset}" >> "$REMOTE_TRACE"; fi; printf 'ran:'; printf ' <%s>' "$@"; echo; exit "${SUITE_RC:-0}" ;;
 esac
 RUN
 cat > "$fixture/bin/fm-pc02-test-offload.sh" <<'LOCAL'
@@ -58,7 +57,6 @@ fi
 printf 'local:'; printf ' <%s>' "$@"; echo
 exit "${LOCAL_RC:-0}"
 LOCAL
-printf 'fm_heavy_admit() { echo "admitted $1" >&2; }\n' > "$fixture/bin/fm-heavy-admission-lib.sh"
 cat > "$fixture/bin/fm-lint.sh" <<'LINT'
 #!/usr/bin/env bash
 if [ "$*" = --partition-count ]; then printf '%s\n' "${LINT_PARTITION_COUNT-4}"; exit 0; fi
@@ -956,38 +954,9 @@ pass 'a failed PC02-dispatched run still removes its copy'
 RUNNERS='fm-pc02:online:idle' PC02_TRANSFER_RC=1 run_route success
 expect_code 0 "$result" "$output"
 assert_contains "$output" 'snapshot exceeds dispatch input limit and the PC02 transfer failed' 'a failed PC02 copy did not name its fallback reason'
-assert_contains "$output" 'local: <--changed-bounds> <tests/sample.test.sh>' 'the oversized fallback did not send half through PC02 admission'
-assert_contains "$output" 'ran: <--changed-bounds> <tests/derived.test.sh>' 'the oversized fallback did not run the other half on PC01'
-assert_contains "$output" 'admitted tests:spread' 'the PC01 half skipped heavy-run admission'
+assert_contains "$output" 'local:' 'a failed PC02 copy did not reach local admission'
 [ ! -e "$TMP_ROOT/data/request" ] || fail 'a failed PC02 copy dispatched hosted work'
-pass 'a snapshot whose PC02 copy fails is spread across PC02 and PC01'
-
-for codes in '1 0 1' '0 1 1' '77 0 77' '77 1 1' '75 0 75' '75 1 1' '1 75 1'; do
-  read -r pc02_rc pc01_rc want <<< "$codes"
-  LOCAL_RC=$pc02_rc SUITE_RC=$pc01_rc RUNNERS='fm-pc02:online:busy' run_route success
-  expect_code "$want" "$result" "$output"
-done
-pass 'a spread fallback fails on either half and keeps a no-verdict stop'
-
-spread_repo="$TMP_ROOT/spread-repo"
-cp -R "$fixture" "$spread_repo"
-for name in fm-pc02-test-offload.sh fm-heavy-admission-lib.sh fm-primary-scope-lib.sh fm-pc02-hygiene-lib.sh fm-pc02-run-root-lib.sh; do
-  cp "$ROOT/bin/$name" "$spread_repo/bin/"
-done
-git -C "$spread_repo" add bin
-git -C "$spread_repo" -c user.name=Test -c user.email=test@example.invalid commit -qm 'real offload and admission'
-rm -f "$TMP_ROOT/data/"*
-set +e
-output=$(env -u FM_PC02_OFFLOAD_REMOTE FM_PC02_OFFLOAD_DISABLE=1 RUNNERS='fm-pc02:online:busy' \
-  FM_TEST_SEAM=1 FM_HEAVY_SLOT="$TMP_ROOT/heavy-slot" FM_HEAVY_TEST_LOAD5=0 FM_HEAVY_TEST_MEM_KIB=99999999 \
-  FM_HEAVY_POLL_SECS=1 FM_TEST_COMPUTE_RUN_SECS=60 SPREAD_TRACE="$TMP_ROOT/spread-trace" \
-  "$spread_repo/bin/fm-test-compute.sh" test --changed --exclude-family real-herdr-gated 2>&1)
-result=$?
-set -e
-expect_code 0 "$result" "$output"
-[ "$(awk '{print $1}' "$TMP_ROOT/spread-trace" | tr '\n' ' ')" = 'start end start end ' ] \
-  || fail "both halves ran on PC01 at once: $(cat "$TMP_ROOT/spread-trace")"
-pass 'an offload half that falls back to PC01 never runs beside the PC01 half'
+pass 'a snapshot whose PC02 copy fails falls back locally'
 
 RUNNERS='fm-pc02:online:idle' PC02_RM_RC=1 run_route success
 expect_code 0 "$result" "$output"

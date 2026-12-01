@@ -206,12 +206,6 @@
 #   FM_PC02_OFFLOAD_DISABLE=1          always run locally, skipping every
 #                                      PC02 check
 #   FM_PC02_OFFLOAD_HOST                ssh target (default: pc02)
-#   FM_PC02_OFFLOAD_LOCAL_ADMIT_WAIT_SECS
-#                                      set by bin/fm-test-compute.sh for one half
-#                                      of a split selection: a PC01 test fallback
-#                                      first takes the heavy-run slot, waiting up
-#                                      to this many seconds, even though explicit
-#                                      script paths otherwise take none
 #   FM_PC02_OFFLOAD_PROBE_TIMEOUT_SECS  bound for the reachability/personal-use/
 #                                      tool probe and the post-sync HEAD check,
 #                                      and the ssh ConnectTimeout of each rsync
@@ -549,12 +543,6 @@ run_local() {  # <reason>
   remove_remote_run
   release_claim
   if [ "$LINT_PARTITIONS" = 1 ]; then exec "$SELF_DIR/fm-lint.sh"; fi
-  if [ -n "${FM_PC02_OFFLOAD_LOCAL_ADMIT_WAIT_SECS:-}" ]; then
-    # shellcheck source=bin/fm-heavy-admission-lib.sh
-    . "$SELF_DIR/fm-heavy-admission-lib.sh"
-    FM_HEAVY_WAIT_SECS=$FM_PC02_OFFLOAD_LOCAL_ADMIT_WAIT_SECS fm_heavy_admit tests:spread-fallback || exit
-    unset FM_PC02_OFFLOAD_LOCAL_ADMIT_WAIT_SECS
-  fi
   exec "$SELF_DIR/fm-test-run.sh" ${ARGS[@]+"${ARGS[@]}"}
 }
 

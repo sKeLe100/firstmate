@@ -146,8 +146,6 @@
 #                   slowest CI hint with margin; exceeding it becomes a bounded
 #                   failure, not proof of a hang. --max-wall-ms is checked
 #                   after the run and so cannot catch a hang on its own.
-#                   --changed-bounds applies those same automatic bounds to
-#                   a plain list of script paths cut from a --changed selection.
 #                   External interruption cleanup is outside this runner's
 #                   guarantee; configured per-script bounds remain authoritative.
 #   --max-wall-ms N fail the run when its measured invocation wall clock exceeds
@@ -297,7 +295,6 @@ JOBS_MAX=8
 AUTO_JOBS_MAX="${FM_TEST_RUN_AUTO_JOBS_MAX:-4}"
 MAX_WALL_MS=
 PER_SCRIPT_TIMEOUT_SECS=0
-CHANGED_BOUNDS=0
 # Bound applied automatically on the automatic --changed path, derived from
 # measured healthy runtimes with margin rather than picked: the slowest measured
 # script was tests/fm-watch-triage.test.sh at about 1075s under CI load, until it
@@ -3255,10 +3252,6 @@ while [ "$#" -gt 0 ]; do
       PER_SCRIPT_TIMEOUT_SECS=${1#--per-script-timeout-secs=}
       shift
       ;;
-    --changed-bounds)
-      CHANGED_BOUNDS=1
-      shift
-      ;;
     --fail-fast)
       FAIL_FAST=1
       shift
@@ -3625,7 +3618,7 @@ if { [ "$MODE" = changed ] || [ "$MODE" = scripts ] ||
    [ "$JOBS_EXPLICIT" -eq 0 ]; then
   AUTO_CHANGED_RETRY_ELIGIBLE=1
   HOST_LOAD5=$(load5)
-  if { [ "$MODE" = changed ] || [ "$CHANGED_BOUNDS" -eq 1 ]; } && [ "${#SCRIPTS[@]}" -gt 0 ] && [ "$PER_SCRIPT_TIMEOUT_SECS" -eq 0 ]; then
+  if [ "$MODE" = changed ] && [ "${#SCRIPTS[@]}" -gt 0 ] && [ "$PER_SCRIPT_TIMEOUT_SECS" -eq 0 ]; then
     PER_SCRIPT_TIMEOUT_SECS=$(load_scaled_timeout_secs "$CHANGED_DEFAULT_TIMEOUT_SECS" "$HOST_LOAD5" "$HOST_CPUS")
     WATCH_TRIAGE_PER_SCRIPT_TIMEOUT_SECS=$(load_scaled_timeout_secs "$CHANGED_WATCH_TRIAGE_TIMEOUT_SECS" "$HOST_LOAD5" "$HOST_CPUS")
     CAPTAIN_HOLD_PER_SCRIPT_TIMEOUT_SECS=$(load_scaled_timeout_secs "$CHANGED_CAPTAIN_HOLD_TIMEOUT_SECS" "$HOST_LOAD5" "$HOST_CPUS")
