@@ -32,9 +32,12 @@
 #          sticky per worktree: the first exec selects a host and records it, so
 #          later status/respond/sync calls for the same worktree keep talking to
 #          the same daemon even when slot counts change. --host forces a host
-#          for that invocation. For a remote host the current commit is pushed
-#          into that host's project mirror, a per-branch worktree is created
-#          there, and the command runs in it.
+#          for that invocation. When no host has a free slot, a run is queued on
+#          the primary host (the daemon's own queue) instead of being refused.
+#          For a remote host, a command that starts or continues a run pushes
+#          the current commit into that host's project mirror, refreshes the
+#          mirror from origin, and runs in a per-branch worktree; every other
+#          command reuses that worktree untouched.
 # sync     Fast-forwards the current branch from origin after a remote run
 #          pushed fixes (the pipeline push target), refusing a non-fast-forward.
 # reset    Clears the sticky host choice for this worktree.
@@ -60,9 +63,10 @@
 # project mirrors live under overflow_mirror_root; their per-branch worktrees
 # live beside it under ../worktrees.
 #
-# Environment overrides (for tests):
+# Environment overrides:
 #   FM_CONFIG_OVERRIDE   config directory holding validation-hosts
-#   FM_NM_HOST_STATE_DIR directory for the per-worktree sticky host record
+#   FM_HOME              Firstmate home used to find config from a worktree
+#   FM_ROOT_OVERRIDE     fallback home when neither of the above resolves
 #
 # Exit codes: 0 success; 1 no host free / not healthy; 2 usage or config error;
 # 3 remote mirroring failure.
@@ -93,6 +97,11 @@ usage() {
 }
 
 die_usage() { echo "fm-nm-host.sh: $*" >&2; exit 2; }
+warn() { echo "fm-nm-host.sh: $*" >&2; }
+
+# Breadcrumb for a non-fatal write that later calls depend on.
+# shellcheck disable=SC2317 # kept distinct from warn so the reason is explicit
+warn_soft() { echo "fm-nm-host.sh: warning: $*" >&2; }
 
 trim() {
   local s=${1:-}
@@ -142,7 +151,6 @@ load_config() {
         primary_ssh) ssh=$value ;;
         primary_nm_home) home=$value ;;
         primary_max) max=$value ;;
-        primary_mirror_root) mirror=$value ;;
         overflow_name) oname=$value ;;
         overflow_ssh) ossh=$value ;;
         overflow_nm_home) ohome=$value ;;
@@ -162,16 +170,19 @@ host_is_remote() {  # <index>
   [ -n "${HOST_SSH[$1]}" ]
 }
 
-# Count the non-terminal runs in a state database. Every such run holds a
-# validation slot, including one parked at an approval gate. Prints the count,
-# or nothing when the read fails (the caller then treats the host as full).
-count_active_runs() {  # <db>
-  python3 - "$1" <<'PY' 2>/dev/null
+# The no-mistakes terminal run statuses, kept in step with
+# internal/types.RunStatus.Terminal in the no-mistakes source. A run in any
+# other status still holds a daemon slot, including one parked at a gate.
+# Shared by the local and remote readers so the two queries cannot drift.
+active_query() {
+  cat <<'PY'
 import sqlite3, sys
 try:
     c = sqlite3.connect('file:' + sys.argv[1] + '?mode=ro', uri=True)
     print(c.execute(
-        "select count(*) from runs where status not in ('completed','failed','cancelled')"
+        "select count(*) from runs where status not in "
+        "('completed','failed','cancelled','checks_passed',"
+        "'ci_monitor_interrupted','handed_off')"
     ).fetchone()[0])
 except Exception:
     pass
@@ -181,18 +192,10 @@ PY
 host_active() {  # <index>
   local home=${HOST_HOMES[$1]} ssh=${HOST_SSH[$1]}
   if [ -z "$ssh" ]; then
-    count_active_runs "$home/state.sqlite"
+    active_query | python3 - "$home/state.sqlite" 2>/dev/null
   else
-    ssh -o BatchMode=yes -o ConnectTimeout=5 "$ssh" "python3 - '$home/state.sqlite'" <<'PY' 2>/dev/null
-import sqlite3, sys
-try:
-    c = sqlite3.connect('file:' + sys.argv[1] + '?mode=ro', uri=True)
-    print(c.execute(
-        "select count(*) from runs where status not in ('completed','failed','cancelled')"
-    ).fetchone()[0])
-except Exception:
-    pass
-PY
+    active_query | ssh -o BatchMode=yes -o ConnectTimeout=5 "$ssh" \
+      "python3 - $(printf '%q' "$home/state.sqlite")" 2>/dev/null
   fi
 }
 
@@ -202,7 +205,7 @@ host_healthy() {  # <index>
     NM_HOME="$home" no-mistakes daemon status >/dev/null 2>&1
   else
     ssh -o BatchMode=yes -o ConnectTimeout=5 "$ssh" \
-      "NM_HOME='$home' no-mistakes daemon status" >/dev/null 2>&1
+      "NM_HOME=$(printf '%q' "$home") no-mistakes daemon status" >/dev/null 2>&1
   fi
 }
 
@@ -226,7 +229,7 @@ cmd_status() {
       active=$(host_active "$i")
       case "$active" in ''|*[!0-9]*) active='?' ;; esac
     fi
-    if [ "$health" = ok ] && [ "$active" != "?" ]; then
+    if [ "$health" = ok ] && [ "$active" != '?' ]; then
       free=$(( HOST_MAX[i] - active ))
       [ "$free" -ge 0 ] || free=0
     fi
@@ -246,7 +249,7 @@ cmd_select() {
       return 0
     fi
   done
-  echo "fm-nm-host.sh: no validation host has a free slot" >&2
+  warn "no validation host has a free slot"
   return 1
 }
 
@@ -262,10 +265,6 @@ host_index_by_name() {  # <name>
 # task worktrees never share a choice.
 sticky_file() {
   local wt=${1:-.} gitdir
-  if [ -n "${FM_NM_HOST_STATE_DIR:-}" ]; then
-    printf '%s/%s\n' "$FM_NM_HOST_STATE_DIR" "$(printf '%s' "$(cd "$wt" && pwd -P)" | cksum | cut -d' ' -f1)"
-    return 0
-  fi
   gitdir=$(git -C "$wt" rev-parse --absolute-git-dir 2>/dev/null) || return 1
   printf '%s/fm-nm-host\n' "$gitdir"
 }
@@ -279,14 +278,14 @@ read_sticky() {  # <worktree>
 
 write_sticky() {  # <worktree> <host>
   local f
-  f=$(sticky_file "$1") || return 1
-  mkdir -p "$(dirname "$f")" 2>/dev/null || return 1
-  printf '%s\n' "$2" > "$f"
+  f=$(sticky_file "$1") || { warn_soft "no git dir under $1; host choice not recorded"; return 1; }
+  mkdir -p "$(dirname "$f")" 2>/dev/null || { warn_soft "could not create $f"; return 1; }
+  printf '%s\n' "$2" > "$f" || { warn_soft "could not write $f"; return 1; }
 }
 
 clear_sticky() {  # <worktree>
   local f
-  f=$(sticky_file "$1") || return 1
+  f=$(sticky_file "$1") || { warn_soft "no git dir under $1"; return 1; }
   rm -f "$f"
 }
 
@@ -307,20 +306,31 @@ project_key() {  # <worktree>
 ensure_remote_mirror() {  # <index> <worktree>
   local i=$1 wt=$2 ssh=${HOST_SSH[$1]} home=${HOST_HOMES[$1]} root=${HOST_MIRROR[$1]}
   local key mirror origin
-  [ -n "$root" ] || { echo "fm-nm-host.sh: host ${HOST_NAMES[$i]} has no mirror root" >&2; return 3; }
+  [ -n "$root" ] || { warn "host ${HOST_NAMES[$i]} has no mirror root"; return 3; }
   key=$(project_key "$wt")
   mirror="$root/$key"
   origin=$(git -C "$wt" remote get-url origin 2>/dev/null) || origin=""
-  if ! ssh -o BatchMode=yes -o ConnectTimeout=8 "$ssh" "test -d '$mirror/.git'" 2>/dev/null; then
-    [ -n "$origin" ] || { echo "fm-nm-host.sh: worktree has no origin to mirror" >&2; return 3; }
-    if ! ssh -o BatchMode=yes "$ssh" "mkdir -p '$root' && git clone -q '$origin' '$mirror'" 2>/dev/null; then
-      echo "fm-nm-host.sh: failed to create mirror $ssh:$mirror" >&2
+  if ! ssh -o BatchMode=yes -o ConnectTimeout=8 "$ssh" \
+      "test -d $(printf '%q' "$mirror/.git")" 2>/dev/null; then
+    [ -n "$origin" ] || { warn "worktree has no origin to mirror"; return 3; }
+    if ! ssh -o BatchMode=yes "$ssh" \
+        "mkdir -p $(printf '%q' "$root") && git clone -q $(printf '%q' "$origin") $(printf '%q' "$mirror")" 2>/dev/null; then
+      warn "failed to create mirror $ssh:$mirror"
       return 3
     fi
-    ssh -o BatchMode=yes "$ssh" "cd '$mirror' && NM_HOME='$home' no-mistakes init" >/dev/null 2>&1 \
-      || { echo "fm-nm-host.sh: failed to init gate in $ssh:$mirror" >&2; return 3; }
+    ssh -o BatchMode=yes "$ssh" \
+      "cd $(printf '%q' "$mirror") && NM_HOME=$(printf '%q' "$home") no-mistakes init" >/dev/null 2>&1 \
+      || { warn "failed to init gate in $ssh:$mirror"; return 3; }
   fi
   printf '%s\n' "$mirror"
+}
+
+# Commands that start or continue a run, and therefore need the remote worktree
+# prepared from the local commit. Everything else reuses the existing worktree.
+starts_run() {  # <args...>
+  [ "${1:-}" = axi ] || return 1
+  case "${2:-}" in run|retry|rerun) return 0 ;; esac
+  return 1
 }
 
 # Push the current commit and run a command in a per-branch worktree on the
@@ -329,25 +339,35 @@ exec_remote() {  # <index> <worktree> <args...>
   local i=$1 wt=$2
   shift 2
   local ssh=${HOST_SSH[$i]} home=${HOST_HOMES[$i]} root=${HOST_MIRROR[$i]}
-  local mirror branch sha slug remote_wt quoted parent
+  local mirror branch sha slug remote_wt quoted remote_cmd
   mirror=$(ensure_remote_mirror "$i" "$wt") || return $?
-  branch=$(git -C "$wt" rev-parse --abbrev-ref HEAD 2>/dev/null) || { echo "fm-nm-host.sh: cannot read current branch" >&2; return 3; }
-  [ "$branch" != HEAD ] || { echo "fm-nm-host.sh: cannot route a detached HEAD" >&2; return 3; }
-  sha=$(git -C "$wt" rev-parse HEAD 2>/dev/null) || { echo "fm-nm-host.sh: cannot read HEAD" >&2; return 3; }
+  branch=$(git -C "$wt" rev-parse --abbrev-ref HEAD 2>/dev/null) || { warn "cannot read current branch"; return 3; }
+  [ "$branch" != HEAD ] || { warn "cannot route a detached HEAD"; return 3; }
+  sha=$(git -C "$wt" rev-parse HEAD 2>/dev/null) || { warn "cannot read HEAD"; return 3; }
   slug=${branch//\//_}
-  parent=$(dirname "$root")
-  remote_wt="${parent%/}/worktrees/$(project_key "$wt")/$slug"
-  if ! git -C "$wt" push --force "$ssh:$mirror" "$sha:refs/fmvalidation/$branch" >/dev/null 2>&1; then
-    echo "fm-nm-host.sh: failed to push $branch to $ssh:$mirror" >&2
-    return 3
-  fi
-  if ! ssh -o BatchMode=yes "$ssh" \
-      "mkdir -p '$(dirname "$remote_wt")' && cd '$mirror' && git worktree remove --force '$remote_wt' >/dev/null 2>&1; git worktree prune; git worktree add --force -B '$branch' '$remote_wt' 'refs/fmvalidation/$branch'" >/dev/null 2>&1; then
-    echo "fm-nm-host.sh: failed to prepare worktree $ssh:$remote_wt" >&2
-    return 3
+  remote_wt="$(dirname "$root")/worktrees/$(project_key "$wt")/$slug"
+  if starts_run "$@"; then
+    if ! git -C "$wt" push --force "$ssh:$mirror" "$sha:refs/fmvalidation/$branch" >/dev/null 2>&1; then
+      warn "failed to push $branch to $ssh:$mirror"
+      return 3
+    fi
+    remote_cmd="mkdir -p $(printf '%q' "$(dirname "$remote_wt")") && cd $(printf '%q' "$mirror") &&
+      git fetch -q origin &&
+      { git worktree remove --force $(printf '%q' "$remote_wt") >/dev/null 2>&1; git worktree prune; } &&
+      git worktree add --force -B $(printf '%q' "$branch") $(printf '%q' "$remote_wt") $(printf '%q' "refs/fmvalidation/$branch")"
+    if ! ssh -o BatchMode=yes "$ssh" "$remote_cmd" >/dev/null 2>&1; then
+      warn "failed to prepare worktree $ssh:$remote_wt"
+      return 3
+    fi
+  else
+    if ! ssh -o BatchMode=yes "$ssh" "test -d $(printf '%q' "$remote_wt")" 2>/dev/null; then
+      warn "no remote worktree for $branch on $ssh; start a run with exec first"
+      return 3
+    fi
   fi
   quoted=$(printf '%q ' "$@")
-  ssh -o BatchMode=yes "$ssh" "cd '$remote_wt' && NM_HOME='$home' no-mistakes $quoted"
+  ssh -o BatchMode=yes "$ssh" \
+    "cd $(printf '%q' "$remote_wt") && exec env NM_HOME=$(printf '%q' "$home") no-mistakes $quoted"
 }
 
 cmd_exec() {
@@ -365,10 +385,15 @@ cmd_exec() {
     host=$forced
   else
     host=$(read_sticky "$wt" 2>/dev/null) || host=""
-    [ -n "$host" ] || host=$(cmd_select) || return 1
+    if [ -z "$host" ]; then
+      if ! host=$(cmd_select 2>/dev/null); then
+        host=${HOST_NAMES[0]}
+        warn "all validation hosts are full; queueing on $host"
+      fi
+    fi
   fi
   i=$(host_index_by_name "$host") || die_usage "unknown host: $host"
-  [ -n "$forced" ] || write_sticky "$wt" "$host" 2>/dev/null || true
+  [ -n "$forced" ] || write_sticky "$wt" "$host" || true
   if host_is_remote "$i"; then
     exec_remote "$i" "$wt" "$@"
   else
@@ -380,12 +405,15 @@ cmd_sync() {
   local wt host i branch
   wt=$(pwd -P)
   host=$(read_sticky "$wt" 2>/dev/null) || host=""
-  [ -n "$host" ] || die_usage "sync needs a routed worktree; run exec first"
+  [ -n "$host" ] || { warn "sync needs a routed worktree; run exec first"; return 1; }
   i=$(host_index_by_name "$host") || die_usage "unknown host: $host"
-  host_is_remote "$i" || { echo "fm-nm-host.sh: $host is local; use no-mistakes axi sync" >&2; return 1; }
-  branch=$(git -C "$wt" rev-parse --abbrev-ref HEAD 2>/dev/null) || return 1
-  git -C "$wt" fetch -q origin "$branch" 2>/dev/null || return 1
-  git -C "$wt" merge --ff-only "origin/$branch" 2>&1
+  host_is_remote "$i" || { warn "$host is local; use no-mistakes axi sync"; return 1; }
+  branch=$(git -C "$wt" rev-parse --abbrev-ref HEAD 2>/dev/null) || { warn "cannot read current branch"; return 1; }
+  if ! git -C "$wt" fetch -q origin "$branch" 2>/dev/null; then
+    warn "origin has no branch $branch to sync from"
+    return 1
+  fi
+  git -C "$wt" merge --ff-only "origin/$branch"
 }
 
 cmd_reset() {

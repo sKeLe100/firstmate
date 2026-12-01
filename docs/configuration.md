@@ -1465,10 +1465,13 @@ overflow_mirror_root=/mnt/e/fm-validation/clones
 `sync` fast-forwards the current branch from origin after a remote run pushed fixes.
 A run parked at an approval gate counts as active and keeps its slot, matching the daemon.
 An unreadable health or slot reading counts as no free slot, so a probe blip can never overfill a host.
+When every configured host is full, `exec` queues the run on the primary host through that daemon's own queue rather than refusing it, preserving the queueing behavior a direct `no-mistakes` call has.
+Selection reads slot counts but reserves nothing: two simultaneous first-time selections can both see the last free slot and choose the same host, and the daemon safely queues the loser. Routing is advisory placement, not admission control.
 
 The host choice is sticky per task worktree: the first `exec` records the host in that worktree's own git directory, so later `status`, `respond` and `sync` calls keep talking to the same daemon even when slot counts change.
 `--host` forces one host for a single invocation, and `reset` clears the record.
-For the overflow host, `exec` mirrors the project from its `origin` into `overflow_mirror_root/<project>` on a first use, initializes its no-mistakes gate there, pushes the current commit, and runs the command in a per-branch worktree beside the mirror root.
+For the overflow host, a command that starts or continues a run (`axi run`, `retry`, `rerun`) mirrors the project from its `origin` into `overflow_mirror_root/<project>` on first use, initializes its no-mistakes gate there, refreshes the mirror from origin, pushes the current commit, and runs the command in a per-branch worktree beside the mirror root.
+Every other command (`status`, `respond`, `logs`, `abort`) reuses that worktree untouched, so polling and answering never rebuild or reset the checkout a run was started from.
 The no-mistakes CLI, daemon socket, gate and run worktrees therefore all stay on the host that runs the validation; the two machines never share a filesystem.
 The mirrored clone, run worktrees and test evidence should live on that host's largest external drive that already holds project files, while the daemon root, its unix socket and its state database stay on a POSIX filesystem because WSL drvfs does not support `AF_UNIX` sockets.
 Workers route a validation by invoking `bin/fm-nm-host.sh exec -- <no-mistakes args>` in place of `no-mistakes`; `config/brief-include.md` can carry that standing instruction for a home.
