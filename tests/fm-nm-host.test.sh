@@ -192,9 +192,9 @@ sticky_survives_slot_change_until_reset() {
   mkdir -p "$repo"
   git -C "$repo" init -q
 
-  ( cd "$repo" && PATH="$fakebin:$PATH" FM_CONFIG_OVERRIDE="$cfg" "$HOST" exec -- axi status ) \
+  ( cd "$repo" && PATH="$fakebin:$PATH" FM_CONFIG_OVERRIDE="$cfg" "$HOST" exec -- axi run ) \
     || fail "first exec failed"
-  grep -q "NM_HOME=$primary_home ARGS=axi status" "$cfg/nm.log" || fail "first exec not on primary"
+  grep -q "NM_HOME=$primary_home ARGS=axi run" "$cfg/nm.log" || fail "first run not on primary"
 
   # Fill the primary. The sticky record must still route there.
   python3 - "$primary_home/state.sqlite" <<'PY'
@@ -205,17 +205,55 @@ c.commit()
 PY
   ( cd "$repo" && PATH="$fakebin:$PATH" FM_CONFIG_OVERRIDE="$cfg" "$HOST" exec -- axi status ) \
     || fail "second exec failed"
-  [ "$(grep -c "NM_HOME=$primary_home ARGS=axi status" "$cfg/nm.log")" = 2 ] \
+  grep -q "NM_HOME=$primary_home ARGS=axi status" "$cfg/nm.log" \
     || fail "sticky host was not kept after the primary filled"
 
-  # After reset the next exec must re-select and now overflow.
+  # After reset a fresh run must re-select and now overflow.
   ( cd "$repo" && PATH="$fakebin:$PATH" FM_CONFIG_OVERRIDE="$cfg" "$HOST" reset ) >/dev/null \
     || fail "reset failed"
-  ( cd "$repo" && PATH="$fakebin:$PATH" FM_CONFIG_OVERRIDE="$cfg" "$HOST" exec -- axi status ) \
+  ( cd "$repo" && PATH="$fakebin:$PATH" FM_CONFIG_OVERRIDE="$cfg" "$HOST" exec -- axi run ) \
     || fail "third exec failed"
-  grep -q "NM_HOME=$overflow_home ARGS=axi status" "$cfg/nm.log" \
+  grep -q "NM_HOME=$overflow_home ARGS=axi run" "$cfg/nm.log" \
     || fail "reset did not re-select the overflow host"
   pass "the sticky host survives a slot change until reset"
+}
+
+config_refusals() {
+  mkdir -p "$TMP_ROOT/c11"
+  printf 'primary_nm_home=/tmp/x\nprimary_ssh=buildhost\n' > "$TMP_ROOT/c11/validation-hosts"
+  if FM_CONFIG_OVERRIDE="$TMP_ROOT/c11" "$HOST" status >/dev/null 2>&1; then
+    fail "a non-empty primary_ssh was accepted"
+  fi
+  printf 'primary_nm_home=/tmp/x\nsurprise_key=1\n' > "$TMP_ROOT/c11/validation-hosts"
+  if FM_CONFIG_OVERRIDE="$TMP_ROOT/c11" "$HOST" status >/dev/null 2>&1; then
+    fail "an unknown config key was accepted"
+  fi
+  pass "an unsupported primary_ssh and an unknown key are usage errors"
+}
+
+unknown_host_is_usage_error() {
+  make_config "$TMP_ROOT/c12/validation-hosts" 1 -- --
+  local fakebin
+  fakebin=$(install_fake_nm "$TMP_ROOT/c12")
+  if PATH="$fakebin:$PATH" FM_CONFIG_OVERRIDE="$TMP_ROOT/c12" "$HOST" exec --host nope -- axi status >/dev/null 2>&1; then
+    fail "an unknown --host was accepted"
+  fi
+  pass "an unknown --host is a usage error"
+}
+
+detached_head_is_refused_remotely() {
+  local cfg="$TMP_ROOT/r4" fakebin sshbin repo
+  setup_remote_world "$cfg"
+  write_remote_config "$cfg" running
+  fakebin=$(install_fake_nm "$cfg")
+  sshbin=$(install_fake_ssh "$cfg/ssh")
+  repo="$cfg/repo"
+  git -C "$repo" checkout -q --detach HEAD
+  if ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec --host pc02 -- axi run ) >/dev/null 2>&1; then
+    fail "a detached HEAD was routed"
+  fi
+  pass "a detached HEAD is refused on the remote path"
 }
 
 
@@ -313,8 +351,6 @@ remote_failure_does_not_pin_host() {
   setup_remote_world "$cfg"
   # Primary full; overflow healthy but with no mirror root so preparation fails.
   write_remote_config "$cfg" running
-  cat >> "$cfg/validation-hosts" <<CFG
-CFG
   sed -i '/^overflow_mirror_root=/d' "$cfg/validation-hosts"
   fakebin=$(install_fake_nm "$cfg")
   sshbin=$(install_fake_ssh "$cfg/ssh")
@@ -366,6 +402,9 @@ fm_test_run \
   exec_forwards_with_host_nm_home \
   exec_queues_on_primary_when_all_full \
   sticky_survives_slot_change_until_reset \
+  config_refusals \
+  unknown_host_is_usage_error \
   remote_exec_prepares_and_reuses_worktree \
+  detached_head_is_refused_remotely \
   remote_failure_does_not_pin_host \
   sync_fast_forwards_from_origin

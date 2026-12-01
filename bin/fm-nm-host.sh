@@ -67,8 +67,10 @@
 #   FM_HOME              Firstmate home used to find config from a worktree
 #   FM_ROOT_OVERRIDE     fallback home when neither of the above resolves
 #
-# Exit codes: 0 success; 1 no host free / not healthy; 2 usage or config error;
-# 3 remote mirroring failure.
+# Exit codes: 0 status has a healthy host; 1 select found no free slot;
+# 2 usage or config error; 3 remote preparation failure. exec otherwise returns
+# the forwarded no-mistakes (or ssh) status unchanged, so a command's own 1 or
+# higher code is not remapped.
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -303,7 +305,7 @@ project_key() {  # <worktree>
 # trusted forever.
 ensure_remote_mirror() {  # <index> <worktree>
   local i=$1 wt=$2 ssh=${HOST_SSH[$1]} home=${HOST_HOMES[$1]} root=${HOST_MIRROR[$1]}
-  local key mirror origin out rc
+  local key mirror origin out
   [ -n "$root" ] || { warn "host ${HOST_NAMES[$i]} has no mirror root"; return 3; }
   key=$(project_key "$wt")
   mirror="$root/$key"
@@ -337,45 +339,66 @@ starts_run() {  # <args...>
   return 1
 }
 
-# Push the current commit and run a command in a per-branch worktree on the
-# remote host.
-exec_remote() {  # <index> <worktree> <args...>
-  local i=$1 wt=$2
-  shift 2
-  local ssh=${HOST_SSH[$i]} home=${HOST_HOMES[$i]} root=${HOST_MIRROR[$i]}
-  local mirror branch sha slug remote_wt quoted remote_cmd out
-  mirror=$(ensure_remote_mirror "$i" "$wt") || return $?
+any_host_healthy() {
+  local i
+  for i in "${!HOST_NAMES[@]}"; do
+    host_healthy "$i" && return 0
+  done
+  return 1
+}
+
+# Resolve the remote identity and per-branch worktree path without contacting
+# the host, so a non-run command can reuse the worktree a run prepared.
+set_remote_paths() {  # <index> <worktree>
+  local i=$1 wt=$2 branch slug
   branch=$(git -C "$wt" rev-parse --abbrev-ref HEAD 2>/dev/null) || { warn "cannot read current branch"; return 3; }
   [ "$branch" != HEAD ] || { warn "cannot route a detached HEAD"; return 3; }
-  sha=$(git -C "$wt" rev-parse HEAD 2>/dev/null) || { warn "cannot read HEAD"; return 3; }
   slug=${branch//\//_}
-  remote_wt="$(dirname "$root")/worktrees/$(project_key "$wt")/$slug"
-  if starts_run "$@"; then
-    if ! out=$(git -C "$wt" push --force "$ssh:$mirror" "$sha:refs/fmvalidation/$branch" 2>&1); then
-      warn "failed to push $branch to $ssh:$mirror: $out"
-      return 3
-    fi
-    remote_cmd="mkdir -p $(printf '%q' "$(dirname "$remote_wt")") && cd $(printf '%q' "$mirror") &&
-      git fetch -q origin &&
-      { git worktree remove --force $(printf '%q' "$remote_wt") >/dev/null 2>&1; git worktree prune; } &&
-      git worktree add --force -B $(printf '%q' "$branch") $(printf '%q' "$remote_wt") $(printf '%q' "refs/fmvalidation/$branch")"
-    if ! out=$(ssh -o BatchMode=yes -o ConnectTimeout=8 "$ssh" "$remote_cmd" 2>&1); then
-      warn "failed to prepare worktree $ssh:$remote_wt: $out"
-      return 3
-    fi
-  else
-    if ! ssh -o BatchMode=yes -o ConnectTimeout=8 "$ssh" "test -d $(printf '%q' "$remote_wt")" 2>/dev/null; then
-      warn "no remote worktree for $branch on $ssh; start a run with exec first (or reset to re-select a host)"
-      return 3
-    fi
+  REMOTE_SSH=${HOST_SSH[$i]}
+  REMOTE_HOME=${HOST_HOMES[$i]}
+  REMOTE_BRANCH=$branch
+  REMOTE_WT="$(dirname "${HOST_MIRROR[$i]}")/worktrees/$(project_key "$wt")/$slug"
+}
+
+# Push the current commit and prepare the per-branch remote worktree. Returns 3
+# when preparation fails, before anything runs, so a caller records the host
+# only after this succeeds and the run's own exit status stays unambiguous.
+prepare_remote() {  # <index> <worktree>
+  local i=$1 wt=$2 mirror sha out
+  local remote_cmd
+  set_remote_paths "$i" "$wt" || return 3
+  mirror=$(ensure_remote_mirror "$i" "$wt") || return 3
+  sha=$(git -C "$wt" rev-parse HEAD 2>/dev/null) || { warn "cannot read HEAD"; return 3; }
+  if ! out=$(git -C "$wt" push --force "$REMOTE_SSH:$mirror" \
+      "$sha:refs/fmvalidation/$REMOTE_BRANCH" 2>&1); then
+    warn "failed to push $REMOTE_BRANCH to $REMOTE_SSH:$mirror: $out"
+    return 3
   fi
+  remote_cmd="mkdir -p $(printf '%q' "$(dirname "$REMOTE_WT")") && cd $(printf '%q' "$mirror") &&
+    git fetch -q origin &&
+    { git worktree remove --force $(printf '%q' "$REMOTE_WT") >/dev/null 2>&1; git worktree prune; } &&
+    git worktree add --force -B $(printf '%q' "$REMOTE_BRANCH") $(printf '%q' "$REMOTE_WT") $(printf '%q' "refs/fmvalidation/$REMOTE_BRANCH")"
+  if ! out=$(ssh -o BatchMode=yes -o ConnectTimeout=8 "$REMOTE_SSH" "$remote_cmd" 2>&1); then
+    warn "failed to prepare worktree $REMOTE_SSH:$REMOTE_WT: $out"
+    return 3
+  fi
+}
+
+remote_worktree_exists() {
+  ssh -o BatchMode=yes -o ConnectTimeout=8 "$REMOTE_SSH" \
+    "test -d $(printf '%q' "$REMOTE_WT")" 2>/dev/null
+}
+
+# Run the command in the prepared remote worktree and return its own status.
+run_remote() {  # <args...>
+  local quoted
   quoted=$(printf '%q ' "$@")
-  ssh -o BatchMode=yes -o ConnectTimeout=15 "$ssh" \
-    "cd $(printf '%q' "$remote_wt") && exec env NM_HOME=$(printf '%q' "$home") no-mistakes $quoted"
+  ssh -o BatchMode=yes -o ConnectTimeout=15 "$REMOTE_SSH" \
+    "cd $(printf '%q' "$REMOTE_WT") && exec env NM_HOME=$(printf '%q' "$REMOTE_HOME") no-mistakes $quoted"
 }
 
 cmd_exec() {
-  local forced="" i host wt rc
+  local forced="" i host wt run=0
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --host) [ "$#" -ge 2 ] || die_usage "--host requires a name"; forced=$2; shift 2 ;;
@@ -384,31 +407,45 @@ cmd_exec() {
     esac
   done
   [ "$#" -gt 0 ] || die_usage "exec requires a no-mistakes command"
+  starts_run "$@" && run=1
   wt=$(pwd -P)
   if [ -n "$forced" ]; then
     host=$forced
   else
     host=$(read_sticky "$wt" 2>/dev/null) || host=""
     if [ -z "$host" ]; then
-      if ! host=$(cmd_select 2>/dev/null); then
+      if [ "$run" = 1 ]; then
+        if ! host=$(cmd_select 2>/dev/null); then
+          host=${HOST_NAMES[0]}
+          if any_host_healthy; then
+            warn "all validation hosts are full; queueing on $host"
+          else
+            warn "no validation host daemon is healthy; queueing on $host"
+          fi
+        fi
+      else
+        # A non-run command with no routed run belongs to the local primary.
         host=${HOST_NAMES[0]}
-        warn "all validation hosts are full; queueing on $host"
       fi
     fi
   fi
   i=$(host_index_by_name "$host") || die_usage "unknown host: $host (run reset if the host was removed)"
-  if host_is_remote "$i"; then
-    exec_remote "$i" "$wt" "$@"
-    rc=$?
-    if [ "$rc" -eq 0 ] && [ -z "$forced" ]; then
-      write_sticky "$wt" "$host" || true
-    elif [ "$rc" -eq 3 ] && [ -z "$forced" ]; then
-      warn "not recording $host after a failed preparation; retry with --host or run reset"
-    fi
-    return "$rc"
+  if ! host_is_remote "$i"; then
+    if [ -z "$forced" ] && [ "$run" = 1 ]; then write_sticky "$wt" "$host" || true; fi
+    NM_HOME="${HOST_HOMES[$i]}" no-mistakes "$@"
+    return
   fi
-  [ -n "$forced" ] || write_sticky "$wt" "$host" || true
-  NM_HOME="${HOST_HOMES[$i]}" no-mistakes "$@"
+  if [ "$run" = 1 ]; then
+    prepare_remote "$i" "$wt" || { [ -z "$forced" ] && warn "not recording $host after a failed preparation; retry with --host or run reset"; return 3; }
+    if [ -z "$forced" ]; then write_sticky "$wt" "$host" || true; fi
+  else
+    set_remote_paths "$i" "$wt" || return 3
+    if ! remote_worktree_exists; then
+      warn "no remote worktree for $REMOTE_BRANCH on $REMOTE_SSH; start a run with exec first (or reset to re-select a host)"
+      return 3
+    fi
+  fi
+  run_remote "$@"
 }
 
 cmd_sync() {
