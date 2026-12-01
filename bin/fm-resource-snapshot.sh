@@ -110,7 +110,7 @@
 #   unavailable[]  source,reason,read_utc
 #
 # "Lane" always means the spend lane: claude#1, claude#2, opencode-go, codex,
-# google-api
+# agy, google-api
 # (other models report `unknown`, which the model column still explains).
 # ctx_band is the worker's own harness context band as `<band>(<pct>%)`:
 # bin/fm-context-usage.sh reads a Claude transcript and
@@ -1350,6 +1350,9 @@ collect_quota() {
       elif $p.provider == "opencode-go" then "opencode-go"
       elif $p.provider == "codex" then "codex"
       else $p.provider end;
+    def planof:
+      if .provider == "agy" then (.plan // .label // "-")
+      else (.plan // "-") end;
     def stateof:
       if .state.stale == true or .state.reused == true then "stale"
       else (.state.status // "unknown") end;
@@ -1374,11 +1377,11 @@ collect_quota() {
     | ($p.state.refreshedAt // $gen // "-") as $reading
     | ($p | stateof) as $state
     | if (($p.windows // []) | length) == 0 or ($state != "fresh" and $state != "stale") then
-        [$lane, $account, ($p.plan // $p.label // "-"), "-", "", "-", "-", $state, $read, $reading, ($p | reasonof),
+        [$lane, $account, ($p | planof), "-", "", "-", "-", $state, $read, $reading, ($p | reasonof),
          "", "", "", "", "", ""] | @tsv
       else
         ($p.windows | sort_by(winorder[.id] // 9) | .[]) as $w
-        | [$lane, $account, ($p.plan // $p.label // "-"),
+        | [$lane, $account, ($p | planof),
            ($w.id | sub("^window:"; "")), (($w.percentRemaining // "") | tostring),
            ($w.resetsAt | et), ($w.pace.status // "-"), $state, $read, $reading,
            (if $state == "stale" then "cached reading" else "-" end),

@@ -417,7 +417,10 @@ test_agy_quota_windows_sentinel_and_stale() {
          {"id":"gemini_5h","percentRemaining":100,"resetsAt":"1970-01-01T00:00:00Z","pace":{"status":"unknown"}},
          {"id":"gemini_weekly","percentRemaining":0,"resetsAt":"2026-11-23T00:00:00Z","pace":{"status":"unknown"}},
          {"id":"claude_gpt_5h","percentRemaining":80,"resetsAt":"1970-01-01T00:00:00Z","pace":{"status":"ahead"}},
-         {"id":"claude_gpt_weekly","percentRemaining":90,"resetsAt":"2026-11-23T00:00:00Z","pace":{"status":"behind"}}]}]}'
+         {"id":"claude_gpt_weekly","percentRemaining":90,"resetsAt":"2026-11-23T00:00:00Z","pace":{"status":"behind"}}]},
+      {"provider":"claude","label":"Claude","accountKey":"a",
+       "state":{"status":"fresh","stale":false},
+       "windows":[{"id":"five_hour","percentRemaining":50,"resetsAt":"2026-11-23T00:00:00Z","pace":{"status":"behind"}}]}]}'
   printf '#!/usr/bin/env bash\ncat %q\n' "$dir/quota.json" > "$fb/quota-axi"
 
   out=$(run_snapshot "$home" "$fb" --json 2>&1); rc=$?
@@ -432,6 +435,8 @@ test_agy_quota_windows_sentinel_and_stale() {
     | .pct_remaining == 100 and .resets_et == "-" and .plan == "Antigravity"' \
     "$dir/out.json" >/dev/null \
     || fail "a 1970 resetsAt must render as -, never as an epoch reset: $(jq -c '.quota[] | select(.lane == "agy")' "$dir/out.json")"
+  jq -e '[.quota[] | select(.lane == "claude:unknown") | .plan] == ["-"]' "$dir/out.json" >/dev/null \
+    || fail "only agy may stand its label in for an absent plan: $(jq -c '.quota[] | select(.lane == "claude:unknown")' "$dir/out.json")"
   jq -e '.quota[] | select(.lane == "agy" and .window == "gemini_weekly") | .pct_remaining == 0' \
     "$dir/out.json" >/dev/null || fail "a fully spent agy window must render 0, not blank"
   jq -e '.quota[] | select(.lane == "agy" and .window == "claude_gpt_weekly")
