@@ -1,0 +1,11 @@
+# Repository focused cases for this change (tests/fm-watch-triage.test.sh cases through their real harness)
+
+=== test_terminal_stale_awaiting_merge_absorbed ===
+ok - a green run awaiting the PR merge is absorbed as a bounded wait instead of wedge-escalated
+=== test_terminal_stale_awaiting_merge_is_off_until_armed ===
+ok - with config/wedge-defer-validating absent a green run awaiting its PR merge keeps the unchanged stale surface and wedge ladder
+=== test_wedge_threshold_defers_to_an_executing_validation_run ===
+ok - an executing, queued or CI-monitoring validation run is deferred on the long recheck cadence rather than wedge-escalated
+=== test_wedge_threshold_escalates_when_no_run_is_executing ===
+ok - parked, failed, empty-status, coarse, runless, absent and unreadable runs keep the unchanged wedge ladder
+ALL FOCUSED CASES PASSED

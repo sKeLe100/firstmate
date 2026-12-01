@@ -1,0 +1,176 @@
+# Live validation: fm-watch stops waking on live/queued/merge-waiting no-mistakes runs
+
+Target tree: e168e2a2, branch fm/claude-usage-spam-fix; base 1d9ad07f.
+Product driven: bin/fm-watch.sh (real) -> bin/fm-crew-state.sh (real) -> no-mistakes ledger (fake CLI, external boundary), in a disposable marked lab home made by bin/fm-lab-home.sh.
+Each lane is a real git worktree on its own branch recorded in state/<task>.meta; the pane is read through the real tmux backend with the tmux CLI faked.
+Scenarios: merge_armed, merge_unarmed_first_sight, merge_unarmed_ladder, queued_armed, ci_armed, negatives_armed, predicates, bounded_armed.
+
+########## SCENARIO merge_armed ##########
+crew-state: state: done · source: run-step · checks green: PR ready for review · run: 01LIVE · pr=https://github.com/example/repo/pull/9
+armed: wedge-defer-validating
+-- wake queue --
+
+-- stale wakes for fm:fm-merge: 0
+-- pane hash recorded as surfaced: d7dae7cba44f (idle timer 1796113757)
+-- wedge escalation count: 
+   (none)
+-- validating chain: 
+-- mergewait chain: 01LIVE
+-- watcher stdout/stderr --
+-- triage log --
+[2026-12-01T03:29:02-0500] absorbed stale (checks green awaiting PR merge): fm:fm-merge
+[2026-12-01T03:29:06-0500] absorbed stale (overridden terminal status) (no-mistakes run 01LIVE checks green awaiting merge, idle 2s): fm:fm-merge
+[2026-12-01T03:29:09-0500] absorbed stale (overridden terminal status) (no-mistakes run 01LIVE checks green awaiting merge, idle 2s): fm:fm-merge
+[2026-12-01T03:29:13-0500] absorbed stale (overridden terminal status) (no-mistakes run 01LIVE checks green awaiting merge, idle 3s): fm:fm-merge
+[2026-12-01T03:29:17-0500] absorbed stale (overridden terminal status) (no-mistakes run 01LIVE checks green awaiting merge, idle 2s): fm:fm-merge
+ok - armed home: green run awaiting PR merge is a bounded wait (no wake, no escalation, chain bound)
+########## merge_armed PASSED ##########
+########## SCENARIO merge_unarmed_first_sight ##########
+crew-state: state: done · source: run-step · checks green: PR ready for review · run: 01LIVE · pr=https://github.com/example/repo/pull/9
+-- wake queue --
+1796113766	1	stale	fm:fm-merge	stale: fm:fm-merge
+-- stale wakes for fm:fm-merge: 1
+-- pane hash recorded as surfaced: 918ea187cda9 (idle timer )
+-- wedge escalation count: 
+   (none)
+-- validating chain: 
+-- mergewait chain: 
+-- watcher stdout/stderr --
+stale: fm:fm-merge
+-- triage log --
+ok - unarmed home: the same lane still surfaces its stale wake (flag-off behavior unchanged)
+########## merge_unarmed_first_sight PASSED ##########
+########## SCENARIO merge_unarmed_ladder ##########
+-- wake queue --
+1796113769	1	stale	fm:fm-merge	stale: fm:fm-merge (idle 32s, possible wedge, escalation 1)
+-- stale wakes for fm:fm-merge: 1
+-- pane hash recorded as surfaced: 918ea187cda9 (idle timer )
+-- wedge escalation count: 1
+-- validating chain: 
+-- mergewait chain: 
+-- watcher stdout/stderr --
+stale: fm:fm-merge (idle 32s, possible wedge, escalation 1)
+-- triage log --
+-- no-mistakes ledger reads during the unarmed ladder: 4 (fyi: the unrelated inactive-outcome reconciliation owns one crew-state read for this terminal lane; the merge-wait deferral is never consulted with the flag absent)
+ok - unarmed home: the ladder escalates exactly as before the change (no merge-wait chain)
+########## merge_unarmed_ladder PASSED ##########
+########## SCENARIO queued_armed ##########
+crew-state: state: working · source: run-step · run active (pending) · run: 01LIVE
+-- wake queue --
+
+-- stale wakes for fm:fm-queued: 0
+-- pane hash recorded as surfaced: 918ea187cda9 (idle timer 1796113791)
+-- wedge escalation count: 
+   (none)
+-- validating chain: 01LIVE
+-- mergewait chain: 
+-- watcher stdout/stderr --
+-- triage log --
+[2026-12-01T03:29:36-0500] absorbed non-terminal stale (provably working): fm:fm-queued
+[2026-12-01T03:29:39-0500] absorbed non-terminal stale (no-mistakes run 01LIVE in progress (queued), idle 2s): fm:fm-queued
+[2026-12-01T03:29:42-0500] absorbed non-terminal stale (no-mistakes run 01LIVE in progress (queued), idle 2s): fm:fm-queued
+[2026-12-01T03:29:45-0500] absorbed non-terminal stale (no-mistakes run 01LIVE in progress (queued), idle 2s): fm:fm-queued
+[2026-12-01T03:29:48-0500] absorbed non-terminal stale (no-mistakes run 01LIVE in progress (queued), idle 2s): fm:fm-queued
+[2026-12-01T03:29:51-0500] absorbed non-terminal stale (no-mistakes run 01LIVE in progress (queued), idle 2s): fm:fm-queued
+ok - armed home: an admitted-but-queued run is deferred instead of wedge-escalated (the reported spam)
+########## queued_armed PASSED ##########
+########## SCENARIO ci_armed ##########
+crew-state: state: working · source: run-step · ci running · run: 01LIVE
+-- wake queue --
+
+-- stale wakes for fm:fm-ci: 0
+-- pane hash recorded as surfaced: 918ea187cda9 (idle timer 1796113809)
+-- wedge escalation count: 
+   (none)
+-- validating chain: 01LIVE
+-- mergewait chain: 
+-- watcher stdout/stderr --
+-- triage log --
+[2026-12-01T03:29:59-0500] absorbed non-terminal stale (provably working): fm:fm-ci
+[2026-12-01T03:30:02-0500] absorbed non-terminal stale (no-mistakes run 01LIVE in progress (ci), idle 2s): fm:fm-ci
+[2026-12-01T03:30:06-0500] absorbed non-terminal stale (no-mistakes run 01LIVE in progress (ci), idle 3s): fm:fm-ci
+[2026-12-01T03:30:09-0500] absorbed non-terminal stale (no-mistakes run 01LIVE in progress (ci), idle 2s): fm:fm-ci
+ok - armed home: a run monitoring CI is deferred instead of wedge-escalated
+########## ci_armed PASSED ##########
+########## SCENARIO negatives_armed ##########
+crew-state: state: failed · source: run-step · run failed · run: 01LIVE · pr=https://github.com/example/repo/pull/9
+== failed ==
+-- wake queue --
+1796113816	1	stale	fm:fm-failed-run	stale: fm:fm-failed-run (idle 32s, possible wedge, escalation 1)
+-- stale wakes for fm:fm-failed-run: 1
+-- pane hash recorded as surfaced: 918ea187cda9 (idle timer )
+-- wedge escalation count: 1
+-- validating chain: 
+-- mergewait chain: 
+-- watcher stdout/stderr --
+stale: fm:fm-failed-run (idle 32s, possible wedge, escalation 1)
+-- triage log --
+ok - armed home: failed still escalates as a wedge
+crew-state: state: working · source: run-step · validating (background run)
+== coarse ==
+-- wake queue --
+1796113823	1	stale	fm:fm-coarse-run	stale: fm:fm-coarse-run (idle 33s, possible wedge, escalation 1)
+-- stale wakes for fm:fm-coarse-run: 1
+-- pane hash recorded as surfaced: 918ea187cda9 (idle timer )
+-- wedge escalation count: 1
+-- validating chain: 
+-- mergewait chain: 
+-- watcher stdout/stderr --
+stale: fm:fm-coarse-run (idle 33s, possible wedge, escalation 1)
+-- triage log --
+ok - armed home: coarse still escalates as a wedge
+crew-state: state: failed · source: run-step · run failed · run: 01LIVE · pr=https://github.com/example/repo/pull/9
+== failed ==
+-- wake queue --
+1796113830	1	stale	fm:fm-terminal-failed	stale: fm:fm-terminal-failed (idle 34s, possible wedge, escalation 1)
+-- stale wakes for fm:fm-terminal-failed: 1
+-- pane hash recorded as surfaced: 918ea187cda9 (idle timer )
+-- wedge escalation count: 1
+-- validating chain: 
+-- mergewait chain: 
+-- watcher stdout/stderr --
+stale: fm:fm-terminal-failed (idle 34s, possible wedge, escalation 1)
+-- triage log --
+ok - armed home: failed still escalates as a wedge
+########## negatives_armed PASSED ##########
+########## SCENARIO predicates ##########
+== crew_run_is_validating (live-run deferral evidence) ==
+validating (running)                           rc=0 out=01R running
+validating (fixing)                            rc=0 out=01R fixing
+run active (pending)                           rc=0 out=01R queued
+run active (queued)                            rc=0 out=01R queued
+ci running                                     rc=0 out=01R ci
+bare run active (no status)                    rc=1 out=
+validating (background run)                    rc=1 out=
+parked run                                     rc=1 out=
+failed run                                     rc=1 out=
+== crew_run_awaits_merge (terminal green merge wait) ==
+done + checks green                            rc=0 out=01R
+done + checks green + monitor                  rc=0 out=01R
+done + checks green + pr url                   rc=0 out=01R
+working + checks green                         rc=1 out=
+parked + checks green                          rc=1 out=
+done without green                             rc=1 out=
+green row with no run id                       rc=1 out=
+green from pane source                         rc=1 out=
+ok - the live/merge-wait verdict vocabulary is exactly the declared one
+########## predicates PASSED ##########
+########## SCENARIO bounded_armed ##########
+crew-state: state: working · source: run-step · run active (pending) · run: 01LIVE
+after ladder deferral: chain=01LIVE
+-- wake queue --
+1796113847	1	stale	fm:fm-bounded	stale: fm:fm-bounded (idle 2s, no-mistakes run 01LIVE in progress (queued) for 20003s, rechecked on a long cadence not a wedge; confirm the run is still progressing)
+-- stale wakes for fm:fm-bounded: 1
+-- pane hash recorded as surfaced: 918ea187cda9 (idle timer 1796113847)
+-- wedge escalation count: 
+   (none)
+-- validating chain: 01LIVE
+-- mergewait chain: 
+-- watcher stdout/stderr --
+stale: fm:fm-bounded (idle 2s, no-mistakes run 01LIVE in progress (queued) for 20003s, rechecked on a long cadence not a wedge; confirm the run is still progressing)
+-- triage log --
+[2026-12-01T03:30:40-0500] absorbed non-terminal stale (provably working): fm:fm-bounded
+[2026-12-01T03:30:43-0500] absorbed non-terminal stale (no-mistakes run 01LIVE in progress (queued), idle 2s): fm:fm-bounded
+after replacement run: chain=01NEXT chain-age=5
+ok - armed home: the live-run deferral re-surfaces once per cadence and a replacement run starts a fresh chain
+########## bounded_armed PASSED ##########

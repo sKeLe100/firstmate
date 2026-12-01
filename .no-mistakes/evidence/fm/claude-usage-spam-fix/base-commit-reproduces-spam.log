@@ -1,0 +1,31 @@
+# Before/after oracle: the same fixtures on base commit 1d9ad07f
+
+Base tree extracted read-only with: git archive 1d9ad07f2805be60afed92343cacbca7413af1b2 | tar -x -C /tmp/fm-live/base
+Both lanes are armed with config/wedge-defer-validating; the base watcher wedge-escalates them, which is the reported spam.
+
+########## BASE COMMIT 1d9ad07f2805be60afed92343cacbca7413af1b2 ##########
+watch script: /tmp/fm-live/base/bin/fm-watch.sh
+crew-state (base tree reader): state: working · source: run-step · run active (pending) · run: 01LIVE
+-- wake queue --
+1796114344	1	stale	fm:fm-base-queued	stale: fm:fm-base-queued (idle 32s, possible wedge, escalation 1)
+-- stale wakes for fm:fm-base-queued: 1
+-- pane hash recorded as surfaced: 918ea187cda9 (idle timer )
+-- wedge escalation count: 1
+-- validating chain: 
+-- mergewait chain: 
+-- watcher stdout/stderr --
+stale: fm:fm-base-queued (idle 32s, possible wedge, escalation 1)
+-- triage log --
+ok - base tree reproduces the reported spam: armed home escalates pending
+crew-state (base tree reader): state: done · source: run-step · checks green: PR ready for review · run: 01LIVE · pr=https://github.com/example/repo/pull/9
+-- wake queue --
+1796114348	1	stale	fm:fm-base-merge	stale: fm:fm-base-merge (idle 32s, possible wedge, escalation 1)
+-- stale wakes for fm:fm-base-merge: 1
+-- pane hash recorded as surfaced: 918ea187cda9 (idle timer )
+-- wedge escalation count: 1
+-- validating chain: 
+-- mergewait chain: 
+-- watcher stdout/stderr --
+stale: fm:fm-base-merge (idle 32s, possible wedge, escalation 1)
+-- triage log --
+ok - base tree reproduces the reported spam: armed home escalates checks-passed
