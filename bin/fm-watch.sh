@@ -1877,12 +1877,12 @@ EOF
   return 0
 }
 
-# Drop a window's write- and validating-deferral chains wherever its stale
-# bookkeeping resets, so the bounded re-surface cadence is measured from the
-# CURRENT quiet stretch and a long-finished one cannot make the next deferral
-# resurface immediately. The guard-deferral run (wedge_defer_guard) ends at the
-# same resets, so its cap counts only consecutive guard deferrals of one
-# unbroken quiet stretch.
+# Drop a window's write-, validating-, and merge-wait-deferral chains wherever
+# its stale bookkeeping resets, so the bounded re-surface cadence is measured
+# from the CURRENT quiet stretch and a long-finished one cannot make the next
+# deferral resurface immediately. The guard-deferral run (wedge_defer_guard)
+# ends at the same resets, so its cap counts only consecutive guard deferrals
+# of one unbroken quiet stretch.
 clear_write_tracking() {  # <window-key>
   local key=$1
   rm -f "$STATE/.writing-since-$key" "$STATE/.writing-resurfaced-$key" "$STATE/.guard-deferrals-$key" \
@@ -2297,11 +2297,12 @@ wedge_write_escalation_count() {  # <window> <window-key> <escalation-file> <sin
 # where it still consults that probe before returning rather than short-circuiting
 # ahead of it, and behind the same gate - nothing escalates after it either, so
 # there too the probe's own re-arm of the shared idle timer is what paces it.
-# The opt-in validating-run consult (wedge_defer_validating) runs after those three,
-# so an endpoint with no agent left in it is still reported once even while its
-# run executes; its crew-state read keeps the same one-per-threshold bound
-# because its deferral restarts the idle timer. A T3 Code window gets one more
-# consult after that (wedge_defer_t3code_running): its transcript can stay
+# The opt-in validating-run consults (wedge_defer_validating for a live run, then
+# wedge_defer_mergewait for a green run awaiting its PR merge) run after those
+# three, so an endpoint with no agent left in it is still reported once even
+# while its run executes; each crew-state read keeps the same one-per-threshold
+# bound because its deferral restarts the idle timer. A T3 Code window gets one
+# more consult after those (wedge_defer_t3code_running): its transcript can stay
 # byte-identical through a long tool call, so the shared thread classification
 # is rechecked before active work is reported as a wedge. The opt-in operator
 # guard consult (wedge_guard_evidence) runs after all of these, so a dead or
@@ -2916,8 +2917,8 @@ clear_pause_state() {  # <window-key>
 }
 
 # The hash-scoped half of clear_pause_tracking: the stale suppressor, its wedge
-# timer, escalation count, and any cap markers that episode fired, and both
-# deferral chains the timer can take - the write- and validating-deferral
+# timer, escalation count, and any cap markers that episode fired, and every
+# deferral chain the timer can take - the write-, validating-, and merge-wait
 # chains and the wait-deferral throttle.
 # Split out so a caller
 # that must keep a window's DECLARATION-scoped pause state - its .paused-* flag,
