@@ -2938,7 +2938,7 @@ crew_run_awaits_merge() {  # <id> -> <run-id> on stdout
   line=$("$FM_CREW_STATE_BIN" "$id" 2>/dev/null) || true
   case "$line" in state:*) ;; *) return 1 ;; esac
   state=${line#state: }; state=${state%% *}
-  [ "$state" = done ] || return 1
+  [ "$state" = "done" ] || return 1
   src=${line#*source: }; src=${src%% *}
   [ "$src" = run-step ] || return 1
   rest="$line · "

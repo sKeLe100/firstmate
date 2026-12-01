@@ -2088,7 +2088,7 @@ arm_validating() {  # <case-dir>
 }
 
 test_wedge_threshold_defers_to_an_executing_validation_run() {
-  local dir state fakebin out capture window key n verdict step queued spec rest name
+  local dir state fakebin out capture window key n verdict queued spec rest name
   window="test:fm-wedge"; key=$(watch_window_key "$window")
 
   # Every authoritative state that proves a named run is live for this crew: an
@@ -2096,12 +2096,12 @@ test_wedge_threshold_defers_to_an_executing_validation_run() {
   # a run monitoring CI. Each is the worker correctly idle behind its own drive
   # call, so each takes the bounded recheck instead of the wedge ladder.
   for spec in \
-    'running|validating (running)|running' \
-    'fixing|validating (fixing)|fixing' \
-    'queued-pending|run active (pending)|queued' \
-    'queued-queued|run active (queued)|queued' \
-    'ci-running|ci running|ci'; do
-    name=${spec%%|*}; rest=${spec#*|}; verdict="state: working · source: run-step · ${rest%%|*} · run: 01RUNLIVE"; step=${rest##*|}
+    'running|validating (running)' \
+    'fixing|validating (fixing)' \
+    'queued-pending|run active (pending)' \
+    'queued-queued|run active (queued)' \
+    'ci-running|ci running'; do
+    name=${spec%%|*}; rest=${spec#*|}; verdict="state: working · source: run-step · ${rest%%|*} · run: 01RUNLIVE"
     dir=$(wedge_threshold_fixture "live-$name" 'working: handed to validation' 0)
     arm_validating "$dir"
     state="$dir/state"; fakebin="$dir/fakebin"; out="$dir/watch.out"; capture="$dir/pane.txt"
