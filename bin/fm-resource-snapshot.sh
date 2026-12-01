@@ -55,6 +55,10 @@
 #                  (which is not the configured profile order). A row without
 #                  a locator takes the sole configured profile; with zero or
 #                  several it is lane claude:unknown, account "-".
+#                  One `lane: agy` group carries the Antigravity (Google AI Pro)
+#                  subscription windows: gemini_5h and gemini_weekly, then
+#                  claude_gpt_5h and claude_gpt_weekly. A pre-2000 resetsAt is
+#                  the provider's "no reset" sentinel and renders as "-".
 #                  One `lane: google-api` row summarises the paid Google Gemini
 #                  ledger at <data>/tools/gemini-spend.tsv, appended by the
 #                  private caller tools/gemini-ask.py (columns epoch, time_et,
@@ -443,6 +447,7 @@ trap 'exit 143' TERM
 : > "$TMP/android_remote.tsv"
 : > "$TMP/android_probe.tsv"
 : > "$TMP/remote_records.tsv"
+: > "$TMP/remote_testing.tsv"
 : > "$TMP/remote_sessions.tsv"
 : > "$TMP/mate_account.txt"
 : > "$TMP/collie.tsv"
@@ -1328,7 +1333,7 @@ collect_quota() {
     def et:
       if . == null or . == "" then "-"
       else (frac | sub("\\+00:00$"; "Z") | (try fromdateiso8601 catch null)) as $e
-        | (if $e == null then "-" else ($e | strflocaltime("%Y-%m-%d %H:%M %Z")) end)
+        | (if $e == null or $e < 946684800 then "-" else ($e | strflocaltime("%Y-%m-%d %H:%M %Z")) end)
       end;
     def clabel($path):
       ($path // "") | if endswith("claude-secondary") then "claude#2"
@@ -1353,14 +1358,15 @@ collect_quota() {
       elif (.state.status // "") == "fresh" then "-"
       else ((.error // .state.error // .state.status // "unavailable")
             + (if (.retryAfter // .state.retryAfter) then " retry " + (.retryAfter // .state.retryAfter) else "" end)) end;
-    def winorder: { five_hour: 0, seven_day: 1, rolling: 2, weekly: 3, monthly: 4 };
+    def winorder: { five_hour: 0, seven_day: 1, rolling: 2, weekly: 3, monthly: 4,
+                    gemini_5h: 10, gemini_weekly: 11, claude_gpt_5h: 12, claude_gpt_weekly: 13 };
     (.generatedAt // "-") as $gen
     | ($profiles | split(":") | map(select(length > 0))) as $paths
     | [ .providers[]
-        | select(.provider == "claude" or .provider == "opencode-go" or .provider == "codex")
+        | select(.provider == "claude" or .provider == "opencode-go" or .provider == "codex" or .provider == "agy")
         | . as $p
         | {p: $p, lane: lane($p; $paths)} ]
-    | sort_by(.lane | if . == "claude#1" then 0 elif . == "claude#2" then 1 elif . == "opencode-go" then 2 else 3 end)
+    | sort_by(.lane | if . == "claude#1" then 0 elif . == "claude#2" then 1 elif . == "opencode-go" then 2 elif . == "codex" then 3 elif . == "agy" then 4 else 5 end)
     | .[] as $row
     | ($row.p) as $p
     | ($row.lane) as $lane
@@ -1368,11 +1374,11 @@ collect_quota() {
     | ($p.state.refreshedAt // $gen // "-") as $reading
     | ($p | stateof) as $state
     | if (($p.windows // []) | length) == 0 or ($state != "fresh" and $state != "stale") then
-        [$lane, $account, ($p.plan // "-"), "-", "", "-", "-", $state, $read, $reading, ($p | reasonof),
+        [$lane, $account, ($p.plan // $p.label // "-"), "-", "", "-", "-", $state, $read, $reading, ($p | reasonof),
          "", "", "", "", "", ""] | @tsv
       else
         ($p.windows | sort_by(winorder[.id] // 9) | .[]) as $w
-        | [$lane, $account, ($p.plan // "-"),
+        | [$lane, $account, ($p.plan // $p.label // "-"),
            ($w.id | sub("^window:"; "")), (($w.percentRemaining // "") | tostring),
            ($w.resetsAt | et), ($w.pace.status // "-"), $state, $read, $reading,
            (if $state == "stale" then "cached reading" else "-" end),
