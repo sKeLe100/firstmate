@@ -1,0 +1,8 @@
+fm-test-compute: oversized snapshot transferred to pc02; routing to self-hosted label fm-pc02
+fm-test-compute: https://github.com/example/firstmate/actions/runs/600 (queued)
+receipts: verified
+head: d25566d81985b6e5a5a7db71b520d6ce08665c27
+ran: <tests/sample.test.sh> <--jobs> <1> <--per-script-timeout-secs> <1500> <--json> </var/tmp/nm-daemon-tmp/fm-lab.10MDgx/runner/.out/portable-parallel-1/timing.json>
+ran: <tests/derived.test.sh> <--jobs> <1> <--per-script-timeout-secs> <1500> <--json> </var/tmp/nm-daemon-tmp/fm-lab.10MDgx/runner/.out/portable-parallel-9/timing.json>
+result: success
+head: d25566d81985b6e5a5a7db71b520d6ce08665c27

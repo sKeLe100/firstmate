@@ -1,0 +1,16 @@
+Traceback (most recent call last):
+  File "<stdin>", line 12, in <module>
+AssertionError: invalid transfer path
+Error in sys.excepthook:
+Traceback (most recent call last):
+  File "/usr/lib/python3/dist-packages/apport_python_hook.py", line 238, in partial_apport_excepthook
+    return apport_excepthook(binary, exc_type, exc_obj, exc_tb)
+  File "/usr/lib/python3/dist-packages/apport_python_hook.py", line 122, in apport_excepthook
+    report["ExecutableTimestamp"] = str(int(os.stat(binary).st_mtime))
+                                            ~~~~~~~^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/var/tmp/nm-daemon-tmp/fm-lab.10MDgx/s1-worker/-'
+
+Original exception was:
+Traceback (most recent call last):
+  File "<stdin>", line 12, in <module>
+AssertionError: invalid transfer path

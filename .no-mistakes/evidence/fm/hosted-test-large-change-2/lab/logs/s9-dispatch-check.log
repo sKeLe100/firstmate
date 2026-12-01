@@ -1,0 +1,4 @@
+PASS  S9 under-cap dispatch keeps its inline bundle
+PASS  S9 under-cap dispatch has no transfer field
+PASS  S9 under-cap dispatch is hosted (no runner input)
+PASS  S9 under-cap dispatch carries the right head

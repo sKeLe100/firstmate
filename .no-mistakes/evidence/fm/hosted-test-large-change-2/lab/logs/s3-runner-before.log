@@ -1,0 +1,6 @@
+runner=clone-of-origin
+dispatch-runner-input=fm-pc02
+oracle=clone-lacks-commit
+transfer-dir-at-dispatch:
+  total 120
+  -rw-r--r-- 1 sean_ sean_ 120785 Dec  1 06:58 b66ed4d695344893ac6deeabeaad24f1.bundle

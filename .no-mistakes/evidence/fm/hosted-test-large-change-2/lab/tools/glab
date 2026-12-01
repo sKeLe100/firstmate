@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# GitLab must never be reached by a transferred snapshot; record any attempt.
+set -u
+printf 'glab %s\n' "$*" >> "${LAB}/data/glab-calls"
+exit 1

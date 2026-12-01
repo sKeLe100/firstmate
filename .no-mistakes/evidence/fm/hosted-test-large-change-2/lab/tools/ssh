@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Localhost ssh emulator: every "remote" command runs locally with PC02's home,
+# so a transfer is a real file write and a cleanup is a real rm.
+set -u
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -o) shift 2 ;;
+    -l|-p|-i) shift 2 ;;
+    -*) shift ;;
+    *) break ;;
+  esac
+done
+host=$1; shift
+cmd=$*
+kind=other
+case "$cmd" in
+  *'printf %s "$HOME"'*) kind=home ;;
+  *'mkdir -p '*) kind=mkdir ;;
+  *'cat > '*) kind=cat ;;
+  *'rm -f '*) kind=rm ;;
+  *'.fm-pc02-personal-use'*) kind=switch ;;
+esac
+printf 'kind=%s host=%s cmd=%s\n' "$kind" "$host" "$cmd" >> "${LAB}/data/ssh-calls"
+if [ "${FORCE_RM_FAIL:-0}" = 1 ] && [ "$kind" = rm ]; then
+  echo 'ssh: rm: connection reset' >&2
+  exit 255
+fi
+if [ "${FORCE_TRANSFER_FAIL:-0}" = 1 ] && [ "$kind" = cat ]; then
+  cat > /dev/null
+  echo 'ssh: cat: broken pipe' >&2
+  exit 255
+fi
+HOME="${PC02HOME}" exec bash -c "$cmd"

@@ -1,0 +1,5 @@
+kind=switch host=pc02 cmd=bash -lc \[\ -f\ \"\$HOME/.fm-pc02-personal-use\"\ \]\ \&\&\ echo\ on\ \|\|\ echo\ off
+kind=home host=pc02 cmd=printf %s "$HOME"
+kind=mkdir host=pc02 cmd=mkdir -p /var/tmp/nm-daemon-tmp/fm-lab.10MDgx/pc02home/.fm-test-compute-transfer && chmod 700 /var/tmp/nm-daemon-tmp/fm-lab.10MDgx/pc02home/.fm-test-compute-transfer
+kind=cat host=pc02 cmd=cat > /var/tmp/nm-daemon-tmp/fm-lab.10MDgx/pc02home/.fm-test-compute-transfer/b66ed4d695344893ac6deeabeaad24f1.bundle && test -s /var/tmp/nm-daemon-tmp/fm-lab.10MDgx/pc02home/.fm-test-compute-transfer/b66ed4d695344893ac6deeabeaad24f1.bundle
+kind=rm host=pc02 cmd=rm -f /var/tmp/nm-daemon-tmp/fm-lab.10MDgx/pc02home/.fm-test-compute-transfer/b66ed4d695344893ac6deeabeaad24f1.bundle

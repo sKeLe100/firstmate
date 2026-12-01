@@ -1,0 +1,4 @@
+fm-test-compute: oversized snapshot transferred to pc02; routing to self-hosted label fm-pc02
+fm-test-compute: https://github.com/example/firstmate/actions/runs/600 (queued)
+Hosted partition failed: portable-parallel-1
+ran: <tests/sample.test.sh> <--jobs> <1> <--per-script-timeout-secs> <1500> <--json> </var/tmp/nm-daemon-tmp/fm-lab.10MDgx/runner/.out/portable-parallel-1/timing.json>

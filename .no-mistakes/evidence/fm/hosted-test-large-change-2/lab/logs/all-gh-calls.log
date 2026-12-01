@@ -1,0 +1,7 @@
+api /repos/example/firstmate --jq [.private,.default_branch] | @tsv --full
+api /repos/example/firstmate/actions/runners?per_page=100 --jq .runners[] | select(.status == "online" and (.busy | not)) | .labels[].name --full
+api /repos/example/firstmate/actions/workflows/test-compute.yml --jq .state --full
+api POST /repos/example/firstmate/actions/workflows/test-compute.yml/dispatches --input /var/tmp/nm-daemon-tmp/fm-test-compute.2YScaS/dispatch.json --full
+api /repos/example/firstmate/actions/workflows/test-compute.yml/runs?event=workflow_dispatch&per_page=100 --jq .workflow_runs[] | select(.display_title == "fm-test-compute-d74771cffbf2495ea8f823f34e96cedb") | [.id,.status,.conclusion] | @tsv --full
+api /repos/example/firstmate/actions/runs/600 --jq [.status,.conclusion] | @tsv --full
+run download 600 -R example/firstmate --dir /var/tmp/nm-daemon-tmp/fm-test-compute.2YScaS/results

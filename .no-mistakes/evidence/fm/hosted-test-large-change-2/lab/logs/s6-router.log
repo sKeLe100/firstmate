@@ -1,0 +1,2 @@
+fm-test-compute: snapshot exceeds dispatch input limit and no idle PC02 runner is available; falling back to local admission
+local: <--changed> <--exclude-family> <real-herdr-gated> <--exclude-quarantined>

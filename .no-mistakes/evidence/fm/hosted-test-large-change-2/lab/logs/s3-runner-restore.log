@@ -1,0 +1,10 @@
+/var/tmp/nm-daemon-tmp/fm-lab.10MDgx/pc02home/.fm-test-compute-transfer/b66ed4d695344893ac6deeabeaad24f1.bundle is okay
+The bundle contains this ref:
+d25566d81985b6e5a5a7db71b520d6ce08665c27 HEAD
+The bundle requires this ref:
+065327f672d2aff7ac3a1b730e70b7cf1219da68 
+The bundle uses this hash algorithm: sha1
+From /var/tmp/nm-daemon-tmp/fm-lab.10MDgx/pc02home/.fm-test-compute-transfer/b66ed4d695344893ac6deeabeaad24f1.bundle
+ * branch            HEAD       -> FETCH_HEAD
+HEAD is now at d25566d big
+restore-rc=0 head=d25566d81985b6e5a5a7db71b520d6ce08665c27

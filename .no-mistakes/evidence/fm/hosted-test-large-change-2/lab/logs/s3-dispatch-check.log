@@ -1,0 +1,6 @@
+PASS  S3 dispatch head is the oversized commit
+PASS  S3 dispatch carries no inline bundle
+PASS  S3 transfer path is a uuid bundle under PC02 home :: "/var/tmp/nm-daemon-tmp/fm-lab.10MDgx/pc02home/.fm-test-compute-transfer/b66ed4d695344893ac6deeabeaad24f1.bundle"
+PASS  S3 partition plan survived the transfer
+PASS  S3 dispatch runner input is fm-pc02
+PASS  S3 dispatch payload stays under the input cap

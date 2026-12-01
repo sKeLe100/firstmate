@@ -1,0 +1,6 @@
+head=d25566d81985b6e5a5a7db71b520d6ce08665c27
+head-file:
+sample-v1
+transfer-dir-at-restore:
+  total 120
+  -rw-r--r-- 1 sean_ sean_ 120785 Dec  1 06:58 b66ed4d695344893ac6deeabeaad24f1.bundle

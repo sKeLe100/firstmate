@@ -1,0 +1,3 @@
+fm-test-compute: oversized snapshot transferred to pc02; routing to self-hosted label fm-pc02
+fm-test-compute: transferred snapshot needs the PC02 runner; falling back to local admission
+local: <--changed> <--exclude-family> <real-herdr-gated> <--exclude-quarantined>

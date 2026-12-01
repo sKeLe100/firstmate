@@ -1,0 +1,2 @@
+fm-test-compute: snapshot exceeds dispatch input limit and the PC02 transfer failed; falling back to local admission
+local: <--changed> <--exclude-family> <real-herdr-gated> <--exclude-quarantined>

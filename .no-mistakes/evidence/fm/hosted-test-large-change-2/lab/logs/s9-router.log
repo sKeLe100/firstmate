@@ -1,0 +1,7 @@
+fm-test-compute: https://github.com/example/firstmate/actions/runs/600 (queued)
+receipts: verified
+head: 3d775d3c458932fe291201a2fefe3b88f81bf9de
+ran: <tests/sample.test.sh> <--jobs> <1> <--per-script-timeout-secs> <1500> <--json> </var/tmp/nm-daemon-tmp/fm-lab.10MDgx/runner/.out/portable-parallel-1/timing.json>
+ran: <tests/derived.test.sh> <--jobs> <1> <--per-script-timeout-secs> <1500> <--json> </var/tmp/nm-daemon-tmp/fm-lab.10MDgx/runner/.out/portable-parallel-9/timing.json>
+result: success
+head: 3d775d3c458932fe291201a2fefe3b88f81bf9de

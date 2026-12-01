@@ -1,0 +1,4 @@
+base=065327f672d2aff7ac3a1b730e70b7cf1219da68
+small=3d775d3c458932fe291201a2fefe3b88f81bf9de
+big=d25566d81985b6e5a5a7db71b520d6ce08665c27
+lab=/var/tmp/nm-daemon-tmp/fm-lab.10MDgx

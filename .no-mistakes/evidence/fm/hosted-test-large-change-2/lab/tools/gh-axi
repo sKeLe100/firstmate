@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+"""Localhost GitHub Actions API emulator for a disposable lab.
+
+It speaks the gh-axi surface that bin/fm-test-compute.sh uses (api GET/POST with
+--jq, run download) and, on dispatch, hands the request to the lab's PC02 runner
+emulation ($LAB/runner.sh) so the production worker path actually executes.
+"""
+import json, os, pathlib, subprocess, sys
+
+LAB = pathlib.Path(os.environ['LAB'])
+DATA = LAB / 'data'
+DATA.mkdir(parents=True, exist_ok=True)
+JQ = os.environ.get('JQ_BIN', 'jq')
+args = sys.argv[1:]
+with open(DATA / 'gh-calls', 'a') as f:
+    f.write(' '.join(args) + '\n')
+
+
+def jq(value):
+    expr = args[args.index('--jq') + 1]
+    p = subprocess.run([JQ, '-r', expr], input=json.dumps(value),
+                       text=True, capture_output=True)
+    sys.stdout.write(p.stdout)
+    sys.exit(0 if p.returncode == 0 else 1)
+
+
+def request():
+    return json.load(open(DATA / 'request.json'))
+
+
+if args[:2] == ['run', 'download']:
+    out = pathlib.Path(args[args.index('--dir') + 1])
+    out.mkdir(parents=True, exist_ok=True)
+    src = LAB / 'runner' / '.out'
+    for part in sorted(p for p in src.iterdir() if p.is_dir()):
+        dst = out / part.name
+        dst.mkdir(parents=True, exist_ok=True)
+        for f in part.iterdir():
+            (dst / f.name).write_bytes(f.read_bytes())
+    sys.exit(0)
+
+assert args[0] == 'api', args
+a = args[1:]
+method = a.pop(0) if a[0] in ('GET', 'POST') else 'GET'
+path = a[0]
+
+if path.endswith('/cancel'):
+    (DATA / 'cancelled').touch()
+    print('{}')
+    sys.exit(0)
+if '/actions/runners?' in path:
+    rows = [r.split(':') for r in os.environ.get('RUNNERS', '').split()]
+    jq(dict(runners=[dict(status=state, busy=busy == 'busy',
+                          labels=[dict(name='self-hosted'), dict(name=label)])
+                     for label, state, busy in rows]))
+if '/actions/runs?status=queued' in path:
+    jq(dict(total_count=int(os.environ.get('QUEUED_RUNS', '0'))))
+if '/jobs?' in path:
+    jq(dict(jobs=[dict(status='in_progress', runner_name='fm-pc02-runner-1')]))
+if path.endswith('/dispatches') and method == 'POST':
+    body = pathlib.Path(a[a.index('--input') + 1]).read_text()
+    (DATA / 'request.json').write_text(body)
+    with open(DATA / 'requests', 'a') as f:
+        f.write(body + '\n')
+    # The PC02 self-hosted runner picks the job up here.
+    rc = subprocess.run([str(LAB / 'runner.sh')], text=True).returncode
+    with open(DATA / 'runner-rc', 'w') as f:
+        f.write(str(rc) + '\n')
+    print('{}')
+    sys.exit(0)
+if '/workflows/test-compute.yml/runs?' in path:
+    print('600\tqueued\t')
+    sys.exit(0)
+if path.endswith('/actions/runs/600'):
+    print('completed\tsuccess')
+    sys.exit(0)
+if path.endswith('/workflows/test-compute.yml'):
+    if os.environ.get('WORKFLOW_STATE', 'active') != 'active':
+        sys.exit(1)
+    print('active')
+    sys.exit(0)
+if path == '/repos/example/firstmate':
+    print('false\tmain')
+    sys.exit(0)
+sys.exit(1)

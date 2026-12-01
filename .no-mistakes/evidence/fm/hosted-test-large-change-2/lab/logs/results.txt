@@ -1,0 +1,65 @@
+PASS  restore oracle: worker clone starts without the dispatched commit
+PASS  S1 worker restores from the PC02 transfer copy (exit) (=0)
+PASS  S1 restored head (=d25566d81985b6e5a5a7db71b520d6ce08665c27)
+PASS  S1 restored file size (=120000)
+PASS  S2 worker clone exists
+PASS  S2 traversal path refused (exit 1)
+PASS  S2 head unchanged after refusal (=065327f672d2aff7ac3a1b730e70b7cf1219da68)
+PASS  S2 refusal names the reason
+PASS  S2 absolute path outside the transfer dir refused (exit 1)
+PASS  S2 head unchanged after second refusal (=065327f672d2aff7ac3a1b730e70b7cf1219da68)
+PASS  S3 over-cap --changed run exit (=0)
+PASS  S3 run reports success
+PASS  S3 run names the transfer route
+PASS  S3 dispatch head is the oversized commit
+PASS  S3 dispatch carries no inline bundle
+PASS  S3 transfer path is a uuid bundle under PC02 home :: "/var/tmp/nm-daemon-tmp/fm-lab.10MDgx/pc02home/.fm-test-compute-transfer/b66ed4d695344893ac6deeabeaad24f1.bundle"
+PASS  S3 partition plan survived the transfer
+PASS  S3 dispatch runner input is fm-pc02
+PASS  S3 dispatch payload stays under the input cap
+PASS  S3 runner clone lacked the commit (independent oracle)
+PASS  S3 runner restored the dispatched commit (=head=d25566d81985b6e5a5a7db71b520d6ce08665c27)
+PASS  S3 PC02 copy existed when the runner restored
+PASS  S3 restored working tree carries the big blob
+PASS  S3 PC02 copy removed after the run (=)
+PASS  S3 GitLab was never contacted
+PASS  S3 sha in the printed evidence
+PASS  S4 public origin refs unchanged (=065327f672d2aff7ac3a1b730e70b7cf1219da68 commit	refs/heads/main)
+PASS  S4 public origin never received the unreviewed commit object
+PASS  S4 fixture repo gained no local ref for the snapshot (=d25566d81985b6e5a5a7db71b520d6ce08665c27 commit	refs/heads/master
+065327f672d2aff7ac3a1b730e70b7cf1219da68 commit	refs/remotes/origin/main)
+PASS  S5 failed transfer falls back locally (exit) (=0)
+PASS  S5 fallback names the failed PC02 copy
+PASS  S5 no hosted dispatch was made
+PASS  S5 GitLab was never contacted
+PASS  S5 local fallback hands the whole selection to the offload unchanged (=offload <--changed> <--exclude-family> <real-herdr-gated> <--exclude-quarantined>)
+PASS  S5 no partial PC02 copy left behind (=)
+PASS  S6 no idle runner falls back locally (exit) (=0)
+PASS  S6 fallback names the missing idle runner
+PASS  S6 no copy was ever attempted (=0)
+PASS  S6 no hosted dispatch was made
+PASS  S6 local fallback hands the whole selection to the offload unchanged (=offload <--changed> <--exclude-family> <real-herdr-gated> <--exclude-quarantined>)
+PASS  S7 successful run still exits 0 when the copy cannot be removed (=0)
+PASS  S7 run still reports success
+PASS  S7 stderr names the host and the copy
+PASS  S7 the reported leftover copy really is still there (0dbd7cc7e9f446dd80406e8fc50f3f46.bundle)
+PASS  S8 unavailable PC02 dispatch falls back locally (exit) (=0)
+PASS  S8 fallback names why the transferred run cannot continue
+PASS  S8 never tries GitLab
+PASS  S8 GitLab was never contacted
+PASS  S8 PC02 copy removed after the fallback (=)
+PASS  S8 local fallback hands the whole selection to the offload unchanged (=offload <--changed> <--exclude-family> <real-herdr-gated> <--exclude-quarantined>)
+PASS  S9 under-cap run exit (=0)
+PASS  S9 under-cap run reports success
+PASS  S9 under-cap dispatch keeps its inline bundle
+PASS  S9 under-cap dispatch has no transfer field
+PASS  S9 under-cap dispatch is hosted (no runner input)
+PASS  S9 under-cap dispatch carries the right head
+PASS  S9 under-cap run never ssh-ed to PC02 (=0)
+PASS  S10 a failing transferred partition is not a no-verdict code (=1)
+PASS  S10 the failing partition is named
+PASS  S10 a failing transferred run does not rerun locally
+PASS  S10 PC02 copy removed after a failing run (=)
+PASS  S10 exactly one PC02 copy was made and cleaned up (=1)
+
+lab summary: all-scenarios-passed
