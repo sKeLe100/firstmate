@@ -1099,9 +1099,6 @@ if [ -n "$ACK_THROUGH" ]; then
   DRAIN_LOCK_HELD=false
   if [ "$ACK_REMOVED" -gt 0 ] || [ "${RECOVERY_ACK_STATUS:-}" = 0 ]; then
     rm -f -- "$FM_REARM_RESURFACE_STREAK" 2>/dev/null || true
-    if [ "$ACTOR" = main ]; then
-      rm -f -- "$FM_WAKE_PRESENTED_ROWS" 2>/dev/null || true
-    fi
   fi
   if [ "$ACK_REMOVED" -eq 0 ] && [ "$PRESENTED_MAX" -gt "$ACK_THROUGH" ]; then
     # Nothing at or below the cutoff was this actor's to consume, while a
@@ -1130,9 +1127,6 @@ fi
 
 if [ ! -s "$FM_WAKE_QUEUE" ]; then
   : > "$FM_WAKE_QUEUE"
-  if [ "$ACTOR" = main ]; then
-    rm -f -- "$FM_WAKE_PRESENTED_ROWS" 2>/dev/null || true
-  fi
   fm_recovery_marker_snapshot "$RECOVERY_MARKER" || true
   RECOVERY_MARKER_TOKEN=$FM_RECOVERY_MARKER_TOKEN
   case "$RECOVERY_MARKER_TOKEN" in
@@ -1221,9 +1215,6 @@ case "${FM_WAKE_DRAIN_TEST_DELAY_BEFORE_COMMIT:-0}" in
 esac
 if [ -n "$RAW_ROWS" ]; then
   printf '%s\n' "$RAW_ROWS" || exit "$?"
-  if [ "$ACTOR" = main ] && [ "${FM_WAKE_DRAIN_CAPTURE_ONLY:-0}" != 1 ]; then
-    fm_wake_record_presented_rows "$RAW_ROWS" || true
-  fi
 fi
 fm_recovery_marker_snapshot "$RECOVERY_MARKER" || exit 1
 RECOVERY_MARKER_TOKEN=$FM_RECOVERY_MARKER_TOKEN

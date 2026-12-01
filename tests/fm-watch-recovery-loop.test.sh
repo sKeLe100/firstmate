@@ -490,9 +490,10 @@ test_repeated_stale_wake_counts_toward_bound() {
 }
 
 # F1: the drain prints rows before handling, and the turn that follows can be
-# interrupted before its post-handling acknowledgement. The next Stop arm
-# reopens the announced episode on a fresh generation, so it must resurface the
-# still-durable rows instead of treating them as already handled.
+# interrupted before its post-handling acknowledgement. A real re-arm follows
+# the covering watcher's close, which republishes the handling episode as
+# pending downtime on the same generation, so the next arm must still resurface
+# the still-durable rows.
 test_interrupted_handling_turn_resurfaces_presented_outcome() {
   local dir state
   dir=$(make_case presented-resurface)
@@ -506,8 +507,10 @@ test_interrupted_handling_turn_resurfaces_presented_outcome() {
     || fail "fixture: the announced downtime episode could not be armed"
   FM_HOME="$dir/home" FM_STATE_OVERRIDE="$state" "$ROOT/bin/fm-wake-drain.sh" \
     > "$dir/drain.out" 2> "$dir/drain.err" || fail "drain failed: $(cat "$dir/drain.err")"
-  [ -s "$state/.presented-wake-rows" ] \
-    || fail "the drain did not record the outcome it presented"
+  recovery_transition_for "$state" publish \
+    || fail "fixture: the watcher close could not republish the episode as downtime"
+  grep -E '^(pending|announced):downtime:' "$state/.watcher-down" >/dev/null \
+    || fail "fixture: the watcher close left a handling episode: $(cat "$state/.watcher-down")"
   expect_resurface_close "$dir" "$dir/pr1.out" 'check: rearm-resurface' \
     "after the handling turn was interrupted before its acknowledgement"
   grep -F 'fm-remote:demo:p1' "$state/.wake-queue" >/dev/null \
@@ -515,9 +518,9 @@ test_interrupted_handling_turn_resurfaces_presented_outcome() {
   pass "an interrupted handling turn's next arm resurfaces the outcome its drain presented"
 }
 
-# A handled turn that settled its handoff leaves the same recovery episode, so a
-# running handling successor has nothing new to show for rows the drain already
-# printed. The resurface bound still governs once the record no longer applies.
+# A handling successor closes on the recovery like any other arm, so an
+# unchanged, undrained queue must stop re-announcing at the resurface bound
+# instead of waking main at every handled turn.
 start_successor_cycle() {  # <dir> <out>
   local dir=$1 out=$2 i=0
   rm -f "$dir/state/.last-watcher-beat"
@@ -534,45 +537,27 @@ start_successor_cycle() {  # <dir> <out>
     || fail "fixture: handling successor never reached its poll loop: $(cat "$out")"
 }
 
-test_handling_successor_absorbs_presented_queue_within_bound() {
+test_handling_successor_resurface_is_bounded() {
   local dir state i=0
-  dir=$(make_case successor-presented-resurface)
+  dir=$(make_case successor-bounded-resurface)
   state="$dir/state"
   mkdir -p "$dir/home/data"
-  printf '%s\n' "$$" > "$state/.lock"
   append_wake "$state" stale 'fm-remote:demo:p1' \
     'stale: fm-remote:demo:p1 (idle 10s, possible wedge, escalation 1)' \
-    || fail "could not seed the presented stale wake"
-  recovery_transition_for "$state" arm-check \
-    || fail "fixture: the announced downtime episode could not be armed"
-  FM_HOME="$dir/home" FM_STATE_OVERRIDE="$state" "$ROOT/bin/fm-wake-drain.sh" \
-    > "$dir/drain.out" 2> "$dir/drain.err" || fail "drain failed: $(cat "$dir/drain.err")"
+    || fail "could not seed the undrainable stale wake"
   start_successor_cycle "$dir" "$dir/s1.out"
-  # The host settles the handled turn inside this successor's poll loop, on the
-  # episode generation the drain presented under.
+  # The host settles a handled turn inside this successor's poll loop, with the
+  # dead row still queued for main.
   settle_downtime_episode "$state"
-  while [ "$i" -lt 100 ] && [ "$(streak_count "$state")" != 1 ]; do
-    is_live_non_zombie "$FRESH_PID" || break
-    sleep 0.1
-    i=$((i + 1))
-  done
-  sleep 1.5
-  is_live_non_zombie "$FRESH_PID" \
-    || { wait "$FRESH_PID" 2>/dev/null || true; fail "the successor did not stay live for a presented queue: $(cat "$dir/s1.out")"; }
-  ! grep -qF 'check: rearm-resurface' "$dir/s1.out" \
-    || fail "the successor re-announced rows its drain had already presented: $(cat "$dir/s1.out")"
-  [ "$(streak_count "$state")" = 1 ] \
-    || fail "the successor did not count the absorbed resurface: $(streak_count "$state")"
-  kill -TERM "$FRESH_PID" 2>/dev/null || true
-  wait_for_exit "$FRESH_PID" 50 >/dev/null 2>&1 || true
-
-  rm -f "$state/.presented-wake-rows"
+  wait_for_exit "$FRESH_PID" 150
+  [ "$?" -ne 124 ] || fail "successor cycle 1 did not resurface the undrained queue: $(cat "$dir/s1.out")"
+  grep -qF 'check: rearm-resurface' "$dir/s1.out" \
+    || fail "successor cycle 1 did not deliver the ordinary reason: $(cat "$dir/s1.out")"
+  ! grep -qF 'stalled' "$dir/s1.out" || fail "successor cycle 1 escalated before the bound: $(cat "$dir/s1.out")"
   start_successor_cycle "$dir" "$dir/s2.out"
   settle_downtime_episode "$state"
   wait_for_exit "$FRESH_PID" 150
   [ "$?" -ne 124 ] || fail "successor cycle 2 did not resurface the undrained queue: $(cat "$dir/s2.out")"
-  grep -qF 'check: rearm-resurface' "$dir/s2.out" \
-    || fail "successor cycle 2 did not deliver the ordinary reason: $(cat "$dir/s2.out")"
   ! grep -qF 'stalled' "$dir/s2.out" || fail "successor cycle 2 escalated before the bound: $(cat "$dir/s2.out")"
   start_successor_cycle "$dir" "$dir/s3.out"
   settle_downtime_episode "$state"
@@ -597,33 +582,7 @@ test_handling_successor_absorbs_presented_queue_within_bound() {
   wait_for_exit "$FRESH_PID" 50 >/dev/null 2>&1 || true
   grep -F 'fm-remote:demo:p1' "$state/.wake-queue" >/dev/null \
     || fail "bounded successor resurfacing dropped the durable wake"
-  pass "a handling successor stays quiet for an already-presented queue and keeps the resurface bound"
-}
-
-# An acknowledgement is the proof of handling, so it must clear the presentation
-# record: a later append that repeats one byte for byte is still new work.
-test_acknowledgement_clears_presented_rows() {
-  local dir state
-  dir=$(make_case acknowledged-presented-rows)
-  state="$dir/state"
-  mkdir -p "$dir/home/data"
-  printf '%s\n' "$$" > "$state/.lock"
-  append_wake "$state" stale 'fm-remote:demo:p1' \
-    'stale: fm-remote:demo:p1 (idle 10s, possible wedge, escalation 1)' \
-    || fail "could not seed the stale wake"
-  FM_HOME="$dir/home" FM_STATE_OVERRIDE="$state" "$ROOT/bin/fm-wake-drain.sh" \
-    > "$dir/drain.out" 2> "$dir/drain.err" || fail "drain failed: $(cat "$dir/drain.err")"
-  [ -s "$state/.presented-wake-rows" ] \
-    || fail "the drain did not record the outcome it presented"
-  ack_drain_err "$state" "$dir/drain.err" || fail "the drain's own acknowledgement failed"
-  [ ! -e "$state/.presented-wake-rows" ] \
-    || fail "an acknowledgement left the presented-row record behind"
-  append_wake "$state" stale 'fm-remote:demo:p1' \
-    'stale: fm-remote:demo:p1 (idle 10s, possible wedge, escalation 1)' \
-    || fail "could not append the byte-identical wake"
-  expect_resurface_close "$dir" "$dir/a1.out" 'check: rearm-resurface' \
-    "after a byte-identical append following an acknowledgement"
-  pass "an acknowledgement clears the presentation record so the same row resurfaces after a byte-identical append"
+  pass "a handling successor's undrainable queue stops re-announcing at the resurface bound"
 }
 
 test_handling_successor_does_not_go_blind
@@ -632,5 +591,4 @@ test_unacknowledged_recovery_is_announced_once_per_generation
 test_undrainable_queue_resurface_is_bounded
 test_repeated_stale_wake_counts_toward_bound
 test_interrupted_handling_turn_resurfaces_presented_outcome
-test_handling_successor_absorbs_presented_queue_within_bound
-test_acknowledgement_clears_presented_rows
+test_handling_successor_resurface_is_bounded
