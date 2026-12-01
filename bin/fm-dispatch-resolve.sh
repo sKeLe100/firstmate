@@ -59,6 +59,11 @@
 #   reads its own account's row and an expanded provider with no row for the
 #   candidate is unmeasured, never blocked), then the optional preferred_provider
 #   family restriction before spendPriority ranks the remaining candidates.
+#   An agy profile binds to one of the provider's two metered pools by its model
+#   family - a gemini model to the `gemini` scope, a claude or gpt model to the
+#   `claude_gpt` scope - and is marked [over pace] and made ineligible when
+#   either of that pool's 5-hour and weekly windows burns ahead of pace, so
+#   [pace] needs the captain's word before an agy Claude model is dispatched.
 #   An eligible but wholly unrankable preferred family escalates rather than
 #   authorizing another family.
 #   The model never sees quota, catalogs, approvals, preferred_provider,
@@ -655,12 +660,19 @@ RESULT=$(jq -n --arg floor "$CONFIDENCE_FLOOR" --argjson lat "$LAT_MS" --arg non
   def measured($p; $lane):
     (prov($p; $lane) != null and (["known", "partial"] | index(prov($p; $lane).quotaSemantics.status)) != null);
   def applicable($p; $lane; $m; $qs):
-    (bare($m)) as $bare |
+    (bare($m)) as $bare | (agy_scope($m)) as $agy |
     [rows($p; $lane)[] | select(
       .scope == "all_models" or .scope == "all_products" or
       ($m != "" and (.scope == ("model:" + $bare) or .scope == ("product:" + $bare))) or
-      ($qs != null and .scope == $qs)
+      ($qs != null and .scope == $qs) or
+      ($p == "agy" and ($agy != null) and .scope == $agy)
     )];
+  def over_pace_binding($p; $lane; $m; $qs):
+    if $p != "agy" then null
+    else
+      (agy_scope($m)) as $agy |
+      ([rows($p; $lane)[] | select(.scope == (if $qs != null then $qs else $agy end)) | select(over_pace(.))] | first) // null
+    end;
   def floor_state($f; $p; $lane):
     if $f == null then "none"
     elif prov($p; $lane) == null or (measured($p; $lane) | not) then "unknown"
@@ -692,6 +704,11 @@ RESULT=$(jq -n --arg floor "$CONFIDENCE_FLOOR" --argjson lat "$LAT_MS" --arg non
       elif any($rows[]; .status == "known" and (.effectivePercentRemaining | type) == "number" and .effectivePercentRemaining <= 0) then
         ($rows | map(select(.status == "known" and (.effectivePercentRemaining | type) == "number" and .effectivePercentRemaining <= 0)) | first) as $bad |
         {profile: $c, provider: $p, bounds: $bounds, scope: $bad.scope, pct: $bad.effectivePercentRemaining, runway: $bad.runway.status, eligible: false, reason: "0% remaining at \($bad.scope)"}
+      elif (over_pace_binding($p; $lane; ($c.model // ""); ($c.quota_scope // null)) != null) then
+        (over_pace_binding($p; $lane; ($c.model // ""); ($c.quota_scope // null))) as $bad |
+        ((([($bad.pace.aheadWindowIds // [])[] | select(type == "string")]) +
+          agy_ahead_windows($q; $p; $bad.scope)) | unique) as $ahead |
+        {profile: $c, provider: $p, bounds: $bounds, scope: $bad.scope, pct: ($bad.effectivePercentRemaining // null), runway: ($bad.runway.status // null), eligible: false, over_pace: true, reason: "over pace at \($bad.scope)\(if ($ahead | length) > 0 then " (\($ahead | join(", ")))" else "" end): [over pace]"}
       elif $profile_floor_state == "below" then
         ([rows($p; $lane)[] | select(
           .scope == $c.floor.scope and

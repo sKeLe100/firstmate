@@ -1330,6 +1330,33 @@ TYPESAFE_API_KEY=$KEY run code out err "$BRIEF"
 assert_contains "$out" 'candidate: agy:-  provider=agy  scope=claude_gpt  remaining=-%  spendPriority=-  runway=-  -> eligible, unranked: declared quota_scope claude_gpt has no quota row for provider agy: not rankable: disclosed uncertainty' "a declared tier row missing from the snapshot is eligible with disclosed uncertainty"
 assert_not_contains "$out" 'not eligible' "a missing declared tier row never blocks the candidate"
 
+# An agy model family binds to its own pool without a quota_scope declaration,
+# and either of that pool's 5-hour and weekly windows burning ahead of pace
+# marks the candidate [over pace] and ineligible even while the other has
+# headroom.
+AGY_CLAUDE_PACE_RULE='{"rules":[{"when":"Agy review.","use":{"harness":"agy","model":"claude-opus-5-5-medium"}}]}'
+printf '%s\n' "$AGY_CLAUDE_PACE_RULE" > "$RULES"
+write_agy_tiers "$QUOTA" "$AGY_GEMINI" \
+  '{"scope":"claude_gpt","status":"known","effectivePercentRemaining":67,"pace":{"status":"mixed","aheadWindowIds":["claude_gpt_weekly"]},"runway":{"status":"projected_exhaustion"},"selection":{"spendPriority":-11.8}}'
+reset_log
+TYPESAFE_API_KEY=$KEY run code out err "$BRIEF"
+assert_contains "$out" 'candidate: agy:claude-opus-5-5-medium  provider=agy  scope=claude_gpt  remaining=67%  spendPriority=-  runway=projected_exhaustion  -> not eligible: over pace at claude_gpt (claude_gpt_weekly): [over pace]' "an agy Claude model binds to claude_gpt and shows over pace when its weekly window is ahead"
+assert_not_contains "$out" '  profile:' "an over-pace agy lane emits no profile"
+
+AGY_GEMINI_PACE_RULE='{"rules":[{"when":"Agy Gemini work.","use":{"harness":"agy","model":"gemini-4-neon-high"}}]}'
+printf '%s\n' "$AGY_GEMINI_PACE_RULE" > "$RULES"
+write_agy_tiers "$QUOTA" \
+  '{"scope":"gemini","status":"known","effectivePercentRemaining":100,"pace":{"status":"behind","aheadWindowIds":[]},"runway":{"status":"through_reset"},"selection":{"spendPriority":0.7}}'
+reset_log
+TYPESAFE_API_KEY=$KEY run code out err "$BRIEF"
+assert_contains "$out" 'candidate: agy:gemini-4-neon-high  provider=agy  scope=gemini  remaining=100%  spendPriority=0.7  runway=through_reset  -> eligible' "an agy Gemini model binds to the gemini pool"
+
+write_agy_tiers "$QUOTA" "$AGY_GEMINI" \
+  '{"scope":"claude_gpt","status":"known","effectivePercentRemaining":55,"pace":{"status":"mixed","aheadWindowIds":["claude_gpt_5h"]},"runway":{"status":"through_reset"},"selection":{"spendPriority":0.2}}'
+reset_log
+TYPESAFE_API_KEY=$KEY run code out err "$BRIEF"
+assert_contains "$out" 'candidate: agy:gemini-4-neon-high  provider=agy  scope=gemini  remaining=80%  spendPriority=0.5  runway=through_reset  -> eligible' "an agy Gemini lane ignores the other pool's over-pace mark"
+
 cp "$QUOTA.base" "$QUOTA"
 cp "$BASE_RULES" "$RULES"
 pass "quota_scope binds an agy candidate to its declared tier row"

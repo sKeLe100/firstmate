@@ -29,6 +29,20 @@ FM_QUOTA_PROVIDER_ID_RE='^[a-z0-9]+(-[a-z0-9]+)*\z'
 #   quota_row($snapshot; $provider; $lane)
 #                                  the one provider row the candidate binds to,
 #                                  or null; schema 5 ignores $lane.
+#   agy_scope($model)              Antigravity's two metered pools: gemini or
+#                                  claude_gpt, or null when the model family is
+#                                  not recognized. quota-axi publishes each pool
+#                                  as one `agy` scope bounded by its own 5-hour
+#                                  and weekly windows.
+#   agy_lane_windows($snapshot; $provider; $scope)
+#                                  the windows bounding one agy pool.
+#   agy_ahead_windows($snapshot; $provider; $scope)
+#                                  the bounding windows already over pace.
+#   over_pace($scope_entry)        true when a quota scope's pace is ahead on
+#                                  any bounding window. quota-axi --json carries
+#                                  this per-window evidence; a default TOON
+#                                  snapshot does not, so consumers that need the
+#                                  gate read --json.
 # shellcheck disable=SC2016,SC2034  # jq program text, not shell expansion; read by the sourcing consumers
 FM_QUOTA_ROW_JQ='
   def quota_lane($harness; $model):
@@ -43,6 +57,23 @@ FM_QUOTA_ROW_JQ='
        ([$rows[] | select(.accountKey == "default")] | first) // null)
     else ($rows | first) // null
     end;
+  def agy_scope($model):
+    (($model // "") | ascii_downcase) as $m |
+    if ($m | test("^gemini")) then "gemini"
+    elif ($m | test("^(claude|gpt)")) then "claude_gpt"
+    else null end;
+  def agy_lane_windows($snapshot; $provider; $scope):
+    ([$snapshot.providers[]? | select(.provider == $provider)] | first) as $p |
+    if $p == null or ($scope == null) then []
+    else [($p.windows // [])[]? |
+      select((($scope == "gemini") and (((.id // "") | startswith("gemini_")))) or
+             (($scope == "claude_gpt") and (((.id // "") | startswith("claude_gpt_")))))]
+    end;
+  def agy_ahead_windows($snapshot; $provider; $scope):
+    [agy_lane_windows($snapshot; $provider; $scope)[] | select((.pace.status // "") == "ahead") | .id];
+  def over_pace($scope_entry):
+    (($scope_entry.pace.status // "") == "ahead") or
+    (((($scope_entry.pace.aheadWindowIds) // []) | length) > 0);
 '
 
 # fm_quota_axi_version_compatible <version-output>
