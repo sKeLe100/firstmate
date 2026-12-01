@@ -1447,7 +1447,6 @@ The file is a `key=value` file; the primary block names this host and the overfl
 
 ```text
 primary_name=pc01
-primary_ssh=                       # empty or "-" means this host
 primary_nm_home=/home/sean/.no-mistakes
 primary_max=4
 overflow_name=pc02
@@ -1456,6 +1455,8 @@ overflow_nm_home=/home/sean_/fm-validation/nm-home
 overflow_max=4
 overflow_mirror_root=/mnt/e/fm-validation/clones
 ```
+
+The primary is always this host; a non-empty `primary_ssh` is refused, and a remote host belongs in the overflow block.
 
 `<phase>_max` is that host's no-mistakes `max_concurrent_runs`; run selection never reads it from the daemon, so a host whose configured count disagrees with its daemon can be overfilled.
 [`bin/fm-nm-host.sh`](../bin/fm-nm-host.sh) owns the routing:

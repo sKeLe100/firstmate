@@ -44,11 +44,10 @@
 #
 # config/validation-hosts is home-local, gitignored and optional. Without it the
 # only host is the local no-mistakes daemon (PC01) and behavior is unchanged.
-# It is a key=value file; the primary block is this host, the overflow block is
-# the second daemon:
+# It is a key=value file; the primary block is always this host, the overflow
+# block is the second daemon:
 #
 #   primary_name=pc01
-#   primary_ssh=                       # empty or "-" means this host
 #   primary_nm_home=/home/sean/.no-mistakes
 #   primary_max=4
 #   overflow_name=pc02
@@ -99,10 +98,6 @@ usage() {
 die_usage() { echo "fm-nm-host.sh: $*" >&2; exit 2; }
 warn() { echo "fm-nm-host.sh: $*" >&2; }
 
-# Breadcrumb for a non-fatal write that later calls depend on.
-# shellcheck disable=SC2317 # kept distinct from warn so the reason is explicit
-warn_soft() { echo "fm-nm-host.sh: warning: $*" >&2; }
-
 trim() {
   local s=${1:-}
   s="${s#"${s%%[![:space:]]*}"}"
@@ -148,7 +143,7 @@ load_config() {
       value=$(trim "${line#*=}")
       case "$key" in
         primary_name) name=$value ;;
-        primary_ssh) ssh=$value ;;
+        primary_ssh) [ -z "$value" ] || [ "$value" = - ] || die_usage "primary_ssh must be empty: the primary is always this host (use overflow_ssh for the second host)" ;;
         primary_nm_home) home=$value ;;
         primary_max) max=$value ;;
         overflow_name) oname=$value ;;
@@ -278,14 +273,14 @@ read_sticky() {  # <worktree>
 
 write_sticky() {  # <worktree> <host>
   local f
-  f=$(sticky_file "$1") || { warn_soft "no git dir under $1; host choice not recorded"; return 1; }
-  mkdir -p "$(dirname "$f")" 2>/dev/null || { warn_soft "could not create $f"; return 1; }
-  printf '%s\n' "$2" > "$f" || { warn_soft "could not write $f"; return 1; }
+  f=$(sticky_file "$1") || { warn "no git dir under $1; host choice not recorded"; return 1; }
+  mkdir -p "$(dirname "$f")" 2>/dev/null || { warn "could not create $f"; return 1; }
+  printf '%s\n' "$2" > "$f" || { warn "could not write $f"; return 1; }
 }
 
 clear_sticky() {  # <worktree>
   local f
-  f=$(sticky_file "$1") || { warn_soft "no git dir under $1"; return 1; }
+  f=$(sticky_file "$1") || { warn "no git dir under $1"; return 1; }
   rm -f "$f"
 }
 
@@ -303,9 +298,12 @@ project_key() {  # <worktree>
 }
 
 # Ensure the remote project mirror clone exists and is a no-mistakes gate.
+# Readiness is the gate remote, not merely .git, so an interrupted first use
+# (clone succeeded, init failed) is repaired on the next call instead of being
+# trusted forever.
 ensure_remote_mirror() {  # <index> <worktree>
   local i=$1 wt=$2 ssh=${HOST_SSH[$1]} home=${HOST_HOMES[$1]} root=${HOST_MIRROR[$1]}
-  local key mirror origin
+  local key mirror origin out rc
   [ -n "$root" ] || { warn "host ${HOST_NAMES[$i]} has no mirror root"; return 3; }
   key=$(project_key "$wt")
   mirror="$root/$key"
@@ -313,14 +311,20 @@ ensure_remote_mirror() {  # <index> <worktree>
   if ! ssh -o BatchMode=yes -o ConnectTimeout=8 "$ssh" \
       "test -d $(printf '%q' "$mirror/.git")" 2>/dev/null; then
     [ -n "$origin" ] || { warn "worktree has no origin to mirror"; return 3; }
-    if ! ssh -o BatchMode=yes "$ssh" \
-        "mkdir -p $(printf '%q' "$root") && git clone -q $(printf '%q' "$origin") $(printf '%q' "$mirror")" 2>/dev/null; then
-      warn "failed to create mirror $ssh:$mirror"
+    if ! out=$(ssh -o BatchMode=yes -o ConnectTimeout=8 "$ssh" \
+        "mkdir -p $(printf '%q' "$root") && git clone -q $(printf '%q' "$origin") $(printf '%q' "$mirror")" 2>&1); then
+      warn "failed to clone mirror $ssh:$mirror: $out"
       return 3
     fi
-    ssh -o BatchMode=yes "$ssh" \
-      "cd $(printf '%q' "$mirror") && NM_HOME=$(printf '%q' "$home") no-mistakes init" >/dev/null 2>&1 \
-      || { warn "failed to init gate in $ssh:$mirror"; return 3; }
+  fi
+  # Repair a mirror whose gate is missing (gnu: the no-mistakes remote).
+  if ! ssh -o BatchMode=yes -o ConnectTimeout=8 "$ssh" \
+      "git -C $(printf '%q' "$mirror") remote get-url no-mistakes" >/dev/null 2>&1; then
+    if ! out=$(ssh -o BatchMode=yes -o ConnectTimeout=8 "$ssh" \
+        "cd $(printf '%q' "$mirror") && NM_HOME=$(printf '%q' "$home") no-mistakes init" 2>&1); then
+      warn "failed to init gate in $ssh:$mirror: $out"
+      return 3
+    fi
   fi
   printf '%s\n' "$mirror"
 }
@@ -339,7 +343,7 @@ exec_remote() {  # <index> <worktree> <args...>
   local i=$1 wt=$2
   shift 2
   local ssh=${HOST_SSH[$i]} home=${HOST_HOMES[$i]} root=${HOST_MIRROR[$i]}
-  local mirror branch sha slug remote_wt quoted remote_cmd
+  local mirror branch sha slug remote_wt quoted remote_cmd out
   mirror=$(ensure_remote_mirror "$i" "$wt") || return $?
   branch=$(git -C "$wt" rev-parse --abbrev-ref HEAD 2>/dev/null) || { warn "cannot read current branch"; return 3; }
   [ "$branch" != HEAD ] || { warn "cannot route a detached HEAD"; return 3; }
@@ -347,31 +351,31 @@ exec_remote() {  # <index> <worktree> <args...>
   slug=${branch//\//_}
   remote_wt="$(dirname "$root")/worktrees/$(project_key "$wt")/$slug"
   if starts_run "$@"; then
-    if ! git -C "$wt" push --force "$ssh:$mirror" "$sha:refs/fmvalidation/$branch" >/dev/null 2>&1; then
-      warn "failed to push $branch to $ssh:$mirror"
+    if ! out=$(git -C "$wt" push --force "$ssh:$mirror" "$sha:refs/fmvalidation/$branch" 2>&1); then
+      warn "failed to push $branch to $ssh:$mirror: $out"
       return 3
     fi
     remote_cmd="mkdir -p $(printf '%q' "$(dirname "$remote_wt")") && cd $(printf '%q' "$mirror") &&
       git fetch -q origin &&
       { git worktree remove --force $(printf '%q' "$remote_wt") >/dev/null 2>&1; git worktree prune; } &&
       git worktree add --force -B $(printf '%q' "$branch") $(printf '%q' "$remote_wt") $(printf '%q' "refs/fmvalidation/$branch")"
-    if ! ssh -o BatchMode=yes "$ssh" "$remote_cmd" >/dev/null 2>&1; then
-      warn "failed to prepare worktree $ssh:$remote_wt"
+    if ! out=$(ssh -o BatchMode=yes -o ConnectTimeout=8 "$ssh" "$remote_cmd" 2>&1); then
+      warn "failed to prepare worktree $ssh:$remote_wt: $out"
       return 3
     fi
   else
-    if ! ssh -o BatchMode=yes "$ssh" "test -d $(printf '%q' "$remote_wt")" 2>/dev/null; then
-      warn "no remote worktree for $branch on $ssh; start a run with exec first"
+    if ! ssh -o BatchMode=yes -o ConnectTimeout=8 "$ssh" "test -d $(printf '%q' "$remote_wt")" 2>/dev/null; then
+      warn "no remote worktree for $branch on $ssh; start a run with exec first (or reset to re-select a host)"
       return 3
     fi
   fi
   quoted=$(printf '%q ' "$@")
-  ssh -o BatchMode=yes "$ssh" \
+  ssh -o BatchMode=yes -o ConnectTimeout=15 "$ssh" \
     "cd $(printf '%q' "$remote_wt") && exec env NM_HOME=$(printf '%q' "$home") no-mistakes $quoted"
 }
 
 cmd_exec() {
-  local forced="" i host wt
+  local forced="" i host wt rc
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --host) [ "$#" -ge 2 ] || die_usage "--host requires a name"; forced=$2; shift 2 ;;
@@ -392,13 +396,19 @@ cmd_exec() {
       fi
     fi
   fi
-  i=$(host_index_by_name "$host") || die_usage "unknown host: $host"
-  [ -n "$forced" ] || write_sticky "$wt" "$host" || true
+  i=$(host_index_by_name "$host") || die_usage "unknown host: $host (run reset if the host was removed)"
   if host_is_remote "$i"; then
     exec_remote "$i" "$wt" "$@"
-  else
-    NM_HOME="${HOST_HOMES[$i]}" no-mistakes "$@"
+    rc=$?
+    if [ "$rc" -eq 0 ] && [ -z "$forced" ]; then
+      write_sticky "$wt" "$host" || true
+    elif [ "$rc" -eq 3 ] && [ -z "$forced" ]; then
+      warn "not recording $host after a failed preparation; retry with --host or run reset"
+    fi
+    return "$rc"
   fi
+  [ -n "$forced" ] || write_sticky "$wt" "$host" || true
+  NM_HOME="${HOST_HOMES[$i]}" no-mistakes "$@"
 }
 
 cmd_sync() {

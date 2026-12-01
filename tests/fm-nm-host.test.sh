@@ -218,6 +218,143 @@ PY
   pass "the sticky host survives a slot change until reset"
 }
 
+
+# install_fake_ssh <dir> [fail]: a fake ssh that drops options and the host and
+# runs the remote command locally, so the remote path is exercised without a
+# second host. "fail" makes every call fail.
+install_fake_ssh() {
+  local dir=$1 fail=${2:-} fakebin
+  fakebin=$(fm_fakebin "$dir")
+  if [ "$fail" = fail ]; then
+    cat > "$fakebin/ssh" <<'SH'
+#!/usr/bin/env bash
+exit 255
+SH
+  else
+    cat > "$fakebin/ssh" <<'SH'
+#!/usr/bin/env bash
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -o) shift 2 ;;
+    -o*) shift ;;
+    -*) shift ;;
+    *) shift; break ;;
+  esac
+done
+exec bash -c "$*"
+SH
+  fi
+  chmod +x "$fakebin/ssh"
+  printf '%s\n' "$fakebin"
+}
+
+# setup_remote_world <cfg>: a local bare origin and a checkout of branch main.
+setup_remote_world() {
+  local cfg=$1
+  mkdir -p "$cfg"
+  git init -q --bare "$cfg/origin.git"
+  git -C "$cfg" init -q -b main repo
+  git -C "$cfg/repo" remote add origin "$cfg/origin.git"
+  printf 'base\n' > "$cfg/repo/file.txt"
+  git -C "$cfg/repo" add file.txt
+  git -C "$cfg/repo" -c user.email=t@t -c user.name=t commit -qm base
+  git -C "$cfg/repo" push -q origin main
+}
+
+# write_remote_config <cfg> <primary-status...>: primary max 1, overflow remote.
+write_remote_config() {
+  local cfg=$1
+  shift
+  local home
+  if [ "$#" -gt 0 ]; then home=$(make_host "$@"); else home=$(make_host); fi
+  mkdir -p "$cfg/nm-home"
+  python3 - "$cfg/nm-home/state.sqlite" <<'PY'
+import sqlite3, sys
+c = sqlite3.connect(sys.argv[1])
+c.execute('create table runs (id text, status text)')
+c.commit()
+PY
+  cat > "$cfg/validation-hosts" <<CFG
+primary_name=pc01
+primary_nm_home=$home
+primary_max=1
+overflow_name=pc02
+overflow_ssh=pc02
+overflow_nm_home=$cfg/nm-home
+overflow_max=1
+overflow_mirror_root=$cfg/mirror-root
+CFG
+}
+
+remote_exec_prepares_and_reuses_worktree() {
+  local cfg="$TMP_ROOT/r1" fakebin repo wt marker
+  setup_remote_world "$cfg"
+  write_remote_config "$cfg"
+  fakebin=$(install_fake_nm "$cfg")
+  sshbin=$(install_fake_ssh "$cfg/ssh")
+  repo="$cfg/repo"
+  ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec --host pc02 -- axi run ) >/dev/null 2>&1 || fail "remote run failed"
+  wt="$cfg/worktrees/origin/main"
+  [ -d "$cfg/mirror-root/origin/.git" ] || fail "mirror was not cloned"
+  [ -d "$wt" ] || fail "remote worktree was not created"
+  marker="$wt/.keep-marker"
+  : > "$marker"
+  ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec --host pc02 -- axi status ) || fail "remote status failed"
+  [ -f "$marker" ] || fail "a non-run command rebuilt the remote worktree"
+  grep -q "ARGS=axi run" "$cfg/nm.log" || fail "run command did not reach the remote no-mistakes"
+  grep -q "ARGS=axi status" "$cfg/nm.log" || fail "status command did not reach the remote no-mistakes"
+  pass "remote exec prepares a worktree for a run and reuses it for status"
+}
+
+remote_failure_does_not_pin_host() {
+  local cfg="$TMP_ROOT/r2" fakebin repo
+  setup_remote_world "$cfg"
+  # Primary full; overflow healthy but with no mirror root so preparation fails.
+  write_remote_config "$cfg" running
+  cat >> "$cfg/validation-hosts" <<CFG
+CFG
+  sed -i '/^overflow_mirror_root=/d' "$cfg/validation-hosts"
+  fakebin=$(install_fake_nm "$cfg")
+  sshbin=$(install_fake_ssh "$cfg/ssh")
+  repo="$cfg/repo"
+  if ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec -- axi run ) >/dev/null 2>&1; then
+    fail "exec succeeded without a mirror root"
+  fi
+  local sticky
+  sticky=$(git -C "$repo" rev-parse --absolute-git-dir)/fm-nm-host
+  [ ! -e "$sticky" ] || fail "a failed remote preparation pinned the host"
+  pass "a failed remote preparation does not record the host"
+}
+
+sync_fast_forwards_from_origin() {
+  local cfg="$TMP_ROOT/r3" fakebin repo sha
+  setup_remote_world "$cfg"
+  write_remote_config "$cfg" running
+  fakebin=$(install_fake_nm "$cfg")
+  sshbin=$(install_fake_ssh "$cfg/ssh")
+  repo="$cfg/repo"
+  ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec -- axi run ) >/dev/null 2>&1 || fail "remote run failed"
+  # Advance origin from a second clone, then sync must fast-forward.
+  local other="$cfg/other"
+  git -C "$cfg" init -q -b main other
+  git -C "$other" remote add origin "$cfg/origin.git"
+  git -C "$other" fetch -q origin
+  git -C "$other" reset -q --hard origin/main
+  printf 'next\n' >> "$other/file.txt"
+  git -C "$other" add file.txt
+  git -C "$other" -c user.email=t@t -c user.name=t commit -qm next
+  git -C "$other" push -q origin main
+  ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" sync ) >/dev/null 2>&1 || fail "sync failed"
+  sha=$(git -C "$cfg/origin.git" rev-parse main)
+  [ "$(git -C "$repo" rev-parse HEAD)" = "$sha" ] || fail "sync did not fast-forward to origin"
+  pass "sync fast-forwards the routed branch from origin"
+}
+
 fm_test_run \
   handed_off_is_terminal \
   select_prefers_primary \
@@ -228,4 +365,7 @@ fm_test_run \
   bad_config_is_usage_error \
   exec_forwards_with_host_nm_home \
   exec_queues_on_primary_when_all_full \
-  sticky_survives_slot_change_until_reset
+  sticky_survives_slot_change_until_reset \
+  remote_exec_prepares_and_reuses_worktree \
+  remote_failure_does_not_pin_host \
+  sync_fast_forwards_from_origin
