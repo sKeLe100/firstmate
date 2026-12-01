@@ -56,8 +56,10 @@
 # A snapshot over that cap is copied directly into the PC02 user home that the
 # fm-pc02 self-hosted runner runs under and dispatched to that runner, which
 # restores from the local bundle; nothing is published to the source repository.
-# The router removes the copy after the run and reports on stderr a copy it
-# could not remove. An unavailable PC02 runner or a failed copy falls back to
+# The dispatch input carries only a random transfer id, and restore rebuilds the
+# bundle path under the runner's own home from it, refusing any value that is not
+# a uuid4. The router removes the copy after the run and reports on stderr a copy
+# it could not remove. An unavailable PC02 runner or a failed copy falls back to
 # local admission, and the local fallback keeps the existing PC02 then PC01
 # order. An oversized snapshot never uses a GitHub-hosted or GitLab runner,
 # because neither can read the PC02 copy. Dirty and unsupported snapshots fall
