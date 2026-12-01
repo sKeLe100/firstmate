@@ -176,6 +176,7 @@ config/primary-continuity  OPTS OUT of primary continuity watchdog (inverted pol
 config/cmux-socket-password  cmux control-socket password; see docs/cmux-backend.md "Setup"
 config/wedge-alarm  away-mode wedge-alarm active-alert channels (off/auto/osascript/herdr/command); absent means auto; see docs/wedge-alarm.md and "Away-mode wedge alarm channels (config/wedge-alarm)"
 config/afk-standing-words  standing text appended verbatim to /afk entry words; NOT inherited; see .agents/skills/afk/SKILL.md
+config/opencode-last-good-version  last OpenCode release proven by the composer canary; NOT inherited; see "OpenCode composer-update canary (config/opencode-last-good-version)"
 config/watched-tools.json  watched tool updates list; NOT inherited; see "Watched tool updates (config/watched-tools.json)"
 config/x-mode.env    generated Relay watcher cadence; LOCAL, gitignored; see "Relay (.env)"
 data/                personal fleet records; LOCAL, gitignored as a whole
@@ -3151,6 +3152,33 @@ Arm the check once per home with `bin/fm-tool-update-check.sh arm`.
 - So a budget larger than that timeout allows is cut down to what fits instead of being refused, and the cut is reported in the report line.
 - A budget that is not a whole number from 1 to 120 is still refused outright.
 
+## OpenCode composer-update canary (config/opencode-last-good-version)
+
+`config/opencode-last-good-version` is a local, gitignored one-line record of the last OpenCode release proven to classify an idle composer correctly.
+firstmate reads an OpenCode pane's composer to decide whether a steer is safe and whether an idle lane may exit or park; that read depends on vendor-rendered signals, so a release that redraws the status bar can break it fleet-wide (PRs 346 and 353 fixed exactly that for 1.18.31 and 1.19.5).
+The canary makes the next such release visible instead of silent.
+
+After a normal locked session start, the deferred startup stage runs [`bin/fm-opencode-composer-canary.sh`](../bin/fm-opencode-composer-canary.sh) which compares `opencode --version` with this record and prints at most one `OPENCODE_CANARY:` line:
+
+- Version unchanged: silent, and nothing runs.
+- Version changed and the composer matrix passes: the new version is written to this file and the line says it passed, carried as a `BOOTSTRAP_INFO:` no-action record so it queues no wake; if the file cannot be written, the line says so without that prefix and the next check runs the matrix again.
+- Version changed and a live composer is misread: the file keeps its previous last-good version and the line says detection failed and idle-lane exit and park may refuse OpenCode lanes.
+- Version changed and the check cannot reach a verdict (no tmux or live guard, too little time, a launch, setup, quota, auth, or reply failure, or a timeout): the line says `canary could not run: <reason>`, the file is kept, and the next check tries again.
+
+The matrix is `tests/fm-composer-matrix-live-e2e.test.sh` filtered to OpenCode through `FM_COMPOSER_MATRIX_HARNESSES`.
+The canary requires the cursorless read to prove `empty` and submits one short prompt to check the post-turn composer, at the launch width and again at an 80-column lane width, so a run spends model tokens.
+Coverage is limited: OpenCode is launched at 220x50 in a non-git scratch directory with a long name, and only the post-turn idle composer is re-read at 80x40.
+Git-repository lane screens (including a branch in the footer), other narrow widths or wrapped-footer shapes, and a narrow fresh-launch screen are not covered, so a pass does not prove them.
+The canary never presses Enter blind: its idle-failure prompt is submitted only after the typed text is visibly present in the pane and no known modal text is shown, and its post-turn prompt is typed only into a composer already proven empty, so neither can accept a trust, login, or update dialog.
+Its matrix launch also runs with OpenCode's own auto-update disabled so the canary cannot trigger a self-upgrade mid-run; the user's configuration is not touched.
+The canary never changes composer classification, never installs, upgrades, or downgrades OpenCode, and never blocks dispatch - it only reports.
+An absent OpenCode binary is silent.
+With no file, the last-good version is `1.19.5`, the version PRs 346 and 353 proved.
+
+One matrix run is bounded to 90 seconds.
+The deferred stage cuts that bound to what is left of `FM_STARTUP_NETWORK_TIMEOUT`, and with under 30 seconds left the canary reports that it could not run.
+The file is local to each home and not part of secondmate inherited configuration; each home proves its own installed OpenCode.
+
 ## Local Claude usage warner (config/usage-warner)
 
 `config/usage-warner` is an optional local, gitignored set of Claude usage-window thresholds.
@@ -4087,7 +4115,7 @@ FM_SESSION_START_HOLD_ROW_LIMIT=220   # characters per summarized held row in th
 FM_BACKLOG_ROW_TIMEOUT_SECS=10   # seconds bounding each backlog row read (bin/fm-backlog-transition-lib.sh) and the tasks-axi replay of each captain-hold Done-archive row (bin/fm-captain-hold.sh, which stops with 124 on a replay timeout); the archive scan itself is not bounded; nonpositive or invalid values fall back to 10; the first backlog read bound hit latches the sweep so later reads return immediately, each still naming its own item
 FM_BOOTSTRAP_DETECT_ONLY=0   # internal/read-only session-start mode: skip bootstrap's mutating sweeps and print advisory TANGLE wording
 FM_BOOTSTRAP_NETWORK=all   # internal session-start phase split: all, skip (local steps only), or only (network steps only); see bin/fm-bootstrap.sh
-FM_STARTUP_NETWORK_TIMEOUT=120   # seconds bounding the deferred inactive-outcome scan plus network checks, including the lock waits the worker makes before them; hitting it prints an actionable NETWORK_CHECKS line, and a lock a live process still holds at the deadline ends the worker with a failed-rerun record (publication and delivery are bounded by FM_SESSION_START_TIMEOUT the same way)
+FM_STARTUP_NETWORK_TIMEOUT=120   # seconds bounding the deferred inactive-outcome scan, network checks, and OpenCode composer canary, including the lock waits the worker makes before them; hitting it prints an actionable NETWORK_CHECKS line, and a lock a live process still holds at the deadline ends the worker with a failed-rerun record (publication and delivery are bounded by FM_SESSION_START_TIMEOUT the same way)
 FM_SECONDMATE_CONVERGENCE_TIMEOUT=75   # shared per-mate deadline in seconds for remote startup tracked-file sync and inheritance push; bin/fm-bootstrap.sh owns its scope and timeout handling
 FM_REMOTE_INHERIT_PUSH_JOBS=4   # inherited items one remote inheritance push sends at a time, 1 for strictly one after another; capped at 16 (bin/fm-remote-inherit-push.sh)
 FM_TASKS_AXI_COMPATIBLE=   # internal one-hop handoff of an already-computed tasks-axi compatibility verdict (0 or 1); consumed when bin/fm-tasks-axi-lib.sh is sourced

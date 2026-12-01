@@ -53,6 +53,10 @@ export FM_GATE_REFUSE_BYPASS=1
 # leaked harness pin alone stays inert outside a suite.
 export FM_TEST_SEAM=1
 
+# Keep a real session start run from a suite from launching the host's OpenCode
+# through the composer canary. The canary's own suite sets this to 0.
+export FM_TEST_OPENCODE_CANARY_SKIP=1
+
 # Clear the task-worker marker bin/fm-spawn.sh exports into ship and scout
 # panes. This suite builds git-init fixture repositories whose primary checkout
 # it runs a copied bin/fm-test-run.sh in, and that runner refuses the primary

@@ -69,6 +69,12 @@ fi
 exit "${FM_FAKE_BOOTSTRAP_RC:-0}"
 SH
   chmod +x "$root/bin/fm-bootstrap.sh"
+  rm -f "$root/bin/fm-opencode-composer-canary.sh"
+  cat > "$root/bin/fm-opencode-composer-canary.sh" <<'SH'
+#!/usr/bin/env bash
+[ -z "${FM_FAKE_CANARY_OUT:-}" ] || printf '%s\n' "$FM_FAKE_CANARY_OUT"
+SH
+  chmod +x "$root/bin/fm-opencode-composer-canary.sh"
   cat > "$root/bin/ps" <<'SH'
 #!/usr/bin/env bash
 pid=
@@ -165,6 +171,26 @@ await_pid_exit() {  # <pid> <tenths>
 }
 
 # --- tests -------------------------------------------------------------------
+
+test_only_a_locked_run_reports_the_opencode_canary() {
+  local rec home root log report
+  rec=$(new_world opencode-canary)
+  IFS='|' read -r home root log <<EOF
+$rec
+EOF
+  printf '%s\n' $$ > "$home/state/.lock"
+
+  FM_FAKE_BOOTSTRAP_LOG="$log" FM_FAKE_CANARY_OUT='OPENCODE_CANARY: synthetic' \
+    run_stage "$home" "$root" run --locked 0
+  report=$(run_stage "$home" "$root" report)
+  assert_not_contains "$report" 'OPENCODE_CANARY: synthetic' "a probe-only run ran the OpenCode canary"
+
+  FM_FAKE_BOOTSTRAP_LOG="$log" FM_FAKE_CANARY_OUT='OPENCODE_CANARY: synthetic' \
+    run_stage "$home" "$root" run --locked 1
+  report=$(run_stage "$home" "$root" report)
+  assert_contains "$report" 'OPENCODE_CANARY: synthetic' "a locked run did not report the OpenCode canary"
+  pass "fm-startup-network: only a locked run reports the OpenCode canary"
+}
 
 # `start` is called from inside a session-open hook whose stdout the harness
 # reads to EOF. A worker that inherited that pipe would hold the session open for
@@ -894,6 +920,7 @@ EOF
 }
 
 test_wait_fails_without_a_published_stage
+test_only_a_locked_run_reports_the_opencode_canary
 test_start_returns_without_holding_the_callers_stdout
 test_harvest_acknowledgement_suppresses_the_wake_and_no_claim_produces_it
 test_a_claimant_crash_after_publish_still_queues_the_wake

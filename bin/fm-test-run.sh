@@ -538,7 +538,8 @@ family_for_basename() {
     fm-transition-lib.test.sh|\
     fm-host-memory.test.sh|\
     fm-test-run.test.sh|fm-test-isolation-proof.test.sh|fm-test-tap-verify.test.sh|\
-    fm-test-linux.test.sh)
+    fm-test-linux.test.sh|fm-opencode-composer-canary.test.sh|\
+    fm-composer-matrix-probe-guard.test.sh)
       printf '%s\n' pure-contract-unit
       ;;
     fm-daemon.test.sh|fm-guard-stale-banner.test.sh|fm-pi-watch-extension.test.sh|\
@@ -1131,6 +1132,7 @@ tests/fm-omp-harness.test.sh 84338
 tests/fm-omp-primary-live-e2e.test.sh 403
 tests/fm-on.test.sh 31524
 tests/fm-opencode-abs-cwd-rail-live-e2e.test.sh 443
+tests/fm-opencode-composer-canary.test.sh 2500
 tests/fm-opencode-primary-live-e2e.test.sh 416
 tests/fm-opencode-session-sweep.test.sh 564
 tests/fm-operational-input.test.sh 4057
@@ -2306,6 +2308,12 @@ families_for_changed_path() {
       printf '%s\n' "__script__:fm-supervision-host.test.sh"
       printf '%s\n' "__script__:fm-supervision-host-2.test.sh"
       ;;
+    tests/fm-composer-matrix-live-e2e.test.sh)
+      # The live guard's own script plus the synthetic-harness suite that proves
+      # its round-trip probe is gated and withholds Enter on an unknown screen.
+      printf '%s\n' "__script__:$(basename "$path")"
+      printf '%s\n' "__script__:fm-composer-matrix-probe-guard.test.sh"
+      ;;
     tests/*.test.sh)
       # A single test file change selects only that script via basename family
       # resolution in the caller; emit a marker family of __script__
@@ -2795,6 +2803,10 @@ families_for_changed_path() {
       # a change to a body re-runs that wrapper (found through the same walk).
       scripts_for_path_reference "$path" \
         || printf '%s\n' "__unmapped__:$path"
+      ;;
+    bin/fm-opencode-composer-canary.sh)
+      printf '%s\n' pure-contract-unit
+      printf '%s\n' "__script__:fm-opencode-composer-canary.test.sh"
       ;;
     bin/*)
       # Keep readers of a removed source; an unconsumed retirement is empty.
