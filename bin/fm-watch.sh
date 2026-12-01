@@ -4615,6 +4615,16 @@ rerecord_device_shifted_pr_poll() {  # <id>
   return 0
 }
 
+# True when fm_rearm_resurface_decide produced a reason but every queued
+# outcome was already presented in this session, so the wake would only
+# re-print what main has already handled.
+rearm_presented_only() {
+  local rc=0
+  [ -n "$FM_REARM_RESURFACE_REASON" ] || return 1
+  fm_wake_queue_has_unpresented || rc=$?
+  [ "$rc" -eq 1 ]
+}
+
 resurface_after_downtime() {
   # Handling successors already have a predecessor-delivered wake on the way.
   # Re-announcing from this cycle is what turned a lost handshake into an
@@ -4628,7 +4638,22 @@ resurface_after_downtime() {
     fi
     [ "$FM_RECOVERY_MARKER_ACTION" = recover ] || return 0
     [ "$FM_RECOVERY_MARKER_QUEUED" = 1 ] || return 0
-    wake "check: rearm-resurface"
+    # A handling successor closes on the recovery like any other arm, so the
+    # resurface bound (docs/watcher-continuity.md "Resurface bound") applies
+    # here too: without it an unchanged, undrained queue re-announced from every
+    # successor cycle and re-presented outcomes main had already seen.
+    fm_rearm_resurface_decide
+    if rearm_presented_only; then
+      WATCHER_RECOVERY_PENDING=0
+      triage_log "absorbed rearm-resurface: every queued outcome was already presented in this session"
+      return 0
+    fi
+    if [ -z "$FM_REARM_RESURFACE_REASON" ]; then
+      WATCHER_RECOVERY_PENDING=0
+      triage_log "absorbed rearm-resurface: queued wake unchanged and still undrained after the resurface bound"
+      return 0
+    fi
+    wake "$FM_REARM_RESURFACE_REASON"
   fi
   if [ "$WATCHER_RECOVERY_PENDING" -ne 1 ]; then
     if ! fm_recovery_marker_arm_check "$WATCHER_DOWNTIME_MARKER"; then
@@ -4641,6 +4666,11 @@ resurface_after_downtime() {
   # (docs/watcher-continuity.md "Resurface bound"). A suppressed resurface
   # leaves the queue and marker untouched and keeps this watcher supervising.
   fm_rearm_resurface_decide
+  if rearm_presented_only; then
+    WATCHER_RECOVERY_PENDING=0
+    triage_log "absorbed rearm-resurface: every queued outcome was already presented in this session"
+    return 0
+  fi
   if [ -z "$FM_REARM_RESURFACE_REASON" ]; then
     WATCHER_RECOVERY_PENDING=0
     triage_log "absorbed rearm-resurface: queued wake unchanged and still undrained after the resurface bound"

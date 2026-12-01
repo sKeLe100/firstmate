@@ -1461,6 +1461,12 @@ fm_recovery_marker_reopen_announced() {
 # quiet. Any record read or write failure delivers the ordinary reason.
 FM_REARM_RESURFACE_STREAK="$STATE/.rearm-resurface-streak"
 FM_REARM_RESURFACE_REASON=
+# Rows this session's drain has already printed, keyed by their presentation
+# identity. fm-wake-drain.sh records them; fm_wake_queue_has_unpresented reads
+# them so a recovery arm is not woken merely to re-print outcomes main already
+# saw. Generation-scoped by the session-lock owner, so a new session replays
+# what the previous one may never have handled.
+FM_WAKE_PRESENTED_ROWS="$STATE/.presented-wake-rows"
 
 fm_rearm_resurface_decide() {
   local limit=${FM_REARM_RESURFACE_LIMIT:-3} fingerprint queue_sum lock_owner record prior_count count=1 tmp
@@ -1504,6 +1510,58 @@ fm_rearm_resurface_decide() {
     # shellcheck disable=SC2034 # Read by callers after the function returns.
     FM_REARM_RESURFACE_REASON=
   fi
+}
+
+fm_wake_presentation_generation() {
+  sed -n '1p' "$STATE/.lock" 2>/dev/null | tr -d '[:space:]'
+}
+
+# Record the rows a drain just printed as presented for this session generation.
+fm_wake_record_presented_rows() {  # <rows-text>
+  local rows=$1 gen tmp
+  gen=$(fm_wake_presentation_generation)
+  [ -n "$rows" ] || return 0
+  tmp=$(mktemp "$FM_WAKE_PRESENTED_ROWS.tmp.XXXXXX") || return 1
+  if [ -f "$FM_WAKE_PRESENTED_ROWS" ] && [ ! -L "$FM_WAKE_PRESENTED_ROWS" ]; then
+    awk -F '\t' -v gen="$gen" 'index($0, gen "\t") == 1' "$FM_WAKE_PRESENTED_ROWS" > "$tmp" 2>/dev/null || { rm -f "$tmp"; return 1; }
+  fi
+  printf '%s\n' "$rows" | awk -F '\t' -v gen="$gen" '
+    NF >= 5 && ($3 == "stale" || $3 == "check") {
+      ident = $3 "\034" $4
+      if ($3 == "check") ident = ident "\034" $5
+      print gen "\t" ident
+    }
+  ' >> "$tmp" || { rm -f "$tmp"; return 1; }
+  LC_ALL=C sort -u "$tmp" -o "$tmp" || { rm -f "$tmp"; return 1; }
+  mv -f -- "$tmp" "$FM_WAKE_PRESENTED_ROWS" || { rm -f "$tmp"; return 1; }
+}
+
+# 0 when at least one queued outcome has not been presented in this session,
+# 1 when every queued stale/check outcome is already presented and no signal
+# row is waiting, 2 when the ledger is unavailable (the caller wakes).
+fm_wake_queue_has_unpresented() {
+  local gen
+  [ -f "$FM_WAKE_PRESENTED_ROWS" ] && [ -r "$FM_WAKE_PRESENTED_ROWS" ] \
+    && [ ! -L "$FM_WAKE_PRESENTED_ROWS" ] || return 2
+  gen=$(fm_wake_presentation_generation)
+  awk -F '\t' -v gen="$gen" -v ledger="$FM_WAKE_PRESENTED_ROWS" '
+    BEGIN {
+      while ((getline line < ledger) > 0) {
+        tab = index(line, "\t")
+        if (tab <= 0) continue
+        if (substr(line, 1, tab - 1) != gen) continue
+        presented[substr(line, tab + 1)] = 1
+      }
+    }
+    NF >= 5 {
+      if ($3 == "heartbeat") next
+      if ($3 == "signal") { found = 1; exit }
+      ident = $3 "\034" $4
+      if ($3 == "check") ident = ident "\034" $5
+      if (!(ident in presented)) { found = 1; exit }
+    }
+    END { exit(found ? 0 : 1) }
+  ' "$FM_WAKE_QUEUE"
 }
 
 fm_recovery_marker_handover_restore() {  # <marker> <snapshot-token> <snapshot-seq>

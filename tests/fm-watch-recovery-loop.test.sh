@@ -466,8 +466,33 @@ test_repeated_stale_wake_counts_toward_bound() {
   pass "a repeated stale wake for the same pane counts toward the resurface bound, and an unrelated wake still resumes ordinary delivery"
 }
 
+# A recovery arm exists to show main outcomes it has not seen. Once the drain
+# has presented a queued outcome in this session, an unchanged queue must not
+# wake main again just to re-print it; a genuinely new outcome still does.
+test_already_presented_queue_does_not_resurface() {
+  local dir state
+  dir=$(make_case presented-resurface)
+  state="$dir/state"
+  mkdir -p "$dir/home/data"
+  append_wake "$state" stale 'fm-remote:demo:p1' \
+    'stale: fm-remote:demo:p1 (idle 10s, possible wedge, escalation 1)' \
+    || fail "could not seed the presented stale wake"
+  FM_HOME="$dir/home" FM_STATE_OVERRIDE="$state" "$ROOT/bin/fm-wake-drain.sh" \
+    > "$dir/drain.out" 2> "$dir/drain.err" || fail "drain failed: $(cat "$dir/drain.err")"
+  # Model the watcher close/append that reopens a pending downtime episode: the
+  # queued outcome is unchanged, so a recovery arm has nothing new to show.
+  printf 'pending:downtime:presented.1.aaa\n' > "$state/.watcher-down"
+  chmod 600 "$state/.watcher-down"
+  expect_resurface_quiet "$dir" "$dir/pr1.out" 1 "after the queued outcome was presented"
+  append_wake "$state" check 'new-outcome' 'check: a genuinely new outcome arrived' \
+    || fail "could not append the new outcome"
+  expect_resurface_close "$dir" "$dir/pr2.out" 'check: rearm-resurface' "after a new outcome"
+  pass "an already-presented undrained outcome does not resurface, but a new outcome does"
+}
+
 test_handling_successor_does_not_go_blind
 test_handling_successor_resurfaces_a_row_appended_during_startup
 test_unacknowledged_recovery_is_announced_once_per_generation
 test_undrainable_queue_resurface_is_bounded
 test_repeated_stale_wake_counts_toward_bound
+test_already_presented_queue_does_not_resurface
