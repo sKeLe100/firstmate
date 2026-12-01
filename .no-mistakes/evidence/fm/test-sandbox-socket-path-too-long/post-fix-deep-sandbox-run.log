@@ -1,0 +1,34 @@
+# Scenario: POST-FIX suite (602c7df6) passes through bin/fm-test-run.sh under the same
+# nested validation-sandbox TMPDIR that broke the pre-fix suite, while an independent
+# watcher records every AF_UNIX socket the run creates.
+# command: TMPDIR=/tmp/nmsbx.D9lfM2/fmp/run-<pid>-1/tmp/fm-test-run.abc123/s1/tmp/pc01-fm-validation
+#          bin/fm-test-run.sh tests/fm-live-lab-isolation.test.sh
+# (TMPDIR is 84 bytes; the runner nests it further, so the pre-fix <root>/base/tmux-<uid>/default
+#  would have been 158 bytes)
+
+FM_TEST_ENV_RECORD v=1
+shell_options=braceexpand,errexit,hashall,interactive-comments,nounset
+chrome_startup=ok path=~/.cache/ms-playwright/chromium_headless_shell-1228/chrome-headless-shell-linux64/chrome-headless-shell
+FM_TEST_ENV_RECORD_END
+FM_TEST_HOST_LOAD load5=2.90 cpus=16 jobs=1 per_script_timeout_secs=0 watch_triage_timeout_secs=0 captain_hold_timeout_secs=0
+FM_TEST_BEGIN 2026-12-01T12:27:39Z tests/fm-live-lab-isolation.test.sh family=unclassified expected_gate_skip=none
+ok - fm_tmux_isolation_gate runs isolated and skips beside a live server
+ok - fm_tmux_isolation_gate treats a server that exited mid-probe as dead
+ok - fm_tmux_isolation_gate stays fail-closed on an unrecognised probe failure
+ok - fm_tmux_isolation_gate skips at its deadline when a tmux server does not answer
+ok - decoy cleanup is bounded, escalates to TERM and KILL, and reports a decoy it cannot stop
+ok - a checkout under /tmp skips the decoy cases instead of losing its script to the mount
+{run-worktree}/tests/lib.sh: line 657: /proc/118410/environ: Permission denied
+ok - a lab aimed at a missing tmux directory never reaches the default tmux server
+{run-worktree}/tests/lib.sh: line 558: /proc/118410/environ: Permission denied
+FM_TEST_END 2026-12-01T12:27:47Z tests/fm-live-lab-isolation.test.sh exit=0 duration_ms=8158 gate_skip=false
+FM_TEST_SUMMARY total=1 failed=0 skipped_gate=0 duration_ms=9146
+FM_TEST_SUMMARY_FAMILY family=unclassified count=1 duration_ms=8158 failed=0
+FM_TEST_SLOWEST rank=1 script=tests/fm-live-lab-isolation.test.sh duration_ms=8158
+
+## AF_UNIX sockets observed on disk during the run (independent watcher, find -type s):
+  /tmp/fm-lab-iso.QFoShz/base/tmux-1000/default
+  /tmp/fm-lab-iso.QFoShz/stuck/tmux-1000/default
+  /tmp/fm-lab-iso.QFoShz/transient/tmux-1000/default
+## Longest socket path: 50 bytes (AF_UNIX limit 107)
+## Leftovers under /tmp/fm-lab-iso* after the run: none

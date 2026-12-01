@@ -1,0 +1,7 @@
+# Independent oracle for the 107-byte constant the guard uses: bind real AF_UNIX sockets
+# via python3 socket.bind at increasing path lengths on this Linux host, so the expected
+# limit comes from the kernel and not from the test under validation.
+len=106: bind OK
+len=107: bind OK
+len=108: bind FAILED: None (OSError('AF_UNIX path too long'))
+len=120: bind FAILED: None (OSError('AF_UNIX path too long'))

@@ -1,0 +1,28 @@
+# Scenario: reproduce the reported 'File name too long' with the PRE-FIX suite (563bb45a)
+# under a nested validation-sandbox TMPDIR.
+# Suite copy kept outside the checkout (tests/*.sh + bin symlink), so the checkout is untouched.
+
+## Run A: pre-fix suite invoked directly with a deep TMPDIR
+# pre-fix suite (563bb45a) under a nested validation-sandbox TMPDIR
+# TMPDIR=/tmp/nmsbx.0nartc/fmp/run-2762838-1/tmp/fm-test-run.abc123/s1/tmp/pc01-fm-validation (84 bytes) -> old GATE_SOCKET 126 bytes, old transient socket 131 bytes (AF_UNIX limit 107)
+# command: TMPDIR=<deep> bash tests/fm-live-lab-isolation.test.sh
+  error connecting to /tmp/nmsbx.0nartc/fmp/run-2762838-1/tmp/fm-test-run.abc123/s1/tmp/pc01-fm-validation/fm-lab-iso.bUKKGM/base/tmux-1000/default (File name too long)
+  not ok - cannot start the gate's own server
+
+## Run B: pre-fix suite through the real runner bin/fm-test-run.sh with the same deep TMPDIR
+# (the runner nests its own TMPDIR as <deep>/fm-test-run.XXXXXX/s0/tmp, exactly like the sandbox chain)
+# command: TMPDIR=<deep> bin/fm-test-run.sh /tmp/nm-scratch/pre/tests/fm-live-lab-isolation.test.sh
+FM_TEST_ENV_RECORD v=1
+shell_options=braceexpand,errexit,hashall,interactive-comments,nounset
+chrome_startup=ok path=~/.cache/ms-playwright/chromium_headless_shell-1228/chrome-headless-shell-linux64/chrome-headless-shell
+FM_TEST_ENV_RECORD_END
+FM_TEST_HOST_LOAD load5=2.80 cpus=16 jobs=1 per_script_timeout_secs=0 watch_triage_timeout_secs=0 captain_hold_timeout_secs=0
+FM_TEST_BEGIN 2026-12-01T12:28:21Z /tmp/nm-scratch/pre/tests/fm-live-lab-isolation.test.sh family=unclassified expected_gate_skip=none
+error connecting to /tmp/nmsbx.Dp0JUD/fmp/run-2790425-1/tmp/fm-test-run.abc123/s1/tmp/pc01-fm-validation/fm-test-run.AO1U5c/s0/tmp/fm-lab-iso.hZj9og/base/tmux-1000/default (File name too long)
+not ok - cannot start the gate's own server
+FM_TEST_END 2026-12-01T12:28:22Z /tmp/nm-scratch/pre/tests/fm-live-lab-isolation.test.sh exit=1 duration_ms=490 gate_skip=false
+FM_TEST_SUMMARY total=1 failed=1 skipped_gate=0 duration_ms=1462
+FM_TEST_SUMMARY_FAMILY family=unclassified count=1 duration_ms=490 failed=1
+FM_TEST_SLOWEST rank=1 script=/tmp/nm-scratch/pre/tests/fm-live-lab-isolation.test.sh duration_ms=490
+
+## Observed leftovers under /tmp/fm-lab-iso* after both runs: none

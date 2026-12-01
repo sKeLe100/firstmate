@@ -1,0 +1,6 @@
+# Scenario: the suite's new socket-path guard fails closed instead of handing tmux an
+# over-long path. Throwaway copy outside the checkout with SOCK_ROOT forced to a long path;
+# nothing else changed.
+# expected GATE_SOCKET length injected: 116 bytes (limit 107)
+not ok - socket path is 116 bytes, over the 107-byte AF_UNIX limit: /tmp/nm-scratch/guardroot/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/fm-lab-iso-guard-long-name/base/tmux-1000/default
+# exit=1

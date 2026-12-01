@@ -1,0 +1,12 @@
+# Scenario: unchanged behaviour on a normal (non-nested) TMPDIR - the suite still passes
+# through bin/fm-test-run.sh and leaves no /tmp socket directory behind.
+ok - fm_tmux_isolation_gate runs isolated and skips beside a live server
+ok - fm_tmux_isolation_gate treats a server that exited mid-probe as dead
+ok - fm_tmux_isolation_gate stays fail-closed on an unrecognised probe failure
+ok - fm_tmux_isolation_gate skips at its deadline when a tmux server does not answer
+ok - decoy cleanup is bounded, escalates to TERM and KILL, and reports a decoy it cannot stop
+ok - a checkout under /tmp skips the decoy cases instead of losing its script to the mount
+ok - a lab aimed at a missing tmux directory never reaches the default tmux server
+FM_TEST_END 2026-12-01T12:29:31Z tests/fm-live-lab-isolation.test.sh exit=0 duration_ms=8570 gate_skip=false
+FM_TEST_SUMMARY total=1 failed=0 skipped_gate=0 duration_ms=9561
+## Leftovers: none
