@@ -28,6 +28,21 @@ age() { # <path>...
   for path in "$@"; do set_mtime "$now" "$path"; done
 }
 
+# Fill the drain's bounded STATUS OUTCOME BACKSTOP output with other tasks'
+# captain-facing events, so a later task's own event is omitted from that
+# section by its output budget even though the task's informational line still
+# advances its contiguous presentation cursor.
+saturate_outcome_backstop() { # <home>
+  local home=$1 i=1 filler id
+  filler=$(printf '%244s' '' | tr ' ' 'x')
+  while [ "$i" -le 20 ]; do
+    id=$(printf 'aaa%02d' "$i")
+    printf 'done: filler %s %s\n' "$i" "$filler" > "$home/state/$id.status"
+    age "$home/state/$id.status"
+    i=$((i + 1))
+  done
+}
+
 make_tools() { # <world>
   local world=$1 fake
   fake="$world/fakebin"
@@ -1555,10 +1570,58 @@ test_rewritten_status_file_resets_presented_line() {
   pass "a rewritten status file resets the presentation cursor so its outcome still reaches the captain"
 }
 
+# A routine terminal line behind the contiguous presentation cursor was not
+# necessarily printed: that cursor advances through a span once any
+# informational line makes it printable, while UNREAD STATUS prints only the
+# informational line and a separately bounded backstop may omit the outcome.
+# The inactive-outcome backstop must still reach the captain.
+test_cursor_advance_alone_does_not_suppress_inactive_outcome() {
+  make_world cursor-not-printed
+  write_child "$MAIN" child "$(printf 'note: summary of work\ndone: PR https://example.test/owner/repo/pull/1 checks green')"
+  saturate_outcome_backstop "$MAIN"
+  printf '%s\t1\tcheck\tother\tcheck: unrelated\n' "$(date +%s)" >> "$MAIN/state/.wake-queue"
+  printf '1\n' > "$MAIN/state/.wake-queue.seq"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain.out" 2> "$WORLD/drain.err"
+  grep -F 'child note: summary of work' "$WORLD/drain.out" >/dev/null \
+    || fail "fixture: the drain did not present the child's informational line: $(cat "$WORLD/drain.out")"
+  ! grep -F 'child done:' "$WORLD/drain.out" >/dev/null \
+    || fail "fixture: the drain printed the child's terminal line: $(cat "$WORLD/drain.out")"
+  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 1 ] \
+    || fail "a presentation cursor past an unprinted terminal line suppressed the inactive-outcome wake"
+  [ "$(outcome_count "$MAIN" pending)" = 1 ] \
+    || fail "a presentation cursor past an unprinted terminal line left no receipt for the captain"
+  pass "a presentation cursor past an unprinted terminal line does not suppress the inactive-outcome wake"
+}
+
+# A queued signal row annotates only the status lines past the presentation
+# cursor, so it cannot carry a terminal line the cursor already passed.
+test_cursor_passed_queued_signal_does_not_suppress_inactive_outcome() {
+  make_world queued-signal-past-cursor
+  write_child "$MAIN" child "$(printf 'note: summary of work\ndone: PR https://example.test/owner/repo/pull/1 checks green')"
+  saturate_outcome_backstop "$MAIN"
+  printf '%s\t1\tcheck\tother\tcheck: unrelated\n' "$(date +%s)" >> "$MAIN/state/.wake-queue"
+  printf '1\n' > "$MAIN/state/.wake-queue.seq"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain.out" 2> "$WORLD/drain.err"
+  ! grep -F 'child done:' "$WORLD/drain.out" >/dev/null \
+    || fail "fixture: the drain printed the child's terminal line: $(cat "$WORLD/drain.out")"
+  printf '%s\t2\tsignal\tchild.status\tsignal:%s/state/child.status\n' \
+    "$(date +%s)" "$MAIN" >> "$MAIN/state/.wake-queue"
+  printf '2\n' > "$MAIN/state/.wake-queue.seq"
+  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 1 ] \
+    || fail "a queued signal row behind the presentation cursor suppressed the inactive-outcome wake"
+  pass "a queued signal row that cannot carry the terminal line does not suppress the inactive-outcome wake"
+}
+
 test_main_direct_terminal_presentation_receipt
 test_queued_signal_presentation_suppresses_inactive_outcome_wake
 test_rewritten_status_file_resets_presented_line
 test_presented_signal_line_suppresses_inactive_outcome_wake
+test_cursor_advance_alone_does_not_suppress_inactive_outcome
+test_cursor_passed_queued_signal_does_not_suppress_inactive_outcome
 test_busy_agent_withholds_terminal_outcome
 test_relaunched_idle_agent_withholds_terminal_outcome
 test_idle_finished_agent_keeps_terminal_outcome

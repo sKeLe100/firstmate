@@ -95,10 +95,11 @@
 # In a main home, a presentation-stage record is acknowledged by fm-wake-drain
 # only after its corresponding inactive-outcome wake is handled.
 # A receipt is intentionally independent of .hb-surfaced-* bookkeeping, but it
-# does consult the drain's own presentation record: when the same terminal
-# status line has already been presented (or a signal wake for that status file
-# is still queued to present it), the receipt is retired as presented without
-# minting a second inactive-outcome wake for the same outcome.
+# does consult the drain's own presentation record: when the drain's outcome
+# backstop recorded printing that exact terminal status line, or a signal wake
+# for that status file is still queued and will annotate the still-unprinted
+# line, the receipt is retired as presented without minting a second
+# inactive-outcome wake for the same outcome.
 #
 # New fm-terminal-outcome.v1 receipts contain schema, fingerprint, task_id,
 # incarnation, state, outcome_key, origin, phase, pr, created_epoch, and
@@ -285,39 +286,43 @@ queue_key_exists() { # <key>
   printf '%s\n' "$queued" | grep -Fx -- "$key" >/dev/null 2>&1
 }
 
-# The byte offset where <line> last occurs in <file>, or non-zero when it does
-# not occur. status_presentation_cursor_offset is a byte cursor, so a line whose
-# start is behind it has already been printed by the drain.
-status_line_start_offset() { # <status-file> <line>
-  local file=$1 line=$2 start
-  start=$(WANT="$line" awk '
+# The byte span <line> last occupies in <file>: its start and the offset just
+# past its newline. Both presentation cursors are byte offsets, so a line is
+# covered only when its whole span is at or behind them.
+status_line_span() { # <status-file> <line>
+  local file=$1 line=$2 span start after
+  span=$(WANT="$line" LC_ALL=C awk '
     BEGIN { pos = 0 }
-    { if ($0 == ENVIRON["WANT"]) { at = pos + 0; seen = 1 } pos += length($0) + 1 }
-    END { if (!seen) exit 1; print at }
+    { if ($0 == ENVIRON["WANT"]) { at = pos + 0; past = pos + length($0) + 1; seen = 1 } pos += length($0) + 1 }
+    END { if (!seen) exit 1; print at "\t" past }
   ' "$file" 2>/dev/null) || return 1
-  case "$start" in ''|*[!0-9]*) return 1 ;; esac
-  printf '%s\n' "$start"
+  start=${span%%$'\t'*}
+  after=${span#*$'\t'}
+  case "$start$after" in ''|*[!0-9]*) return 1 ;; esac
+  printf '%s\t%s\n' "$start" "$after"
 }
 
-# A terminal outcome the watcher's signal path already presents is not the
-# silent-ledger fallback's to present again. Two durable proofs, both keyed by
-# the task's own status file and its current presentation identity: a signal
-# wake for that file is still queued and will carry the same line, or the
-# drain's presentation cursor already covers the exact terminal line. A
-# rewritten or truncated status file resets the cursor identity, so a new
-# incarnation's same-verb outcome is presented again instead of being
-# suppressed by a stale proof.
+# A terminal outcome the silent-ledger fallback must not present twice is proven
+# presented only by evidence that the terminal line itself reached the captain:
+# the drain's outcome backstop recorded printing that exact event, or a signal
+# wake for the status file is still queued and will annotate a line that is
+# still unprinted. The contiguous presentation cursor alone is not proof: it
+# advances through a span that only an informational line made printable, and a
+# queued signal row annotates only the lines past it.
 signal_path_presents_terminal() { # <task> <terminal-line>
-  local task=$1 line=$2 queued path cursor start
-  queued=$(fm_wake_queued_keys signal 2>/dev/null || true)
-  if printf '%s\n' "$queued" | grep -Fx -- "$task.status" >/dev/null 2>&1; then
-    return 0
-  fi
+  local task=$1 line=$2 queued path cursor start after span backstop
   path="$STATE/$task.status"
+  span=$(status_line_span "$path" "$line") || return 1
+  start=${span%%$'\t'*}
+  after=${span#*$'\t'}
+  backstop=$(status_outcome_backstop_cursor_offset "$path" 2>/dev/null) || return 1
+  case "$backstop" in ''|*[!0-9]*) return 1 ;; esac
+  [ "$backstop" -lt "$after" ] || return 0
   cursor=$(status_presentation_cursor_offset "$path" 2>/dev/null) || return 1
   case "$cursor" in ''|*[!0-9]*) return 1 ;; esac
-  start=$(status_line_start_offset "$path" "$line") || return 1
-  [ "$cursor" -gt "$start" ]
+  [ "$start" -ge "$cursor" ] || return 1
+  queued=$(fm_wake_queued_keys signal 2>/dev/null || true)
+  printf '%s\n' "$queued" | grep -Fx -- "$task.status" >/dev/null 2>&1
 }
 
 publish_actionable() { # <key> <payload>
