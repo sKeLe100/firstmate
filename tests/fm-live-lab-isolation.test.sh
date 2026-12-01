@@ -30,11 +30,28 @@ unset TMUX TMUX_TMPDIR
 
 TMP_ROOT=$(fm_test_tmproot fm-lab-iso)
 LIVE_LAB="$ROOT/bin/fm-live-lab.sh"
-GATE_SOCKET="$TMP_ROOT/base/tmux-$(id -u)/default"
+# tmux binds "<base>/tmux-<uid>/default", and Linux caps an AF_UNIX socket path
+# at 107 bytes. A validation sandbox nests TMP_ROOT deeply
+# (.../fmp/run-<pid>-<n>/tmp/fm-test-run.*/s<N>/tmp/fm-lab-iso.*), which pushes
+# that path over the limit and makes tmux fail with "File name too long". The
+# servers this suite starts therefore live in a short dedicated /tmp directory,
+# unique per run and removed with the rest of the fixtures; the decoy still
+# stands only inside the private /tmp namespace below.
+SOCK_ROOT=$(mktemp -d /tmp/fm-lab-iso.XXXXXX) || fail "cannot make the suite's short socket root"
+FM_TEST_CLEANUP_DIRS+=("$SOCK_ROOT")
+GATE_BASE="$SOCK_ROOT/base"
+GATE_SOCKET="$GATE_BASE/tmux-$(id -u)/default"
 DEFAULT_SOCKET="/tmp/tmux-$(id -u)/default"
-STUCK_SOCKET="$TMP_ROOT/stuck/tmux-$(id -u)/default"
+STUCK_BASE="$SOCK_ROOT/stuck"
+STUCK_SOCKET="$STUCK_BASE/tmux-$(id -u)/default"
+TRANSIENT_BASE="$SOCK_ROOT/transient"
+TRANSIENT_SOCKET="$TRANSIENT_BASE/tmux-$(id -u)/default"
 DECOY_PID=''
 STUCK_PID=''
+for socket_path in "$GATE_SOCKET" "$DEFAULT_SOCKET" "$STUCK_SOCKET" "$TRANSIENT_SOCKET"; do
+  [ "${#socket_path}" -le 107 ] \
+    || fail "socket path is ${#socket_path} bytes, over the 107-byte AF_UNIX limit: $socket_path"
+done
 
 # Poll steps (0.05s each) a process gets to exit after each escalation step.
 DECOY_POLLS=100
@@ -118,26 +135,26 @@ gate_run() {
 # FM_LAB_ISO_TMP_COPY marks the copy of this suite under /tmp (below), which
 # needs only the decoy preflight.
 if [ -z "${FM_LAB_ISO_HOST_MARKER:-}" ] && [ -z "${FM_LAB_ISO_TMP_COPY:-}" ]; then
-  out=$(gate_run "$TMP_ROOT/base")
+  out=$(gate_run "$GATE_BASE")
   expect_code 0 "$?" "the gate passes with no socket directory: $out"
   assert_equals RAN "$out" "the gate runs the suite where no tmux server can answer"
 
-  mkdir -p "$TMP_ROOT/base"
-  mkdir -m 700 "$TMP_ROOT/base/tmux-$(id -u)"
+  mkdir -p "$GATE_BASE"
+  mkdir -m 700 "$GATE_BASE/tmux-$(id -u)"
   tmux -S "$GATE_SOCKET" -f /dev/null new-session -d -s live 'exec sleep 600' || fail "cannot start the gate's own server"
-  out=$(gate_run "$TMP_ROOT/base")
+  out=$(gate_run "$GATE_BASE")
   expect_code 0 "$?" "the gate skips cleanly beside a live server: $out"
   assert_contains "$(printf '%s\n' "$out" | head -n 1)" "skip: tmux isolation: a live tmux server answers on $GATE_SOCKET" "the skip is the first line and names the live socket"
   assert_contains "$out" "unshare -Urm" "the skip names the isolation it needs"
   assert_not_contains "$out" RAN "the gate stops the suite beside a live server"
 
-  out=$(gate_run "$TMP_ROOT/base" CI=true)
+  out=$(gate_run "$GATE_BASE" CI=true)
   expect_code 0 "$?" "under CI the gate skips the same way: $out"
   assert_contains "$out" "skip: tmux isolation" "under CI the gate still says why it skips"
   assert_not_contains "$out" RAN "under CI the gate stops the suite beside a live server"
 
   tmux -S "$GATE_SOCKET" kill-server 2>/dev/null
-  out=$(gate_run "$TMP_ROOT/base")
+  out=$(gate_run "$GATE_BASE")
   assert_equals RAN "$out" "the gate runs again once only a dead socket is left"
   pass "fm_tmux_isolation_gate runs isolated and skips beside a live server"
 
@@ -146,21 +163,21 @@ if [ -z "${FM_LAB_ISO_HOST_MARKER:-}" ] && [ -z "${FM_LAB_ISO_TMP_COPY:-}" ]; th
   # "no server running". That transient proves the server is gone, not live, so
   # the gate must still run; otherwise a fixture that just killed its server
   # makes the gate skip itself and the suite never runs.
-  mkdir -p "$TMP_ROOT/transient/tmux-$(id -u)"
-  transient_socket="$TMP_ROOT/transient/tmux-$(id -u)/default"
+  mkdir -p "$TRANSIENT_BASE/tmux-$(id -u)"
+  transient_socket="$TRANSIENT_SOCKET"
   tmux -S "$transient_socket" -f /dev/null new-session -d -s transient 'exec sleep 600' \
     || fail "cannot start the transient fixture server"
-  fakebin=$(fm_fakebin "$TMP_ROOT/transient")
+  fakebin=$(fm_fakebin "$TRANSIENT_BASE")
   printf '#!/usr/bin/env bash\nprintf "server exited unexpectedly\\n" >&2\nexit 1\n' \
     >"$fakebin/tmux" || fail "cannot write the transient fixture shim"
   chmod +x "$fakebin/tmux" || fail "cannot make the transient shim executable"
   # shellcheck disable=SC2016 # $1 and $2 expand in the bounded shell.
-  out=$(fm_run_timed 30 env PATH="$fakebin:$PATH" bash -c '. "$1/tests/lib.sh"; fm_tmux_isolation_gate "$2"; echo RAN' _ "$ROOT" "$TMP_ROOT/transient" 2>&1)
+  out=$(fm_run_timed 30 env PATH="$fakebin:$PATH" bash -c '. "$1/tests/lib.sh"; fm_tmux_isolation_gate "$2"; echo RAN' _ "$ROOT" "$TRANSIENT_BASE" 2>&1)
   code=$?
   printf '#!/usr/bin/env bash\nprintf "unrecognised probe failure\\n" >&2\nexit 1\n' \
     >"$fakebin/tmux" || fail "cannot rewrite the transient fixture shim"
   # shellcheck disable=SC2016 # $1 and $2 expand in the bounded shell.
-  unreadable=$(fm_run_timed 30 env PATH="$fakebin:$PATH" bash -c '. "$1/tests/lib.sh"; fm_tmux_isolation_gate "$2"; echo RAN' _ "$ROOT" "$TMP_ROOT/transient" 2>&1)
+  unreadable=$(fm_run_timed 30 env PATH="$fakebin:$PATH" bash -c '. "$1/tests/lib.sh"; fm_tmux_isolation_gate "$2"; echo RAN' _ "$ROOT" "$TRANSIENT_BASE" 2>&1)
   unreadable_code=$?
   tmux -S "$transient_socket" kill-server 2>/dev/null
   expect_code 0 "$code" "the gate returns after a probe reports an exited server: $out"
@@ -174,15 +191,15 @@ if [ -z "${FM_LAB_ISO_HOST_MARKER:-}" ] && [ -z "${FM_LAB_ISO_TMP_COPY:-}" ]; th
 
   # A server that accepts the connection but never answers (stopped here) must
   # not hold the gate: it gives up at its probe deadline and skips.
-  mkdir -p "$TMP_ROOT/stuck"
-  mkdir -m 700 "$TMP_ROOT/stuck/tmux-$(id -u)"
+  mkdir -p "$STUCK_BASE"
+  mkdir -m 700 "$STUCK_BASE/tmux-$(id -u)"
   tmux -S "$STUCK_SOCKET" -f /dev/null new-session -d -s stuck 'exec sleep 600' || fail "cannot start the stuck server"
   STUCK_PID=$(tmux -S "$STUCK_SOCKET" display-message -p '#{pid}')
   [ -n "$STUCK_PID" ] || fail "the stuck server has no pid"
   kill -STOP "$STUCK_PID" || fail "cannot stop the stuck server"
   start=$(date +%s)
   # shellcheck disable=SC2016 # $1 and $2 expand in the bounded shell.
-  out=$(FM_TMUX_ISOLATION_PROBE_SECONDS=1 fm_run_timed 30 bash -c '. "$1/tests/lib.sh"; fm_tmux_isolation_gate "$2"; echo RAN' _ "$ROOT" "$TMP_ROOT/stuck" 2>&1)
+  out=$(FM_TMUX_ISOLATION_PROBE_SECONDS=1 fm_run_timed 30 bash -c '. "$1/tests/lib.sh"; fm_tmux_isolation_gate "$2"; echo RAN' _ "$ROOT" "$STUCK_BASE" 2>&1)
   code=$?
   kill -CONT "$STUCK_PID" 2>/dev/null
   stop_decoy "$STUCK_PID" "$STUCK_SOCKET" || fail "cannot stop the stuck server"
