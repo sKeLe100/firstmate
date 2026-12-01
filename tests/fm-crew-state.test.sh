@@ -3711,6 +3711,119 @@ test_remote_unreachable_is_unknown_remote_not_dead() {
   pass "fm-crew-state remote: an unreachable host reads unknown-remote, never gone or dead"
 }
 
+# The probe's own transport can fail AFTER the host answered: a remote job
+# worker replaced mid-job returns 125 with no endpoint verdict (the PC02
+# incident this guards), and a clean run with lost or truncated stdout returns 0
+# with nothing printed. Neither judges the endpoint, so both are inconclusive:
+# state unknown, source remote-endpoint - never alive, never unknown-remote,
+# never dead - and the routed status log is NOT promoted to current activity.
+test_remote_answered_worker_stopped_reads_inconclusive() {
+  reset_fakes
+  local d out rc
+  d=$(setup_remote_case remote-worker-stopped)
+  make_fakebin "$d" >/dev/null
+  printf 'paused: waiting on an external condition\n' > "$d/state/rsm.status"
+  out=$(FM_FAKE_SSH_RC=125 run_remote_crew_state "$d" rsm); rc=$?
+  expect_code 0 "$rc" "a reachable host with a stopped remote worker exits 0"
+  assert_contains "$out" "state: unknown" "an unread endpoint is inconclusive, not a log-derived state"
+  assert_contains "$out" "source: remote-endpoint" "the remote endpoint reports the inconclusive read"
+  assert_contains "$out" "endpoint not read on remote-mac" "the inconclusive read is named"
+  assert_contains "$out" "not proof of death" "an unread endpoint must never read dead"
+  assert_not_contains "$out" "alive on remote-mac" "an unread endpoint must never read alive"
+  assert_not_contains "$out" "unknown-remote" "a reachable host must never read unknown-remote"
+  assert_not_contains "$out" "state: paused" "the routed log is not promoted for an unread endpoint"
+  pass "fm-crew-state remote: a reachable host whose worker stopped reads inconclusive, never alive or unreachable"
+}
+
+test_remote_answered_worker_stopped_idle_reads_inconclusive() {
+  reset_fakes
+  local d out rc
+  d=$(setup_remote_case remote-worker-stopped-idle)
+  make_fakebin "$d" >/dev/null
+  out=$(FM_FAKE_SSH_RC=125 run_remote_crew_state "$d" rsm); rc=$?
+  expect_code 0 "$rc" "an idle reachable host with a stopped remote worker exits 0"
+  assert_contains "$out" "state: unknown" "an idle mate with an unread endpoint is inconclusive"
+  assert_contains "$out" "source: remote-endpoint" "the remote endpoint is the reported source"
+  assert_contains "$out" "endpoint not read on remote-mac" "the inconclusive read is named"
+  assert_contains "$out" "not proof of death" "an unread endpoint must never read dead"
+  assert_not_contains "$out" "alive on remote-mac" "an idle mate with an unread endpoint is not alive"
+  assert_not_contains "$out" "unknown-remote" "a reachable host must never read unknown-remote"
+  pass "fm-crew-state remote: an idle reachable host whose worker stopped reads inconclusive"
+}
+
+# The exit-0-empty arm is deliberately not alive: the remote state command
+# always prints a verdict when it succeeds, so empty stdout under status 0 is an
+# anomaly (lost or truncated output), not proof the endpoint answered alive.
+test_remote_empty_success_reads_inconclusive() {
+  reset_fakes
+  local d out rc
+  d=$(setup_remote_case remote-empty-success)
+  make_fakebin "$d" >/dev/null
+  out=$(FM_FAKE_SSH_RC=0 run_remote_crew_state "$d" rsm); rc=$?
+  expect_code 0 "$rc" "an empty successful remote read exits 0"
+  assert_contains "$out" "state: unknown" "empty stdout is inconclusive"
+  assert_contains "$out" "source: remote-endpoint" "the remote endpoint reports the inconclusive read"
+  assert_contains "$out" "endpoint not read on remote-mac" "the inconclusive read is named"
+  assert_not_contains "$out" "alive on remote-mac" "empty stdout is never read alive"
+  assert_not_contains "$out" "unknown-remote" "a reachable empty read is not unknown-remote"
+  pass "fm-crew-state remote: exit 0 with empty stdout reads inconclusive, never alive"
+}
+
+# Any other answered failure (for example a rejected entrypoint) is also no
+# verdict, so it reads inconclusive too - never unknown-remote, alive, or dead.
+test_remote_answered_other_failure_is_inconclusive() {
+  reset_fakes
+  local d out rc
+  d=$(setup_remote_case remote-answered-failure)
+  make_fakebin "$d" >/dev/null
+  out=$(FM_FAKE_SSH_RC=70 run_remote_crew_state "$d" rsm); rc=$?
+  expect_code 0 "$rc" "an answered remote failure exits 0"
+  assert_contains "$out" "state: unknown" "an answered failure is inconclusive"
+  assert_contains "$out" "source: remote-endpoint" "the remote endpoint reports the inconclusive read"
+  assert_contains "$out" "endpoint not read on remote-mac" "the inconclusive read is named"
+  assert_contains "$out" "not proof of death" "an unreadable remote must not read as dead"
+  assert_not_contains "$out" "alive on remote-mac" "an answered failure must never read alive"
+  assert_not_contains "$out" "unknown-remote" "an answered failure on a reachable host is not unknown-remote"
+  pass "fm-crew-state remote: an answered failure reads inconclusive, never alive or dead"
+}
+
+test_remote_failed_read_output_is_not_a_verdict() {
+  reset_fakes
+  local d out rc status printed
+  d=$(setup_remote_case remote-failed-output)
+  make_fakebin "$d" >/dev/null
+  printf 'working: refactoring the quota adapter\n' > "$d/state/rsm.status"
+  for status in 125 255; do
+    for printed in alive dead missing unreadable; do
+      out=$(FM_FAKE_REMOTE_STATE_OUT=$printed FM_FAKE_SSH_RC=$status run_remote_crew_state "$d" rsm); rc=$?
+      expect_code 0 "$rc" "a failed remote read printing $printed exits 0"
+      assert_contains "$out" "state: unknown" "status $status output $printed is no verdict"
+      assert_contains "$out" "source: remote-endpoint" "status $status never promotes the routed log"
+      assert_not_contains "$out" "alive on remote-mac" "status $status output $printed must not read alive"
+      assert_not_contains "$out" "remote endpoint $printed" "status $status output $printed is not an endpoint state"
+      if [ "$status" = 255 ]; then
+        assert_contains "$out" "remote-mac unreachable" "SSH exit 255 reads unreachable"
+      else
+        assert_contains "$out" "endpoint not read on remote-mac" "status $status reads inconclusive"
+      fi
+    done
+  done
+  pass "fm-crew-state remote: output from a failed read is never a verdict"
+}
+
+test_remote_unrouted_read_does_not_claim_reachability() {
+  reset_fakes
+  local d out rc
+  d=$(setup_remote_case remote-unrouted)
+  make_fakebin "$d" >/dev/null
+  : > "$d/data/secondmates.md"
+  out=$(run_remote_crew_state "$d" rsm); rc=$?
+  expect_code 0 "$rc" "an unrouted remote read exits 0"
+  assert_contains "$out" "endpoint not read on remote-mac" "an unrouted read is inconclusive"
+  assert_not_contains "$out" "reachable" "a host never contacted is not claimed reachable"
+  pass "fm-crew-state remote: a read that never left this host claims no reachability"
+}
+
 test_remote_dead_reports_remote_verdict() {
   reset_fakes
   local d out rc
@@ -7031,6 +7144,12 @@ test_torn_down_worktree
 test_remote_alive_with_log_uses_status_log
 test_remote_alive_idle_is_healthy_not_gone
 test_remote_unreachable_is_unknown_remote_not_dead
+test_remote_answered_worker_stopped_reads_inconclusive
+test_remote_answered_worker_stopped_idle_reads_inconclusive
+test_remote_empty_success_reads_inconclusive
+test_remote_answered_other_failure_is_inconclusive
+test_remote_failed_read_output_is_not_a_verdict
+test_remote_unrouted_read_does_not_claim_reachability
 test_remote_dead_reports_remote_verdict
 test_missing_meta
 test_mismatched_state_override_is_ignored

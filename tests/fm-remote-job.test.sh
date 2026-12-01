@@ -939,7 +939,12 @@ done
 ! ( FM_REMOTE_JOB_STATE_ROOT="$LOST_STATE"; fm_remote_job_probe "$LOST_HOME" ) \
   || fail "a worker without its ownership lock kept readiness fresh"
 assert_absent "$LOST_STATE/worker.lock" "the ownership lock reappeared before TERM"
-kill -TERM "$LOST_TERM_PID"
+# Losing ownership now stops the serving loop on its own, so the worker may
+# already be gone and TERM only a safeguard. Signal only a live pid so a reused
+# pid is never signalled, and accept either self-stop or TERM.
+if kill -0 "$LOST_TERM_PID" 2>/dev/null; then
+  kill -TERM "$LOST_TERM_PID" 2>/dev/null || true
+fi
 for _ in $(seq 1 100); do
   kill -0 "$LOST_TERM_PID" 2>/dev/null || break
   sleep 0.05
@@ -953,7 +958,7 @@ LOST_READY_SETTLED=$(file_inode "$LOST_STATE/worker.ready")
 sleep 0.3
 [ "$(file_inode "$LOST_STATE/worker.ready")" = "$LOST_READY_SETTLED" ] \
   || fail "a worker that lost ownership kept replacing its heartbeat after TERM"
-pass "TERM after ownership loss stops the serving worker"
+pass "a worker that lost ownership stops serving on its own or on TERM"
 
 HOLD_STARTED="$TMP_ROOT/hold-started"
 HOLD_SIDE_EFFECT="$TMP_ROOT/hold-side-effect"
