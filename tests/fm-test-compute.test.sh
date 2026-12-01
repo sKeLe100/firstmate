@@ -962,7 +962,7 @@ assert_contains "$output" 'admitted tests:spread' 'the PC01 half skipped heavy-r
 [ ! -e "$TMP_ROOT/data/request" ] || fail 'a failed PC02 copy dispatched hosted work'
 pass 'a snapshot whose PC02 copy fails is spread across PC02 and PC01'
 
-for codes in '1 0 1' '0 1 1' '77 0 77' '77 1 1'; do
+for codes in '1 0 1' '0 1 1' '77 0 77' '77 1 1' '75 0 75' '75 1 1' '1 75 1'; do
   read -r pc02_rc pc01_rc want <<< "$codes"
   LOCAL_RC=$pc02_rc SUITE_RC=$pc01_rc RUNNERS='fm-pc02:online:busy' run_route success
   expect_code "$want" "$result" "$output"

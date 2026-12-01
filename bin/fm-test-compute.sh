@@ -64,7 +64,7 @@
 # the heavy-run slot (waiting up to the run bound), so when PC02 cannot be used
 # the halves run one after the other. A --changed selection keeps its automatic
 # per-script bounds on PC01. A failure in
-# either half fails the run, else a no-verdict 77 in either half is returned.
+# either half fails the run, else a no-verdict 75 or 77 in either half is returned.
 # Lint and every other fallback keep the existing PC02 then PC01 order.
 # An oversized snapshot never uses a GitHub-hosted or GitLab runner,
 # because neither can read the PC02 copy. Dirty and unsupported snapshots fall
@@ -338,7 +338,7 @@ spread_run() {
     status=$?
     case "$status" in
       0) ;;
-      77) [ "$rc" != 0 ] || rc=77 ;;
+      75|77) [ "$rc" != 0 ] || rc=$status ;;
       *) rc=$status ;;
     esac
   done
