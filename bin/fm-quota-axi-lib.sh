@@ -29,6 +29,18 @@ FM_QUOTA_PROVIDER_ID_RE='^[a-z0-9]+(-[a-z0-9]+)*\z'
 #   quota_row($snapshot; $provider; $lane)
 #                                  the one provider row the candidate binds to,
 #                                  or null; schema 5 ignores $lane.
+#   agy_scope($model)              Antigravity's two metered pools: gemini or
+#                                  claude_gpt, or null when the model family is
+#                                  not recognized. quota-axi publishes each pool
+#                                  as one `agy` scope bounded by its own 5-hour
+#                                  and weekly windows, whose `pace` object
+#                                  already names the ahead windows.
+#   over_pace($scope_entry)        true when a quota scope's pace names at
+#                                  least one ahead window. quota-axi --json
+#                                  carries this per-window evidence in
+#                                  `aheadWindowIds`; a default TOON snapshot
+#                                  does not, so consumers that need the gate
+#                                  read --json.
 # shellcheck disable=SC2016,SC2034  # jq program text, not shell expansion; read by the sourcing consumers
 FM_QUOTA_ROW_JQ='
   def quota_lane($harness; $model):
@@ -43,6 +55,13 @@ FM_QUOTA_ROW_JQ='
        ([$rows[] | select(.accountKey == "default")] | first) // null)
     else ($rows | first) // null
     end;
+  def agy_scope($model):
+    (($model // "") | ascii_downcase) as $m |
+    if ($m | test("^gemini")) then "gemini"
+    elif ($m | test("^(claude|gpt)")) then "claude_gpt"
+    else null end;
+  def over_pace($scope_entry):
+    ((($scope_entry.pace.aheadWindowIds) // []) | length) > 0;
 '
 
 # fm_quota_axi_version_compatible <version-output>

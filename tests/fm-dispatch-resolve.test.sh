@@ -1330,6 +1330,59 @@ TYPESAFE_API_KEY=$KEY run code out err "$BRIEF"
 assert_contains "$out" 'candidate: agy:-  provider=agy  scope=claude_gpt  remaining=-%  spendPriority=-  runway=-  -> eligible, unranked: declared quota_scope claude_gpt has no quota row for provider agy: not rankable: disclosed uncertainty' "a declared tier row missing from the snapshot is eligible with disclosed uncertainty"
 assert_not_contains "$out" 'not eligible' "a missing declared tier row never blocks the candidate"
 
+printf '%s\n' '{"rules":[{"when":"Agy work.","use":{"harness":"agy","model":"gemini-4-neon-high","quota_scope":"claude_gpt"}}]}' > "$RULES"
+write_agy_tiers "$QUOTA" \
+  '{"scope":"gemini","status":"known","effectivePercentRemaining":0,"runway":{"status":"through_reset"},"selection":{"spendPriority":-1}}' \
+  "$AGY_CLAUDE_GPT_OK"
+reset_log
+TYPESAFE_API_KEY=$KEY run code out err "$BRIEF"
+assert_contains "$out" 'candidate: agy:gemini-4-neon-high  provider=agy  scope=claude_gpt  remaining=55%  spendPriority=0.2  runway=through_reset  -> eligible' "a declared quota_scope replaces the agy family pool rather than joining it"
+assert_not_contains "$out" 'not eligible' "the model-family pool never blocks a candidate that declared another scope"
+
+# An agy model family binds to its own pool without a quota_scope declaration,
+# and either of that pool's 5-hour and weekly windows burning ahead of pace
+# marks the candidate [over pace] and ineligible even while the other has
+# headroom.
+AGY_CLAUDE_PACE_RULE='{"rules":[{"when":"Agy review.","use":{"harness":"agy","model":"claude-opus-5-5-medium"}}]}'
+printf '%s\n' "$AGY_CLAUDE_PACE_RULE" > "$RULES"
+write_agy_tiers "$QUOTA" "$AGY_GEMINI" \
+  '{"scope":"claude_gpt","status":"known","effectivePercentRemaining":67,"pace":{"status":"mixed","aheadWindowIds":["claude_gpt_weekly"]},"runway":{"status":"projected_exhaustion"},"selection":{"spendPriority":-11.8}}'
+reset_log
+TYPESAFE_API_KEY=$KEY run code out err "$BRIEF"
+assert_contains "$out" 'candidate: agy:claude-opus-5-5-medium  provider=agy  scope=claude_gpt  remaining=67%  spendPriority=-  runway=projected_exhaustion  -> not eligible: over pace at claude_gpt (claude_gpt_weekly): [over pace]' "an agy Claude model binds to claude_gpt and shows over pace when its weekly window is ahead"
+assert_not_contains "$out" '  profile:' "an over-pace agy lane emits no profile"
+
+AGY_GEMINI_PACE_RULE='{"rules":[{"when":"Agy Gemini work.","use":{"harness":"agy","model":"gemini-4-neon-high"}}]}'
+printf '%s\n' "$AGY_GEMINI_PACE_RULE" > "$RULES"
+write_agy_tiers "$QUOTA" \
+  '{"scope":"gemini","status":"known","effectivePercentRemaining":100,"pace":{"status":"behind","aheadWindowIds":[]},"runway":{"status":"through_reset"},"selection":{"spendPriority":0.7}}'
+reset_log
+TYPESAFE_API_KEY=$KEY run code out err "$BRIEF"
+assert_contains "$out" 'candidate: agy:gemini-4-neon-high  provider=agy  scope=gemini  remaining=100%  spendPriority=0.7  runway=through_reset  -> eligible' "an agy Gemini model binds to the gemini pool"
+
+write_agy_tiers "$QUOTA" "$AGY_GEMINI" \
+  '{"scope":"claude_gpt","status":"known","effectivePercentRemaining":55,"pace":{"status":"mixed","aheadWindowIds":["claude_gpt_5h"]},"runway":{"status":"through_reset"},"selection":{"spendPriority":0.2}}'
+reset_log
+TYPESAFE_API_KEY=$KEY run code out err "$BRIEF"
+assert_contains "$out" 'candidate: agy:gemini-4-neon-high  provider=agy  scope=gemini  remaining=80%  spendPriority=0.5  runway=through_reset  -> eligible' "an agy Gemini lane ignores the other pool's over-pace mark"
+
+# Only the bound scope's own ahead windows name the over-pace reason: the
+# separate Gemini Argon windows are not part of the gemini pool's bound scope.
+jq -n '{generatedAt:"2030-01-01T00:00:00Z",schemaVersion:5,providers:[{provider:"agy",state:{status:"fresh"},windows:[{id:"gemini_weekly",pace:{status:"ahead"}},{id:"gemini_argon_weekly",pace:{status:"ahead"}}],quotaSemantics:{status:"known",effectiveAvailability:[{scope:"gemini",status:"known",effectivePercentRemaining:40,pace:{status:"mixed",aheadWindowIds:["gemini_weekly"]},runway:{status:"through_reset"},selection:{spendPriority:0.4}}]}}]}' > "$QUOTA"
+reset_log
+TYPESAFE_API_KEY=$KEY run code out err "$BRIEF"
+assert_contains "$out" 'not eligible: over pace at gemini (gemini_weekly): [over pace]' "the over-pace reason names only the bound scope's ahead windows"
+assert_not_contains "$out" 'gemini_argon_weekly' "a separate Gemini Argon window never becomes the lane's over-pace window"
+
+# The scope's `aheadWindowIds` is the authoritative over-pace evidence, the
+# same field the queue snapshot reads: a pace status alone names no window and
+# never blocks the lane.
+write_agy_tiers "$QUOTA" \
+  '{"scope":"gemini","status":"known","effectivePercentRemaining":40,"pace":{"status":"ahead","aheadWindowIds":[]},"runway":{"status":"through_reset"},"selection":{"spendPriority":0.4}}'
+reset_log
+TYPESAFE_API_KEY=$KEY run code out err "$BRIEF"
+assert_contains "$out" 'candidate: agy:gemini-4-neon-high  provider=agy  scope=gemini  remaining=40%  spendPriority=0.4  runway=through_reset  -> eligible' "over pace is read from the scope's aheadWindowIds, not its pace status alone"
+
 cp "$QUOTA.base" "$QUOTA"
 cp "$BASE_RULES" "$RULES"
 pass "quota_scope binds an agy candidate to its declared tier row"

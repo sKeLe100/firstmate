@@ -187,7 +187,16 @@
 #     of them is the one reported, whatever order quota-axi listed them in. A scope naming any other distinct model
 #     ("model:gpt-5-codex" against a "gpt-5" lane, or "model:gpt-5" against a
 #     "gpt-5-codex" lane) never binds, and that lane reads the account-wide
-#     number instead. This block never lists a lane firstmate's dispatch config does not
+#     number instead. An agy lane binds to its profile's declared
+#     `quota_scope` when it has one, else to its model family's pool: a gemini
+#     model to the `gemini` scope, a claude or gpt model to the `claude_gpt`
+#     scope, each of which quota-axi already bounds by both that pool's 5-hour
+#     and weekly windows; an agy lane with no recognized model family and no
+#     `quota_scope` reads unknown. An agy lane whose bound scope has any window
+#     burning ahead of pace is reported unavailable with
+#     "[over pace: <window ids>]" in its reason, so going over that scope needs
+#     the captain's word; no other provider's lane is gated on pace. This
+#     block never lists a lane firstmate's dispatch config does not
 #     itself configure, so a harness with no configured rule (a retired
 #     subscription, for example) never appears here.
 #     When the dispatch config becomes unreadable between the validity check
@@ -608,6 +617,7 @@ HARNESS_TO_PROVIDER = {
     "cursor": "cursor",
     "grok": "grok",
     "kimi": "kimi",
+    "agy": "agy",
 }
 
 
@@ -675,7 +685,38 @@ def pick_model_scoped(availability, model):
     return matches or None
 
 
-def availability_for(harness, model, quota_data):
+# Antigravity meters two independent pools, and quota-axi publishes each as one
+# `agy` scope bounded by its own 5-hour and weekly window. The model family
+# picks the pool, because the tier scopes are not model:/product: names.
+# bin/fm-quota-axi-lib.sh owns the same prefix mapping for the other dispatch
+# consumers.
+AGY_SCOPE_PREFIXES = (("gemini", "gemini"), ("claude", "claude_gpt"), ("gpt", "claude_gpt"))
+
+
+def agy_scope(model):
+    name = (model or "").strip().lower()
+    for prefix, scope in AGY_SCOPE_PREFIXES:
+        if name.startswith(prefix):
+            return scope
+    return None
+
+
+def over_pace_windows(scope_entry):
+    """Windows already burning ahead of pace for one bound quota scope.
+
+    quota-axi --json names them on the scope's own pace object, so either of a
+    scope's bounding windows being ahead marks only that scope's lane.
+    """
+    pace = scope_entry.get("pace") if isinstance(scope_entry, dict) else None
+    if not isinstance(pace, dict):
+        return []
+    ids = pace.get("aheadWindowIds")
+    if not isinstance(ids, list):
+        return []
+    return [i for i in ids if isinstance(i, str) and i]
+
+
+def availability_for(harness, model, quota_data, declared_scope=None):
     provider_name = HARNESS_TO_PROVIDER.get(harness)
     if provider_name is None:
         return "unknown", "no quota-axi provider mapping for this worker runtime"
@@ -696,10 +737,18 @@ def availability_for(harness, model, quota_data):
     semantics = provider.get("quotaSemantics")
     entries = semantics.get("effectiveAvailability") if isinstance(semantics, dict) else None
     availability = [a for a in entries if isinstance(a, dict)] if isinstance(entries, list) else []
+    lane_scope = None
+    if provider_name == "agy":
+        lane_scope = declared_scope or agy_scope(model)
+        if lane_scope is None:
+            return "unknown", "agy model family not recognized (expected a gemini, claude, or gpt model)"
     candidates = []
-    scoped = pick_model_scoped(availability, model) if model else None
-    if scoped:
-        candidates.extend(scoped)
+    if lane_scope is not None:
+        candidates.extend(a for a in availability if a.get("scope") == lane_scope)
+    else:
+        scoped = pick_model_scoped(availability, model) if model else None
+        if scoped:
+            candidates.extend(scoped)
     candidates.extend(
         a for a in availability if a.get("scope") in ACCOUNT_WIDE_SCOPES
     )
@@ -711,8 +760,18 @@ def availability_for(harness, model, quota_data):
     if numeric:
         binding = min(numeric, key=lambda a: a["effectivePercentRemaining"])
         remaining = binding["effectivePercentRemaining"]
+        scope_label = binding.get("scope")
+        if lane_scope is not None and scope_label == lane_scope:
+            scope_label = f"agy:{lane_scope}"
+        if lane_scope is not None:
+            ahead = over_pace_windows(binding)
+            if ahead:
+                return "no", (
+                    f"{remaining}% remaining ({scope_label}) "
+                    f"[over pace: {', '.join(ahead)}]"
+                )
         verdict = "yes" if remaining > 0 else "no"
-        return verdict, f"{remaining}% remaining ({binding.get('scope')})"
+        return verdict, f"{remaining}% remaining ({scope_label})"
     return "unknown", f"no model or account-wide quota evidence for {provider_name}"
 
 
@@ -744,7 +803,10 @@ else:
         model = profile.get("model") or "-"
         effort = profile.get("effort") or "-"
         available, avail_reason = availability_for(
-            harness, model if model != "-" else "", quota_data
+            harness,
+            model if model != "-" else "",
+            quota_data,
+            profile.get("quota_scope"),
         )
         lane_rows.append([source, for_text, harness, model, effort, available, avail_reason])
 

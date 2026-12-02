@@ -848,6 +848,127 @@ STUB
     esac
   done
 
+  # Antigravity exposes two independently metered pools as scopes of one
+  # provider: gemini and claude_gpt, each bounded by its own 5-hour and weekly
+  # window. An agy lane binds to its model family's pool, and either window
+  # burning ahead of pace marks the lane over pace even while the other window
+  # has headroom.
+  home=$(make_home hierarchy-agy-pools)
+  : > "$home/data/projects.md"
+  cat > "$home/config/crew-dispatch.json" <<'CFG'
+{
+  "default": [
+    { "harness": "agy", "model": "gemini-4-neon-high", "effort": "high" },
+    { "harness": "agy", "model": "claude-opus-5-5-medium", "effort": "medium" }
+  ]
+}
+CFG
+  cat > "$stub_dir_q/quota-axi" <<'STUB'
+#!/usr/bin/env bash
+cat <<'JSON'
+{"providers":[{"provider":"agy","windows":[
+  {"id":"gemini_5h","pace":{"status":"behind"}},
+  {"id":"gemini_weekly","pace":{"status":"behind"}},
+  {"id":"claude_gpt_5h","pace":{"status":"behind"}},
+  {"id":"claude_gpt_weekly","pace":{"status":"ahead"}}
+],"quotaSemantics":{"status":"known","effectiveAvailability":[
+  {"scope":"gemini","status":"known","effectivePercentRemaining":100,
+   "pace":{"status":"behind","aheadWindowIds":[]},
+   "runway":{"status":"through_reset"},"selection":{"spendPriority":1.03}},
+  {"scope":"claude_gpt","status":"known","effectivePercentRemaining":67,
+   "pace":{"status":"mixed","aheadWindowIds":["claude_gpt_weekly"]},
+   "runway":{"status":"projected_exhaustion"},"selection":{"spendPriority":-11.8}}
+]}}]}
+JSON
+STUB
+  chmod +x "$stub_dir_q/quota-axi"
+  out=$(FM_ROOT_OVERRIDE="$home" FM_HOME="$home" PATH="$stub_dir_q" "$SNAPSHOT")
+  case "$out" in
+    *"default,default (no rule matched),agy,gemini-4-neon-high,high,yes,100% remaining (agy:gemini)"*) ;;
+    *) fail "an agy gemini lane was not bound to the gemini pool: $out" ;;
+  esac
+  case "$out" in
+    *"default,default (no rule matched),agy,claude-opus-5-5-medium,medium,no,67% remaining (agy:claude_gpt) [over pace: claude_gpt_weekly]"*) ;;
+    *) fail "an agy Claude lane with its weekly window ahead was not marked over pace: $out" ;;
+  esac
+
+  # The 5-hour window alone marks the lane over pace just like the weekly one.
+  cat > "$stub_dir_q/quota-axi" <<'STUB'
+#!/usr/bin/env bash
+cat <<'JSON'
+{"providers":[{"provider":"agy","windows":[
+  {"id":"gemini_5h","pace":{"status":"behind"}},
+  {"id":"gemini_weekly","pace":{"status":"behind"}},
+  {"id":"claude_gpt_5h","pace":{"status":"ahead"}},
+  {"id":"claude_gpt_weekly","pace":{"status":"behind"}}
+],"quotaSemantics":{"status":"known","effectiveAvailability":[
+  {"scope":"gemini","status":"known","effectivePercentRemaining":100,
+   "pace":{"status":"behind","aheadWindowIds":[]},
+   "runway":{"status":"through_reset"},"selection":{"spendPriority":1.03}},
+  {"scope":"claude_gpt","status":"known","effectivePercentRemaining":84,
+   "pace":{"status":"mixed","aheadWindowIds":["claude_gpt_5h"]},
+   "runway":{"status":"through_reset"},"selection":{"spendPriority":-2.4}}
+]}}]}
+JSON
+STUB
+  chmod +x "$stub_dir_q/quota-axi"
+  out=$(FM_ROOT_OVERRIDE="$home" FM_HOME="$home" PATH="$stub_dir_q" "$SNAPSHOT")
+  case "$out" in
+    *"agy,claude-opus-5-5-medium,medium,no,84% remaining (agy:claude_gpt) [over pace: claude_gpt_5h]"*) ;;
+    *) fail "an agy lane with its 5-hour window ahead was not marked over pace: $out" ;;
+  esac
+
+  # A separate Gemini Argon pool is not part of the Gemini lane's bound scope:
+  # only the bound scope's own ahead windows mark the lane over pace.
+  home=$(make_home hierarchy-agy-argon)
+  : > "$home/data/projects.md"
+  printf '%s\n' '{"default":{"harness":"agy","model":"gemini-4-neon-high","effort":"high"}}' \
+    > "$home/config/crew-dispatch.json"
+  cat > "$stub_dir_q/quota-axi" <<'STUB'
+#!/usr/bin/env bash
+cat <<'JSON'
+{"providers":[{"provider":"agy","windows":[
+  {"id":"gemini_5h","pace":{"status":"behind"}},
+  {"id":"gemini_weekly","pace":{"status":"behind"}},
+  {"id":"gemini_argon_5h","pace":{"status":"behind"}},
+  {"id":"gemini_argon_weekly","pace":{"status":"ahead"}}
+],"quotaSemantics":{"status":"known","effectiveAvailability":[
+  {"scope":"gemini","status":"known","effectivePercentRemaining":100,
+   "pace":{"status":"behind","aheadWindowIds":[]},
+   "runway":{"status":"through_reset"},"selection":{"spendPriority":1.03}}
+]}}]}
+JSON
+STUB
+  chmod +x "$stub_dir_q/quota-axi"
+  out=$(FM_ROOT_OVERRIDE="$home" FM_HOME="$home" PATH="$stub_dir_q" "$SNAPSHOT")
+  case "$out" in
+    *"default,default (no rule matched),agy,gemini-4-neon-high,high,yes,100% remaining (agy:gemini)"*) ;;
+    *) fail "a separate Gemini Argon window marked the Gemini lane over pace: $out" ;;
+  esac
+
+  # Pace gating belongs to Antigravity's pools: a lane on any other provider
+  # keeps resolving on its remaining allowance even when a window is ahead.
+  home=$(make_home hierarchy-non-agy-pace)
+  : > "$home/data/projects.md"
+  printf '%s\n' '{"default":{"harness":"claude","model":"claude-opus-5","effort":"high"}}' \
+    > "$home/config/crew-dispatch.json"
+  cat > "$stub_dir_q/quota-axi" <<'STUB'
+#!/usr/bin/env bash
+cat <<'JSON'
+{"providers":[{"provider":"claude","quotaSemantics":{"effectiveAvailability":[
+  {"scope":"all_models","status":"known","effectivePercentRemaining":70,
+   "pace":{"status":"ahead","aheadWindowIds":["five_hour"]},
+   "runway":{"status":"through_reset"},"selection":{"spendPriority":-4}}
+]}}]}
+JSON
+STUB
+  chmod +x "$stub_dir_q/quota-axi"
+  out=$(FM_ROOT_OVERRIDE="$home" FM_HOME="$home" PATH="$stub_dir_q" "$SNAPSHOT")
+  case "$out" in
+    *"default,default (no rule matched),claude,claude-opus-5,high,yes,70% remaining (all_models)"*) ;;
+    *) fail "a Claude lane was gated on pace instead of its remaining allowance: $out" ;;
+  esac
+
   # A dispatch config that parses but is not an object reports the same
   # unreadable-config lane branch rather than crashing.
   home=$(make_home hierarchy-nonobject-config)

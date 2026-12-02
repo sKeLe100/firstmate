@@ -988,7 +988,7 @@ tests/fm-backend-orca.test.sh 39111
 tests/fm-backend-paseo-smoke.test.sh 51
 tests/fm-backend-paseo.test.sh 9155
 tests/fm-backend-t3code-live-e2e.test.sh 411
-tests/fm-backend-t3code-pr-tools-live-e2e.test.sh 415
+tests/fm-backend-t3code-pr-tools-live-e2e.test.sh 775
 tests/fm-backend-tern-smoke.test.sh 60
 tests/fm-backend-tern.test.sh 23168
 tests/fm-backend-tmux-smoke.test.sh 1392
@@ -1104,7 +1104,7 @@ tests/fm-inbox.test.sh 9106
 tests/fm-install-herdr.test.sh 1000
 tests/fm-jev-mem-guard.test.sh 410
 tests/fm-kimi-harness.test.sh 95093
-tests/fm-kimi-trust-prompt-live-e2e.test.sh 339
+tests/fm-kimi-trust-prompt-live-e2e.test.sh 771
 tests/fm-lane-capacity-integration.test.sh 60393
 tests/fm-lane-vitals.test.sh 5077
 tests/fm-launch-prompt-signals-live-e2e.test.sh 207
@@ -1171,7 +1171,7 @@ tests/fm-procevent-when.test.sh 30175
 tests/fm-procevent.test.sh 292297
 tests/fm-project-capacity.test.sh 98481
 tests/fm-project-mode.test.sh 968
-tests/fm-project-origin.test.sh 490
+tests/fm-project-origin.test.sh 919
 tests/fm-public-followup.test.sh 381564
 tests/fm-questionnaire-refill-source.test.sh 534
 tests/fm-queue-snapshot.test.sh 33266
@@ -1230,7 +1230,7 @@ tests/fm-session-lock-ps-denied.test.sh 3026
 tests/fm-session-start.test.sh 434480
 tests/fm-sessionstart-hook-live-e2e.test.sh 452
 tests/fm-sessionstart-instruction-refresh-live-e2e.test.sh 625
-tests/fm-sessionstart-nudge.test.sh 90178
+tests/fm-sessionstart-nudge.test.sh 135484
 tests/fm-shared-captain-inheritance.test.sh 22283
 tests/fm-spawn-claude-runway.test.sh 21000
 tests/fm-spawn-compact-adviser-disable-remote.test.sh 112218
