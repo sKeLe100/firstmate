@@ -161,7 +161,7 @@ run_fixture() {
   local -a vars=(
     "PATH=$fb:$JQ_DIR:$BASE_PATH"
     "FM_VERSIONS_HOME=$home"
-    "FM_VERSIONS_STATE_DIR=$home/state"
+    "FM_VERSIONS_STATE_DIR=${FIXTURE_STATE_DIR-$home/state}"
     "FM_VERSIONS_CONFIG=${FIXTURE_CONFIG-$home/config/versions-snapshot.json}"
     "FM_VERSIONS_WATCHED_TOOLS=$home/config/watched-tools.json"
     "FM_VERSIONS_PROJECTS_DIR=${FIXTURE_PROJECTS_DIR-$home/projects}"
@@ -350,7 +350,7 @@ EOF
 test_forgejo_api_row_uses_the_shared_latest_resolver() {
   local home="$TMP_ROOT/forgejo/home" fb="$TMP_ROOT/forgejo/bin" snap row
   setup_world "$home" "$fb"
-  printf '[server]\nROOT_URL = http://forgejo.local/\n' > "$home/forgejo.ini"
+  printf '[server]\nROOT_URL = http://forgejo.local/base?x=1\n' > "$home/forgejo.ini"
   cat > "$fb/curl" <<'EOF'
 #!/usr/bin/env bash
 url=
@@ -369,6 +369,7 @@ EOF
   assert_contains "$row" '"installed":"9.0.2"' 'Forgejo reports its running version'
   assert_contains "$row" '"latest":"9.9.9"' 'Forgejo latest from Codeberg'
   assert_contains "$row" '"source":"codeberg:forgejo/forgejo"' 'Forgejo latest source'
+  assert_contains "$row" '"url":"http://forgejo.local/base?x=1"' 'the shared app.ini reader keeps the whole ROOT_URL value'
   pass "a Forgejo API row resolves its latest through the shared resolver"
 }
 
@@ -657,11 +658,64 @@ EOF
   pass "last worked compares UTC instants and names its author"
 }
 
+test_unreadable_sources_are_named() {
+  local home="$TMP_ROOT/unreadable/home" fb="$TMP_ROOT/unreadable/bin" snap
+  setup_world "$home" "$fb"
+  cat > "$home/config/watched-tools.json" <<'EOF'
+{"tools":[{"name":"fake","command":"fake","version_args":"--version"}]}
+EOF
+  cat > "$home/config/versions-snapshot.json" <<'EOF'
+{"runtimes":[{"name":"custom","command":"fake","version_args":"--version"}]}
+EOF
+  cat > "$fb/docker" <<'EOF'
+#!/usr/bin/env bash
+case "$1" in
+  --version) printf 'Docker version 27.0.0, build abc\n' ;;
+  *) printf 'Cannot connect to the Docker daemon\n' >&2; exit 1 ;;
+esac
+EOF
+  chmod +x "$fb/docker"
+  FIXTURE_PROJECTS_DIR="$home/missing-projects" run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
+    || { fail "collector run failed on unreadable sources"; return 1; }
+  snap=$(snapshot "$home")
+  assert_equals '1' "$(jq '[.unavailable[] | select(.machine=="PC01" and .source=="watched-tools")] | length' "$snap")" \
+    'a malformed watched tool registry is named'
+  assert_equals '1' "$(jq '[.unavailable[] | select(.machine=="PC01" and .source=="runtimes" and (.reason|contains("could not be read")))] | length' "$snap")" \
+    'a malformed configured runtime section is named'
+  assert_equals '1' "$(jq '[.unavailable[] | select(.machine=="PC01" and .source=="docker")] | length' "$snap")" \
+    'a failed docker ps read is named'
+  assert_equals '1' "$(jq '[.unavailable[] | select(.machine=="PC01" and .source=="dependencies" and (.reason|contains("clone root")))] | length' "$snap")" \
+    'a missing project clone root is named for dependencies'
+  assert_equals '0' "$(jq '[.tools[] | select(.name=="fake")] | length' "$snap")" \
+    'a malformed watched tool entry produces no invented row'
+  pass "every unreadable source is named instead of folded into a zero"
+}
+
+test_setup_failures_name_their_reason() {
+  local home="$TMP_ROOT/failures/home" fb="$TMP_ROOT/failures/bin" out status
+  setup_world "$home" "$fb"
+  printf 'not a directory\n' > "$home/blocked"
+  out=$(FIXTURE_STATE_DIR="$home/blocked/state" run_fixture "$home" "$fb" "$COLLECT" run --json 2>&1)
+  status=$?
+  assert_equals '1' "$status" 'a run that cannot write its snapshot fails'
+  assert_contains "$out" 'could not write snapshot' 'a failed snapshot write names the reason'
+  out=$(FIXTURE_STATE_DIR="$home/blocked/state" run_fixture "$home" "$fb" "$COLLECT" arm 2>&1)
+  status=$?
+  assert_equals '1' "$status" 'arm with an unusable state directory fails'
+  assert_contains "$out" 'could not create state directory' 'a failed arm names the state directory'
+  out=$(FIXTURE_STATE_DIR="$home/blocked/state" run_fixture "$home" "$fb" "$COLLECT" start 2>&1)
+  status=$?
+  assert_equals '1' "$status" 'start with an unusable state directory fails'
+  assert_contains "$out" 'could not create state directory' 'a failed start names the state directory'
+  pass "setup failures refuse with a concrete diagnostic"
+}
+
 fm_test_run test_fixture_snapshot_shape test_reader_summary_and_sections \
   test_unknown_section_is_a_usage_error test_absent_snapshot_is_stated \
   test_stale_snapshot_is_labelled test_reader_freshness_follows_the_interval_seams \
   test_daily_gate_skips_a_current_snapshot \
   test_malformed_config_falls_back test_missing_tool_is_a_reason_not_a_version \
+  test_unreadable_sources_are_named test_setup_failures_name_their_reason \
   test_forgejo_api_row_uses_the_shared_latest_resolver \
   test_pc02_batch_runs_against_the_remote_root test_pc02_failures_are_named \
   test_pc02_timeout_keeps_the_partial_output \

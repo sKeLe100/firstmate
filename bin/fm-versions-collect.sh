@@ -17,14 +17,19 @@
 #                                           (--json also prints it to stdout)
 #   fm-versions-collect.sh start [--force] [--quiet]
 #                                           detach a collection and return at
-#                                           once; single-flight unless --force,
-#                                           silent when --quiet (the shim uses it
-#                                           so the watcher wakes on nothing)
+#                                           once; the lock keeps concurrent
+#                                           starts single-flight and --force
+#                                           skips only the interval gate, not the
+#                                           lock; silent when --quiet (the shim
+#                                           uses it so the watcher wakes on
+#                                           nothing)
 #   fm-versions-collect.sh arm              write and register the daily check
 #                                           shim (bin/fm-check-register.sh)
 #   fm-versions-collect.sh disarm           remove the shim, its trust binding,
 #                                           and the snapshot record
-#   fm-versions-collect.sh status           print the snapshot's age and counts
+#   fm-versions-collect.sh status           print the snapshot's generated time,
+#                                           behind-tool count, project count,
+#                                           and unavailable count
 #   fm-versions-collect.sh --help           print this help
 #
 # Cadence. `arm` writes state/versions.check.sh and binds its bytes with
@@ -124,6 +129,8 @@ FIELD_SEP=$(printf '\037')
 . "$SCRIPT_DIR/fm-timeout-lib.sh"
 # shellcheck source=bin/fm-pr-lib.sh
 . "$SCRIPT_DIR/fm-pr-lib.sh"
+# shellcheck source=bin/fm-forgejo-lib.sh
+. "$SCRIPT_DIR/fm-forgejo-lib.sh"
 
 usage() {
   sed -n '2,/^set -u$/p' "$0" | sed '$d; s/^# \{0,1\}//'
@@ -529,7 +536,22 @@ collect_watched_tools() {
     unavailable_row PC01 'watched-tools' "watched tool registry is not valid JSON: $WATCHED"
     return 0
   fi
-  local name command_name args_joined announce announce_args pub_source pub_id version_url fallback
+  local name command_name args_joined announce announce_args pub_source pub_id version_url fallback rows
+  if ! rows=$(jq -r '
+    .tools[] | [
+      .name,
+      (.command // ""),
+      ((.version_args // ["--version"]) | join(" ")),
+      (.announce_pattern // ""),
+      ((.announce_args // .version_args // ["--version"]) | join(" ")),
+      (.published.source // ""),
+      (.published.package // .published.repo // ""),
+      (.version_url // "")
+    ] | join("\u001f")
+  ' "$WATCHED" 2>/dev/null); then
+    unavailable_row PC01 'watched-tools' "watched tool registry entries could not be read: $WATCHED"
+    return 0
+  fi
   while IFS=$FIELD_SEP read -r name command_name args_joined announce announce_args pub_source pub_id version_url; do
     [ -n "$name" ] || continue
     budget_left || { unavailable_row PC01 'tools' 'time budget ran out before every watched tool was checked'; break; }
@@ -547,18 +569,7 @@ collect_watched_tools() {
     fi
     probe_entry "$TOOLS" PC01 tool "$name" "$command_name" "$args_joined" \
       "$pub_source" "$pub_id" "$version_url" "$announce" "$announce_args" '' ''
-  done < <(jq -r '
-    .tools[] | [
-      .name,
-      (.command // ""),
-      ((.version_args // ["--version"]) | join(" ")),
-      (.announce_pattern // ""),
-      ((.announce_args // .version_args // ["--version"]) | join(" ")),
-      (.published.source // ""),
-      (.published.package // .published.repo // ""),
-      (.version_url // "")
-    ] | join("\u001f")
-  ' "$WATCHED" 2>/dev/null)
+  done <<< "$rows"
 }
 
 # --- built-in runtimes and services ----------------------------------------
@@ -623,8 +634,13 @@ collect_builtin_runtimes() {
 # version; a registry digest comparison is deliberately not invented here.
 collect_docker_containers() {
   command -v docker >/dev/null 2>&1 || return 0
-  local out
-  out=$(probe_output "$PROBE_SECS" docker ps --format '{{.Names}}|{{.Image}}|{{.State}}') || return 0
+  local out status
+  out=$(probe_output "$PROBE_SECS" docker ps --format '{{.Names}}|{{.Image}}|{{.State}}')
+  status=$?
+  if [ "$status" -ne 0 ]; then
+    unavailable_row PC01 docker "docker ps failed (status $status); running containers not read"
+    return 0
+  fi
   [ -n "$out" ] || return 0
   local cname image cstate
   while IFS='|' read -r cname image cstate; do
@@ -639,7 +655,7 @@ collect_builtin_services() {
   local ver latest reason state
   while IFS=$FIELD_SEP read -r name command_name args_joined published published_id version_url url state_command; do
     [ -n "$name" ] || continue
-    [ "$name" = forgejo ] && [ -z "$url" ] && url=$(forgejo_url)
+    [ "$name" = forgejo ] && [ -z "$url" ] && url=$(forgejo_discovered_url)
     # Forgejo's binary is often absent from PATH even while the service runs,
     # but its own API reports the running version. Prefer that native report.
     if [ "$name" = forgejo ] && [ -n "$url" ]; then
@@ -660,23 +676,11 @@ collect_builtin_services() {
   done < <(builtin_entries service)
 }
 
-forgejo_url() {
-  local ini=${FM_RESOURCE_FORGEJO_INI:-$HOME/forgejo/custom/conf/app.ini} url
-  [ -f "$ini" ] || return 0
-  url=$(awk -F'=' '$1 ~ /^[[:space:]]*ROOT_URL[[:space:]]*$/ { sub(/^[^=]*=/, "", $0); gsub(/^[[:space:]]+|[[:space:]]+$/, "", $0); print; exit }' "$ini" 2>/dev/null)
-  printf '%s' "${url%/}"
-}
-
 collect_config_entries() {  # <section> <stream> <kind>
-  local section=$1 stream=$2 kind=$3
+  local section=$1 stream=$2 kind=$3 rows
   [ "$config_ok" -eq 1 ] || return 0
   local name command_name args_joined published published_id version_url url announce announce_args state_command
-  while IFS=$FIELD_SEP read -r name command_name args_joined published published_id version_url url announce announce_args state_command; do
-    [ -n "$name" ] || continue
-    budget_left || { unavailable_row PC01 "$section" 'time budget ran out before every configured entry was checked'; break; }
-    probe_entry "$stream" "PC01" "$kind" "$name" "$command_name" "$args_joined" \
-      "$published" "$published_id" "$version_url" "$announce" "$announce_args" "$url" "$state_command"
-  done < <(jq -r --arg section "$section" '
+  if ! rows=$(jq -r --arg section "$section" '
     (.[$section] // [])[] | [
       .name,
       (.command // ""),
@@ -689,7 +693,16 @@ collect_config_entries() {  # <section> <stream> <kind>
       ((.announce_args // .version_args // ["--version"]) | join(" ")),
       (.state_command // "")
     ] | join("\u001f")
-  ' "$CONFIG" 2>/dev/null)
+  ' "$CONFIG" 2>/dev/null); then
+    unavailable_row PC01 "$section" "configured $section entries could not be read: $CONFIG"
+    return 0
+  fi
+  while IFS=$FIELD_SEP read -r name command_name args_joined published published_id version_url url announce announce_args state_command; do
+    [ -n "$name" ] || continue
+    budget_left || { unavailable_row PC01 "$section" 'time budget ran out before every configured entry was checked'; break; }
+    probe_entry "$stream" "PC01" "$kind" "$name" "$command_name" "$args_joined" \
+      "$published" "$published_id" "$version_url" "$announce" "$announce_args" "$url" "$state_command"
+  done <<< "$rows"
 }
 
 # --- projects --------------------------------------------------------------
@@ -944,8 +957,8 @@ audit_python_deps() {  # <machine> <project> <dir>
 }
 
 collect_dependencies() {
-  [ -d "$PROJECTS_DIR" ] || return 0
-  [ -f "$PROJECTS_REG" ] || return 0
+  [ -d "$PROJECTS_DIR" ] || { unavailable_row PC01 dependencies "project clone root is absent: $PROJECTS_DIR"; return 0; }
+  [ -f "$PROJECTS_REG" ] || { unavailable_row PC01 dependencies "project registry is absent: $PROJECTS_REG"; return 0; }
   local count=0 line name dir
   while IFS= read -r line || [ -n "$line" ]; do
     case "$line" in '- '*) ;; *) continue ;; esac
@@ -1321,7 +1334,10 @@ action_run() {  # <print-json>
   local print_json=$1
   READ_ISO=$(now_iso)
   DEADLINE=$(( $(real_epoch) + BUDGET_SECS ))
-  TMP=$(mktemp -d "${TMPDIR:-/tmp}/fm-versions-collect.XXXXXX") || return 1
+  TMP=$(mktemp -d "${TMPDIR:-/tmp}/fm-versions-collect.XXXXXX") || {
+    printf 'fm-versions-collect: could not create a temporary work directory\n' >&2
+    return 1
+  }
   init_streams
   [ -z "$CONFIG_PROBLEM" ] || unavailable_row PC01 config "$CONFIG_PROBLEM"
   collect_watched_tools
@@ -1334,7 +1350,7 @@ action_run() {  # <print-json>
   collect_dependencies
   collect_pc02
   mkdir -p "$STATE" 2>/dev/null || true
-  write_snapshot || return 1
+  write_snapshot || { printf 'fm-versions-collect: could not write snapshot %s\n' "$SNAPSHOT" >&2; return 1; }
   if [ "$print_json" = 1 ]; then cat "$SNAPSHOT"; fi
   return 0
 }
@@ -1385,7 +1401,7 @@ action_start() {  # <force> <quiet>
   case $? in
     0) ;;
     2) return 0 ;;
-    *) return 1 ;;
+    *) printf 'fm-versions-collect: could not create state directory %s\n' "$STATE" >&2; return 1 ;;
   esac
   # Detach three ways so the watcher's short per-check bound can never cut a
   # collection short: stdio to /dev/null, nohup, and its own process group.
@@ -1397,6 +1413,7 @@ action_start() {  # <force> <quiet>
   [ "$monitor_was_on" -eq 1 ] || set +m 2>/dev/null || true
   if [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then
     release_run_lock
+    printf 'fm-versions-collect: could not detach the collection\n' >&2
     return 1
   fi
   # The child owns the lock now; its cleanup removes it. The parent must not,
@@ -1417,31 +1434,54 @@ shim_content() {
 
 action_arm() {
   local want home device tmp
-  mkdir -p "$STATE" 2>/dev/null || return 1
+  mkdir -p "$STATE" 2>/dev/null || {
+    printf 'fm-versions-collect: could not create state directory %s\n' "$STATE" >&2
+    return 1
+  }
   case "$FM_HOME" in
     /*) home=$FM_HOME ;;
-    *) home=$(CDPATH='' cd -- "$FM_HOME" 2>/dev/null && pwd -P) || return 1 ;;
+    *) home=$(CDPATH='' cd -- "$FM_HOME" 2>/dev/null && pwd -P) || {
+      printf 'fm-versions-collect: could not resolve home directory %s\n' "$FM_HOME" >&2
+      return 1
+    } ;;
   esac
-  [ -d "$STATE" ] && [ ! -L "$STATE" ] || return 1
-  device=$(fm_pr_file_device "$STATE") || return 1
+  [ -d "$STATE" ] && [ ! -L "$STATE" ] || {
+    printf 'fm-versions-collect: state directory is not a plain directory: %s\n' "$STATE" >&2
+    return 1
+  }
+  device=$(fm_pr_file_device "$STATE") || {
+    printf 'fm-versions-collect: could not read the state directory device: %s\n' "$STATE" >&2
+    return 1
+  }
   want=$(shim_content "$home")
-  fm_pr_regular_destination_on_device_or_absent "$CHECK_SHIM" "$device" || return 1
+  fm_pr_regular_destination_on_device_or_absent "$CHECK_SHIM" "$device" || {
+    printf 'fm-versions-collect: check shim is not a regular file on the state device: %s\n' "$CHECK_SHIM" >&2
+    return 1
+  }
   if [ -f "$CHECK_SHIM" ] && [ ! -L "$CHECK_SHIM" ] && [ "$(cat "$CHECK_SHIM" 2>/dev/null)" = "$want" ] \
     && fm_custom_check_registered "$STATE" "$CHECK_ID" 2>/dev/null; then
     printf 'armed: state/%s.check.sh\n' "$CHECK_ID"
     return 0
   fi
-  tmp=$(umask 077; mktemp "$STATE/.fm-versions-check.XXXXXX") || return 1
+  tmp=$(umask 077; mktemp "$STATE/.fm-versions-check.XXXXXX") || {
+    printf 'fm-versions-collect: could not create a temporary check shim in %s\n' "$STATE" >&2
+    return 1
+  }
   if ! printf '%s\n' "$want" > "$tmp" || ! chmod 0700 "$tmp" \
     || ! fm_pr_private_file_valid "$tmp" 700 "$device"; then
-    rm -f -- "$tmp"; return 1
+    rm -f -- "$tmp"
+    printf 'fm-versions-collect: could not write a private check shim %s\n' "$CHECK_SHIM" >&2
+    return 1
   fi
   if ! fm_pr_regular_destination_on_device_or_absent "$CHECK_SHIM" "$device" \
     || ! mv -f -- "$tmp" "$CHECK_SHIM"; then
-    rm -f -- "$tmp"; return 1
+    rm -f -- "$tmp"
+    printf 'fm-versions-collect: could not install the check shim %s\n' "$CHECK_SHIM" >&2
+    return 1
   fi
   if ! FM_HOME="$home" FM_STATE_OVERRIDE="$STATE" "$REGISTER_BIN" "$CHECK_ID" >/dev/null; then
     rm -f -- "$CHECK_SHIM" "$CHECK_TRUST"
+    printf 'fm-versions-collect: could not register the check shim with %s\n' "$REGISTER_BIN" >&2
     return 1
   fi
   printf 'armed: state/%s.check.sh\n' "$CHECK_ID"
