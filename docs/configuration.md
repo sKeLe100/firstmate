@@ -3180,6 +3180,7 @@ It reports only: it never installs, updates, restarts, or edits anything.
   Gradle and other ecosystems are not probed, so a project with no Node or Python manifest has no dependency row rather than an invented audit.
 - PC02: one bounded ssh batch reading its runtimes, services, project git facts, and per-project Node and Python dependency audits (outdated counts, major gaps, and security findings) when a host is configured.
   Its dependency audits stop at a project cap or the batch's own time bound and name that in `unavailable[]`.
+  A batch that hits its own bound still reports the rows received before it and names the timeout in `unavailable[]`, and a record cut off mid-line is dropped rather than reported half-read.
 
 **Schedule**
 
@@ -3225,13 +3226,14 @@ It reports only: it never installs, updates, restarts, or edits anything.
 - `pc02_projects_root` defaults to `/mnt/e/Projects`.
 - A malformed config never stops the sweep: the collector records the reason in `unavailable[]` and falls back to the built-in probes.
 - `FM_VERSIONS_PC02_HOST` (an explicitly empty value skips PC02), `FM_VERSIONS_PROJECTS_DIR`, `FM_VERSIONS_INTERVAL`, `FM_VERSIONS_STATE_DIR`, `FM_VERSIONS_NOW`, and the probe/budget bounds override their config or defaults for a run; the collector header owns the full list.
+- See [`docs/examples/versions-snapshot.json`](examples/versions-snapshot.json) for a starting point to copy into local `config/versions-snapshot.json`.
 
 **`state/versions-snapshot.json` (schema `fm-versions-snapshot.v1`)**
 
 Every section is a flat array; every row carries `read_utc`, and every row that could not be read carries a `reason`.
 
 - `tools[]`, `runtimes[]`, `services[]`: `machine, kind, name, installed, latest, behind, security, source, url, state, reason, read_utc`.
-  `behind` is `current|patch|minor|major|ahead|unknown`, and `state` is `-` unless a service reports one.
+  `behind` is `current|patch|minor|major|ahead|unknown`, compared numerically part by part from `installed` to `latest`, so versions that differ only in trailing zero parts (WSL's `2.6.1.0` against `2.6.1`) count as `current`; `state` is `-` unless a service reports one.
   `security` is `unknown` on every tools, runtimes, and services row: the collector reads no advisories for them, so the summary says `security unmeasured` rather than claiming a measured zero.
   A Docker container row is named `docker:<container>` so it keeps its own row beside the service probe of the same name.
 - `projects[]`: `machine, name, current_release, release_date, merged_unreleased, last_change, last_change_author, last_merged_pr, last_merged_pr_author, last_merged_pr_url, last_worked, last_worked_author, reason, read_utc`.
