@@ -25,6 +25,7 @@ FM_ROOT="${FM_ROOT_OVERRIDE:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 FM_HOME="${FM_HOME:-${FM_ROOT_OVERRIDE:-$FM_ROOT}}"
 STATE="${FM_VERSIONS_STATE_DIR:-${FM_STATE_OVERRIDE:-$FM_HOME/state}}"
 CONFIG_DIR="${FM_CONFIG_OVERRIDE:-$FM_HOME/config}"
+CONFIG=${FM_VERSIONS_CONFIG:-$CONFIG_DIR/versions-snapshot.json}
 SNAPSHOT="$STATE/versions-snapshot.json"
 DEFAULT_INTERVAL=86400
 
@@ -47,8 +48,15 @@ human_age() {  # <seconds>
 
 interval() {
   local v
-  if [ -f "$CONFIG_DIR/versions-snapshot.json" ]; then
-    v=$(jq -r '.interval_seconds // empty' "$CONFIG_DIR/versions-snapshot.json" 2>/dev/null)
+  if [ -n "${FM_VERSIONS_INTERVAL-}" ]; then
+    case "$FM_VERSIONS_INTERVAL" in
+      *[!0-9]*) printf '%s\n' "$DEFAULT_INTERVAL" ;;
+      *) printf '%s\n' "$FM_VERSIONS_INTERVAL" ;;
+    esac
+    return 0
+  fi
+  if [ -f "$CONFIG" ]; then
+    v=$(jq -r '.interval_seconds // empty' "$CONFIG" 2>/dev/null)
     case "$v" in ''|*[!0-9]*) ;; *) printf '%s\n' "$v"; return 0 ;; esac
   fi
   printf '%s\n' "$DEFAULT_INTERVAL"

@@ -255,19 +255,12 @@ fetch_latest_npm() {  # <package>
 }
 
 fetch_latest_github() {  # <owner/repo>
-  local repo=$1 body tag
+  local repo=$1 body
   command -v curl >/dev/null 2>&1 || return 1
   body=$(fm_run_timed "$PROBE_SECS" curl -qfsS --proto '=https' --connect-timeout "$PROBE_SECS" \
     --max-time "$PROBE_SECS" -H 'Accept: application/json' \
-    --url "https://api.github.com/repos/$repo/releases/latest" 2>/dev/null </dev/null) || body=
-  tag=$(printf '%s' "$body" | jq -r '.tag_name // empty' 2>/dev/null)
-  if [ -n "$tag" ]; then printf '%s\n' "$tag"; return 0; fi
-  # A repository that publishes releases elsewhere still carries tags; the
-  # newest tag is the next best published version when no release exists.
-  body=$(fm_run_timed "$PROBE_SECS" curl -qfsS --proto '=https' --connect-timeout "$PROBE_SECS" \
-    --max-time "$PROBE_SECS" -H 'Accept: application/json' \
-    --url "https://api.github.com/repos/$repo/tags?per_page=1" 2>/dev/null </dev/null) || return 1
-  printf '%s' "$body" | jq -r '.[0].name // empty' 2>/dev/null
+    --url "https://api.github.com/repos/$repo/releases/latest" 2>/dev/null </dev/null) || return 1
+  printf '%s' "$body" | jq -r '.tag_name // empty' 2>/dev/null
 }
 
 fetch_latest_url() {  # <url>
@@ -320,6 +313,16 @@ latest_for() {
   if [ -z "$latest" ] && [ -n "$version_url" ]; then
     latest=$(fetch_latest_url "$version_url") || reason="version URL lookup failed: $version_url"
     [ -n "$latest" ] && source=$version_url
+  fi
+  if [ -n "$latest" ]; then
+    local raw=$latest
+    latest=$(parse_version "$raw")
+    if [ -n "$latest" ]; then
+      reason=
+    else
+      source=
+      reason="published version not parseable: $raw"
+    fi
   fi
   printf '%s\037%s\037%s\n' "$latest" "$source" "$reason"
 }
@@ -451,7 +454,6 @@ probe_entry() {
     fi
   fi
 
-  latest=${latest#v}
   [ -z "$installed" ] || installed=${installed#v}
   if [ -n "$state_command" ]; then
     # shellcheck disable=SC2086
@@ -537,9 +539,9 @@ builtin_entries() {
     runtime)
       builtin_row node node '--version' '' '' 'https://nodejs.org/dist/index.json' '' ''
       builtin_row npm npm '--version' npm npm '' '' ''
-      builtin_row python3 python3 '--version' github python/cpython '' '' ''
+      builtin_row python3 python3 '--version' '' '' '' '' ''
       builtin_row pip3 pip3 '--version' '' '' '' '' ''
-      builtin_row git git '--version' github git/git '' '' ''
+      builtin_row git git '--version' '' '' '' '' ''
       builtin_row docker docker '--version' github moby/moby '' '' ''
       builtin_row wsl wsl.exe '--version' github microsoft/WSL '' '' ''
       builtin_row ubuntu lsb_release '-ds' '' '' '' '' ''
@@ -603,13 +605,13 @@ collect_builtin_services() {
     if [ "$name" = forgejo ] && [ -n "$url" ]; then
       ver=$(parse_version "$(fetch_json_field "$url/api/v1/version" '.version')")
       if [ -n "$ver" ]; then
-        latest=$(fetch_latest_codeberg "$published_id")
-        reason=
-        [ -n "$latest" ] || reason='Codeberg latest release lookup failed'
+        IFS=$FIELD_SEP read -r latest source reason \
+          <<< "$(latest_for "$published" "$published_id" "$version_url")"
+        [ -n "$latest" ] || reason=${reason:-'no update source configured'}
         state=$(probe_output "$PROBE_SECS" bash -c "$state_command")
         state=$(printf '%s' "$state" | head -n 1 | tr -d '[:space:]')
-        tool_row "$SERVICES" PC01 service forgejo "$ver" "${latest#v}" unknown \
-          "codeberg:$published_id" "$reason" "$url" "${state:-unknown}"
+        tool_row "$SERVICES" PC01 service forgejo "$ver" "$latest" unknown \
+          "$source" "$reason" "$url" "${state:-unknown}"
         continue
       fi
     fi
@@ -915,13 +917,13 @@ remote_script() {
   cat <<'REMOTE'
 set -u
 export LC_ALL=C
-probe() {  # <bound> <command...>; combined output, for version reads
+probe() {  # <bound> <command...>; combined output, NUL-free, for version reads
   local bound=$1; shift
   if command -v timeout >/dev/null 2>&1; then
     timeout "$bound" "$@" 2>&1
   else
     "$@" 2>&1
-  fi
+  fi | tr -d '\000'
 }
 probe_json() {  # <bound> <command...>; stdout only, so stderr cannot corrupt JSON
   local bound=$1; shift
@@ -939,7 +941,7 @@ ver() {  # <name> <command> <args...>
   local p v
   p=$(command -v "$1" 2>/dev/null) || { printf 'R\t%s\t-\tnot installed\n' "$name"; return; }
   v=$(probe 6 "$p" "${@:2}" | grep -oE '[0-9]+(\.[0-9]+)+' | head -1)
-  [ -n "$v" ] || v=-
+  [ -n "$v" ] || { printf 'R\t%s\t-\tdid not report a version\n' "$name"; return; }
   printf 'R\t%s\t%s\t-\n' "$name" "$v"
 }
 ver node node --version
@@ -1009,7 +1011,10 @@ dep_scan() {
   for entry in "$dir/.venv/bin/pip" "$dir/venv/bin/pip"; do
     [ -x "$entry" ] && { pip=$entry; break; }
   done
-  [ -n "$pip" ] || return
+  if [ -z "$pip" ]; then
+    printf 'D\t%s\tpython\t0\t0\t0\t0\tPython virtualenv not found; pip outdated/audit not run\n' "$name"
+    return
+  fi
   py=${pip%/pip}/python
   [ -x "$py" ] || py=${pip%/pip}/python3
   [ -x "$py" ] || py=
@@ -1141,7 +1146,7 @@ collect_pc02() {
         else
           reason=${reason:-${hit:-no update source configured}}
         fi
-        tool_row "$RUNTIMES" PC02 runtime "$a" "$inst" "${latest#v}" unknown "$source" "$reason" '' ''
+        tool_row "$RUNTIMES" PC02 runtime "$a" "$inst" "$latest" unknown "$source" "$reason" '' ''
         ;;
       S)
         inst=$b; [ "$inst" = - ] && inst=
@@ -1164,7 +1169,7 @@ collect_pc02() {
         else
           reason=${hit:-no update source configured}
         fi
-        tool_row "$SERVICES" PC02 service "$a" "$inst" "${latest#v}" unknown "$source" "$reason" "$url" "$state"
+        tool_row "$SERVICES" PC02 service "$a" "$inst" "$latest" unknown "$source" "$reason" "$url" "$state"
         ;;
       P)
         release=$b; [ "$release" = - ] && release=

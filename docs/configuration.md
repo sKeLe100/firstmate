@@ -3169,8 +3169,8 @@ It reports only: it never installs, updates, restarts, or edits anything.
 
 - Tools and CLIs: the existing [`config/watched-tools.json`](#watched-tool-updates-configwatched-toolsjson) entry list, plus a small built-in public release source for the fleet's own tooling whose installed CLI identity was verified.
 - Runtimes and system: built-in probes for node, npm, python3, pip3, git, docker, wsl, ubuntu, the Windows build, and the NVIDIA driver on both PC01 and PC02, plus any configured entries.
-  A runtime resolves its latest version from the same public source on both machines: nodejs.org for Node, the npm registry for npm, and the corresponding GitHub release or tag feed for CPython, git, Moby Docker, and WSL.
-  A runtime with no public update source (pip3, Ubuntu, the Windows build, the NVIDIA driver) is reported with `no update source configured`.
+  A runtime resolves its latest version from the same verified public source on both machines: nodejs.org for Node, the npm registry for npm, and the GitHub release feed for Moby Docker and WSL.
+  A runtime without a source whose ordering is verified (python3, pip3, git, Ubuntu, the Windows build, the NVIDIA driver) is reported with `no update source configured` rather than compared against a guessed tag.
 - Hosted services: built-in probes for Tailscale, Forgejo (its own `/api/v1/version` when the binary is absent), and the Forgejo runner, plus any configured entries.
   Their latest versions come from the GitHub or Codeberg release feed, and their running state from `tailscale status --json` or `systemctl`.
   Running Docker containers are separate `docker:<container>` service rows with the image tag as `installed`, so a container never replaces the same-named service probe.

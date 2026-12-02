@@ -19,7 +19,7 @@ GIT_AUTHOR="git -c user.name=Test -c user.email=test@example.com"
 
 setup_world() {
   local home=$1 fb=$2 proj
-  mkdir -p "$home/state" "$home/config" "$home/data" "$home/projects" "$fb"
+  mkdir -p "$home/state" "$home/config" "$home/data" "$home/projects" "$home/pc02" "$fb"
   proj="$home/projects/proj"
   mkdir -p "$proj"
   cat > "$home/config/watched-tools.json" <<'EOF'
@@ -62,8 +62,30 @@ EOF
   cat > "$fb/docker" <<'EOF'
 #!/usr/bin/env bash
 case "$1" in
-  ps) printf 'forgejo|codeberg.org/forgejo/forgejo:9.0.0|running\n' ;;
+  ps)
+    case "$*" in
+      *State*) printf 'forgejo|codeberg.org/forgejo/forgejo:9.0.0|running\n' ;;
+      *) printf 'forgejo|codeberg.org/forgejo/forgejo:9.0.0\n' ;;
+    esac
+    ;;
   --version) printf 'Docker version 27.0.0, build abc\n' ;;
+esac
+EOF
+  cat > "$fb/nvidia-smi" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' 'NVIDIA-SMI has failed because it could not communicate with the NVIDIA driver.'
+EOF
+  cat > "$fb/wsl.exe" <<'EOF'
+#!/usr/bin/env bash
+printf 'W\000S\000L\000 \000v\000e\000r\000s\000i\000o\000n\000:\000 \0002\000.\0003\000.\0002\0006\000.\0000\000\n\000'
+EOF
+  cat > "$fb/pip-audit" <<'EOF'
+#!/usr/bin/env bash
+case "${PIPAPI_PYTHON_LOCATION:-}" in
+  */.venv/bin/python|*/.venv/bin/python3)
+    printf '%s\n' '{"dependencies":[{"name":"requests","version":"2.19.0","vulns":[{"id":"CVE-1"}]}]}' ;;
+  *)
+    printf '%s\n' '{"dependencies":[]}' ;;
 esac
 EOF
   cat > "$fb/curl" <<'EOF'
@@ -72,7 +94,7 @@ url=
 for arg in "$@"; do case "$arg" in https://*) url=$arg ;; esac; done
 case "$url" in
   *registry.npmjs.org*) printf '%s\n' '{"version":"9.9.9"}' ;;
-  *api.github.com*) printf '%s\n' '{"tag_name":"v9.9.9"}' ;;
+  *api.github.com*) printf '%s\n' '{"tag_name":"v9.9.9-rc.1"}' ;;
   *codeberg.org*) printf '%s\n' '{"tag_name":"v9.9.9"}' ;;
   *nodejs.org*) printf '%s\n' '[{"version":"v9.9.9"}]' ;;
   *) exit 22 ;;
@@ -84,10 +106,19 @@ printf '%s\n' '[{"number":1,"mergedAt":"2026-01-02T00:00:00Z","author":{"login":
 EOF
   cat > "$fb/ssh" <<'EOF'
 #!/usr/bin/env bash
-exit 255
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -o) shift 2 ;;
+    --) shift; break ;;
+    *) shift ;;
+  esac
+done
+[ "$#" -eq 0 ] || shift
+exec "$@"
 EOF
   chmod +x "$fb/fake" "$fb/node" "$fb/python3" "$fb/npm" "$fb/forgejo" \
-    "$fb/docker" "$fb/curl" "$fb/gh" "$fb/ssh"
+    "$fb/docker" "$fb/nvidia-smi" "$fb/wsl.exe" "$fb/pip-audit" "$fb/curl" \
+    "$fb/gh" "$fb/ssh"
 
   git -C "$proj" init -q
   git -C "$proj" remote add origin https://github.com/o/r.git
@@ -116,7 +147,7 @@ run_fixture() {
     "FM_VERSIONS_WATCHED_TOOLS=$home/config/watched-tools.json"
     "FM_VERSIONS_PROJECTS_DIR=${FIXTURE_PROJECTS_DIR-$home/projects}"
     "FM_VERSIONS_PROJECTS_REG=$home/data/projects.md"
-    "FM_VERSIONS_PC02_PROJECTS_ROOT=$home/pc02"
+    "FM_VERSIONS_PC02_PROJECTS_ROOT=${FIXTURE_PC02_ROOT-$home/pc02}"
     "FM_VERSIONS_GH=$fb/gh"
     "FM_VERSIONS_SSH=$fb/ssh"
     "FM_VERSIONS_SKIP_REMOTE=${FIXTURE_SKIP_REMOTE-1}"
@@ -150,6 +181,15 @@ test_fixture_snapshot_shape() {
   assert_contains "$row" '"installed":"9.0.0"' 'runtime installed version'
   assert_contains "$row" '"latest":"9.9.9"' 'runtime latest version'
   assert_contains "$row" '"behind":"minor"' 'runtime behind level'
+
+  row=$(jq -c '.runtimes[] | select(.machine=="PC01" and .name=="python3")' "$snap")
+  assert_contains "$row" '"latest":""' 'a runtime without a verified source has no latest'
+  assert_contains "$row" '"reason":"no update source configured"' 'runtime without a source names why'
+  assert_equals '9.9.9' "$(jq -r '.runtimes[] | select(.machine=="PC01" and .name=="docker") | .latest' "$snap")" \
+    'a tagged release is compared as a plain version'
+  row=$(jq -c '.runtimes[] | select(.machine=="PC01" and .name=="nvidia-driver")' "$snap")
+  assert_contains "$row" '"installed":""' 'a silent probe installs nothing'
+  assert_contains "$row" 'did not report a version' 'a silent probe is not called missing'
 
   assert_equals '1' "$(jq '[.services[] | select(.name=="forgejo" and .machine=="PC01" and .installed=="9.0.1")] | length' "$snap")" \
     'built-in service row keeps its version'
@@ -214,9 +254,29 @@ test_stale_snapshot_is_labelled() {
   cat > "$home/state/versions-snapshot.json" <<EOF
 {"schema":"fm-versions-snapshot.v1","generated":"2026-11-01T00:00:00Z","generated_epoch":$((NOW - 200000)),"tools":[],"runtimes":[],"services":[],"projects":[],"dependencies":[],"dependency_findings":[],"unavailable":[]}
 EOF
-  out=$(FM_VERSIONS_STATE_DIR="$home/state" FM_VERSIONS_NOW="$NOW" "$READER" --summary)
+  out=$(FM_VERSIONS_STATE_DIR="$home/state" FM_VERSIONS_NOW="$NOW" \
+    FM_VERSIONS_CONFIG="$home/absent.json" "$READER" --summary)
   assert_contains "$out" 'stale' 'stale label'
   pass "a stale snapshot is labelled stale"
+}
+
+test_reader_freshness_follows_the_interval_seams() {
+  local home="$TMP_ROOT/figint/home" cfg="$TMP_ROOT/figint/config.json" out
+  mkdir -p "$home/state"
+  cat > "$home/state/versions-snapshot.json" <<EOF
+{"schema":"fm-versions-snapshot.v1","generated":"2026-11-19T00:00:00Z","generated_epoch":$((NOW - 7200)),"tools":[],"runtimes":[],"services":[],"projects":[],"dependencies":[],"dependency_findings":[],"unavailable":[]}
+EOF
+  out=$(FM_VERSIONS_STATE_DIR="$home/state" FM_VERSIONS_NOW="$NOW" \
+    FM_VERSIONS_CONFIG="$home/absent.json" "$READER" --summary)
+  assert_contains "$out" 'fresh' 'the default interval keeps two hours fresh'
+  out=$(FM_VERSIONS_STATE_DIR="$home/state" FM_VERSIONS_NOW="$NOW" \
+    FM_VERSIONS_CONFIG="$home/absent.json" FM_VERSIONS_INTERVAL=3600 "$READER" --summary)
+  assert_contains "$out" 'stale' 'FM_VERSIONS_INTERVAL drives the freshness label'
+  printf '{"interval_seconds":3600}\n' > "$cfg"
+  out=$(FM_VERSIONS_STATE_DIR="$home/state" FM_VERSIONS_NOW="$NOW" \
+    FM_VERSIONS_CONFIG="$cfg" "$READER" --summary)
+  assert_contains "$out" 'stale' 'FM_VERSIONS_CONFIG drives the freshness label'
+  pass "the reader labels freshness with the collector's interval seams"
 }
 
 test_daily_gate_skips_a_current_snapshot() {
@@ -254,54 +314,104 @@ EOF
   pass "a missing tool is reported with its reason"
 }
 
-test_pc02_rows_carry_versions_and_dependency_audits() {
-  local home="$TMP_ROOT/pc02/home" fb="$TMP_ROOT/pc02/bin" snap row
+test_forgejo_api_row_uses_the_shared_latest_resolver() {
+  local home="$TMP_ROOT/forgejo/home" fb="$TMP_ROOT/forgejo/bin" snap row
   setup_world "$home" "$fb"
-  cat > "$fb/ssh" <<'EOF'
+  printf '[server]\nROOT_URL = http://forgejo.local/\n' > "$home/forgejo.ini"
+  cat > "$fb/curl" <<'EOF'
 #!/usr/bin/env bash
-printf 'R\tnode\t9.0.0\t-\n'
-printf 'R\tpython3\t-\tnot installed\n'
-printf 'S\ttailscale\t2.0.0\tRunning\n'
-printf 'S\tforgejo\t-\tactive\n'
-printf 'S\tdocker:forgejo\t17.0.0\trunning\n'
-printf 'P\tshipped\tv2.0.0\t3\t2026-01-03T00:00:00Z\tworker2\n'
-printf 'D\tshipped\tnode\t1\t2\t1\t1\t-\n'
-printf 'F\tshipped\tnode\tleft-pad\t1.0.0\t2.0.0\tmajor\t-\n'
-printf 'F\tshipped\tnode\tleft-pad\t-\t-\tsecurity\thigh\n'
+url=
+for arg in "$@"; do case "$arg" in http://*|https://*) url=$arg ;; esac; done
+case "$url" in
+  */api/v1/version) printf '%s\n' '{"version":"9.0.2+0-gabc"}' ;;
+  *codeberg.org*) printf '%s\n' '{"tag_name":"v9.9.9"}' ;;
+  *) exit 22 ;;
+esac
 EOF
-  chmod +x "$fb/ssh"
-  FIXTURE_SKIP_REMOTE=0 FIXTURE_PC02_HOST=pc02 run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
+  chmod +x "$fb/curl"
+  FM_RESOURCE_FORGEJO_INI="$home/forgejo.ini" run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
+    || { fail "collector run failed on a Forgejo API read"; return 1; }
+  snap=$(snapshot "$home")
+  row=$(jq -c '.services[] | select(.machine=="PC01" and .name=="forgejo")' "$snap")
+  assert_contains "$row" '"installed":"9.0.2"' 'Forgejo reports its running version'
+  assert_contains "$row" '"latest":"9.9.9"' 'Forgejo latest from Codeberg'
+  assert_contains "$row" '"source":"codeberg:forgejo/forgejo"' 'Forgejo latest source'
+  pass "a Forgejo API row resolves its latest through the shared resolver"
+}
+
+test_pc02_batch_runs_against_the_remote_root() {
+  local home="$TMP_ROOT/pc02/home" fb="$TMP_ROOT/pc02/bin" root="$TMP_ROOT/pc02/remote" snap row proj
+  setup_world "$home" "$fb"
+  mkdir -p "$root/shipped" "$root/pybound" "$root/pyvenv/.venv/bin"
+  cat > "$root/shipped/package.json" <<'EOF'
+{"name":"shipped","dependencies":{"left-pad":"1.0.0"}}
+EOF
+  cat > "$root/shipped/package-lock.json" <<'EOF'
+{"lockfileVersion":3}
+EOF
+  printf '[project]\nname = "pybound"\n' > "$root/pybound/pyproject.toml"
+  printf '[project]\nname = "pyvenv"\n' > "$root/pyvenv/pyproject.toml"
+  cat > "$root/pyvenv/.venv/bin/pip" <<'EOF'
+#!/usr/bin/env bash
+case "$*" in
+  *--outdated*) printf '%s\n' '[{"name":"requests","version":"2.19.0","latest_version":"2.32.0"}]' ;;
+  *) printf '%s\n' '[{"name":"requests","version":"2.19.0"}]' ;;
+esac
+EOF
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$root/pyvenv/.venv/bin/python"
+  chmod +x "$root/pyvenv/.venv/bin/pip" "$root/pyvenv/.venv/bin/python"
+  for proj in shipped pybound pyvenv; do
+    git -C "$root/$proj" init -q
+  done
+
+  FIXTURE_SKIP_REMOTE=0 FIXTURE_PC02_HOST=pc02 FIXTURE_PC02_ROOT="$root" \
+    run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
     || { fail "collector run failed with a PC02 batch"; return 1; }
   snap=$(snapshot "$home")
+
   row=$(jq -c '.runtimes[] | select(.machine=="PC02" and .name=="node")' "$snap")
   assert_contains "$row" '"installed":"9.0.0"' 'PC02 runtime installed'
   assert_contains "$row" '"latest":"9.9.9"' 'PC02 runtime latest'
   assert_contains "$row" '"behind":"minor"' 'PC02 runtime behind'
-  row=$(jq -c '.runtimes[] | select(.machine=="PC02" and .name=="python3")' "$snap")
-  assert_contains "$row" '"reason":"not installed"' 'PC02 missing runtime reason'
-  row=$(jq -c '.services[] | select(.machine=="PC02" and .name=="tailscale")' "$snap")
-  assert_contains "$row" '"latest":"9.9.9"' 'PC02 service latest'
-  assert_contains "$row" '"state":"Running"' 'PC02 tailscale state'
-  row=$(jq -c '.services[] | select(.machine=="PC02" and .name=="forgejo")' "$snap")
-  assert_contains "$row" '"latest":"9.9.9"' 'PC02 forgejo latest'
-  assert_contains "$row" '"reason":"installed version not reported"' 'PC02 forgejo installed reason'
-  assert_equals '1' "$(jq '[.services[] | select(.machine=="PC02" and .name=="docker:forgejo" and .installed=="17.0.0")] | length' "$snap")" \
-    'PC02 container row'
-  assert_equals '1' "$(jq '[.projects[] | select(.machine=="PC02" and .name=="shipped" and .current_release=="v2.0.0")] | length' "$snap")" \
-    'PC02 project row'
+  assert_equals '2.3.26.0' "$(jq -r '.runtimes[] | select(.machine=="PC02" and .name=="wsl") | .installed' "$snap")" \
+    'the batch decodes NUL-interleaved wsl output'
+  assert_equals 'did not report a version' "$(jq -r '.runtimes[] | select(.machine=="PC02" and .name=="nvidia-driver") | .reason' "$snap")" \
+    'a silent remote probe is not called missing'
+  assert_equals '1' "$(jq '[.services[] | select(.machine=="PC02" and .name=="docker:forgejo" and .installed=="codeberg.org/forgejo/forgejo:9.0.0")] | length' "$snap")" \
+    'the batch reports remote containers'
+  assert_equals '1' "$(jq '[.projects[] | select(.machine=="PC02" and .name=="shipped")] | length' "$snap")" \
+    'the batch reports remote projects'
+
   row=$(jq -c '.dependencies[] | select(.machine=="PC02" and .project=="shipped")' "$snap")
   assert_contains "$row" '"outdated":1' 'PC02 outdated count'
-  assert_contains "$row" '"total":2' 'PC02 total count'
+  assert_contains "$row" '"total":1' 'PC02 total count'
   assert_contains "$row" '"major":1' 'PC02 major count'
   assert_contains "$row" '"security":1' 'PC02 security count'
-  assert_equals '2' "$(jq '[.dependency_findings[] | select(.machine=="PC02" and .project=="shipped")] | length' "$snap")" \
+
+  row=$(jq -c '.dependencies[] | select(.machine=="PC02" and .project=="pyvenv")' "$snap")
+  assert_contains "$row" '"outdated":1' 'PC02 python outdated count'
+  assert_contains "$row" '"major":0' 'PC02 python major count'
+  assert_contains "$row" '"security":1' 'pip-audit runs against the remote venv'
+
+  row=$(jq -c '.dependencies[] | select(.machine=="PC02" and .project=="pybound")' "$snap")
+  assert_contains "$row" '"reason":"Python virtualenv not found; pip outdated/audit not run"' \
+    'an unaudited PC02 python project names its reason'
+
+  assert_equals '3' "$(jq '[.dependency_findings[] | select(.machine=="PC02")] | length' "$snap")" \
     'PC02 named findings'
-  pass "the PC02 batch feeds runtimes, services, projects, and dependency audits"
+  assert_equals '1' "$(jq '[.dependency_findings[] | select(.machine=="PC02" and .project=="pyvenv" and .kind=="security")] | length' "$snap")" \
+    'PC02 python security finding'
+  pass "the PC02 batch executes the remote probes and dependency audits"
 }
 
 test_pc02_failures_are_named() {
   local home="$TMP_ROOT/pc02fail/home" fb="$TMP_ROOT/pc02fail/bin" snap
   setup_world "$home" "$fb"
+  cat > "$fb/ssh" <<'EOF'
+#!/usr/bin/env bash
+exit 255
+EOF
+  chmod +x "$fb/ssh"
   FIXTURE_SKIP_REMOTE=0 FIXTURE_PC02_HOST=pc02 run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
     || { fail "collector run failed on an unreachable PC02"; return 1; }
   snap=$(snapshot "$home")
@@ -329,11 +439,6 @@ EOF
   assert_equals '0' "$(jq '[.unavailable[] | select(.machine=="PC02")] | length' "$snap")" \
     'an explicitly empty FM_VERSIONS_PC02_HOST skips PC02'
 
-  cat > "$fb/ssh" <<'EOF'
-#!/usr/bin/env bash
-printf 'R\tnode\t9.0.0\t-\n'
-EOF
-  chmod +x "$fb/ssh"
   FIXTURE_SKIP_REMOTE=0 FIXTURE_PC02_HOST=pc02 run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
     || { fail "collector run failed with a PC02 host override"; return 1; }
   snap=$(snapshot "$home")
@@ -440,9 +545,11 @@ test_disarm_removes_the_snapshot_record() {
 
 fm_test_run test_fixture_snapshot_shape test_reader_summary_and_sections \
   test_unknown_section_is_a_usage_error test_absent_snapshot_is_stated \
-  test_stale_snapshot_is_labelled test_daily_gate_skips_a_current_snapshot \
+  test_stale_snapshot_is_labelled test_reader_freshness_follows_the_interval_seams \
+  test_daily_gate_skips_a_current_snapshot \
   test_malformed_config_falls_back test_missing_tool_is_a_reason_not_a_version \
-  test_pc02_rows_carry_versions_and_dependency_audits test_pc02_failures_are_named \
+  test_forgejo_api_row_uses_the_shared_latest_resolver \
+  test_pc02_batch_runs_against_the_remote_root test_pc02_failures_are_named \
   test_pc02_host_precedence_and_skip test_pc02_host_is_never_guessed \
   test_config_projects_dir_and_interval_gate \
   test_start_is_single_flight_and_reclaims_a_dead_owner \
