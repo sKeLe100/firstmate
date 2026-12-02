@@ -32,12 +32,12 @@ age() { # <path>...
 # captain-facing events, so a later task's own event is omitted from that
 # section by its output budget even though the task's informational line still
 # advances its contiguous presentation cursor.
-saturate_outcome_backstop() { # <home>
-  local home=$1 i=1 filler id
+saturate_outcome_backstop() { # <home> [<label>]
+  local home=$1 label=${2:-} i=1 filler id
   filler=$(printf '%244s' '' | tr ' ' 'x')
   while [ "$i" -le 20 ]; do
     id=$(printf 'aaa%02d' "$i")
-    printf 'done: filler %s %s\n' "$i" "$filler" > "$home/state/$id.status"
+    printf 'done: filler %s %s%s\n' "$i" "$label" "$filler" > "$home/state/$id.status"
     age "$home/state/$id.status"
     i=$((i + 1))
   done
@@ -1538,6 +1538,75 @@ test_presented_signal_line_suppresses_inactive_outcome_wake() {
   pass "an already-presented signal line suppresses the duplicate inactive-outcome wake"
 }
 
+# The outcome backstop output is bounded, so a task's own terminal event can be
+# omitted from it while the task's signal annotation still prints that line.
+# The annotation print is the presentation, so a later scan must not mint a
+# second inactive-outcome wake for a done PR main has already seen.
+test_saturated_backstop_presented_signal_line_suppresses_inactive_outcome_wake() {
+  local err seq generation
+  make_world saturated-backstop-presented
+  write_child "$MAIN" child 'done: PR https://example.test/owner/repo/pull/1 checks green'
+  saturate_outcome_backstop "$MAIN"
+  printf '%s\t1\tsignal\tchild.status\tsignal:%s/state/child.status\n' \
+    "$(date +%s)" "$MAIN" >> "$MAIN/state/.wake-queue"
+  printf '1\n' > "$MAIN/state/.wake-queue.seq"
+  err="$WORLD/drain.err"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" > "$WORLD/drain.out" 2> "$err"
+  grep -F 'wake annotation:' "$WORLD/drain.out" | grep -F 'child.status: done: PR' >/dev/null \
+    || { cat "$WORLD/drain.out"; fail "fixture: the signal annotation did not print the terminal line"; }
+  ! grep -F 'child done: PR' "$WORLD/drain.out" >/dev/null \
+    || fail "fixture: the outcome backstop printed the child's terminal line: $(cat "$WORLD/drain.out")"
+  grep -F 'more omitted (byte cap)' "$WORLD/drain.out" >/dev/null \
+    || fail "fixture: the outcome backstop was not saturated: $(cat "$WORLD/drain.out")"
+  seq=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through \([0-9][0-9]*\) --recovery-generation .*/\1/p' "$err")
+  generation=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--recovery-generation \([A-Za-z0-9._-][A-Za-z0-9._-]*\)$/\1/p' "$err")
+  [ -n "$seq" ] && [ -n "$generation" ] \
+    || { cat "$err"; fail "signal presentation did not require durable acknowledgement"; }
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    --ack-through "$seq" --recovery-generation "$generation" \
+    || fail "signal acknowledgement failed"
+  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 0 ] \
+    || fail "a terminal line the saturated backstop omitted but the annotation printed was queued again as an inactive outcome"
+  [ "$(outcome_count "$MAIN" presented)" = 1 ] \
+    || fail "an annotation-printed terminal line omitted by the backstop did not retire its receipt"
+  pass "a terminal line printed only by the annotation still suppresses the duplicate inactive-outcome wake"
+}
+
+# A signal row drained after the contiguous presentation cursor already passed
+# the terminal line prints nothing: the annotation carries only lines past the
+# cursor. Such a drain has presented nothing and must not be recorded as having
+# presented the still-unprinted outcome.
+test_drained_signal_behind_cursor_does_not_suppress_inactive_outcome() {
+  make_world drained-signal-past-cursor
+  write_child "$MAIN" child "$(printf 'note: summary of work\ndone: PR https://example.test/owner/repo/pull/1 checks green')"
+  saturate_outcome_backstop "$MAIN"
+  printf '%s\t1\tcheck\tother\tcheck: unrelated\n' "$(date +%s)" >> "$MAIN/state/.wake-queue"
+  printf '1\n' > "$MAIN/state/.wake-queue.seq"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain.out" 2> "$WORLD/drain.err"
+  ! grep -F 'child done:' "$WORLD/drain.out" >/dev/null \
+    || fail "fixture: the first drain printed the child's terminal line: $(cat "$WORLD/drain.out")"
+  saturate_outcome_backstop "$MAIN" again
+  printf '%s\t2\tsignal\tchild.status\tsignal:%s/state/child.status\n' \
+    "$(date +%s)" "$MAIN" >> "$MAIN/state/.wake-queue"
+  printf '2\n' > "$MAIN/state/.wake-queue.seq"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain2.out" 2> "$WORLD/drain2.err"
+  ! grep -F 'child done:' "$WORLD/drain2.out" >/dev/null \
+    || fail "fixture: the drain printed the child's terminal line: $(cat "$WORLD/drain2.out")"
+  grep -F 'more omitted (byte cap)' "$WORLD/drain2.out" >/dev/null \
+    || fail "fixture: the outcome backstop was not saturated: $(cat "$WORLD/drain2.out")"
+  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 1 ] \
+    || fail "a drained signal row behind the cursor re-presented the inactive outcome"
+  [ "$(outcome_count "$MAIN" presented)" = 0 ] \
+    || fail "a drain that printed no terminal line retired the receipt as presented"
+  [ "$(outcome_count "$MAIN" pending)" = 1 ] \
+    || fail "a drain that printed no terminal line left no receipt for the captain"
+  pass "a drained signal row that printed no terminal line does not suppress the inactive-outcome wake"
+}
+
 # A rewritten status file is a new presentation identity. The cursor the drain
 # committed for the old file must not suppress the same terminal verb written by
 # a new incarnation, so the inactive-outcome wake still fires.
@@ -1647,6 +1716,8 @@ test_main_direct_terminal_presentation_receipt
 test_queued_signal_presentation_suppresses_inactive_outcome_wake
 test_rewritten_status_file_resets_presented_line
 test_presented_signal_line_suppresses_inactive_outcome_wake
+test_saturated_backstop_presented_signal_line_suppresses_inactive_outcome_wake
+test_drained_signal_behind_cursor_does_not_suppress_inactive_outcome
 test_cursor_advance_alone_does_not_suppress_inactive_outcome
 test_cursor_passed_queued_signal_does_not_suppress_inactive_outcome
 test_non_terminal_last_line_does_not_absorb_terminal_outcome

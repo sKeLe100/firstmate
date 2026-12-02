@@ -885,13 +885,27 @@ record_open_decisions_presented() {  # <rows>
 }
 
 print_status_sections() {
-  local snapshot=${1:-} fully_presented=${2:-} acknowledged prepared
+  local snapshot=${1:-} fully_presented=${2:-} acknowledged prepared backstop_acks='' task endpoint offset receipt _ident
   if [ -z "$snapshot" ]; then snapshot=$(status_presentation_snapshot "$STATE") || return 1; fi
   if [ -z "$snapshot" ]; then
     record_open_decisions_presented ''
     return 0
   fi
   acknowledged=$(status_acknowledge_presented_snapshot "$STATE" "$snapshot" "$fully_presented") || return 1
+  if [ "$ACTOR" = main ] && [ -n "$fully_presented" ]; then
+    while IFS=$(printf '\t') read -r task endpoint _ident; do
+      [ -n "$task" ] || continue
+      case "
+$fully_presented
+" in *$'\n'"$task"$'\n'*) ;; *) continue ;; esac
+      offset=$(status_presentation_cursor_offset "$STATE/$task.status") || continue
+      receipt=$(status_outcome_backstop_cursor_offset "$STATE/$task.status") || continue
+      [ "$endpoint" -gt "$receipt" ] && [ "$offset" -le "$receipt" ] || continue
+      backstop_acks="$backstop_acks$task"$'\t'"$endpoint"$'\n'
+    done <<EOF
+$snapshot
+EOF
+  fi
   prepared=$(mktemp "$STATE/.status-presentation.prepared.XXXXXX") || return 1
   if ! {
     print_unread_status_section "$snapshot" \
@@ -911,6 +925,7 @@ print_status_sections() {
     return 1
   fi
   record_open_decisions_presented "$OPEN_DECISIONS_PRESENTED_ROWS"
+  STATUS_OUTCOME_BACKSTOP_ACKNOWLEDGED="$STATUS_OUTCOME_BACKSTOP_ACKNOWLEDGED$backstop_acks"
   if ! status_commit_presentation_snapshot "$STATE" "$acknowledged"; then
     rm -f -- "$prepared"
     return 1
