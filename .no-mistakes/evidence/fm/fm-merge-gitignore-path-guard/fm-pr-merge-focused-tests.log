@@ -1,0 +1,7 @@
+1..5
+ok - fm-pr-merge applies the head's .gitignore to every GitHub file page and fails closed
+ok - fm-pr-merge checks gitignored paths before the branch update and again on the updated head
+ok - fm-pr-merge fetches an absent head from origin and refuses one it cannot read
+ok - fm-pr-merge applies the gitignored-path guard to GitLab diffs
+ok - fm-pr-merge applies the gitignored-path guard to every Forgejo file page
+FOCUSED_COMPLETE

@@ -1,0 +1,80 @@
+=== GitHub PR adding data/leak.md under a head .gitignore of data/* ===
+$ fm-pr-merge.sh task-x1 https://github.com/example/repo/pull/9 
+--- stdout
+armed: state/task-x1.check.sh
+--- stderr
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the guarded operation WILL still run.
+●  repair a missing or failed watcher cycle with the Pi tool fm_watch_arm_pi, or restart Pi with -e /tmp/fm-live-driver/farm/.pi/extensions/fm-primary-turnend-guard.ts -e /tmp/fm-live-driver/farm/.pi/extensions/fm-primary-pi-watch.ts if the extensions are not loaded.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+verified: https://github.com/example/repo/pull/9 is open and mergeable, with every unwaived required check reported and every unwaived check green at head 18dada3abdd580a38a9a713d264678627b6487f1
+error: merge refused: tracked paths match the .gitignore rules of head 18dada3abdd580a38a9a713d264678627b6487f1:
+  - data/leak.md (.gitignore:1: data/*)
+exit=1
+--- forge calls recorded (gh.log):
+    pr view https://github.com/example/repo/pull/9 --json headRefOid -q .headRefOid
+    pr view https://github.com/example/repo/pull/9 --json state,isDraft,mergeable,mergeStateStatus,headRefOid,baseRefName,statusCheckRollup
+    api repos/example/repo/branches/main
+    api --paginate repos/example/repo/rules/branches/main
+    api --paginate repos/example/repo/pulls/9/files?per_page=100
+
+=== GitHub PR removing ignored data/old.md and adding re-included data/keep.md ===
+$ fm-pr-merge.sh task-x1 https://github.com/example/repo/pull/9 
+--- stdout
+armed: state/task-x1.check.sh
+verified: https://github.com/example/repo/pull/9 is merged (state=MERGED, merged=true, isInMergeQueue=false)
+--- stderr
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the guarded operation WILL still run.
+●  repair a missing or failed watcher cycle with the Pi tool fm_watch_arm_pi, or restart Pi with -e /tmp/fm-live-driver/farm/.pi/extensions/fm-primary-turnend-guard.ts -e /tmp/fm-live-driver/farm/.pi/extensions/fm-primary-pi-watch.ts if the extensions are not loaded.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+verified: https://github.com/example/repo/pull/9 is open and mergeable, with every unwaived required check reported and every unwaived check green at head 66f9d2df0bda8a5917e9f764d7bbc814a5e3e8f3
+exit=0
+--- forge calls recorded (gh.log):
+    pr view https://github.com/example/repo/pull/9 --json headRefOid -q .headRefOid
+    pr view https://github.com/example/repo/pull/9 --json state,isDraft,mergeable,mergeStateStatus,headRefOid,baseRefName,statusCheckRollup
+    api repos/example/repo/branches/main
+    api --paginate repos/example/repo/rules/branches/main
+    api --paginate repos/example/repo/pulls/9/files?per_page=100
+    pr merge 9 --repo example/repo --match-head-commit 66f9d2df0bda8a5917e9f764d7bbc814a5e3e8f3 --squash
+    api graphql -f query=query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$number){state merged isInMergeQueue baseRefName}}} -F owner=example -F repo=repo -F number=9 --jq .data.repository.pullRequest | "state=" + (.state // ""), "merged=" + (.merged | tostring), "queued=" + (.isInMergeQueue | tostring), "base=" + (.baseRefName // "")
+
+=== GitLab MR adding data/leak.md ===
+--- stderr
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the guarded operation WILL still run.
+●  repair a missing or failed watcher cycle with the Pi tool fm_watch_arm_pi, or restart Pi with -e /tmp/fm-live-driver/farm/.pi/extensions/fm-primary-turnend-guard.ts -e /tmp/fm-live-driver/farm/.pi/extensions/fm-primary-pi-watch.ts if the extensions are not loaded.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+verified: https://gitlab.example/group/subgroup/project/-/merge_requests/7 is open and mergeable, with a successful pipeline at head 649cd3c000ed86c24eae45a88ced33ce8e07acb8
+error: merge refused: tracked paths match the .gitignore rules of head 649cd3c000ed86c24eae45a88ced33ce8e07acb8:
+  - data/leak.md (.gitignore:1: data/*)
+exit=1
+--- glab.log:
+    GITLAB_HOST=gitlab.example mr view 7 -R https://gitlab.example/group/subgroup/project -F json
+    GITLAB_HOST=gitlab.example api --paginate projects/group%2Fsubgroup%2Fproject/merge_requests/7/diffs?per_page=100
+=== Forgejo PR adding data/leak.md on file page 2 ===
+--- stderr
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the guarded operation WILL still run.
+●  repair a missing or failed watcher cycle with the Pi tool fm_watch_arm_pi, or restart Pi with -e /tmp/fm-live-driver/farm/.pi/extensions/fm-primary-turnend-guard.ts -e /tmp/fm-live-driver/farm/.pi/extensions/fm-primary-pi-watch.ts if the extensions are not loaded.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+verified: https://forgejo.example/fixture/fixture-repo/pulls/9 is open and mergeable, with a successful combined status at head 963b3f565fc6f21ba85712e47ed6d3709706872d
+error: merge refused: tracked paths match the .gitignore rules of head 963b3f565fc6f21ba85712e47ed6d3709706872d:
+  - data/leak.md (.gitignore:1: data/*)
+exit=1
+--- tea-file-calls:
+3
+--- tea-merge-called present: no
+EVIDENCE_COMPLETE

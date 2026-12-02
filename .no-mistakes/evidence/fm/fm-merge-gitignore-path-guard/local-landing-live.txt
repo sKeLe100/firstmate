@@ -1,0 +1,115 @@
+================ scenario_refuse_ignored_path ================
+case=refuse-ignored  project=/var/tmp/nm-daemon-tmp/fm-live.hLTZL3/refuse-ignored/project
+base(main)=c2e63618fd750b334f8067aa93408de3de6b2494  head(branch)=146d99f516670771f34b225dd230ded954ef6e0c
+git add -f data/leak.md
+--- run: fm-merge-local.sh local-task
+error: merge refused: tracked paths match the .gitignore rules of head ea6a825cb0a088fdedcc1ec0baad22f0d2b56edc:
+  - data/leak.md (.gitignore:1: data/)
+exit=1
+main_now=c2e63618fd750b334f8067aa93408de3de6b2494
+main_moved=no
+checkout_dirty=[]
+landed_approved_txt=no
+
+================ scenario_clean_lands ================
+case=clean-lands  project=/var/tmp/nm-daemon-tmp/fm-live.hLTZL3/clean-lands/project
+base(main)=7c7cc37966ff54c315e65507cede9e46857a8f18  head(branch)=3034c7eedbd5c478b697274f283021e17c29b180
+branch touches only src/clean.txt (not ignored)
+--- run: fm-merge-local.sh local-task
+merged fm/local-task into local main (7c7cc37966ff54c315e65507cede9e46857a8f18 -> e9ee5cc) in /var/tmp/nm-daemon-tmp/fm-live.hLTZL3/clean-lands/project
+exit=0
+main_now=e9ee5cc6adb7f8799dec4ebd5904cbc92674255d
+main_moved=yes
+checkout_dirty=[]
+landed_approved_txt=yes
+content_src_clean=[ok]
+
+================ scenario_removal_allowed ================
+case=removal  project=/var/tmp/nm-daemon-tmp/fm-live.hLTZL3/removal/project
+base(main)=eebb3dec5bb2a0ccfac9e0daf34996c96c8d93e7  head(branch)=233f7ce02bd5f98f3151b1e8dd0a879ae96f48ee
+branch deletes already-tracked data/old.md
+--- run: fm-merge-local.sh local-task
+merged fm/local-task into local main (eebb3dec5bb2a0ccfac9e0daf34996c96c8d93e7 -> f3dc221) in /var/tmp/nm-daemon-tmp/fm-live.hLTZL3/removal/project
+exit=0
+main_now=f3dc22189065f12d6d850945b841512311f62657
+main_moved=yes
+checkout_dirty=[]
+landed_approved_txt=yes
+data/old.md_removed=yes
+
+================ scenario_negation_allowed ================
+case=negation  project=/var/tmp/nm-daemon-tmp/fm-live.hLTZL3/negation/project
+base(main)=e3da449210cc7760ebda39fb75599d3b2fad8079  head(branch)=816ded184fcdfeb375cfc8470a9c1897d3fe3fea
+branch commits .gitignore with data/* then !data/keep.md, and adds data/keep.md
+--- run: fm-merge-local.sh local-task
+merged fm/local-task into local main (e3da449210cc7760ebda39fb75599d3b2fad8079 -> bb69f71) in /var/tmp/nm-daemon-tmp/fm-live.hLTZL3/negation/project
+exit=0
+main_now=bb69f711968c0553f96c1b4ad770a6ead686dd35
+main_moved=yes
+checkout_dirty=[]
+landed_approved_txt=yes
+content_data_keep=[keep]
+
+================ scenario_no_root_gitignore_boundary ================
+case=no-root-gitignore  project=/var/tmp/nm-daemon-tmp/fm-live.hLTZL3/no-root-gitignore/project
+base(main)=929159554255abf49b79bd701b7b0ac52a2b9fb6  head(branch)=c962e409543cc582a225158177e2ce7a5b15ff29
+branch deletes the root .gitignore and adds data/leak.md in the same head
+(documented boundary: only the head root .gitignore decides, so this lands)
+--- run: fm-merge-local.sh local-task
+merged fm/local-task into local main (929159554255abf49b79bd701b7b0ac52a2b9fb6 -> 11af4e8) in /var/tmp/nm-daemon-tmp/fm-live.hLTZL3/no-root-gitignore/project
+exit=0
+main_now=11af4e865295bd8dbbdcba518c7a33f7bf5716a7
+main_moved=yes
+checkout_dirty=[]
+landed_approved_txt=yes
+
+================ scenario_gitlink_ignored ================
+case=gitlink-ignored  project=/var/tmp/nm-daemon-tmp/fm-live.hLTZL3/gitlink-ignored/project
+base(main)=8569b5f35af9294dc020a4833669d287631e2942  head(branch)=8750607c68741bffde1f28f7483c5fda331b3133
+head force-adds a submodule (gitlink) at vendor, root .gitignore has vendor/
+head_tree_vendor_mode=160000
+--- run: fm-merge-local.sh local-task
+error: merge refused: tracked paths match the .gitignore rules of head 71ca01c33beaf16d705c3677a283c6de6e09596c:
+  - vendor (.gitignore:1: vendor/)
+exit=1
+main_now=8569b5f35af9294dc020a4833669d287631e2942
+main_moved=no
+checkout_dirty=[]
+landed_approved_txt=no
+
+================ scenario_unreadable_reads ================
+case=unreadable-difffilterd  project=/var/tmp/nm-daemon-tmp/fm-live.hLTZL3/unreadable-difffilterd/project
+base(main)=efda840c71043de24d5f1411a10588bc1adb0a03  head(branch)=73f999adbd36698361e20310f9262e12a417d1bb
+injected fault: git --diff-filter=d fails; all other git calls are the real git
+injected failure: git -C /var/tmp/nm-daemon-tmp/fm-live.hLTZL3/unreadable-difffilterd/project diff --name-only --no-renames --ignore-submodules=none --diff-filter=d -z efda840c71043de24d5f1411a10588bc1adb0a03 73f999adbd36698361e20310f9262e12a417d1bb
+error: merge refused: could not read the complete list of changed paths for head 73f999adbd36698361e20310f9262e12a417d1bb
+exit=1
+main_now=efda840c71043de24d5f1411a10588bc1adb0a03
+main_moved=no
+checkout_dirty=[]
+landed_approved_txt=no
+
+case=unreadable-catfileblob  project=/var/tmp/nm-daemon-tmp/fm-live.hLTZL3/unreadable-catfileblob/project
+base(main)=50a65f61f293e4f3c2f677109c0175734c2849f6  head(branch)=5fc4410ea3921cc20bb04b22506cd187ace5c41d
+injected fault: git cat-file blob fails; all other git calls are the real git
+injected failure: git -C /var/tmp/nm-daemon-tmp/fm-live.hLTZL3/unreadable-catfileblob/project cat-file blob 5fc4410ea3921cc20bb04b22506cd187ace5c41d:.gitignore
+error: merge refused: could not read the .gitignore rules of head 5fc4410ea3921cc20bb04b22506cd187ace5c41d in /var/tmp/nm-daemon-tmp/fm-live.hLTZL3/unreadable-catfileblob/project
+exit=1
+main_now=50a65f61f293e4f3c2f677109c0175734c2849f6
+main_moved=no
+checkout_dirty=[]
+landed_approved_txt=no
+
+case=unreadable-lstreer  project=/var/tmp/nm-daemon-tmp/fm-live.hLTZL3/unreadable-lstreer/project
+base(main)=d4134756ac30005e769e83282e30e870e9bf03b4  head(branch)=0df98e2bd5e9edbfd13058a85076f6dce49fca29
+injected fault: git ls-tree -r fails; all other git calls are the real git
+injected failure: git -C /var/tmp/nm-daemon-tmp/fm-live.hLTZL3/unreadable-lstreer/project ls-tree -r -z --full-tree 0df98e2bd5e9edbfd13058a85076f6dce49fca29
+error: merge refused: could not read the tree of head 0df98e2bd5e9edbfd13058a85076f6dce49fca29 in /var/tmp/nm-daemon-tmp/fm-live.hLTZL3/unreadable-lstreer/project
+exit=1
+main_now=d4134756ac30005e769e83282e30e870e9bf03b4
+main_moved=no
+checkout_dirty=[]
+landed_approved_txt=no
+
+
+TMP_ROOT=/var/tmp/nm-daemon-tmp/fm-live.hLTZL3
