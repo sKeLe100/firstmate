@@ -32,8 +32,10 @@
 #          sticky per worktree: the first exec selects a host and records it, so
 #          later status/respond/sync calls for the same worktree keep talking to
 #          the same daemon even when slot counts change. --host forces a host
-#          for that invocation. When no host has a free slot, a run is queued on
-#          the primary host (the daemon's own queue) instead of being refused.
+#          for that invocation, and a forced run is recorded like a selected
+#          one, so later calls without --host reach it too. When no host has a
+#          free slot, a run is queued on the primary host (the daemon's own
+#          queue) instead of being refused.
 #          For a remote host, a command that starts or continues a run pushes
 #          the current commit into that host's project mirror, refreshes the
 #          mirror from origin, and runs in a per-branch worktree; every other
@@ -55,11 +57,11 @@
 #   overflow_nm_home=/home/sean_/fm-validation/nm-home
 #   overflow_max=4
 #   overflow_mirror_root=/mnt/e/fm-validation/clones
-#   overflow_unavailable_flag=/home/sean_/.fm-pc02-personal-use
 #
-# overflow_unavailable_flag is an optional absolute path on the overflow host;
-# while that file exists the host is treated as full, so the captain's PC02
-# personal-use switch also stops validation routing, not only test offload.
+# The captain's PC02 personal-use switch stops validation routing too, not only
+# test offload: bin/fm-pc02-personal-use.sh owns that switch, and its status for
+# the overflow host is asked fresh here, so the host counts as full while the
+# switch is on.
 #
 # <phase>_max is the daemon's max_concurrent_runs for that host. A missing or
 # unreadable slot reading is treated as no free slot (fail closed) so a blip
@@ -119,11 +121,10 @@ HOST_SSH=()
 HOST_HOMES=()
 HOST_MAX=()
 HOST_MIRROR=()
-HOST_FLAG=()
 
-add_host() {  # <name> <ssh> <home> <max> <mirror> [unavailable-flag]
-  local name ssh home max mirror flag
-  name=$(trim "$1"); ssh=$(trim "$2"); home=$(trim "$3"); max=$(trim "$4"); mirror=$(trim "$5"); flag=$(trim "${6:-}")
+add_host() {  # <name> <ssh> <home> <max> <mirror>
+  local name ssh home max mirror
+  name=$(trim "$1"); ssh=$(trim "$2"); home=$(trim "$3"); max=$(trim "$4"); mirror=$(trim "$5")
   [ -n "$name" ] || die_usage "host name is empty"
   [ -n "$home" ] || die_usage "host $name has no nm_home"
   case "$max" in ''|*[!0-9]*) die_usage "host $name max must be a positive integer: $max" ;; esac
@@ -134,12 +135,11 @@ add_host() {  # <name> <ssh> <home> <max> <mirror> [unavailable-flag]
   HOST_HOMES+=("$home")
   HOST_MAX+=("$max")
   HOST_MIRROR+=("$mirror")
-  HOST_FLAG+=("$flag")
 }
 
 load_config() {
   local name=pc01 ssh="" home="${NM_HOME:-$HOME/.no-mistakes}" max=4 mirror=""
-  local oname="" ossh="" ohome="" omax="" omirror="" oflag=""
+  local oname="" ossh="" ohome="" omax="" omirror=""
   local line key value
   if [ -f "$CONFIG_FILE" ]; then
     while IFS= read -r line || [ -n "$line" ]; do
@@ -161,14 +161,13 @@ load_config() {
         overflow_nm_home) ohome=$value ;;
         overflow_max) omax=$value ;;
         overflow_mirror_root) omirror=$value ;;
-        overflow_unavailable_flag) oflag=$value ;;
         *) die_usage "unknown key in $CONFIG_FILE: $key" ;;
       esac
     done < "$CONFIG_FILE"
   fi
   add_host "$name" "$ssh" "$home" "$max" "$mirror"
   if [ -n "$oname" ]; then
-    add_host "$oname" "$ossh" "${ohome:-}" "${omax:-4}" "$omirror" "$oflag"
+    add_host "$oname" "$ossh" "${ohome:-}" "${omax:-4}" "$omirror"
   fi
 }
 
@@ -215,16 +214,17 @@ host_healthy() {  # <index>
   fi
 }
 
-# 0 when the host is manually unavailable for validation (for example the
-# captain's PC02 personal-use switch is on).
+# 0 when the overflow host is manually unavailable for validation because the
+# captain's PC02 personal-use switch is on. bin/fm-pc02-personal-use.sh owns
+# that switch, so this asks it for the overflow host's status instead of
+# restating the flag rule.
 host_unavailable() {  # <index>
-  local flag=${HOST_FLAG[$1]:-} ssh=${HOST_SSH[$1]:-}
-  [ -n "$flag" ] || return 1
-  if [ -z "$ssh" ]; then
-    [ -f "$flag" ]
-  else
-    ssh -o BatchMode=yes -o ConnectTimeout=5 "$ssh" "test -f $(printf '%q' "$flag")" 2>/dev/null
-  fi
+  local i=$1 ssh=${HOST_SSH[$1]:-} owner="$SCRIPT_DIR/fm-pc02-personal-use.sh" switch
+  [ "$i" -gt 0 ] || return 1
+  [ -n "$ssh" ] || return 1
+  [ -x "$owner" ] || return 1
+  switch=$(FM_PC02_OFFLOAD_HOST="$ssh" timeout 10 "$owner" status 2>/dev/null) || return 1
+  [ "$switch" = on ]
 }
 
 # Free slot count, or empty when health or the reading is unavailable.
@@ -459,13 +459,13 @@ cmd_exec() {
   fi
   i=$(host_index_by_name "$host") || die_usage "unknown host: $host (run reset if the host was removed)"
   if ! host_is_remote "$i"; then
-    if [ -z "$forced" ] && [ "$run" = 1 ]; then write_sticky "$wt" "$host" || true; fi
+    if [ "$run" = 1 ]; then write_sticky "$wt" "$host" || true; fi
     NM_HOME="${HOST_HOMES[$i]}" no-mistakes "$@"
     return
   fi
   if [ "$run" = 1 ]; then
-    prepare_remote "$i" "$wt" || { [ -z "$forced" ] && warn "not recording $host after a failed preparation; retry with --host or run reset"; return 3; }
-    if [ -z "$forced" ]; then write_sticky "$wt" "$host" || true; fi
+    prepare_remote "$i" "$wt" || { warn "not recording $host after a failed preparation; rerun the command to retry"; return 3; }
+    write_sticky "$wt" "$host" || true
   else
     set_remote_paths "$i" "$wt" || return 3
     if ! remote_worktree_exists; then
