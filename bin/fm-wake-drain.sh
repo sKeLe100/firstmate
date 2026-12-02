@@ -885,7 +885,7 @@ record_open_decisions_presented() {  # <rows>
 }
 
 print_status_sections() {
-  local snapshot=${1:-} fully_presented=${2:-} acknowledged prepared backstop_acks='' task endpoint offset receipt ident
+  local snapshot=${1:-} fully_presented=${2:-} acknowledged prepared backstop_acks='' task endpoint offset receipt ident task_last
   if [ -z "$snapshot" ]; then snapshot=$(status_presentation_snapshot "$STATE") || return 1; fi
   if [ -z "$snapshot" ]; then
     record_open_decisions_presented ''
@@ -909,6 +909,16 @@ $fully_presented
       offset=$(status_presentation_cursor_offset "$STATE/$task.status") || continue
       receipt=$(status_outcome_backstop_cursor_offset "$STATE/$task.status") || continue
       status_snapshot_latest_event "$STATE/$task.status" "$endpoint" "$ident" || continue
+      # The annotation prints every unread line, but the receipt may only advance
+      # to a line that is the task's last recognized status event. Otherwise
+      # routine prose appended after a terminal outcome (a line that is not an
+      # event, so last_status_line skips it) would move the receipt past the
+      # unprinted outcome and bin/fm-inactive-reconcile.sh would wrongly absorb
+      # the outcome as already presented. Requiring the latest physical line to
+      # equal last_status_line makes the recorded endpoint the exact line that
+      # reconciler proofs against.
+      task_last=$(last_status_line "$STATE/$task.status") || continue
+      [ "$FM_STATUS_SNAPSHOT_EVENT_LINE" = "$task_last" ] || continue
       [ "$FM_STATUS_SNAPSHOT_EVENT_START" -ge "$offset" ] || continue
       [ "$FM_STATUS_SNAPSHOT_EVENT_ENDPOINT" -gt "$receipt" ] || continue
       backstop_acks="$backstop_acks$task"$'\t'"$FM_STATUS_SNAPSHOT_EVENT_ENDPOINT"$'\n'
