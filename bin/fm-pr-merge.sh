@@ -57,11 +57,12 @@
 # On every forge, a merge is also refused when a path the pull or merge request
 # adds or modifies matches the root .gitignore committed in the verified head (that
 # head's own rules, not the base branch's newer ones). The head is read in the
-# task's project= checkout, fetched from its origin when absent. A missing
-# project= or git checkout, an unreadable head, or a failed or truncated
-# changed-file read refuses; deletions are allowed, and only a head with no
-# root .gitignore skips the file read. On GitHub the check runs before any
-# --update-branch write and again on the updated head. bin/fm-pr-lib.sh
+# task's project= checkout, or in a temporary repository fetched from that
+# checkout's origin when the head is absent, so the project checkout is never
+# written. A missing project= or git checkout, an unreadable head, or a failed
+# or truncated changed-file read refuses; deletions are allowed, and only a
+# head with no root .gitignore skips the file read. On GitHub the check runs
+# before any --update-branch write and again on the updated head. bin/fm-pr-lib.sh
 # fm_pr_ignored_paths owns the matching.
 # The verified head is then passed to gh as
 # --match-head-commit, so a push that lands between that read and the merge
@@ -1631,13 +1632,29 @@ fm_pr_changed_paths() {
 }
 
 # The gitignored-path preflight for the verified head, run before any forge write.
+# An absent head is fetched into a throwaway repository from the project
+# checkout's own origin, never into that checkout or a task worktree.
 fm_pr_gitignore_preflight() {
-  local ref="refs/pull/$PR_NUMBER/head"
+  local ref="refs/pull/$PR_NUMBER/head" project=$PROJECT_DIR status=0 fetch_dir= origin=
   [ "$PROVIDER" != gitlab ] || ref="refs/merge-requests/$PR_NUMBER/head"
-  if [ -n "$PROJECT_DIR" ] && ! git -C "$PROJECT_DIR" ls-tree "$FM_PR_MERGE_HEAD" >/dev/null 2>&1; then
-    git -C "$PROJECT_DIR" fetch --quiet --no-tags origin "$ref" >/dev/null 2>&1 || true
+  if [ -n "$project" ] && ! git -C "$project" ls-tree "$FM_PR_MERGE_HEAD" >/dev/null 2>&1; then
+    origin=$(git -C "$project" remote get-url origin 2>/dev/null || true)
+    case "$origin" in
+      ''|/*|*:*) ;;
+      *) origin="$project/$origin" ;;
+    esac
+    if [ -n "$origin" ]; then
+      fetch_dir=$(mktemp -d "${TMPDIR:-/tmp}/fm-pr-head.XXXXXX") || fetch_dir=
+    fi
+    if [ -n "$fetch_dir" ] \
+      && git init -q --template= "$fetch_dir" >/dev/null 2>&1 \
+      && git -C "$fetch_dir" fetch --quiet --no-tags "$origin" "$ref" >/dev/null 2>&1; then
+      project=$fetch_dir
+    fi
   fi
-  fm_pr_ignored_paths "$PROJECT_DIR" "$FM_PR_MERGE_HEAD" fm_pr_changed_paths
+  fm_pr_ignored_paths "$project" "$FM_PR_MERGE_HEAD" fm_pr_changed_paths || status=$?
+  [ -z "$fetch_dir" ] || rm -rf "$fetch_dir"
+  return "$status"
 }
 
 FM_PR_MERGE_AUTHORITY=

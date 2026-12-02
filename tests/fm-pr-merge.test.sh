@@ -5939,6 +5939,8 @@ test_gitignore_absent_head_is_fetched_or_refused() {
   assert_no_grep 'pr merge' "$case_dir/gh.log" "gitignore-absent-head: merged an unreadable head"
   git -C "$case_dir/project" remote set-url origin "$origin"
   expect_gitignore_run "$case_dir" "$url" 1 'data/leak.md'
+  ! git -C "$case_dir/project" cat-file -e "$head" 2>/dev/null \
+    || fail 'gitignore-absent-head: the preflight fetched into the project checkout'
   pass "fm-pr-merge fetches an absent head from origin and refuses one it cannot read"
 }
 
