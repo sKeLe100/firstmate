@@ -1,0 +1,41 @@
+$ bin/fm-versions-collect.sh status
+generated=2026-12-02T20:53:15Z behind_tools=5 projects=3 unavailable=0
+
+$ bin/fm-versions-snapshot.sh --summary
+Versions: 5 behind (security unmeasured) | 2 projects with unreleased merges | deps: 5 major, 6 security | 0 unreadable | 4s ago, fresh
+
+$ bin/fm-versions-snapshot.sh --section tools
+Tools and CLIs
+MACHINE  NAME          INSTALLED  LATEST   BEHIND   SECURITY  STATE  REASON
+PC01     fm-nope-tool  -          -        unknown  unknown   -      not installed (not on PATH)
+PC01     gh            2.104.0    2.106.0  minor    unknown   -      -
+
+$ bin/fm-versions-snapshot.sh --section runtimes
+Runtimes and system
+MACHINE  NAME     INSTALLED  LATEST   BEHIND   STATE  REASON
+PC01     docker   29.1.3     29.10.1  minor    -      -
+PC01     git      2.53.0     -        unknown  -      no update source configured
+PC01     jq       1.8.2      1.8.2    current  -      -
+PC01     node     26.14.0    26.14.0  current  -      -
+PC01     npm      11.6.1     12.2.3   major    -      -
+PC01     pip3     25.1.1     -        unknown  -      no update source configured
+PC01     python3  3.14.4     -        unknown  -      no update source configured
+PC01     wsl      2.7.11.0   3.0.5    major    -      -
+
+$ bin/fm-versions-snapshot.sh --section services
+Hosted services
+MACHINE  NAME                     INSTALLED                                 LATEST  BEHIND   STATE     REASON                                              URL
+PC01     docker:flaresolverr      ghcr.io/flaresolverr/flaresolverr:latest  -       unknown  running   container image tag (registry digest not compared)  -
+PC01     docker:groundwork-api-1  groundwork-api:local                      -       unknown  running   container image tag (registry digest not compared)  -
+PC01     docker:groundwork-web-1  groundwork-web:local                      -       unknown  running   container image tag (registry digest not compared)  -
+PC01     docker:gwtest-api-1      ghcr.io/duartesantos8/opengym-api:latest  -       unknown  running   container image tag (registry digest not compared)  -
+PC01     docker:gwtest-web-1      ghcr.io/duartesantos8/opengym-web:latest  -       unknown  running   container image tag (registry digest not compared)  -
+PC01     docker:holyarrs          holyarrs/holyarrs:latest                  -       unknown  running   container image tag (registry digest not compared)  -
+PC01     docker:pocket-id         ghcr.io/pocket-id/pocket-id:v2            -       unknown  running   container image tag (registry digest not compared)  -
+PC01     docker:prowlarr          lscr.io/linuxserver/prowlarr:latest       -       unknown  running   container image tag (registry digest not compared)  -
+PC01     docker:ts-holyarrs-pub   tailscale/tailscale:latest                -       unknown  running   container image tag (registry digest not compared)  -
+PC01     docker:ts-id-pub         tailscale/tailscale:latest                -       unknown  running   container image tag (registry digest not compared)  -
+PC01     forgejo                  16.0.0                                    17.0.2  major    active    -                                                   http://127.0.0.1:44263
+PC01     forgejo-runner           -                                         -       unknown  inactive  not installed (not on PATH)                         -
+PC01     pocket-id                -                                         -       unknown  -         not installed (not on PATH)                         http://127.0.0.1:1411
+PC01     tailscale                -                                         -       unknown  unknown   not installed (not on PATH)                         https://login.tailscale.com

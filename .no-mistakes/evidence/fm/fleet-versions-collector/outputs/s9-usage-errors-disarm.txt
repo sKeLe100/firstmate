@@ -1,0 +1,27 @@
+$ bin/fm-versions-collect.sh run --jsno
+fm-versions-collect: unknown run option: --jsno
+fm-versions-collect.sh - daily background collector for the fleet versions view.
+
+exit=2
+snapshot untouched: yes
+
+$ bin/fm-versions-snapshot.sh --section nope
+fm-versions-snapshot: unknown section: nope
+exit=2
+
+$ bin/fm-versions-collect.sh arm extra
+fm-versions-collect: unknown arm option: extra
+fm-versions-collect.sh - daily background collector for the fleet versions view.
+exit=2
+
+$ bin/fm-versions-collect.sh disarm
+disarmed: state/versions.check.sh
+removed: state/versions-snapshot.json
+exit=0
+shim present: no
+trust present: no
+snapshot present: no
+
+$ bin/fm-versions-snapshot.sh --summary after disarm
+Versions: no snapshot yet (run bin/fm-versions-collect.sh arm)
+exit=1

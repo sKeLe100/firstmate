@@ -1,0 +1,21 @@
+$ bin/fm-versions-collect.sh arm
+armed: state/versions.check.sh
+exit=0
+
+$ ls -l state/versions.check.sh state/versions.check-trust
+-rw------- 1 sean_ sean_  84 Dec  2 15:52 /var/tmp/nm-daemon-tmp/fm-versions-live.X2jykl/home/state/versions.check-trust
+-rwx------ 1 sean_ sean_ 283 Dec  2 15:52 /var/tmp/nm-daemon-tmp/fm-versions-live.X2jykl/home/state/versions.check.sh
+
+# run the generated daily shim the way the watcher would (quiet, detached)
+shim exit=0
+sweep wall clock: 22s
+snapshot present: yes
+lock dir present: no
+
+$ bin/fm-versions-collect.sh status
+generated=2026-12-02T20:52:26Z behind_tools=5 projects=3 unavailable=0
+exit=0
+
+# a second shim run inside the interval must not collect again
+shim exit=0
+generated_epoch first=1796244767 second=1796244767 (unchanged: yes)

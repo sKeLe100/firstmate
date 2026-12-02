@@ -1,0 +1,27 @@
+# snapshot generated_epoch=1796245242 (now=1796245251)
+
+$ --summary (real time)
+Versions: 5 behind (security unmeasured) | 2 projects with unreleased merges | deps: 5 major, 6 security | 1 unreadable | 9s ago, fresh
+
+$ --summary with FM_VERSIONS_NOW two hours later, default 86400 interval
+Versions: 5 behind (security unmeasured) | 2 projects with unreleased merges | deps: 5 major, 6 security | 1 unreadable | 2h ago, fresh
+
+$ --summary with FM_VERSIONS_NOW two hours later and FM_VERSIONS_INTERVAL=3600
+Versions: 5 behind (security unmeasured) | 2 projects with unreleased merges | deps: 5 major, 6 security | 1 unreadable | 2h ago, stale
+
+$ --summary with a config interval_seconds=3600, two hours later
+Versions: 5 behind (security unmeasured) | 2 projects with unreleased merges | deps: 5 major, 6 security | 1 unreadable | 2h ago, stale
+
+# start while the snapshot is inside the interval: silent, no new collection
+start output='' exit=0
+generated_epoch unchanged: yes
+
+# start --force skips the interval gate and collects
+start --force printed pid='95836' exit=0
+generated_epoch changed: yes
+lock dir present: no
+
+# --force must not break single-flight: a live owner still blocks it
+start --force output='' exit=0
+generated_epoch unchanged: yes
+lock still owned by this shell: 95657

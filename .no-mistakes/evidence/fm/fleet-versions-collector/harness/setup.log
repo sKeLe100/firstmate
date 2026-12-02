@@ -1,0 +1,4 @@
+npm install: node_modules + lock generated
+python venv: requests 2.19.0 installed
+pip-audit: installed in the tools env
+/var/tmp/nm-daemon-tmp/fm-versions-live.X2jykl

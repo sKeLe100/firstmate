@@ -1,0 +1,47 @@
+# remote PC02 read: the real collector over a fake ssh that executes the delivered remote script locally
+collector exit=0 wall=17s
+
+$ jq: PC02 runtime rows
+docker	installed=28.0.0	latest=29.10.1	behind=major	reason=
+git	installed=2.53.0	latest=	behind=unknown	reason=no update source configured
+node	installed=26.14.0	latest=26.14.0	behind=current	reason=
+npm	installed=11.0.0	latest=12.2.3	behind=major	reason=
+nvidia-driver	installed=	latest=	behind=unknown	reason=not installed
+pip3	installed=25.1.1	latest=	behind=unknown	reason=no update source configured
+python3	installed=3.14.4	latest=	behind=unknown	reason=no update source configured
+ubuntu	installed=26.04	latest=	behind=unknown	reason=no update source configured
+windows	installed=10.0.26300.9974	latest=	behind=unknown	reason=no update source configured
+wsl	installed=2.7.11.0	latest=3.0.5	behind=major	reason=
+
+$ jq: PC02 service rows
+docker:forgejo	installed=codeberg.org/forgejo/forgejo:14.0.0	latest=	behind=unknown	state=running	reason=container image tag (registry digest not compared)
+forgejo	installed=14.0.0	latest=17.0.2	behind=major	state=active	reason=
+forgejo-runner	installed=12.0.0	latest=12.13.3	behind=minor	state=active	reason=
+
+$ jq: PC02 project rows
+shipped	release=v2.0.0	unreleased=1	last_worked=2026-01-11T00:00:00Z	worker=Remote Worker
+
+$ jq: PC02 dependency rows and findings
+shipped	node	outdated=1	total=1	major=1	security=1	reason=
+finding: shipped	node	left-pad	major	
+finding: shipped	node	left-pad	security	high
+
+$ bin/fm-versions-snapshot.sh --section services (PC02 rows)
+MACHINE  NAME                     INSTALLED                                 LATEST   BEHIND   STATE     REASON                                              URL
+PC02     docker:forgejo           codeberg.org/forgejo/forgejo:14.0.0       -        unknown  running   container image tag (registry digest not compared)  -
+PC02     forgejo                  14.0.0                                    17.0.2   major    active    -                                                   -
+PC02     forgejo-runner           12.0.0                                    12.13.3  minor    active    -                                                   -
+
+$ bin/fm-versions-snapshot.sh --section projects (PC02 rows)
+MACHINE  PROJECT  RELEASE  UNRELEASED  LAST WORKED           WORKER         LAST MERGED PR
+PC02     shipped  v2.0.0   1           2026-01-11T00:00:00Z  Remote Worker  -
+
+# an unreachable PC02 must be named, never zeroed
+collector exit=0
+unavailable: PC02/pc02: PC02 read failed (status 255)
+PC02 rows after a failed read: 0
+
+# an unsafe PC02 host name must be refused before ssh runs
+collector exit=0
+unavailable: PC02/pc02: unsafe PC02 host name: -oProxyCommand=rm
+PC02 rows with an unsafe host: 0

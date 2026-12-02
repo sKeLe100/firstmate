@@ -1,0 +1,196 @@
+{
+  "schema": "fm-versions-snapshot.v1",
+  "generated": "2026-12-02T20:55:45Z",
+  "generated_epoch": 1796244947,
+  "tools": [],
+  "runtimes": [
+    {
+      "machine": "PC01",
+      "kind": "runtime",
+      "name": "docker",
+      "installed": "29.1.3",
+      "latest": "99.0.0",
+      "behind": "major",
+      "security": "unknown",
+      "source": "github:moby/moby",
+      "url": "",
+      "state": "-",
+      "reason": "",
+      "read_utc": "2026-12-02T20:55:45Z"
+    },
+    {
+      "machine": "PC01",
+      "kind": "runtime",
+      "name": "git",
+      "installed": "2.53.0",
+      "latest": "",
+      "behind": "unknown",
+      "security": "unknown",
+      "source": "",
+      "url": "",
+      "state": "-",
+      "reason": "no update source configured",
+      "read_utc": "2026-12-02T20:55:45Z"
+    },
+    {
+      "machine": "PC01",
+      "kind": "runtime",
+      "name": "node",
+      "installed": "26.14.0",
+      "latest": "99.0.0",
+      "behind": "major",
+      "security": "unknown",
+      "source": "nodejs.org/dist/index.json",
+      "url": "",
+      "state": "-",
+      "reason": "",
+      "read_utc": "2026-12-02T20:55:45Z"
+    },
+    {
+      "machine": "PC01",
+      "kind": "runtime",
+      "name": "npm",
+      "installed": "11.6.1",
+      "latest": "99.0.0",
+      "behind": "major",
+      "security": "unknown",
+      "source": "npm:npm",
+      "url": "",
+      "state": "-",
+      "reason": "",
+      "read_utc": "2026-12-02T20:55:45Z"
+    },
+    {
+      "machine": "PC01",
+      "kind": "runtime",
+      "name": "pip3",
+      "installed": "25.1.1",
+      "latest": "",
+      "behind": "unknown",
+      "security": "unknown",
+      "source": "",
+      "url": "",
+      "state": "-",
+      "reason": "no update source configured",
+      "read_utc": "2026-12-02T20:55:45Z"
+    },
+    {
+      "machine": "PC01",
+      "kind": "runtime",
+      "name": "python3",
+      "installed": "3.14.4",
+      "latest": "",
+      "behind": "unknown",
+      "security": "unknown",
+      "source": "",
+      "url": "",
+      "state": "-",
+      "reason": "no update source configured",
+      "read_utc": "2026-12-02T20:55:45Z"
+    },
+    {
+      "machine": "PC01",
+      "kind": "runtime",
+      "name": "wsl",
+      "installed": "2.7.11.0",
+      "latest": "99.0.0",
+      "behind": "major",
+      "security": "unknown",
+      "source": "github:microsoft/WSL",
+      "url": "",
+      "state": "-",
+      "reason": "",
+      "read_utc": "2026-12-02T20:55:45Z"
+    }
+  ],
+  "services": [
+    {
+      "machine": "PC01",
+      "kind": "service",
+      "name": "forgejo",
+      "installed": "99.0.0",
+      "latest": "99.0.0",
+      "behind": "current",
+      "security": "unknown",
+      "source": "codeberg:forgejo/forgejo",
+      "url": "http://127.0.0.1:44263",
+      "state": "active",
+      "reason": "",
+      "read_utc": "2026-12-02T20:55:45Z"
+    },
+    {
+      "machine": "PC01",
+      "kind": "service",
+      "name": "forgejo-runner",
+      "installed": "",
+      "latest": "",
+      "behind": "unknown",
+      "security": "unknown",
+      "source": "",
+      "url": "",
+      "state": "inactive",
+      "reason": "not installed (not on PATH)",
+      "read_utc": "2026-12-02T20:55:45Z"
+    },
+    {
+      "machine": "PC01",
+      "kind": "service",
+      "name": "tailscale",
+      "installed": "",
+      "latest": "",
+      "behind": "unknown",
+      "security": "unknown",
+      "source": "",
+      "url": "https://login.tailscale.com",
+      "state": "unknown",
+      "reason": "not installed (not on PATH)",
+      "read_utc": "2026-12-02T20:55:45Z"
+    }
+  ],
+  "projects": [
+    {
+      "machine": "PC01",
+      "name": "proj",
+      "current_release": "",
+      "release_date": "",
+      "merged_unreleased": 0,
+      "last_change": "",
+      "last_change_author": "",
+      "last_merged_pr": "",
+      "last_merged_pr_author": "",
+      "last_merged_pr_url": "",
+      "last_worked": "",
+      "last_worked_author": "",
+      "reason": "project is not cloned locally",
+      "read_utc": "2026-12-02T20:55:45Z"
+    }
+  ],
+  "dependencies": [],
+  "dependency_findings": [],
+  "unavailable": [
+    {
+      "machine": "PC01",
+      "source": "watched-tools",
+      "reason": "watched tool registry entries could not be read: /var/tmp/nm-daemon-tmp/fm-versions-live.X2jykl/home-fail/config/watched-tools.json",
+      "read_utc": "2026-12-02T20:55:45Z"
+    },
+    {
+      "machine": "PC01",
+      "source": "docker",
+      "reason": "docker ps failed (status 1); running containers not read",
+      "read_utc": "2026-12-02T20:55:45Z"
+    },
+    {
+      "machine": "PC01",
+      "source": "runtimes",
+      "reason": "configured runtimes entries could not be read: /var/tmp/nm-daemon-tmp/fm-versions-live.X2jykl/home-fail/config/versions-snapshot.json",
+      "read_utc": "2026-12-02T20:55:45Z"
+    },
+    {
+      "machine": "PC01",
+      "source": "dependencies",
+      "reason": "project clone root is absent: /var/tmp/nm-daemon-tmp/fm-versions-live.X2jykl/home-fail/missing-projects",
+      "read_utc": "2026-12-02T20:55:45Z"
+    }
+  ]
+}

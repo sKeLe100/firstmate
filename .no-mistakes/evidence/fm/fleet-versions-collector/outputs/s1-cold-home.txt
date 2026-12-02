@@ -1,0 +1,7 @@
+$ bin/fm-versions-snapshot.sh --summary
+Versions: no snapshot yet (run bin/fm-versions-collect.sh arm)
+exit=1
+
+$ bin/fm-versions-snapshot.sh
+fm-versions-snapshot: no snapshot yet
+exit=1

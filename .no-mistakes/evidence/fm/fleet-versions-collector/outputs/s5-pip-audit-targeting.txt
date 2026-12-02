@@ -1,0 +1,8 @@
+# what the project venv itself reports (the audit target the collector must use)
+["idna","pip","requests","urllib3"]
+
+# what the separate pip-audit tool env would report if the collector audited its own environment
+["pip"]
+
+# the collector snapshot security count for pyproj (must match the project venv, not the tool env)
+security=4

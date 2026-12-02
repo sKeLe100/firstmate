@@ -1,0 +1,3 @@
+$ bin/fm-versions-collect.sh run --json > snapshot.json
+exit=0 wall=22s
+stderr bytes: 0

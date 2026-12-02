@@ -1,0 +1,34 @@
+# degrade every source: malformed watched tools + config entry, stopped Docker daemon, missing project clone root
+exit=0 wall=2s
+
+$ bin/fm-versions-collect.sh status (the degraded home)
+generated=2026-12-02T20:55:45Z behind_tools=4 projects=1 unavailable=4
+
+$ jq: unreadable sources, if any
+PC01	watched-tools	watched tool registry entries could not be read: /var/tmp/nm-daemon-tmp/fm-versions-live.X2jykl/home-fail/config/watched-tools.json
+PC01	docker	docker ps failed (status 1); running containers not read
+PC01	runtimes	configured runtimes entries could not be read: /var/tmp/nm-daemon-tmp/fm-versions-live.X2jykl/home-fail/config/versions-snapshot.json
+PC01	dependencies	project clone root is absent: /var/tmp/nm-daemon-tmp/fm-versions-live.X2jykl/home-fail/missing-projects
+
+$ jq: tool rows (the malformed watched-tool entry must produce none)
+
+$ jq: docker service rows (a failed docker ps must produce none)
+0
+
+$ bin/fm-versions-snapshot.sh --section unavailable
+Unreadable sources
+MACHINE  SOURCE         REASON
+PC01     watched-tools  watched tool registry entries could not be read: /var/tmp/nm-daemon-tmp/fm-versions-live.X2jykl/home-fail/config/watched-tools.json
+PC01     docker         docker ps failed (status 1); running containers not read
+PC01     runtimes       configured runtimes entries could not be read: /var/tmp/nm-daemon-tmp/fm-versions-live.X2jykl/home-fail/config/versions-snapshot.json
+PC01     dependencies   project clone root is absent: /var/tmp/nm-daemon-tmp/fm-versions-live.X2jykl/home-fail/missing-projects
+
+$ bin/fm-versions-snapshot.sh --section tools
+Tools and CLIs
+MACHINE  NAME  INSTALLED  LATEST  BEHIND  SECURITY  STATE  REASON
+
+# a malformed config file must not stop the sweep
+collector exit=0
+$ jq: config reason + built-in rows still collected
+unavailable: config: config is not a valid JSON object: /var/tmp/nm-daemon-tmp/fm-versions-live.X2jykl/home-fail/config/broken.json
+runtime still probed: node installed=26.14.0 latest=99.0.0 behind=major
