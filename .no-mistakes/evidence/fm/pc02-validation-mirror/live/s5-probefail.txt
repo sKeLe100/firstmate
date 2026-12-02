@@ -1,0 +1,1 @@
+fm-nm-host.sh: could not read the worktree state on pc02; refusing to rebuild an active worktree

@@ -1,0 +1,76 @@
+== disposable lab: /var/tmp/nm-daemon-tmp/fm-nm-live.cqGATM
+== product: {run-worktree}/bin/fm-nm-host.sh
+== transport: local ssh executor at /var/tmp/nm-daemon-tmp/fm-nm-live.cqGATM/bin/ssh; no-mistakes recorder at /var/tmp/nm-daemon-tmp/fm-nm-live.cqGATM/bin/no-mistakes
+
+== scenario 1: primary full, overflow free -> status and select free a slot
+--- fm-nm-host.sh status
+    pc01 health=ok active=4 max=4 free=0
+    pc02 health=ok active=0 max=4 free=4
+PASS: status reports pc01 full (4/4, free=0)
+PASS: status reports pc02 with 4 free slots
+--- fm-nm-host.sh select -> pc02
+PASS: select routes new work to pc02
+PASS: select refuses when both hosts are full
+
+== scenario 2: overflow exec mirrors the project and runs there
+--- exec -- axi run (primary full) exit=0
+PASS: overflow exec exits 0
+    mirror=/var/tmp/nm-daemon-tmp/fm-nm-live.cqGATM/mirror-root/origin-57b908b2ec3d
+    worktree=/var/tmp/nm-daemon-tmp/fm-nm-live.cqGATM/nm/worktrees/origin-57b908b2ec3d/main-88d050b19080
+PASS: a mirror clone was created under overflow_mirror_root
+PASS: a per-branch worktree was created beside the overflow daemon home
+PASS: the mirror keeps the project's own origin
+PASS: the worktree is at the pushed project commit
+PASS: the worktree carries the project content
+PASS: the run command executed inside the prepared worktree with the overflow NM_HOME
+PASS: the routed host is recorded as pc02 for this worktree
+
+== scenario 3: repeated axi run on an active branch reattaches, no rebuild
+--- exec -- axi run --wait 9m (active run) exit=0
+PASS: reattach exits 0
+PASS: the active worktree's in-flight marker survived
+PASS: the active worktree HEAD was not reset
+
+== scenario 4: another project's same-branch run does not reattach this project
+--- exec -- axi run (this project idle, another project active on main) exit=0
+PASS: scoped run exits 0
+PASS: this project's worktree was rebuilt at the newly pushed commit
+PASS: the stale in-flight marker was cleared by the rebuild
+
+== scenario 5: an unreadable worktree probe refuses and preserves the live run
+--- exec -- axi run (presence probe unreadable) exit=3
+    fm-nm-host.sh: could not read the worktree state on pc02; refusing to rebuild an active worktree
+PASS: unreadable probe exits 3
+PASS: the refusal names the unreadable worktree state
+PASS: the live worktree's marker survived the refusal
+PASS: the live worktree HEAD survived the refusal
+
+== scenario 6: the PC02 personal-use switch blocks overflow placement
+--- status with PC02 personal use on
+    pc01 health=ok active=4 max=4 free=0
+    pc02 health=ok active=2 max=4 free=2 unavailable=yes
+PASS: status marks pc02 unavailable
+PASS: status carries unavailable=yes
+PASS: select refuses pc02 while personal use is on
+--- exec -- axi run with pc02 unavailable exit=0
+    fm-nm-host.sh: all validation hosts are full; queueing on pc01
+PASS: exec queues rather than failing
+PASS: exec says it is queueing on the primary
+PASS: the queued run was forwarded to the primary daemon
+PASS: after the switch clears, select chooses pc02 again
+
+== scenario 7: the sticky host survives a slot change until reset
+PASS: a fresh run starts on the primary while it has free slots
+PASS: post-run commands keep the recorded primary even after it fills
+PASS: after reset the run re-selects and overflows to pc02
+
+== scenario 8: every host full -> the run queues on the primary
+--- exec -- axi run (both hosts full) exit=0
+    fm-nm-host.sh: all validation hosts are full; queueing on pc01
+PASS: all-full run is not refused
+PASS: exec reports queueing on the primary
+PASS: the all-full run went to the primary daemon queue
+
+== result: 0 failed check(s)
+== nm invocation log
+    cwd=/var/tmp/nm-daemon-tmp/fm-nm-live.cqGATM/project NM_HOME=/var/tmp/nm-daemon-tmp/fm-nm-live.cqGATM/nm/primary ARGS=axi run
