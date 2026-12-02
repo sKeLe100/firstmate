@@ -1458,8 +1458,9 @@ overflow_mirror_root=/mnt/e/fm-validation/clones
 
 The primary is always this host; a non-empty `primary_ssh` is refused, and a remote host belongs in the overflow block.
 The captain's PC02 personal-use switch also stops validation routing, matching the test-offload policy: [`bin/fm-pc02-personal-use.sh`](../bin/fm-pc02-personal-use.sh) owns that switch, and routing asks it for the overflow host's status, passing `overflow_ssh` as `FM_PC02_OFFLOAD_HOST`, so the overflow host counts as full while the switch is on.
+A switch read that fails, times out, or answers anything other than `off` also counts as full during selection, so a probe fault never opens the overflow host's slots.
 
-`<phase>_max` is that host's no-mistakes `max_concurrent_runs`; run selection never reads it from the daemon, so a host whose configured count disagrees with its daemon can be overfilled.
+`primary_max` and `overflow_max` are that host's no-mistakes `max_concurrent_runs`; run selection never reads it from the daemon, so a host whose configured count disagrees with its daemon can be overfilled.
 [`bin/fm-nm-host.sh`](../bin/fm-nm-host.sh) owns the routing:
 `status` prints `health`, active non-terminal runs, `max` and free slots per host;
 `select` prints the first healthy host with a free slot, primary first, and exits non-zero when every host is full;

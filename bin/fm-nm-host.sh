@@ -403,9 +403,16 @@ prepare_remote() {  # <index> <worktree>
     warn "failed to push $REMOTE_BRANCH to $REMOTE_SSH:$mirror: $out"
     return 3
   fi
+  # git refuses to add a worktree over an existing directory, and a re-cloned
+  # mirror (the mirror lives on the external drive, the worktrees beside the
+  # daemon home) does not know the old one, so `worktree remove` cannot clear
+  # it. Drop that leftover directory too: a run always starts from the pushed
+  # commit, so nothing in it is kept anyway, and leaving it would wedge every
+  # later run on the branch at exit 3.
   remote_cmd="mkdir -p $(printf '%q' "$(dirname "$REMOTE_WT")") && cd $(printf '%q' "$mirror") &&
     git fetch -q origin &&
     { git worktree remove --force $(printf '%q' "$REMOTE_WT") >/dev/null 2>&1; git worktree prune; } &&
+    { [ ! -e $(printf '%q' "$REMOTE_WT") ] || rm -rf -- $(printf '%q' "$REMOTE_WT"); } &&
     git worktree add --force -B $(printf '%q' "$REMOTE_BRANCH") $(printf '%q' "$REMOTE_WT") $(printf '%q' "refs/fmvalidation/$REMOTE_BRANCH")"
   if ! out=$(ssh -o BatchMode=yes -o ConnectTimeout=8 "$REMOTE_SSH" "$remote_cmd" 2>&1); then
     warn "failed to prepare worktree $REMOTE_SSH:$REMOTE_WT: $out"

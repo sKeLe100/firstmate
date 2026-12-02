@@ -428,6 +428,37 @@ remote_nonrun_without_worktree_is_refused() {
   pass "a remote non-run command without a prepared worktree is refused"
 }
 
+# A re-cloned mirror (the mirror clone lives on the external drive while the
+# worktrees live beside the daemon home) cannot remove the previous worktree,
+# and git refuses to add one over an existing directory. Preparation must clear
+# that leftover instead of failing every later run on the branch with exit 3.
+remote_preparation_recovers_after_mirror_reclone() {
+  local cfg="$TMP_ROOT/r9" fakebin sshbin repo wt head
+  setup_remote_world "$cfg"
+  write_remote_config "$cfg" running
+  fakebin=$(install_fake_nm "$cfg")
+  sshbin=$(install_fake_ssh "$cfg/ssh")
+  repo="$cfg/repo"
+  ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec --host pc02 -- axi run ) >/dev/null 2>&1 || fail "first remote run failed"
+  wt="$cfg/worktrees/origin/main"
+  [ -d "$wt" ] || fail "remote worktree was not created"
+  rm -rf "$cfg/mirror-root/origin"
+  printf 'second\n' >> "$repo/file.txt"
+  git -C "$repo" add file.txt
+  git -C "$repo" -c user.email=t@t -c user.name=t commit -qm second
+  head=$(git -C "$repo" rev-parse HEAD)
+  ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec --host pc02 -- axi run ) >/dev/null 2>&1 \
+    || fail "preparation failed after the mirror was re-cloned"
+  [ "$(git -C "$wt" rev-parse HEAD)" = "$head" ] \
+    || fail "the worktree was not reset to the pushed commit"
+  [ "$(cat "$wt/file.txt")" = "base
+second" ] \
+    || fail "the worktree does not carry the pushed content"
+  pass "preparation recovers after the mirror clone is re-created"
+}
+
 sync_fast_forwards_from_origin() {
   local cfg="$TMP_ROOT/r3" fakebin repo sha
   setup_remote_world "$cfg"
@@ -548,5 +579,6 @@ fm_test_run \
   personal_use_reading_fails_closed \
   remote_failure_does_not_pin_host \
   remote_nonrun_without_worktree_is_refused \
+  remote_preparation_recovers_after_mirror_reclone \
   sync_refusals \
   sync_fast_forwards_from_origin
