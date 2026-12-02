@@ -1,0 +1,23 @@
+--- route a run to PC02
+rc=0
+sticky=pc02
+--- advance origin from a second clone
+--- sync
+Updating dacdc9d..d2e3e5e
+Fast-forward
+ file.txt | 1 +
+ 1 file changed, 1 insertion(+)
+rc=0
+HEAD=d2e3e5e21b340ae94962e0ab264d1125aec975d9 origin/main=d2e3e5e21b340ae94962e0ab264d1125aec975d9
+--- refusal: no recorded host
+fm-nm-host.sh: sync needs a routed worktree; run exec first
+rc=1
+--- refusal: recorded local host
+fm-nm-host.sh: pc01 is local; use no-mistakes axi sync
+rc=1
+--- refusal: origin has no branch
+rc=0
+sticky=pc02
+fm-nm-host.sh: origin has no branch feature to sync from
+rc=1
+PASS

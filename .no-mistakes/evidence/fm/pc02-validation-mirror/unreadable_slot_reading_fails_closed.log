@@ -1,0 +1,23 @@
+--- state databases present?
+/tmp/fmnmlab.85YhCB/unreadable1:
+
+/tmp/fmnmlab.85YhCB/unreadable2:
+--- status (both hosts healthy but no readable slot reading)
+pc01 health=ok active=? max=4 free=?
+pc02 health=ok active=? max=4 free=?
+rc=0
+--- select must refuse rather than assume free slots
+fm-nm-host.sh: no validation host has a free slot
+rc=1
+--- exec -- axi run --help queues on the primary instead of routing
+rc=0
+fm-nm-host.sh: all validation hosts are full; queueing on pc01
+NM_HOME=/tmp/fmnmlab.85YhCB/unreadable1 CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/unreadable2 CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/unreadable1 CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/unreadable2 CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/unreadable1 CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/unreadable2 CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/unreadable1 CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/unreadable1 CWD=/tmp/fmnmlab.85YhCB/repo ARGS=axi run --help
+PASS (transcript shows free=? for both hosts and no selection)

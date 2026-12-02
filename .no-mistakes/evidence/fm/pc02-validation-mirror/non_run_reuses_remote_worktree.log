@@ -1,0 +1,17 @@
+--- status after PC01 slots freed
+pc01 health=ok active=0 max=4 free=4
+pc02 health=ok active=0 max=4 free=4
+rc=0
+--- exec -- doctor  (non-run command, no --host)
+  System
+  ✓ git             git version 2.53.0
+  ✓ gh              ok
+  – az              not found (optional, needed for Azure DevOps PR/CI)
+  – origin          not found (optional, needed for Cursor Origin PR/CI)
+  ✓ data directory  /tmp/fmnmlab.85YhCB/pc02home
+  ✓ database        ok
+  ✓ daemon          running
+rc=0
+--- route log
+NM_HOME=/tmp/fmnmlab.85YhCB/pc02home CWD=/tmp/fmnmlab.85YhCB/worktrees/origin/main ARGS=doctor
+PASS

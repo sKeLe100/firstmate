@@ -1,0 +1,23 @@
+--- config without a mirror root
+primary_name=pc01
+primary_nm_home=/tmp/fmnmlab.85YhCB/pc01home
+primary_max=4
+overflow_name=pc02
+overflow_ssh=pc02
+overflow_nm_home=/tmp/fmnmlab.85YhCB/pc02home
+overflow_max=4
+--- exec -- axi run --help (overflow selected, preparation must fail before running)
+rc=3
+fm-nm-host.sh: host pc02 has no mirror root
+fm-nm-host.sh: not recording pc02 after a failed preparation; rerun the command to retry
+sticky=<none>
+--- follow-up exec -- doctor must stay on the primary
+rc=0
+NM_HOME=/tmp/fmnmlab.85YhCB/pc01home CWD=/tmp/fmnmlab.85YhCB/repo ARGS=doctor
+--- unknown --host
+rc=2
+fm-nm-host.sh: unknown host: nope (run reset if the host was removed)
+--- exec returns the forwarded CLI status unchanged (real CLI exits 1)
+rc=1
+unknown command "bogus-subcommand" for "no-mistakes axi"
+PASS

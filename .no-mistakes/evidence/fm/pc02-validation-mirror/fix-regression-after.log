@@ -1,0 +1,24 @@
+1..22
+ok - a terminal handed_off run does not hold a slot
+ok - select prefers the primary host when it has a free slot
+ok - select overflows to the secondary host when the primary is full
+ok - select exits nonzero when every host is full
+ok - select refuses when no host daemon is healthy
+ok - an unreadable slot reading counts as full
+ok - a non-numeric max is a usage error
+ok - exec forwards the command with the selected host's NM_HOME
+ok - exec queues on the primary when every host is full
+ok - the sticky host survives a slot change until reset
+ok - an unsupported primary_ssh and an unknown key are usage errors
+ok - an unknown --host is a usage error
+ok - a forced local run records its host for later commands
+ok - remote exec prepares a worktree for a run and reuses it for status
+ok - a detached HEAD is refused on the remote path
+ok - the PC02 personal-use switch blocks overflow routing until it clears
+ok - an unreadable personal-use reading blocks overflow routing
+ok - a failed remote preparation exits 3 and does not record the host
+ok - a remote non-run command without a prepared worktree is refused
+ok - preparation recovers after the mirror clone is re-created
+ok - sync refuses without a recorded host, on a local host, and without an origin branch
+ok - sync fast-forwards the routed branch from origin
+FM_TEST_COMPLETE

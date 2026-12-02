@@ -1,0 +1,14 @@
+--- select with every host full
+fm-nm-host.sh: no validation host has a free slot
+rc=1
+--- exec -- axi run --help
+rc=0
+fm-nm-host.sh: all validation hosts are full; queueing on pc01
+--- route log
+NM_HOME=/tmp/fmnmlab.85YhCB/pc01home CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/pc02home CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/pc01home CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/pc02home CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/pc01home CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/pc01home CWD=/tmp/fmnmlab.85YhCB/repo ARGS=axi run --help
+PASS

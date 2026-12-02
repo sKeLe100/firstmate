@@ -1,0 +1,238 @@
+LAB=/tmp/fmnmlab.85YhCB
+================ status_reports_live_slots ================
+--- config/validation-hosts
+primary_name=pc01
+primary_nm_home=/tmp/fmnmlab.85YhCB/pc01home
+primary_max=4
+overflow_name=pc02
+overflow_ssh=pc02
+overflow_nm_home=/tmp/fmnmlab.85YhCB/pc02home
+overflow_max=4
+overflow_mirror_root=/tmp/fmnmlab.85YhCB/mirror-root
+--- real no-mistakes view of the primary home (independent oracle)
+  handed_off   main                 a  2026-12-01 21:07
+  ci_monitor_interrupted main                 a  2026-12-01 21:07
+  checks_passed main                 a  2026-12-01 21:07
+  cancelled    main                 a  2026-12-01 21:07
+  failed       main                 a  2026-12-01 21:07
+  completed    main                 a  2026-12-01 21:07
+  awaiting_agent main                 a  2026-12-01 21:07
+  pending      main                 a  2026-12-01 21:07
+  running      main                 a  2026-12-01 21:07
+--- real no-mistakes view of the overflow home (independent oracle)
+  running      main                 a  2026-12-01 21:07
+--- bin/fm-nm-host.sh status
+pc01 health=ok active=3 max=4 free=1
+pc02 health=ok active=1 max=4 free=3
+rc=0
+RESULT status_reports_live_slots: pass
+================ select_and_exec_route_run_to_pc02 ================
+--- status (PC01 holds all 4 slots)
+pc01 health=ok active=4 max=4 free=0
+pc02 health=ok active=0 max=4 free=4
+rc=0
+--- select
+select=pc02
+--- exec -- axi run --help  (starts a run: routes + prepares the PC02 mirror)
+rc=0
+Triggers a pipeline run for the current branch and drives it. Without
+--yes it blocks until the first approval gate, CI-ready point, or final outcome and
+--- route log (which daemon home, which cwd, from the real CLI)
+NM_HOME=/tmp/fmnmlab.85YhCB/pc01home CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/pc02home CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/pc01home CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/pc02home CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/pc01home CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/pc02home CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/pc02home CWD=/tmp/fmnmlab.85YhCB/mirror-root/origin ARGS=init
+NM_HOME=/tmp/fmnmlab.85YhCB/pc02home CWD=/tmp/fmnmlab.85YhCB/worktrees/origin/main ARGS=axi run --help
+--- PC02 mirror clone created under overflow_mirror_root
+/tmp/fmnmlab.85YhCB/mirror-root/origin
+--- gate remote of the mirror (initialised by the real CLI on PC02's home)
+no-mistakes	/tmp/fmnmlab.85YhCB/pc02home/repos/e19dbf3609f9.git (fetch)
+no-mistakes	/tmp/fmnmlab.85YhCB/pc02home/repos/e19dbf3609f9.git (push)
+origin	/tmp/fmnmlab.85YhCB/origin.git (fetch)
+origin	/tmp/fmnmlab.85YhCB/origin.git (push)
+--- per-branch worktree the run executes in
+/tmp/fmnmlab.85YhCB/worktrees/origin/main
+58f69c4 base
+--- sticky record
+sticky=pc02
+PASS
+RESULT select_and_exec_route_run_to_pc02: pass
+================ non_run_reuses_remote_worktree ================
+--- status after PC01 slots freed
+pc01 health=ok active=0 max=4 free=4
+pc02 health=ok active=0 max=4 free=4
+rc=0
+--- exec -- doctor  (non-run command, no --host)
+  System
+  ✓ git             git version 2.53.0
+  ✓ gh              ok
+  – az              not found (optional, needed for Azure DevOps PR/CI)
+  – origin          not found (optional, needed for Cursor Origin PR/CI)
+  ✓ data directory  /tmp/fmnmlab.85YhCB/pc02home
+  ✓ database        ok
+  ✓ daemon          running
+rc=0
+--- route log
+NM_HOME=/tmp/fmnmlab.85YhCB/pc02home CWD=/tmp/fmnmlab.85YhCB/worktrees/origin/main ARGS=doctor
+PASS
+RESULT non_run_reuses_remote_worktree: pass
+================ all_full_queues_on_pc01 ================
+--- select with every host full
+fm-nm-host.sh: no validation host has a free slot
+rc=1
+--- exec -- axi run --help
+rc=0
+fm-nm-host.sh: all validation hosts are full; queueing on pc01
+--- route log
+NM_HOME=/tmp/fmnmlab.85YhCB/pc01home CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/pc02home CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/pc01home CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/pc02home CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/pc01home CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/pc01home CWD=/tmp/fmnmlab.85YhCB/repo ARGS=axi run --help
+PASS
+RESULT all_full_queues_on_pc01: pass
+================ personal_use_switch_blocks_overflow ================
+--- owner script status (the documented single owner)
+on
+rc=0
+--- status while PC02 personal use is on
+pc01 health=ok active=4 max=4 free=0
+pc02 health=ok active=0 max=4 free=4 unavailable=yes
+rc=0
+--- select
+fm-nm-host.sh: no validation host has a free slot
+rc=1
+--- exec -- axi run --help must queue on PC01, not route to PC02
+rc=0
+fm-nm-host.sh: all validation hosts are full; queueing on pc01
+NM_HOME=/tmp/fmnmlab.85YhCB/pc01home CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/pc02home CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/pc01home CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/pc01home CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/pc01home CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/pc01home CWD=/tmp/fmnmlab.85YhCB/repo ARGS=axi run --help
+--- switch off: overflow usable again
+pc02
+rc=0
+--- adversarial: PC02 health and slot reads succeed but the switch read fails
+pc01 health=ok active=4 max=4 free=0
+pc02 health=ok active=0 max=4 free=4 unavailable=yes
+rc=0
+fm-nm-host.sh: no validation host has a free slot
+rc=1
+rc=0
+PASS
+RESULT personal_use_switch_blocks_overflow: pass
+================ forced_host_records_and_reset_reselects ================
+--- exec --host pc02 -- axi run --help (PC01 has free slots; host forced)
+rc=0
+sticky=pc02
+--- exec -- doctor  (no --host: must follow the forced run)
+rc=0
+NM_HOME=/tmp/fmnmlab.85YhCB/pc02home CWD=/tmp/fmnmlab.85YhCB/worktrees/origin/main ARGS=doctor
+--- reset
+cleared
+rc=0
+sticky=<none>
+--- exec -- axi run --help after reset (PC01 free again)
+rc=0
+NM_HOME=/tmp/fmnmlab.85YhCB/pc01home CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/pc01home CWD=/tmp/fmnmlab.85YhCB/repo ARGS=axi run --help
+PASS
+RESULT forced_host_records_and_reset_reselects: pass
+================ remote_failure_is_exit_3_without_pinning ================
+--- config without a mirror root
+primary_name=pc01
+primary_nm_home=/tmp/fmnmlab.85YhCB/pc01home
+primary_max=4
+overflow_name=pc02
+overflow_ssh=pc02
+overflow_nm_home=/tmp/fmnmlab.85YhCB/pc02home
+overflow_max=4
+--- exec -- axi run --help (overflow selected, preparation must fail before running)
+rc=3
+fm-nm-host.sh: host pc02 has no mirror root
+fm-nm-host.sh: not recording pc02 after a failed preparation; rerun the command to retry
+sticky=<none>
+--- follow-up exec -- doctor must stay on the primary
+rc=0
+NM_HOME=/tmp/fmnmlab.85YhCB/pc01home CWD=/tmp/fmnmlab.85YhCB/repo ARGS=doctor
+--- unknown --host
+rc=2
+fm-nm-host.sh: unknown host: nope (run reset if the host was removed)
+--- exec returns the forwarded CLI status unchanged (real CLI exits 1)
+rc=1
+unknown command "bogus-subcommand" for "no-mistakes axi"
+PASS
+RESULT remote_failure_is_exit_3_without_pinning: pass
+================ sync_fast_forwards_and_refuses ================
+--- route a run to PC02
+rc=0
+sticky=pc02
+--- advance origin from a second clone
+--- sync
+Updating dacdc9d..d2e3e5e
+Fast-forward
+ file.txt | 1 +
+ 1 file changed, 1 insertion(+)
+rc=0
+HEAD=d2e3e5e21b340ae94962e0ab264d1125aec975d9 origin/main=d2e3e5e21b340ae94962e0ab264d1125aec975d9
+--- refusal: no recorded host
+fm-nm-host.sh: sync needs a routed worktree; run exec first
+rc=1
+--- refusal: recorded local host
+fm-nm-host.sh: pc01 is local; use no-mistakes axi sync
+rc=1
+--- refusal: origin has no branch
+rc=0
+sticky=pc02
+fm-nm-host.sh: origin has no branch feature to sync from
+rc=1
+PASS
+RESULT sync_fast_forwards_and_refuses: pass
+================ unreadable_slot_reading_fails_closed ================
+--- state databases present?
+/tmp/fmnmlab.85YhCB/unreadable1:
+
+/tmp/fmnmlab.85YhCB/unreadable2:
+--- status (both hosts healthy but no readable slot reading)
+pc01 health=ok active=? max=4 free=?
+pc02 health=ok active=? max=4 free=?
+rc=0
+--- select must refuse rather than assume free slots
+fm-nm-host.sh: no validation host has a free slot
+rc=1
+--- exec -- axi run --help queues on the primary instead of routing
+rc=0
+fm-nm-host.sh: all validation hosts are full; queueing on pc01
+NM_HOME=/tmp/fmnmlab.85YhCB/unreadable1 CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/unreadable2 CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/unreadable1 CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/unreadable2 CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/unreadable1 CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/unreadable2 CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/unreadable1 CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/unreadable1 CWD=/tmp/fmnmlab.85YhCB/repo ARGS=axi run --help
+PASS (transcript shows free=? for both hosts and no selection)
+RESULT unreadable_slot_reading_fails_closed: pass
+================ mirror_reclone_keeps_routing_working ================
+--- route a run to PC02
+rc=0
+8494781 base
+--- lose the mirror clone (external drive re-clone); the worktree stays
+/tmp/fmnmlab.85YhCB/worktrees/origin/main
+--- route the next run on the same branch
+rc=0
+NM_HOME=/tmp/fmnmlab.85YhCB/pc02home CWD=/tmp/fmnmlab.85YhCB/mirror-root/origin ARGS=init
+NM_HOME=/tmp/fmnmlab.85YhCB/pc02home CWD=/tmp/fmnmlab.85YhCB/worktrees/origin/main ARGS=axi run --help
+worktree HEAD=6b3bcba511834b6fa74d98265af6d9b924ae977e pushed=6b3bcba511834b6fa74d98265af6d9b924ae977e
+PASS
+RESULT mirror_reclone_keeps_routing_working: pass
+================ teardown ================
+lab daemons still running: 0
+lab removed: yes
+RESULT: failures=0

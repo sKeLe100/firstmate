@@ -1,0 +1,25 @@
+--- config/validation-hosts
+primary_name=pc01
+primary_nm_home=/tmp/fmnmlab.85YhCB/pc01home
+primary_max=4
+overflow_name=pc02
+overflow_ssh=pc02
+overflow_nm_home=/tmp/fmnmlab.85YhCB/pc02home
+overflow_max=4
+overflow_mirror_root=/tmp/fmnmlab.85YhCB/mirror-root
+--- real no-mistakes view of the primary home (independent oracle)
+  handed_off   main                 a  2026-12-01 21:07
+  ci_monitor_interrupted main                 a  2026-12-01 21:07
+  checks_passed main                 a  2026-12-01 21:07
+  cancelled    main                 a  2026-12-01 21:07
+  failed       main                 a  2026-12-01 21:07
+  completed    main                 a  2026-12-01 21:07
+  awaiting_agent main                 a  2026-12-01 21:07
+  pending      main                 a  2026-12-01 21:07
+  running      main                 a  2026-12-01 21:07
+--- real no-mistakes view of the overflow home (independent oracle)
+  running      main                 a  2026-12-01 21:07
+--- bin/fm-nm-host.sh status
+pc01 health=ok active=3 max=4 free=1
+pc02 health=ok active=1 max=4 free=3
+rc=0

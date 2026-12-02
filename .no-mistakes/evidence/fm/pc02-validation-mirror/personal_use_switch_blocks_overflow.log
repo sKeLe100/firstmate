@@ -1,0 +1,30 @@
+--- owner script status (the documented single owner)
+on
+rc=0
+--- status while PC02 personal use is on
+pc01 health=ok active=4 max=4 free=0
+pc02 health=ok active=0 max=4 free=4 unavailable=yes
+rc=0
+--- select
+fm-nm-host.sh: no validation host has a free slot
+rc=1
+--- exec -- axi run --help must queue on PC01, not route to PC02
+rc=0
+fm-nm-host.sh: all validation hosts are full; queueing on pc01
+NM_HOME=/tmp/fmnmlab.85YhCB/pc01home CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/pc02home CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/pc01home CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/pc01home CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/pc01home CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/pc01home CWD=/tmp/fmnmlab.85YhCB/repo ARGS=axi run --help
+--- switch off: overflow usable again
+pc02
+rc=0
+--- adversarial: PC02 health and slot reads succeed but the switch read fails
+pc01 health=ok active=4 max=4 free=0
+pc02 health=ok active=0 max=4 free=4 unavailable=yes
+rc=0
+fm-nm-host.sh: no validation host has a free slot
+rc=1
+rc=0
+PASS

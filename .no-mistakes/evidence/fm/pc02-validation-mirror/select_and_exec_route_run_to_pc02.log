@@ -1,0 +1,32 @@
+--- status (PC01 holds all 4 slots)
+pc01 health=ok active=4 max=4 free=0
+pc02 health=ok active=0 max=4 free=4
+rc=0
+--- select
+select=pc02
+--- exec -- axi run --help  (starts a run: routes + prepares the PC02 mirror)
+rc=0
+Triggers a pipeline run for the current branch and drives it. Without
+--yes it blocks until the first approval gate, CI-ready point, or final outcome and
+--- route log (which daemon home, which cwd, from the real CLI)
+NM_HOME=/tmp/fmnmlab.85YhCB/pc01home CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/pc02home CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/pc01home CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/pc02home CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/pc01home CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/pc02home CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/pc02home CWD=/tmp/fmnmlab.85YhCB/mirror-root/origin ARGS=init
+NM_HOME=/tmp/fmnmlab.85YhCB/pc02home CWD=/tmp/fmnmlab.85YhCB/worktrees/origin/main ARGS=axi run --help
+--- PC02 mirror clone created under overflow_mirror_root
+/tmp/fmnmlab.85YhCB/mirror-root/origin
+--- gate remote of the mirror (initialised by the real CLI on PC02's home)
+no-mistakes	/tmp/fmnmlab.85YhCB/pc02home/repos/e19dbf3609f9.git (fetch)
+no-mistakes	/tmp/fmnmlab.85YhCB/pc02home/repos/e19dbf3609f9.git (push)
+origin	/tmp/fmnmlab.85YhCB/origin.git (fetch)
+origin	/tmp/fmnmlab.85YhCB/origin.git (push)
+--- per-branch worktree the run executes in
+/tmp/fmnmlab.85YhCB/worktrees/origin/main
+58f69c4 base
+--- sticky record
+sticky=pc02
+PASS

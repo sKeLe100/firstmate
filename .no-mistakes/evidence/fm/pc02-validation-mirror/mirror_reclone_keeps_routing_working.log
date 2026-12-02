@@ -1,0 +1,11 @@
+--- route a run to PC02
+rc=0
+8494781 base
+--- lose the mirror clone (external drive re-clone); the worktree stays
+/tmp/fmnmlab.85YhCB/worktrees/origin/main
+--- route the next run on the same branch
+rc=0
+NM_HOME=/tmp/fmnmlab.85YhCB/pc02home CWD=/tmp/fmnmlab.85YhCB/mirror-root/origin ARGS=init
+NM_HOME=/tmp/fmnmlab.85YhCB/pc02home CWD=/tmp/fmnmlab.85YhCB/worktrees/origin/main ARGS=axi run --help
+worktree HEAD=6b3bcba511834b6fa74d98265af6d9b924ae977e pushed=6b3bcba511834b6fa74d98265af6d9b924ae977e
+PASS

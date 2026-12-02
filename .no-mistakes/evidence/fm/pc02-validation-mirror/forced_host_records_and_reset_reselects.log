@@ -1,0 +1,15 @@
+--- exec --host pc02 -- axi run --help (PC01 has free slots; host forced)
+rc=0
+sticky=pc02
+--- exec -- doctor  (no --host: must follow the forced run)
+rc=0
+NM_HOME=/tmp/fmnmlab.85YhCB/pc02home CWD=/tmp/fmnmlab.85YhCB/worktrees/origin/main ARGS=doctor
+--- reset
+cleared
+rc=0
+sticky=<none>
+--- exec -- axi run --help after reset (PC01 free again)
+rc=0
+NM_HOME=/tmp/fmnmlab.85YhCB/pc01home CWD=/tmp/fmnmlab.85YhCB/repo ARGS=daemon status
+NM_HOME=/tmp/fmnmlab.85YhCB/pc01home CWD=/tmp/fmnmlab.85YhCB/repo ARGS=axi run --help
+PASS
