@@ -1,0 +1,13 @@
+=== S2b: the base commit does NOT give up (same stalled digest, 160s observation window) ===
+# bin/ from base 316121861b9f6b2eb6ee38403952e24f7ce7418b, same TERM-ignoring stalled digest
+# (digest stub: `trap "" TERM; exec sleep 900`) in a disposable primary fixture.
+$ timeout -k 5 160 env ... "$DRV/base/bin/fm-sessionstart-run.sh" --source startup > base.out 2>&1
+base rc=124 elapsed=160s (124 = still running when the 160s observation guard fired)
+--- base output ---
+STUB-DIGEST budget=120
+--- cap line present? ---
+0
+digest_pid=1882764 -> digest STILL RUNNING (hook never gave up)
+
+# Reproduces the reported incident shape: the hook is still inside the session start
+# well past every bound it should have hit, with no report to the session.

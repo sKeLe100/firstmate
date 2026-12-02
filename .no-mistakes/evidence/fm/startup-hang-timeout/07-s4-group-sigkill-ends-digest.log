@@ -1,0 +1,4 @@
+=== S4: uncatchable caller death (SIGKILL to the hook's process group, Pi retire path) ===
+wrapper_pid=1917986 digest_pid=1918013
+wrapper exit rc=137 (137 = SIGKILL)
+RESULT: digest ended 2s after the group SIGKILL

@@ -1,0 +1,8 @@
+=== S5: silent stand-down in a no-mistakes gate worktree (cap must not add noise) ===
+pwd={run-worktree}
+git-common-dir=~/.no-mistakes/repos/4936102b4bcf.git
+ordinary hook: rc=0 bytes=0
+output: <empty>
+Pi prerequisite: rc=3 bytes=0
+output: <empty>
+--- worktree still clean? ---

@@ -1,0 +1,7 @@
+=== S3: harness cancellation (SIGTERM to the hook's process group) ===
+wrapper_pid=1917372 digest_pid=1917403
+digest running before cancel: yes
+wrapper exit rc=143 after 0s
+RESULT: digest ended 2s after cancellation
+--- wrapper stdout ---
+STUB-DIGEST budget=120

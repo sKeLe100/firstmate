@@ -1,0 +1,9 @@
+=== S6: the cap cannot be set up (unwritable TMPDIR, no perl => external status file) ===
+mechanism under restricted PATH: timeout (GNU coreutils) 9.7
+disposable primary: rc=0
+STARTUP FAILED - the session-open hook could not set up its wall-clock cap (status 125), so it did not run. Check that TMPDIR is writable, then run bin/fm-session-start.sh to finish taking the helm.
+digest ran? no
+
+--- same, from the gate worktree that would otherwise stand down silently ---
+gate worktree: rc=0
+STARTUP FAILED - the session-open hook could not set up its wall-clock cap (status 125), so it did not run. Check that TMPDIR is writable, then run bin/fm-session-start.sh to finish taking the helm.

@@ -1,0 +1,15 @@
+=== S7: the bounded child dies unexpectedly (not the cap) ===
+child killed by SIGKILL -> hook rc=0
+digest-stub-before-death
+STARTUP FAILED - the session-open hook ended with status 137 before finishing. Run bin/fm-session-start.sh to finish taking the helm.
+Pi prerequisite with SIGKILL -> rc=137
+digest-stub-before-death
+STARTUP FAILED - the session-open hook ended with status 137 before finishing. Run bin/fm-session-start.sh to finish taking the helm.
+
+child killed by SIGTERM -> hook rc=0
+digest-stub-before-death
+STARTUP FAILED - the session-open hook ended with status 143 before finishing. Run bin/fm-session-start.sh to finish taking the helm.
+Pi prerequisite with SIGTERM -> rc=143
+digest-stub-before-death
+STARTUP FAILED - the session-open hook ended with status 143 before finishing. Run bin/fm-session-start.sh to finish taking the helm.
+

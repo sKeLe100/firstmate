@@ -1,0 +1,8 @@
+=== S8: FM_SESSION_START_TIMEOUT=200 - digest budget clamped, cap raised but kept under the 180s hook timeout ===
+rc=0 elapsed=170s
+STUB-DIGEST budget=165
+Terminated                 "$SCRIPT_DIR/fm-session-start.sh" --source "$SOURCE"
+STARTUP CAPPED - the session-open hook hit its 170s wall-clock cap; the session opened anyway. Run bin/fm-session-start.sh to finish taking the helm.
+digest_pid=1933725
+digest ended
+cap below the 180s registered hook timeout? yes

@@ -1,0 +1,12 @@
+=== S1b: real digest with a 3s runtime budget still delivers its own STARTUP TRUNCATED banner (cap not preempted) ===
+rc=0 elapsed=3s
+--- truncation banner ---
+●  STARTUP TRUNCATED - SESSION START HIT ITS 3s RUNTIME BOUND
+●  It stopped during the "role" stage, so everything above is COMPLETE
+●  only up to that point.
+●  RECONCILE these stages before acting on anything they would have shown:
+●    role bootstrap wake-queue supervision-instructions read-once fleet-state network-checks context next-step
+●  Rerun bin/fm-session-start.sh now to finish taking the helm. If it truncates
+●  again, raise FM_SESSION_START_TIMEOUT and report the slow stage - a stage that
+--- cap lines (expect none) ---
+0

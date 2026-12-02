@@ -1,0 +1,4 @@
+rc=0 elapsed=152s
+output:
+STUB-DIGEST budget=120
+STARTUP CAPPED - the session-open hook hit its 150s wall-clock cap; the session opened anyway. Run bin/fm-session-start.sh to finish taking the helm.

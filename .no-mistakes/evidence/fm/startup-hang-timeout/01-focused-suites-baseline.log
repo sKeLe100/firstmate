@@ -1,0 +1,13 @@
+Baseline configured command had already run green for this change (per run context).
+
+Focused suites re-run directly in this worktree:
+
+== tests/timeout ==
+$ bash tests/fm-timeout-lib.test.sh   # rc=0, 42s, ok=35, failures=0
+  ok lines: 35
+  no failures
+
+== tests/nudge ==
+$ bash tests/fm-sessionstart-nudge.test.sh   # rc=0, 194s, ok=35, failures=0
+  ok lines: 35
+  no failures
