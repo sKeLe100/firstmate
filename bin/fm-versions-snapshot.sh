@@ -82,21 +82,20 @@ require_snapshot() {
 }
 
 emit_summary() {
-  local epoch age_word behind security major dep_sec projects unavailable
+  local epoch age_word behind major dep_sec projects unavailable
   if ! require_snapshot; then
-    printf 'Versions: no snapshot yet (run bin/fm-versions-collect.sh start)\n'
+    printf 'Versions: no snapshot yet (run bin/fm-versions-collect.sh arm)\n'
     return 1
   fi
   epoch=$(jq -r '.generated_epoch // 0' "$SNAPSHOT")
   age_word=$(status_words "$epoch")
   behind=$(jq '[.tools[],.runtimes[],.services[]? | select(.behind=="patch" or .behind=="minor" or .behind=="major")] | length' "$SNAPSHOT")
-  security=$(jq '[.tools[],.runtimes[],.services[]? | select(.security=="yes")] | length' "$SNAPSHOT")
   major=$(jq '[.dependency_findings[] | select(.kind=="major")] | length' "$SNAPSHOT")
   dep_sec=$(jq '[.dependency_findings[] | select(.kind=="security")] | length' "$SNAPSHOT")
   projects=$(jq '[.projects[] | select((.merged_unreleased // 0) > 0)] | length' "$SNAPSHOT")
   unavailable=$(jq '.unavailable | length' "$SNAPSHOT")
-  printf 'Versions: %s behind (%s security) | %s projects with unreleased merges | deps: %s major, %s security | %s unreadable | %s\n' \
-    "$behind" "$security" "$projects" "$major" "$dep_sec" "$unavailable" "$age_word"
+  printf 'Versions: %s behind (security unmeasured) | %s projects with unreleased merges | deps: %s major, %s security | %s unreadable | %s\n' \
+    "$behind" "$projects" "$major" "$dep_sec" "$unavailable" "$age_word"
 }
 
 # table <jq-row-filter> <header...>: jq prints tab-separated rows, awk aligns.
@@ -142,7 +141,7 @@ emit_section() {
       ;;
     projects)
       printf 'Projects\n'
-      table '.projects[] | [.machine,.name,(.current_release // "-"),(.merged_unreleased|tostring),((.last_worked // "") | if . == "" then "-" else . end),((.last_change_author // "") | if . == "" then "-" else . end),(.last_merged_pr_url // "-")] | @tsv' \
+      table '.projects[] | [.machine,.name,(.current_release // "-"),(.merged_unreleased|tostring),((.last_worked // "") | if . == "" then "-" else . end),((.last_worked_author // "") | if . == "" then "-" else . end),(.last_merged_pr_url // "-")] | @tsv' \
         'MACHINE|PROJECT|RELEASE|UNRELEASED|LAST WORKED|WORKER|LAST MERGED PR'
       ;;
     dependencies)

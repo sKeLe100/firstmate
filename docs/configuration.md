@@ -3176,6 +3176,7 @@ It reports only: it never installs, updates, restarts, or edits anything.
   Running Docker containers are separate `docker:<container>` service rows with the image tag as `installed`, so a container never replaces the same-named service probe.
 - Projects: each `data/projects.md` clone's `git describe` tag, commits since that tag, last change and author, and `gh`'s latest merged PR.
 - Dependencies: each project's own tooling; `npm outdated`/`npm audit` for Node and `pip list --outdated`/`pip-audit` for a Python virtualenv, with `pip-audit` pointed at that virtualenv's interpreter (`PIPAPI_PYTHON_LOCATION`) rather than the environment pip-audit was installed into.
+  `npm audit` counts only `high` and `critical` advisories, so a Node project's `security` of `0` means no high or critical finding, while `pip-audit` counts every vulnerable package.
   Gradle and other ecosystems are not probed, so a project with no Node or Python manifest has no dependency row rather than an invented audit.
 - PC02: one bounded ssh batch reading its runtimes, services, project git facts, and per-project Node and Python dependency audits (outdated counts, major gaps, and security findings) when a host is configured.
   Its dependency audits stop at a project cap or the batch's own time bound and name that in `unavailable[]`.
@@ -3230,9 +3231,11 @@ It reports only: it never installs, updates, restarts, or edits anything.
 Every section is a flat array; every row carries `read_utc`, and every row that could not be read carries a `reason`.
 
 - `tools[]`, `runtimes[]`, `services[]`: `machine, kind, name, installed, latest, behind, security, source, url, state, reason, read_utc`.
-  `behind` is `current|patch|minor|major|ahead|unknown`, `security` is `yes|no|unknown`, and `state` is `-` unless a service reports one.
+  `behind` is `current|patch|minor|major|ahead|unknown`, and `state` is `-` unless a service reports one.
+  `security` is `unknown` on every tools, runtimes, and services row: the collector reads no advisories for them, so the summary says `security unmeasured` rather than claiming a measured zero.
   A Docker container row is named `docker:<container>` so it keeps its own row beside the service probe of the same name.
-- `projects[]`: `machine, name, current_release, release_date, merged_unreleased, last_change, last_change_author, last_merged_pr, last_merged_pr_author, last_merged_pr_url, last_worked, reason, read_utc`.
+- `projects[]`: `machine, name, current_release, release_date, merged_unreleased, last_change, last_change_author, last_merged_pr, last_merged_pr_author, last_merged_pr_url, last_worked, last_worked_author, reason, read_utc`.
+  `last_worked` is the later of `last_change` and `last_merged_pr`, both normalized to UTC, and `last_worked_author` is that change's author (the commit author or the merged PR's author).
 - `dependencies[]`: `machine, project, ecosystem, outdated, total, major, security, reason, read_utc`.
 - `dependency_findings[]`: `machine, project, ecosystem, name, installed, latest, kind (major|security), severity, read_utc`.
   This array intentionally holds only security issues and major-version gaps, never every outdated package.

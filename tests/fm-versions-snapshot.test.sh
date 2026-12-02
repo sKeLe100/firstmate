@@ -107,6 +107,7 @@ url=
 for arg in "$@"; do case "$arg" in https://*) url=$arg ;; esac; done
 case "$url" in
   *registry.npmjs.org*) printf '%s\n' '{"version":"9.9.9"}' ;;
+  *repos/microsoft/WSL*) printf '%s\n' '{"tag_name":"v2.3.26"}' ;;
   *api.github.com*) printf '%s\n' '{"tag_name":"v9.9.9-rc.1"}' ;;
   *codeberg.org*) printf '%s\n' '{"tag_name":"v9.9.9"}' ;;
   *nodejs.org*) printf '%s\n' '[{"version":"v9.9.9"}]' ;;
@@ -200,6 +201,8 @@ test_fixture_snapshot_shape() {
   assert_contains "$row" '"reason":"no update source configured"' 'runtime without a source names why'
   assert_equals '9.9.9' "$(jq -r '.runtimes[] | select(.machine=="PC01" and .name=="docker") | .latest' "$snap")" \
     'a tagged release is compared as a plain version'
+  assert_equals 'current' "$(jq -r '.runtimes[] | select(.machine=="PC01" and .name=="wsl") | .behind' "$snap")" \
+    'a version that differs only by a trailing zero component is current'
   row=$(jq -c '.runtimes[] | select(.machine=="PC01" and .name=="nvidia-driver")' "$snap")
   assert_contains "$row" '"installed":""' 'a silent probe installs nothing'
   assert_contains "$row" 'did not report a version' 'a silent probe is not called missing'
@@ -237,9 +240,12 @@ test_reader_summary_and_sections() {
   assert_contains "$out" 'Versions:' 'summary prefix'
   assert_contains "$out" 'behind' 'summary behind'
   assert_contains "$out" 'unreadable' 'summary unreadable'
+  assert_contains "$out" 'security unmeasured' 'summary says tool security is unmeasured'
+  assert_not_contains "$out" '0 security)' 'summary never claims a measured zero tool security'
   out=$(run_fixture "$home" "$TMP_ROOT/shape/bin" "$READER" --section projects)
   assert_contains "$out" 'proj' 'projects section name'
   assert_contains "$out" 'v1.0.0' 'projects section release'
+  assert_contains "$out" 'worker1' 'projects worker is the author behind last worked'
   out=$(run_fixture "$home" "$TMP_ROOT/shape/bin" "$READER" --section dependencies)
   assert_contains "$out" 'left-pad' 'dependency finding name'
   assert_contains "$out" 'major' 'dependency finding kind'
@@ -259,6 +265,7 @@ test_absent_snapshot_is_stated() {
   local out status
   out=$(FM_VERSIONS_STATE_DIR="$TMP_ROOT/empty" "$READER" --summary)
   assert_contains "$out" 'no snapshot yet' 'absent summary'
+  assert_contains "$out" 'fm-versions-collect.sh arm' 'absent summary names the arm setup'
   FM_VERSIONS_STATE_DIR="$TMP_ROOT/empty" "$READER" >/dev/null 2>&1
   status=$?
   assert_equals '1' "$status" 'absent exit'
@@ -392,6 +399,8 @@ EOF
   assert_contains "$row" '"behind":"minor"' 'PC02 runtime behind'
   assert_equals '2.3.26.0' "$(jq -r '.runtimes[] | select(.machine=="PC02" and .name=="wsl") | .installed' "$snap")" \
     'the batch decodes NUL-interleaved wsl output'
+  assert_equals 'current' "$(jq -r '.runtimes[] | select(.machine=="PC02" and .name=="wsl") | .behind' "$snap")" \
+    'the batch sees a trailing-zero version as current'
   assert_equals 'did not report a version' "$(jq -r '.runtimes[] | select(.machine=="PC02" and .name=="nvidia-driver") | .reason' "$snap")" \
     'a silent remote probe is not called missing'
   assert_equals '1' "$(jq '[.services[] | select(.machine=="PC02" and .name=="docker:forgejo" and .installed=="codeberg.org/forgejo/forgejo:9.0.0")] | length' "$snap")" \
@@ -560,6 +569,52 @@ test_disarm_removes_the_snapshot_record() {
   pass "disarm removes the shim, its trust binding, and the snapshot record"
 }
 
+test_pc02_timeout_keeps_the_partial_output() {
+  local home="$TMP_ROOT/pc02timeout/home" fb="$TMP_ROOT/pc02timeout/bin" snap
+  setup_world "$home" "$fb"
+  cat > "$fb/ssh" <<'EOF'
+#!/usr/bin/env bash
+printf 'R\tnode\t9.0.0\t-\n'
+printf 'P\tshipped\tv1.0.0\t2\t2026-01-02T00:00:00Z\tworker1\n'
+exit 124
+EOF
+  chmod +x "$fb/ssh"
+  FIXTURE_SKIP_REMOTE=0 FIXTURE_PC02_HOST=pc02 run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
+    || { fail "collector run failed on a timed-out PC02 batch"; return 1; }
+  snap=$(snapshot "$home")
+  assert_equals '1' "$(jq '[.runtimes[] | select(.machine=="PC02" and .name=="node" and .installed=="9.0.0")] | length' "$snap")" \
+    'a timed-out batch keeps the rows it already printed'
+  assert_equals '1' "$(jq '[.projects[] | select(.machine=="PC02" and .name=="shipped" and .merged_unreleased==2)] | length' "$snap")" \
+    'a timed-out batch keeps the project rows it already printed'
+  assert_equals '1' "$(jq '[.unavailable[] | select(.machine=="PC02" and (.reason|contains("timed out")))] | length' "$snap")" \
+    'a timed-out batch names the timeout'
+  pass "a timed-out PC02 batch keeps its partial output and names the timeout"
+}
+
+test_last_worked_compares_utc_and_names_its_author() {
+  local home="$TMP_ROOT/offset/home" fb="$TMP_ROOT/offset/bin" snap proj out
+  setup_world "$home" "$fb"
+  proj="$home/projects/proj"
+  cat > "$fb/gh" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' '[{"number":7,"mergedAt":"2026-12-01T23:00:00Z","author":{"login":"worker1"},"url":"https://github.com/o/r/pull/7"}]'
+EOF
+  chmod +x "$fb/gh"
+  printf 'c\n' > "$proj/c.txt"
+  git -C "$proj" add c.txt
+  GIT_AUTHOR_DATE="2026-12-01T19:00:00-05:00" GIT_COMMITTER_DATE="2026-12-01T19:00:00-05:00" \
+    $GIT_AUTHOR -C "$proj" commit -q -m evening
+  run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "collector run failed"; return 1; }
+  snap=$(snapshot "$home")
+  assert_equals '2026-12-02T00:00:00Z' "$(jq -r '.projects[] | select(.name=="proj") | .last_worked' "$snap")" \
+    'an evening commit after an earlier merged PR is the last worked change'
+  assert_equals 'Test' "$(jq -r '.projects[] | select(.name=="proj") | .last_worked_author' "$snap")" \
+    'the worker is the commit author when the commit is the last worked change'
+  out=$(run_fixture "$home" "$fb" "$READER" --section projects)
+  assert_contains "$out" 'Test' 'the projects table names the author behind last worked'
+  pass "last worked compares UTC instants and names its author"
+}
+
 fm_test_run test_fixture_snapshot_shape test_reader_summary_and_sections \
   test_unknown_section_is_a_usage_error test_absent_snapshot_is_stated \
   test_stale_snapshot_is_labelled test_reader_freshness_follows_the_interval_seams \
@@ -567,6 +622,8 @@ fm_test_run test_fixture_snapshot_shape test_reader_summary_and_sections \
   test_malformed_config_falls_back test_missing_tool_is_a_reason_not_a_version \
   test_forgejo_api_row_uses_the_shared_latest_resolver \
   test_pc02_batch_runs_against_the_remote_root test_pc02_failures_are_named \
+  test_pc02_timeout_keeps_the_partial_output \
+  test_last_worked_compares_utc_and_names_its_author \
   test_pc02_host_precedence_and_skip test_pc02_host_is_never_guessed \
   test_config_projects_dir_and_interval_gate \
   test_start_is_single_flight_and_reclaims_a_dead_owner \

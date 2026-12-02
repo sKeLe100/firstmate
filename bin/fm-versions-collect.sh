@@ -160,6 +160,13 @@ now_epoch() {
 }
 now_iso() { date -u -d "@$(now_epoch)" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u +%Y-%m-%dT%H:%M:%SZ; }
 
+# iso_utc <timestamp>: the same instant in UTC, so values recorded with
+# different offsets order correctly as text.
+iso_utc() {
+  case "${1:-}" in '') return 0 ;; esac
+  date -u -d "$1" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || printf '%s\n' "$1"
+}
+
 TMP=
 RUN_LOCK=${FM_VERSIONS_RUN_LOCK:-}
 cleanup() {
@@ -210,6 +217,7 @@ behind_level() {
   [ -n "$installed" ] && [ -n "$latest" ] || { printf 'unknown\n'; return 0; }
   if [ "$installed" = "$latest" ]; then printf 'current\n'; return 0; fi
   if version_newer "$installed" "$latest"; then printf 'ahead\n'; return 0; fi
+  if ! version_newer "$latest" "$installed"; then printf 'current\n'; return 0; fi
   local imaj=${installed%%.*} l maj=${latest%%.*}
   local irest=${installed#*.} lrest=${latest#*.}
   [ "$irest" = "$installed" ] && irest=0
@@ -672,10 +680,10 @@ github_slug() {  # <dir>
 project_row() {  # <machine> <name> <dir>
   local machine=$1 name=$2 dir=$3
   local release='' release_date='' unreleased=0 last_change='' last_author=''
-  local last_pr='' last_pr_author='' last_pr_url='' last_worked='' reason='' slug
+  local last_pr='' last_pr_author='' last_pr_url='' last_worked='' last_worked_author='' reason='' slug
   if [ ! -d "$dir/.git" ] && ! git -C "$dir" rev-parse --git-dir >/dev/null 2>&1; then
     reason='project is not cloned locally'
-    project_emit "$machine" "$name" '' '' 0 '' '' '' '' '' '' "$reason"
+    project_emit "$machine" "$name" '' '' 0 '' '' '' '' '' '' '' "$reason"
     return 0
   fi
   release=$(git -C "$dir" describe --tags --abbrev=0 2>/dev/null) || release=
@@ -701,23 +709,33 @@ project_row() {  # <machine> <name> <dir>
       [ -n "$reason" ] || reason='last merged PR read failed'
     fi
   fi
-  last_worked=$(printf '%s\n%s\n' "$last_change" "$last_pr" | grep -v '^$' | sort | tail -n 1)
+  last_change=$(iso_utc "$last_change")
+  last_pr=$(iso_utc "$last_pr")
+  if [ -n "$last_pr" ] && { [ -z "$last_change" ] || [[ "$last_pr" > "$last_change" ]]; }; then
+    last_worked=$last_pr
+    last_worked_author=$last_pr_author
+  else
+    last_worked=$last_change
+    last_worked_author=$last_author
+  fi
   project_emit "$machine" "$name" "$release" "$release_date" "$unreleased" "$last_change" \
-    "$last_author" "$last_pr" "$last_pr_author" "$last_pr_url" "$last_worked" "$reason"
+    "$last_author" "$last_pr" "$last_pr_author" "$last_pr_url" "$last_worked" \
+    "$last_worked_author" "$reason"
 }
 
 project_emit() {
   local machine=$1 name=$2 release=$3 release_date=$4 unreleased=$5 last_change=$6
   local last_author=$7 last_pr=$8 last_pr_author=$9 last_pr_url=${10}
-  local last_worked=${11} reason=${12}
+  local last_worked=${11} last_worked_author=${12} reason=${13}
   jq -cn --arg machine "$(clean "$machine")" --arg name "$(clean "$name")" \
     --arg release "$(clean "$release")" --arg release_date "$(clean "$release_date")" \
     --arg unreleased "$unreleased" --arg last_change "$(clean "$last_change")" \
     --arg last_author "$(clean "$last_author")" --arg last_pr "$(clean "$last_pr")" \
     --arg last_pr_author "$(clean "$last_pr_author")" --arg last_pr_url "$(clean "$last_pr_url")" \
     --arg last_worked "$(clean "$last_worked")" \
+    --arg last_worked_author "$(clean "$last_worked_author")" \
     --arg reason "$(clean "$reason")" --arg read "$READ_ISO" \
-    '{machine:$machine,name:$name,current_release:$release,release_date:$release_date,merged_unreleased:($unreleased|tonumber),last_change:$last_change,last_change_author:$last_author,last_merged_pr:$last_pr,last_merged_pr_author:$last_pr_author,last_merged_pr_url:$last_pr_url,last_worked:$last_worked,reason:$reason,read_utc:$read}' >> "$PROJECTS"
+    '{machine:$machine,name:$name,current_release:$release,release_date:$release_date,merged_unreleased:($unreleased|tonumber),last_change:$last_change,last_change_author:$last_author,last_merged_pr:$last_pr,last_merged_pr_author:$last_pr_author,last_merged_pr_url:$last_pr_url,last_worked:$last_worked,last_worked_author:$last_worked_author,reason:$reason,read_utc:$read}' >> "$PROJECTS"
 }
 
 collect_projects() {
@@ -940,12 +958,30 @@ probe_json() {  # <bound> <command...>; stdout only, so stderr cannot corrupt JS
   fi
 }
 have_json() { command -v jq >/dev/null 2>&1; }
+# real_path <command>: first PATH copy outside WSL's Windows-interop dirs, so a
+# Windows copy of a Unix tool is never reported as this host's own. An
+# explicitly Windows-only command (*.exe) lives only there and is kept.
+real_path() {  # <command>
+  local name=$1 dir candidate
+  local IFS=:
+  for dir in $PATH; do
+    [ -n "$dir" ] || continue
+    case "$dir" in
+      /mnt/[A-Za-z]|/mnt/[A-Za-z]/*)
+        case "$name" in *.exe) ;; *) continue ;; esac
+        ;;
+    esac
+    candidate=$dir/$name
+    [ -f "$candidate" ] && [ -x "$candidate" ] && { printf '%s\n' "$candidate"; return 0; }
+  done
+  return 1
+}
 # Fields joined by tabs, but an empty field is a literal "-" so the reader's
 # IFS does not collapse adjacent tabs and shift the columns.
 ver() {  # <name> <command> <args...>
   local name=$1; shift
   local p v
-  p=$(command -v "$1" 2>/dev/null) || { printf 'R\t%s\t-\tnot installed\n' "$name"; return; }
+  p=$(real_path "$1" 2>/dev/null) || { printf 'R\t%s\t-\tnot installed\n' "$name"; return; }
   v=$(probe 6 "$p" "${@:2}" | grep -oE '[0-9]+(\.[0-9]+)+' | head -1)
   [ -n "$v" ] || { printf 'R\t%s\t-\tdid not report a version\n' "$name"; return; }
   printf 'R\t%s\t%s\t-\n' "$name" "$v"
@@ -960,7 +996,7 @@ ver wsl wsl.exe --version
 ver ubuntu lsb_release -ds
 ver windows cmd.exe /c ver
 ver nvidia-driver nvidia-smi --query-gpu=driver_version --format=csv,noheader
-p=$(command -v tailscale 2>/dev/null) && {
+p=$(real_path tailscale 2>/dev/null) && {
   v=$(probe 6 "$p" version | grep -oE '[0-9]+(\.[0-9]+)+' | head -1)
   [ -n "$v" ] || v=-
   s=$(probe 6 "$p" status --json 2>/dev/null | tr -d '\r' \
@@ -973,8 +1009,9 @@ for unit in forgejo forgejo-runner; do
   state=$(probe 6 systemctl --user is-active "$unit" 2>/dev/null | head -1)
   [ -n "$state" ] && printf 'S\t%s\t-\t%s\n' "$unit" "$state"
 done
-if command -v docker >/dev/null 2>&1; then
-  probe 8 docker ps --format '{{.Names}}|{{.Image}}' 2>/dev/null | while IFS='|' read -r cname image; do
+docker_bin=$(real_path docker 2>/dev/null) || docker_bin=
+if [ -n "$docker_bin" ]; then
+  probe 8 "$docker_bin" ps --format '{{.Names}}|{{.Image}}' 2>/dev/null | while IFS='|' read -r cname image; do
     [ -n "$cname" ] && printf 'S\tdocker:%s\t%s\trunning\n' "$cname" "${image:--}"
   done
 fi
@@ -982,18 +1019,19 @@ fi
 # dep_scan <dir> <name>: one D row plus an F row per major gap and security
 # issue for one project, using that project's own npm/pip tooling.
 dep_scan() {
-  local dir=$1 name=$2 pip='' py='' entry out audit total=0 outdated=0 major=0 security=0 reason=''
+  local dir=$1 name=$2 pip='' py='' entry out audit npm_bin='' total=0 outdated=0 major=0 security=0 reason=''
   if [ -f "$dir/package.json" ]; then
     if ! have_json; then
       printf 'D\t%s\tnode\t0\t0\t0\t0\tjq not installed on PC02\n' "$name"; return
     fi
+    npm_bin=$(real_path npm 2>/dev/null) || npm_bin=
     total=$(jq -r '((.dependencies // {}) + (.devDependencies // {})) | length' "$dir/package.json" 2>/dev/null)
     case "$total" in ''|*[!0-9]*) total=0 ;; esac
     if [ ! -f "$dir/package-lock.json" ] && [ ! -f "$dir/npm-shrinkwrap.json" ]; then
       printf 'D\t%s\tnode\t0\t%s\t0\t0\tno package-lock.json; npm cannot compare against a resolved tree\n' "$name" "$total"
       return
     fi
-    out=$( ( cd "$dir" && probe_json 25 npm outdated --json ) ) || true
+    out=$( ( cd "$dir" && probe_json 25 "$npm_bin" outdated --json ) ) || true
     if [ -z "$out" ] || ! printf '%s' "$out" | jq -e 'type == "object"' >/dev/null 2>&1; then
       printf 'D\t%s\tnode\t0\t%s\t0\t0\tnpm outdated read failed\n' "$name" "$total"
       return
@@ -1003,7 +1041,7 @@ dep_scan() {
     major=$(printf '%s' "$out" | jq '[to_entries[] | select((.value.current // "") != "" and (.value.latest // "") != "" and ((.value.current | split(".")[0]) != (.value.latest | split(".")[0])))] | length' 2>/dev/null)
     case "$major" in ''|*[!0-9]*) major=0 ;; esac
     printf '%s' "$out" | jq -r --arg n "$name" 'to_entries[] | select((.value.current // "") != "" and (.value.latest // "") != "" and ((.value.current | split(".")[0]) != (.value.latest | split(".")[0]))) | "F\t\($n)\tnode\t\(.key)\t\(.value.current)\t\(.value.latest)\tmajor\t-"'
-    audit=$( ( cd "$dir" && probe_json 25 npm audit --json ) ) || true
+    audit=$( ( cd "$dir" && probe_json 25 "$npm_bin" audit --json ) ) || true
     if printf '%s' "$audit" | jq -e '.vulnerabilities | type == "object"' >/dev/null 2>&1; then
       security=$(printf '%s' "$audit" | jq '[.vulnerabilities | to_entries[] | select(.value.severity == "high" or .value.severity == "critical")] | length' 2>/dev/null)
       case "$security" in ''|*[!0-9]*) security=0 ;; esac
@@ -1128,10 +1166,12 @@ collect_pc02() {
   [ -n "$root" ] || root=${FM_VERSIONS_PC02_PROJECTS_ROOT:-/mnt/e/Projects}
   out=$(run_pc02_remote "$host" "$root" 2>/dev/null)
   rc=$?
-  if [ "$rc" -ne 0 ]; then
+  if [ "$rc" -ne 0 ] && [ "$rc" -ne 124 ]; then
     unavailable_row PC02 pc02 "PC02 read failed (status $rc)"
     return 0
   fi
+  [ "$rc" -ne 124 ] \
+    || unavailable_row PC02 pc02 'PC02 read timed out; only the rows received before the bound are reported'
   local tag a b c d e f g inst state latest source reason release last
   local spec published published_id version_url url hit
   while IFS=$'\t' read -r tag a b c d e f g; do
@@ -1185,7 +1225,7 @@ collect_pc02() {
         jq -cn --arg machine PC02 --arg name "$(clean "$a")" --arg release "$(clean "$release")" \
           --arg unreleased "$(num_or "$c" 0)" --arg last "$(clean "$last")" \
           --arg author "$(clean "$e")" --arg reason "$reason" --arg read "$READ_ISO" \
-          '{machine:$machine,name:$name,current_release:$release,release_date:"",merged_unreleased:($unreleased|tonumber),last_change:$last,last_change_author:$author,last_merged_pr:"",last_merged_pr_author:"",last_merged_pr_url:"",last_worked:$last,reason:$reason,read_utc:$read}' >> "$PROJECTS"
+          '{machine:$machine,name:$name,current_release:$release,release_date:"",merged_unreleased:($unreleased|tonumber),last_change:$last,last_change_author:$author,last_merged_pr:"",last_merged_pr_author:"",last_merged_pr_url:"",last_worked:$last,last_worked_author:$author,reason:$reason,read_utc:$read}' >> "$PROJECTS"
         ;;
       D)
         reason=$g; [ "$reason" = - ] && reason=
