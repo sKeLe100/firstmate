@@ -1754,6 +1754,39 @@ test_non_terminal_last_line_does_not_absorb_terminal_outcome() {
   pass "a non-terminal last status line does not absorb an unpresented terminal outcome"
 }
 
+# A verbless routine-prose line is not a status event, so last_status_line still
+# reports the earlier terminal outcome. The signal annotation prints that prose
+# line, but recording the physically-last line as presented must not let the
+# reconciler treat the still-unprinted terminal outcome as delivered.
+test_prose_after_unprinted_outcome_does_not_absorb_terminal_outcome() {
+  make_world verbless-prose-after-unprinted-outcome
+  write_child "$MAIN" child "$(printf 'note: summary of work\ndone: PR https://example.test/owner/repo/pull/1 checks green')"
+  saturate_outcome_backstop "$MAIN"
+  printf '%s\t1\tcheck\tother\tcheck: unrelated\n' "$(date +%s)" >> "$MAIN/state/.wake-queue"
+  printf '1\n' > "$MAIN/state/.wake-queue.seq"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain.out" 2> "$WORLD/drain.err"
+  ! grep -F 'child done:' "$WORLD/drain.out" >/dev/null \
+    || fail "fixture: the first drain printed the child's terminal line: $(cat "$WORLD/drain.out")"
+  printf 'cleanup finished and workspace tidy\n' >> "$MAIN/state/child.status"
+  age "$MAIN/state/child.status"
+  printf '%s\t2\tsignal\tchild.status\tsignal:%s/state/child.status\n' \
+    "$(date +%s)" "$MAIN" >> "$MAIN/state/.wake-queue"
+  printf '2\n' > "$MAIN/state/.wake-queue.seq"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain2.out" 2> "$WORLD/drain2.err"
+  grep -F 'cleanup finished and workspace tidy' "$WORLD/drain2.out" >/dev/null \
+    || { cat "$WORLD/drain2.out"; fail "fixture: the signal annotation did not print the trailing prose line"; }
+  ! grep -F 'child done:' "$WORLD/drain2.out" >/dev/null \
+    || fail "fixture: the drain printed the child's terminal line: $(cat "$WORLD/drain2.out")"
+  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 1 ] \
+    || fail "trailing verbless prose absorbed an unprinted terminal outcome"
+  [ "$(outcome_count "$MAIN" pending)" = 1 ] \
+    || fail "trailing verbless prose left no receipt for the captain"
+  pass "trailing verbless prose after an unprinted terminal outcome does not absorb it"
+}
+
 test_main_direct_terminal_presentation_receipt
 test_queued_signal_presentation_suppresses_inactive_outcome_wake
 test_rewritten_status_file_resets_presented_line
@@ -1764,6 +1797,7 @@ test_drained_signal_behind_cursor_does_not_suppress_inactive_outcome
 test_cursor_advance_alone_does_not_suppress_inactive_outcome
 test_cursor_passed_queued_signal_does_not_suppress_inactive_outcome
 test_non_terminal_last_line_does_not_absorb_terminal_outcome
+test_prose_after_unprinted_outcome_does_not_absorb_terminal_outcome
 test_busy_agent_withholds_terminal_outcome
 test_relaunched_idle_agent_withholds_terminal_outcome
 test_idle_finished_agent_keeps_terminal_outcome
