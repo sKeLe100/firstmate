@@ -71,6 +71,10 @@ EOF
 #!/usr/bin/env bash
 printf 'forgejo version 9.0.1 built with go\n'
 EOF
+  cat > "$fb/forgejo-runner" <<'EOF'
+#!/usr/bin/env bash
+printf 'forgejo-runner version 12.0.0\n'
+EOF
   cat > "$fb/docker" <<'EOF'
 #!/usr/bin/env bash
 case "$1" in
@@ -110,7 +114,8 @@ case "$url" in
   *repos/microsoft/WSL*) printf '%s\n' '{"tag_name":"v2.3.26"}' ;;
   *api.github.com*) printf '%s\n' '{"tag_name":"v9.9.9-rc.1"}' ;;
   *codeberg.org*) printf '%s\n' '{"tag_name":"v9.9.9"}' ;;
-  *nodejs.org*) printf '%s\n' '[{"version":"v9.9.9"}]' ;;
+  *code.forgejo.org*) printf '%s\n' '{"tag_name":"v12.13.3"}' ;;
+  *nodejs.org*) printf '%s\n' '[{"version":"v27.0.0-alpha.0.2.0"},{"version":"v9.9.9","lts":false},{"version":"v9.8.0","lts":"Jod"}]' ;;
   *) exit 22 ;;
 esac
 EOF
@@ -130,7 +135,7 @@ done
 [ "$#" -eq 0 ] || shift
 exec "$@"
 EOF
-  chmod +x "$fb/fake" "$fb/node" "$fb/python3" "$fb/npm" "$fb/forgejo" \
+  chmod +x "$fb/fake" "$fb/node" "$fb/python3" "$fb/npm" "$fb/forgejo" "$fb/forgejo-runner" \
     "$fb/docker" "$fb/nvidia-smi" "$fb/wsl.exe" "$fb/pip-audit" "$fb/curl" \
     "$fb/gh" "$fb/ssh"
 
@@ -193,7 +198,8 @@ test_fixture_snapshot_shape() {
 
   row=$(jq -c '.runtimes[] | select(.machine=="PC01" and .name=="node")' "$snap")
   assert_contains "$row" '"installed":"9.0.0"' 'runtime installed version'
-  assert_contains "$row" '"latest":"9.9.9"' 'runtime latest version'
+  assert_contains "$row" '"latest":"9.9.9"' 'runtime latest is the first stable release, not the prerelease'
+  assert_not_contains "$row" '27.0.0' 'a prerelease at the top of the Node index is not latest'
   assert_contains "$row" '"behind":"minor"' 'runtime behind level'
 
   row=$(jq -c '.runtimes[] | select(.machine=="PC01" and .name=="python3")' "$snap")
@@ -213,6 +219,9 @@ test_fixture_snapshot_shape() {
     'container row is keyed docker:<name>'
   assert_equals '9.9.9' "$(jq -r '.services[] | select(.name=="forgejo" and .machine=="PC01") | .latest' "$snap")" \
     'built-in service row keeps its latest version'
+  row=$(jq -c '.services[] | select(.name=="forgejo-runner" and .machine=="PC01")' "$snap")
+  assert_contains "$row" '"latest":"12.13.3"' 'forgejo-runner resolves its release from code.forgejo.org'
+  assert_contains "$row" '"source":"forgejo:forgejo/runner"' 'forgejo-runner names the Forgejo release source'
 
   row=$(jq -c '.projects[] | select(.name=="proj")' "$snap")
   assert_contains "$row" '"current_release":"v1.0.0"' 'current release'

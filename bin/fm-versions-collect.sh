@@ -66,7 +66,7 @@
 #     "services": [ <entry> ]
 #   }
 # <entry> is: {"name","command","version_args":[...],"published":{"source":
-# "npm"|"github"|"codeberg","package"|"repo"},"version_url","url",
+# "npm"|"github"|"codeberg"|"forgejo"|"nodejs","package"|"repo"},"version_url","url",
 # "state_command"}.
 # An entry may also carry "announce_pattern"/"announce_args" like watched-tools.
 # Missing or malformed config never stops the sweep: the collector falls back to
@@ -295,6 +295,27 @@ fetch_latest_codeberg() {  # <owner/repo>
   printf '%s\n' "$tag"
 }
 
+# forgejo-runner and its siblings live on code.forgejo.org, not GitHub or
+# Codeberg. Same Gitea-compatible releases API shape.
+fetch_latest_forgejo() {  # <owner/repo>
+  local tag
+  tag=$(fetch_json_field "https://code.forgejo.org/api/v1/repos/$1/releases/latest" '.tag_name') || return 1
+  [ -n "$tag" ] || return 1
+  printf '%s\n' "$tag"
+}
+
+# The Node dist index leads with prereleases, so a first-dotted-number read
+# reports an unreleased alpha as "latest". Select the first stable x.y.z entry
+# from the JSON instead; this is the newest Current or LTS release, documented
+# in docs/configuration.md.
+fetch_latest_node() {
+  local body
+  command -v curl >/dev/null 2>&1 || return 1
+  body=$(fm_run_timed "$PROBE_SECS" curl -qfsS --proto '=https' --connect-timeout "$PROBE_SECS" \
+    --max-time "$PROBE_SECS" --url 'https://nodejs.org/dist/index.json' 2>/dev/null </dev/null) || return 1
+  printf '%s' "$body" | jq -r '[.[] | select(.version | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))][0].version // empty' 2>/dev/null
+}
+
 # latest_for <published> <published_id> <version_url> prints
 # "<latest>\037<source>\037<reason>"; an empty latest carries why.
 latest_for() {
@@ -317,6 +338,16 @@ latest_for() {
         latest=$(fetch_latest_codeberg "$published_id") || reason='Codeberg latest release lookup failed'
         [ -n "$latest" ] && source="codeberg:$published_id"
       fi
+      ;;
+    forgejo)
+      if [ -n "$published_id" ]; then
+        latest=$(fetch_latest_forgejo "$published_id") || reason='Forgejo latest release lookup failed'
+        [ -n "$latest" ] && source="forgejo:$published_id"
+      fi
+      ;;
+    nodejs)
+      latest=$(fetch_latest_node) || reason='Node dist index lookup failed'
+      [ -n "$latest" ] && source=nodejs.org/dist/index.json
       ;;
   esac
   if [ -z "$latest" ] && [ -n "$version_url" ]; then
@@ -434,8 +465,8 @@ probe_entry() {
   elif [ -z "$path" ]; then
     reason='not installed (not on PATH)'
   else
-    # shellcheck disable=SC2086  # deliberate split on validated space-free tokens
-    out=$(probe_output "$PROBE_SECS" "$path" $args_joined)
+    # shellcheck disable=SC2086  # deliberate split; set -f stops a config glob
+    out=$(set -f; probe_output "$PROBE_SECS" "$path" $args_joined)
     status=$?
     version=$(parse_version "$out")
     if [ "$status" -eq 124 ]; then
@@ -450,8 +481,8 @@ probe_entry() {
   if [ -n "$installed" ]; then
     IFS=$FIELD_SEP read -r latest source reason <<< "$(latest_for "$published" "$published_id" "$version_url")"
     if [ -z "$latest" ] && [ -n "$announce" ] && [ -n "$announce_args" ] && [ -n "$path" ]; then
-      # shellcheck disable=SC2086
-      out=$(probe_output "$PROBE_SECS" "$path" $announce_args)
+      # shellcheck disable=SC2086  # deliberate split; set -f stops a config glob
+      out=$(set -f; probe_output "$PROBE_SECS" "$path" $announce_args)
       latest=$(printf '%s' "$out" | grep -oE -- "$announce" 2>/dev/null | head -n 1)
       latest=$(parse_last_version "$latest")
       [ -n "$latest" ] && source=announcement
@@ -546,7 +577,7 @@ builtin_row() {
 builtin_entries() {
   case "$1" in
     runtime)
-      builtin_row node node '--version' '' '' 'https://nodejs.org/dist/index.json' '' ''
+      builtin_row node node '--version' nodejs nodejs '' '' ''
       builtin_row npm npm '--version' npm npm '' '' ''
       builtin_row python3 python3 '--version' '' '' '' '' ''
       builtin_row pip3 pip3 '--version' '' '' '' '' ''
@@ -564,7 +595,7 @@ builtin_entries() {
         'tailscale status --json 2>/dev/null | jq -r ".BackendState // \"unknown\""'
       builtin_row forgejo forgejo '--version' codeberg forgejo/forgejo '' '' \
         'systemctl --user is-active forgejo 2>/dev/null || echo inactive'
-      builtin_row forgejo-runner forgejo-runner '--version' github forgejo/runner '' '' \
+      builtin_row forgejo-runner forgejo-runner '--version' forgejo forgejo/runner '' '' \
         'systemctl --user is-active forgejo-runner 2>/dev/null || echo inactive'
       ;;
   esac

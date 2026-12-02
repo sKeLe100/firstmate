@@ -3169,10 +3169,10 @@ It reports only: it never installs, updates, restarts, or edits anything.
 
 - Tools and CLIs: the existing [`config/watched-tools.json`](#watched-tool-updates-configwatched-toolsjson) entry list, plus a small built-in public release source for the fleet's own tooling whose installed CLI identity was verified.
 - Runtimes and system: built-in probes for node, npm, python3, pip3, git, docker, wsl, ubuntu, the Windows build, and the NVIDIA driver on both PC01 and PC02, plus any configured entries on PC01.
-  A runtime resolves its latest version from the same verified public source on both machines: nodejs.org for Node, the npm registry for npm, and the GitHub release feed for Moby Docker and WSL.
+  A runtime resolves its latest version from the same verified public source on both machines: the Node dist index's newest stable release for Node (Current or LTS, never a prerelease), the npm registry for npm, and the GitHub release feed for Moby Docker and WSL.
   A runtime without a source whose ordering is verified (python3, pip3, git, Ubuntu, the Windows build, the NVIDIA driver) is reported with `no update source configured` rather than compared against a guessed tag.
 - Hosted services: built-in probes for Tailscale, Forgejo (its own `/api/v1/version` when the service URL is reachable), and the Forgejo runner, plus any configured entries on PC01.
-  Their latest versions come from the GitHub or Codeberg release feed, and their running state from `tailscale status --json` or `systemctl`.
+  Their latest versions come from the GitHub, Codeberg, or code.forgejo.org release feed, and their running state from `tailscale status --json` or `systemctl`.
   Running Docker containers are separate `docker:<container>` service rows with the image tag as `installed`, so a container never replaces the same-named service probe.
 - Projects: each `data/projects.md` clone's `git describe` tag, commits since that tag, last change and author, and `gh`'s latest merged PR.
 - Dependencies: each project's own tooling; `npm outdated`/`npm audit` for Node and `pip list --outdated`/`pip-audit` for a Python virtualenv, with `pip-audit` pointed at that virtualenv's interpreter (`PIPAPI_PYTHON_LOCATION`) rather than the environment pip-audit was installed into.
@@ -3220,7 +3220,9 @@ It reports only: it never installs, updates, restarts, or edits anything.
 }
 ```
 
-- `published` is `{"source":"npm","package":"<name>"}`, `{"source":"github","repo":"<owner/repo>"}`, or `{"source":"codeberg","repo":"<owner/repo>"}`, and may also carry `announce_pattern`/`announce_args` like a watched tool.
+- `published` is `{"source":"npm","package":"<name>"}`, `{"source":"github","repo":"<owner/repo>"}`, `{"source":"codeberg","repo":"<owner/repo>"}`, `{"source":"forgejo","repo":"<owner/repo>"}`, or `{"source":"nodejs"}`.
+  `nodejs` selects the newest stable `x.y.z` entry from the Node dist index, so a prerelease at the top of that file is never reported as latest.
+  The entry may also carry `announce_pattern`/`announce_args` like a watched tool.
 - `projects_dir` names the project clone root (default `<home>/projects`) and `interval_seconds` is the daily gate; both fall back to the built-in defaults.
 - `pc02_host` is an ssh alias already in `~/.ssh/config`; when it is absent, PC02 is reported as not configured, never guessed from the secondmate records.
 - `pc02_projects_root` defaults to `/mnt/e/Projects`.
