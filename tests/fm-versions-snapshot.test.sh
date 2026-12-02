@@ -472,6 +472,70 @@ EOF
   pass "the PC02 batch executes the remote probes and dependency audits"
 }
 
+test_pc02_stdin_hungry_probe_keeps_the_batch() {
+  local home="$TMP_ROOT/stdineat/home" fb="$TMP_ROOT/stdineat/bin" root="$TMP_ROOT/stdineat/remote"
+  local eater="$TMP_ROOT/stdineat/eater" snap
+  setup_world "$home" "$fb"
+  mkdir -p "$root/shipped" "$eater"
+  # A Windows interop probe that reads stdin, like the real wsl.exe. The PC02
+  # batch arrives on stdin (`bash -s`), so a probe that consumes it swallows
+  # every row after it: services, projects, and dependency audits disappear.
+  cat > "$eater/wsl.exe" <<'EOF'
+#!/usr/bin/env bash
+cat >/dev/null 2>&1
+printf 'W\000S\000L\000 \000v\000e\000r\000s\000i\000o\000n\000:\000 \0002\000.\0003\000.\0002\0006\000.\0000\000\n\000'
+EOF
+  cat > "$eater/lsb_release" <<'EOF'
+#!/usr/bin/env bash
+printf 'Ubuntu 24.04.1 LTS\n'
+EOF
+  cat > "$eater/systemctl" <<'EOF'
+#!/usr/bin/env bash
+printf 'active\n'
+EOF
+  chmod +x "$eater/wsl.exe" "$eater/lsb_release" "$eater/systemctl"
+  cat > "$fb/ssh" <<EOF
+#!/usr/bin/env bash
+while [ "\$#" -gt 0 ]; do
+  case "\$1" in
+    -o) shift 2 ;;
+    --) shift; break ;;
+    *) shift ;;
+  esac
+done
+[ "\$#" -gt 0 ] || exit 255
+shift
+PATH="$eater:\$PATH" exec "\$@"
+EOF
+  chmod +x "$fb/ssh"
+  cat > "$root/shipped/package.json" <<'EOF'
+{"name":"shipped","dependencies":{"left-pad":"1.0.0"}}
+EOF
+  printf '{"lockfileVersion":3}\n' > "$root/shipped/package-lock.json"
+  git -C "$root/shipped" init -q
+  printf 'a\n' > "$root/shipped/a.txt"
+  git -C "$root/shipped" add a.txt
+  GIT_AUTHOR_DATE="2026-01-01T00:00:00Z" GIT_COMMITTER_DATE="2026-01-01T00:00:00Z" \
+    $GIT_AUTHOR -C "$root/shipped" commit -q -m first
+  git -C "$root/shipped" tag v2.0.0
+
+  FIXTURE_SKIP_REMOTE=0 FIXTURE_PC02_HOST=pc02 FIXTURE_PC02_ROOT="$root" \
+    run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
+    || { fail "collector run failed with a stdin-hungry remote probe"; return 1; }
+  snap=$(snapshot "$home")
+  assert_equals '2.3.26.0' "$(jq -r '.runtimes[] | select(.machine=="PC02" and .name=="wsl") | .installed' "$snap")" \
+    'the NUL-interleaved remote probe still reports its version'
+  assert_equals '24.04.1' "$(jq -r '.runtimes[] | select(.machine=="PC02" and .name=="ubuntu") | .installed' "$snap")" \
+    'a remote probe after the Windows probe still reports its version'
+  assert_equals '1' "$(jq '[.services[] | select(.machine=="PC02" and .name=="forgejo")] | length' "$snap")" \
+    'remote service rows survive a probe that reads stdin'
+  assert_equals '1' "$(jq '[.projects[] | select(.machine=="PC02" and .name=="shipped")] | length' "$snap")" \
+    'remote project rows survive a probe that reads stdin'
+  assert_equals '1' "$(jq '[.dependencies[] | select(.machine=="PC02" and .project=="shipped" and .outdated==1)] | length' "$snap")" \
+    'remote dependency audits survive a probe that reads stdin'
+  pass "a remote probe that reads stdin cannot swallow the rest of the batch"
+}
+
 test_pc02_failures_are_named() {
   local home="$TMP_ROOT/pc02fail/home" fb="$TMP_ROOT/pc02fail/bin" snap
   setup_world "$home" "$fb"
@@ -778,7 +842,9 @@ fm_test_run test_fixture_snapshot_shape test_reader_summary_and_sections \
   test_missing_pr_source_and_tool_registry_are_named \
   test_unknown_options_are_usage_errors \
   test_forgejo_api_row_uses_the_shared_latest_resolver \
-  test_pc02_batch_runs_against_the_remote_root test_pc02_failures_are_named \
+  test_pc02_batch_runs_against_the_remote_root \
+  test_pc02_stdin_hungry_probe_keeps_the_batch \
+  test_pc02_failures_are_named \
   test_pc02_timeout_keeps_the_partial_output \
   test_pc02_timeout_keeps_a_complete_last_row \
   test_last_worked_compares_utc_and_names_its_author \

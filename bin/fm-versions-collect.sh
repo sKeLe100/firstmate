@@ -994,20 +994,24 @@ remote_script() {
   cat <<'REMOTE'
 set -u
 export LC_ALL=C
+# This batch is delivered on stdin (`bash -s`), so every probe must read its
+# own stdin from /dev/null. A Windows probe such as `wsl.exe --version` (or
+# `cmd.exe /c ver`) otherwise consumes the rest of the script, and every row
+# after it - services, projects, and dependency audits - silently disappears.
 probe() {  # <bound> <command...>; combined output, NUL-free, for version reads
   local bound=$1; shift
   if command -v timeout >/dev/null 2>&1; then
-    timeout "$bound" "$@" 2>&1
+    timeout "$bound" "$@" 2>&1 </dev/null
   else
-    "$@" 2>&1
+    "$@" 2>&1 </dev/null
   fi | tr -d '\000'
 }
 probe_json() {  # <bound> <command...>; stdout only, so stderr cannot corrupt JSON
   local bound=$1; shift
   if command -v timeout >/dev/null 2>&1; then
-    timeout "$bound" "$@" 2>/dev/null
+    timeout "$bound" "$@" 2>/dev/null </dev/null
   else
-    "$@" 2>/dev/null
+    "$@" 2>/dev/null </dev/null
   fi
 }
 have_json() { command -v jq >/dev/null 2>&1; }

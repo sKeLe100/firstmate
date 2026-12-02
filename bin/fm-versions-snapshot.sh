@@ -4,9 +4,9 @@
 # This is the fast, read-only half of bin/fm-versions-collect.sh. It never
 # probes a tool, project, host, or network; it renders state/versions-snapshot.json
 # so /fleet stays instant and a stale snapshot is labelled stale rather than
-# silently presented as current. The collector owns the schema, the docs, and
-# the schedule; docs/configuration.md's "Fleet versions" section is the schema
-# owner and bin/fm-versions-collect.sh's header owns the mechanics.
+# silently presented as current. docs/configuration.md's "Fleet versions" section
+# owns the schema and the local config, and bin/fm-versions-collect.sh's header
+# owns the mechanics and the schedule.
 #
 # Usage:
 #   fm-versions-snapshot.sh                 full text report
