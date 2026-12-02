@@ -784,7 +784,7 @@ is_major_gap() {  # <current> <latest>
 }
 
 audit_node_deps() {  # <machine> <project> <dir>
-  local machine=$1 project=$2 dir=$3 outdated total major security reason='' out
+  local machine=$1 project=$2 dir=$3 outdated total major security reason='' out npm_bin
   outdated=0; total=0; major=0; security=0
   local manifest="$dir/package.json"
   if [ ! -f "$manifest" ]; then
@@ -792,6 +792,11 @@ audit_node_deps() {  # <machine> <project> <dir>
   fi
   total=$(jq -r '((.dependencies // {}) + (.devDependencies // {})) | length' "$manifest" 2>/dev/null) || total=0
   case "$total" in ''|*[!0-9]*) total=0 ;; esac
+  npm_bin=$(first_real_path npm | head -n 1)
+  if [ -z "$npm_bin" ]; then
+    dep_row "$machine" "$project" node 0 "$total" 0 0 'npm not installed (not on PATH)'
+    return 0
+  fi
   if [ ! -f "$dir/package-lock.json" ] && [ ! -f "$dir/npm-shrinkwrap.json" ]; then
     reason='no package-lock.json; npm cannot compare against a resolved tree'
     dep_row "$machine" "$project" node 0 "$total" 0 0 "$reason"
@@ -800,7 +805,7 @@ audit_node_deps() {  # <machine> <project> <dir>
   if ! budget_left; then return 1; fi
   # npm outdated prints {} with exit 0 when current, the outdated object with
   # exit 1 when behind, and nothing with a nonzero status on failure.
-  out=$( ( cd "$dir" && fm_run_timed "$DEP_SECS" npm outdated --json 2>/dev/null ) ) || true
+  out=$( ( cd "$dir" && fm_run_timed "$DEP_SECS" "$npm_bin" outdated --json 2>/dev/null ) ) || true
   if [ -z "$out" ]; then
     dep_row "$machine" "$project" node 0 "$total" 0 0 'npm outdated read failed'
     return 0
@@ -828,7 +833,7 @@ audit_node_deps() {  # <machine> <project> <dir>
     return 0
   fi
   local audit
-  audit=$( ( cd "$dir" && fm_run_timed "$DEP_SECS" npm audit --json 2>/dev/null ) ) || true
+  audit=$( ( cd "$dir" && fm_run_timed "$DEP_SECS" "$npm_bin" audit --json 2>/dev/null ) ) || true
   if printf '%s' "$audit" | jq -e '.vulnerabilities | type == "object"' >/dev/null 2>&1; then
     local vname severity
     while IFS= read -r row; do
@@ -1027,6 +1032,10 @@ dep_scan() {
     npm_bin=$(real_path npm 2>/dev/null) || npm_bin=
     total=$(jq -r '((.dependencies // {}) + (.devDependencies // {})) | length' "$dir/package.json" 2>/dev/null)
     case "$total" in ''|*[!0-9]*) total=0 ;; esac
+    if [ -z "$npm_bin" ]; then
+      printf 'D\t%s\tnode\t0\t%s\t0\t0\tnpm not installed on PC02\n' "$name" "$total"
+      return
+    fi
     if [ ! -f "$dir/package-lock.json" ] && [ ! -f "$dir/npm-shrinkwrap.json" ]; then
       printf 'D\t%s\tnode\t0\t%s\t0\t0\tno package-lock.json; npm cannot compare against a resolved tree\n' "$name" "$total"
       return
@@ -1171,7 +1180,13 @@ collect_pc02() {
     return 0
   fi
   [ "$rc" -ne 124 ] \
-    || unavailable_row PC02 pc02 'PC02 read timed out; only the rows received before the bound are reported'
+    || unavailable_row PC02 pc02 'PC02 read timed out; only the rows completed before the bound are reported'
+  if [ "$rc" -eq 124 ]; then
+    case "$out" in
+      *$'\n'*) out=${out%$'\n'*} ;;
+      *) out= ;;
+    esac
+  fi
   local tag a b c d e f g inst state latest source reason release last
   local spec published published_id version_url url hit
   while IFS=$'\t' read -r tag a b c d e f g; do
@@ -1220,6 +1235,7 @@ collect_pc02() {
       P)
         release=$b; [ "$release" = - ] && release=
         last=$d; [ "$last" = - ] && last=
+        last=$(iso_utc "$last")
         reason=
         [ -n "$release" ] || reason='no release tag'
         jq -cn --arg machine PC02 --arg name "$(clean "$a")" --arg release "$(clean "$release")" \

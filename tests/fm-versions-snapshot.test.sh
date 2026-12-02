@@ -387,6 +387,11 @@ EOF
   for proj in shipped pybound pyvenv; do
     git -C "$root/$proj" init -q
   done
+  printf 'a\n' > "$root/shipped/a.txt"
+  git -C "$root/shipped" add a.txt
+  GIT_AUTHOR_DATE="2026-12-01T19:00:00-05:00" GIT_COMMITTER_DATE="2026-12-01T19:00:00-05:00" \
+    $GIT_AUTHOR -C "$root/shipped" commit -q -m first
+  git -C "$root/shipped" tag v1.0.0
 
   FIXTURE_SKIP_REMOTE=0 FIXTURE_PC02_HOST=pc02 FIXTURE_PC02_ROOT="$root" \
     run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
@@ -407,6 +412,9 @@ EOF
     'the batch reports remote containers'
   assert_equals '1' "$(jq '[.projects[] | select(.machine=="PC02" and .name=="shipped")] | length' "$snap")" \
     'the batch reports remote projects'
+  assert_equals '2026-12-02T00:00:00Z' \
+    "$(jq -r '.projects[] | select(.machine=="PC02" and .name=="shipped") | .last_worked' "$snap")" \
+    'a remote commit recorded with an offset is stored in UTC'
 
   row=$(jq -c '.dependencies[] | select(.machine=="PC02" and .project=="shipped")' "$snap")
   assert_contains "$row" '"outdated":1' 'PC02 outdated count'
@@ -576,6 +584,7 @@ test_pc02_timeout_keeps_the_partial_output() {
 #!/usr/bin/env bash
 printf 'R\tnode\t9.0.0\t-\n'
 printf 'P\tshipped\tv1.0.0\t2\t2026-01-02T00:00:00Z\tworker1\n'
+printf 'R\tgit\t2.4'
 exit 124
 EOF
   chmod +x "$fb/ssh"
@@ -586,6 +595,8 @@ EOF
     'a timed-out batch keeps the rows it already printed'
   assert_equals '1' "$(jq '[.projects[] | select(.machine=="PC02" and .name=="shipped" and .merged_unreleased==2)] | length' "$snap")" \
     'a timed-out batch keeps the project rows it already printed'
+  assert_equals '0' "$(jq '[.runtimes[] | select(.machine=="PC02" and .name=="git")] | length' "$snap")" \
+    'a record cut off by the bound is dropped, not reported as a version'
   assert_equals '1' "$(jq '[.unavailable[] | select(.machine=="PC02" and (.reason|contains("timed out")))] | length' "$snap")" \
     'a timed-out batch names the timeout'
   pass "a timed-out PC02 batch keeps its partial output and names the timeout"
