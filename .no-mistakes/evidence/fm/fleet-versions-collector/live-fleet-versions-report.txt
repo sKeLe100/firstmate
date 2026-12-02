@@ -1,0 +1,53 @@
+# live: /fleet versions full report rendered by bin/fm-versions-snapshot.sh from the collected snapshot
+Fleet versions - checked 2026-12-02T03:45:37Z (1m ago, fresh)
+
+Tools and CLIs
+MACHINE  NAME         INSTALLED  LATEST  BEHIND   SECURITY  STATE  REASON
+PC01     absent-tool  -          -       unknown  unknown   -      not installed (not on PATH)
+PC01     git          2.53.0     2.0.0   ahead    unknown   -      -
+PC01     node         22.22.3    1.3.0   ahead    unknown   -      -
+
+Runtimes and system
+MACHINE  NAME           INSTALLED  LATEST   BEHIND   STATE  REASON
+PC01     aheady         2.0.0      1.0.0    ahead    -      -
+PC01     docker         29.1.3     29.10.1  minor    -      -
+PC01     git            2.53.0     -        unknown  -      no update source configured
+PC01     majory         1.2.3      2.0.0    major    -      -
+PC01     minory         1.2.3      1.3.0    minor    -      -
+PC01     node           22.22.3    27.0.0   major    -      -
+PC01     npm            11.6.1     12.2.3   major    -      -
+PC01     nvidia-driver  -          -        unknown  -      not installed (not on PATH)
+PC01     patchy         1.2.3      1.2.4    patch    -      -
+PC01     pip3           -          -        unknown  -      not installed (not on PATH)
+PC01     python3        3.14.4     -        unknown  -      no update source configured
+PC01     ubuntu         26.04      -        unknown  -      no update source configured
+PC01     windows        -          -        unknown  -      not installed (not on PATH)
+PC01     wsl            -          -        unknown  -      not installed (not on PATH)
+PC01     zeroeq         2.6.1.0    2.6.1    current  -      -
+
+Hosted services
+MACHINE  NAME            INSTALLED  LATEST  BEHIND   STATE     REASON                       URL
+PC01     forgejo         -          -       unknown  inactive  not installed (not on PATH)  -
+PC01     forgejo-runner  -          -       unknown  active    not installed (not on PATH)  -
+PC01     tailscale       -          -       unknown  unknown   not installed (not on PATH)  https://login.tailscale.com
+
+Projects
+MACHINE  PROJECT    RELEASE  UNRELEASED  LAST WORKED           WORKER         LAST MERGED PR
+PC01     ghost      -        0           -                     -              -
+PC01     nodeaudit  -        0           -                     -              -
+PC01     proj       v1.0.0   2           2026-12-02T00:00:00Z  Commit Worker  https://github.com/fixture/proj/pull/7
+PC01     proj2      v2.0.0   0           2026-12-05T10:00:00Z  worker2        https://github.com/fixture/proj2/pull/9
+PC01     pyproj     -        0           -                     -              -
+
+Project dependencies
+MACHINE  PROJECT    ECOSYSTEM  OUTDATED  TOTAL  MAJOR  SECURITY  REASON
+PC01     nodeaudit  node       1         1      0      0         -
+PC01     pyproj     python     1         1      1      0         pip-audit not installed
+
+Named findings (security and major gaps)
+MACHINE  PROJECT  ECOSYSTEM  PACKAGE  INSTALLED  LATEST  KIND   SEVERITY
+PC01     pyproj   python     pip      25.1.1     26.3    major  -
+
+Unreadable sources
+MACHINE  SOURCE  REASON
+-        -       -

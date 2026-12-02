@@ -1,0 +1,17 @@
+# live: a PC02 batch killed at the real 300s bound (fake ssh prints complete records, then stalls)
+# collector status: rc=0 elapsed=304s
+
+-- every row completed before the bound is kept, including the record that ended exactly on a newline:
+RUNTIME	node	installed=9.0.0	latest=27.0.0	behind=major
+SERVICE	tailscale	installed=1.80.0	state=Running
+PROJECT	shipped	release=v1.0.0	unreleased=2	last_worked=2026-12-02T00:00:00Z	worker=worker1
+DEPS	shipped	node	outdated=1	total=1	major=1	security=1
+
+-- the timeout is named, not folded into a zero:
+UNAVAILABLE	pc02	PC02 read timed out; only the rows completed before the bound are reported
+
+-- the record the remote never finished (R git, printed after the stall) is absent:
+R git rows: 0
+
+-- whole-snapshot counts:
+tools=3 runtimes=16 services=4 projects=6 dependencies=3 unavailable=1

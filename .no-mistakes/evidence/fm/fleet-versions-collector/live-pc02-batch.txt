@@ -1,0 +1,20 @@
+# live: one PC02 batch read (runtimes, services, projects, dependency audits) via the FM_VERSIONS_SSH seam
+# the remote P record is written with a US Eastern offset: 2026-12-01T19:00:00-05:00
+
+RUNTIME	node	installed=22.1.0	latest=27.0.0	behind=major	reason=
+RUNTIME	nvidia-driver	installed=	latest=	behind=unknown	reason=did not report a version
+RUNTIME	wsl	installed=2.6.1.0	latest=3.0.5	behind=major	reason=
+SERVICE	docker:forgejo	installed=codeberg.org/forgejo/forgejo:9.0.0	state=running	reason=container image tag (registry digest not compared)
+SERVICE	forgejo-runner	installed=	state=inactive	reason=installed version not reported
+SERVICE	tailscale	installed=1.80.0	state=Running	reason=
+
+-- project rows: last_worked stored in UTC, so a PC02 row orders beside a PC01 row
+PROJECT	shipped	release=v1.0.0	unreleased=2	last_change=2026-12-02T00:00:00Z	last_worked=2026-12-02T00:00:00Z	worker=worker1	reason=
+PROJECT	untagged	release=	unreleased=0	last_change=2026-11-15T08:30:00Z	last_worked=2026-11-15T08:30:00Z	worker=worker3	reason=no release tag
+
+DEPS	shipped	node	outdated=1	total=1	major=1	security=1
+DEPS	pyvenv	python	outdated=1	total=0	major=0	security=1
+FINDING	shipped	left-pad	1.0.0->2.0.0	kind=major	severity=
+FINDING	shipped	lodash	4.17.0->	kind=security	severity=high
+
+UNAVAILABLE	PC02	dependencies	dependency audit capped at 10 projects

@@ -1,0 +1,42 @@
+# live: the daily background check (arm -> watcher shim -> start gate -> disarm)
+
+$ bin/fm-versions-collect.sh status        # before any collection
+versions snapshot: absent
+exit=1
+
+$ bin/fm-versions-collect.sh arm
+armed: state/versions.check.sh
+-- state/versions.check.sh (mode 700), trust binding:
+export FM_HOME=/var/tmp/nm-mirror-tmp/fm-versions-lab.gYjc9C/home
+exec {run-worktree}/bin/fm-versions-collect.sh start --quiet
+-- state/versions.check-trust:
+fm-custom-check-v1
+5d886e79af914eb0cb4f3e098086ff78e06b840a793ef9618c071ce315c959c4
+
+$ bash state/versions.check.sh              # first dispatch, no snapshot yet
+shim exit=0 (silent: start --quiet)
+-- snapshot written: generated=2026-12-02T03:47:31Z
+
+$ bin/fm-versions-collect.sh status
+generated=2026-12-02T03:47:31Z behind_tools=6 projects=5 unavailable=0
+
+$ bash state/versions.check.sh              # inside the daily interval: silent no-op
+shim exit=0
+-- snapshot epoch still 1796183255 after the gated run: 1796183255
+
+-- age the snapshot past the 86400s interval and dispatch the shim again --
+-- aged snapshot: generated=2026-11-30T00:00:00Z epoch=1796093255
+$ bash state/versions.check.sh              # due: detaches a collection and returns
+shim exit=0
+-- refreshed snapshot: generated=2026-12-02T03:47:37Z epoch=1796183261
+
+$ bin/fm-versions-snapshot.sh --summary
+Versions: 6 behind (security unmeasured) | 1 projects with unreleased merges | deps: 1 major, 0 security | 0 unreadable | 0s ago, fresh
+
+$ bin/fm-versions-collect.sh disarm
+disarmed: state/versions.check.sh
+removed: state/versions-snapshot.json
+-- remaining state files: 
+$ bin/fm-versions-snapshot.sh --summary      # after disarm
+Versions: no snapshot yet (run bin/fm-versions-collect.sh arm)
+exit=1

@@ -1,0 +1,2 @@
+proj	release=v1.0.0	unreleased=2	last_change=2026-12-02T00:00:00Z	pr=2026-12-01T23:00:00Z	last_worked=2026-12-02T00:00:00Z	worker=Commit Worker
+proj2	release=v2.0.0	unreleased=0	last_change=2026-11-01T12:00:00Z	pr=2026-12-05T10:00:00Z	last_worked=2026-12-05T10:00:00Z	worker=worker2

@@ -1,0 +1,14 @@
+# live: /fleet summary line (fresh, stale, absent, after disarm)
+$ bin/fm-versions-snapshot.sh --summary            # fresh snapshot
+Versions: 6 behind (security unmeasured) | 1 projects with unreleased merges | deps: 1 major, 0 security | 0 unreadable | 1m ago, fresh
+
+$ FM_VERSIONS_NOW=<now + 2 days> bin/fm-versions-snapshot.sh --summary   # stale snapshot
+Versions: 6 behind (security unmeasured) | 1 projects with unreleased merges | deps: 1 major, 0 security | 0 unreadable | 2d ago, stale
+
+$ bin/fm-versions-snapshot.sh --summary            # no snapshot collected yet
+Versions: no snapshot yet (run bin/fm-versions-collect.sh arm)
+exit=1
+
+$ bin/fm-versions-snapshot.sh --summary            # after disarm removed the record
+Versions: no snapshot yet (run bin/fm-versions-collect.sh arm)
+exit=1

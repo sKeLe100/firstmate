@@ -1,0 +1,10 @@
+# live: behind classification from the real collector (PC01 config runtimes + watched tools)
+# oracle: the documented behind levels, installed from a real PATH binary, latest from a private HTTPS origin
+aheady	installed=2.0.0	latest=1.0.0	behind=ahead
+majory	installed=1.2.3	latest=2.0.0	behind=major
+minory	installed=1.2.3	latest=1.3.0	behind=minor
+patchy	installed=1.2.3	latest=1.2.4	behind=patch
+zeroeq	installed=2.6.1.0	latest=2.6.1	behind=current
+tool:absent-tool	installed=	latest=	behind=unknown	reason=not installed (not on PATH)
+tool:git	installed=2.53.0	latest=2.0.0	behind=ahead	reason=
+tool:node	installed=22.22.3	latest=1.3.0	behind=ahead	reason=
