@@ -35,11 +35,12 @@ FM_QUOTA_PROVIDER_ID_RE='^[a-z0-9]+(-[a-z0-9]+)*\z'
 #                                  as one `agy` scope bounded by its own 5-hour
 #                                  and weekly windows, whose `pace` object
 #                                  already names the ahead windows.
-#   over_pace($scope_entry)        true when a quota scope's pace is ahead on
-#                                  any bounding window. quota-axi --json carries
-#                                  this per-window evidence; a default TOON
-#                                  snapshot does not, so consumers that need the
-#                                  gate read --json.
+#   over_pace($scope_entry)        true when a quota scope's pace names at
+#                                  least one ahead window. quota-axi --json
+#                                  carries this per-window evidence in
+#                                  `aheadWindowIds`; a default TOON snapshot
+#                                  does not, so consumers that need the gate
+#                                  read --json.
 # shellcheck disable=SC2016,SC2034  # jq program text, not shell expansion; read by the sourcing consumers
 FM_QUOTA_ROW_JQ='
   def quota_lane($harness; $model):
@@ -60,8 +61,7 @@ FM_QUOTA_ROW_JQ='
     elif ($m | test("^(claude|gpt)")) then "claude_gpt"
     else null end;
   def over_pace($scope_entry):
-    (($scope_entry.pace.status // "") == "ahead") or
-    (((($scope_entry.pace.aheadWindowIds) // []) | length) > 0);
+    ((($scope_entry.pace.aheadWindowIds) // []) | length) > 0;
 '
 
 # fm_quota_axi_version_compatible <version-output>

@@ -1374,6 +1374,15 @@ TYPESAFE_API_KEY=$KEY run code out err "$BRIEF"
 assert_contains "$out" 'not eligible: over pace at gemini (gemini_weekly): [over pace]' "the over-pace reason names only the bound scope's ahead windows"
 assert_not_contains "$out" 'gemini_argon_weekly' "a separate Gemini Argon window never becomes the lane's over-pace window"
 
+# The scope's `aheadWindowIds` is the authoritative over-pace evidence, the
+# same field the queue snapshot reads: a pace status alone names no window and
+# never blocks the lane.
+write_agy_tiers "$QUOTA" \
+  '{"scope":"gemini","status":"known","effectivePercentRemaining":40,"pace":{"status":"ahead","aheadWindowIds":[]},"runway":{"status":"through_reset"},"selection":{"spendPriority":0.4}}'
+reset_log
+TYPESAFE_API_KEY=$KEY run code out err "$BRIEF"
+assert_contains "$out" 'candidate: agy:gemini-4-neon-high  provider=agy  scope=gemini  remaining=40%  spendPriority=0.4  runway=through_reset  -> eligible' "over pace is read from the scope's aheadWindowIds, not its pace status alone"
+
 cp "$QUOTA.base" "$QUOTA"
 cp "$BASE_RULES" "$RULES"
 pass "quota_scope binds an agy candidate to its declared tier row"
