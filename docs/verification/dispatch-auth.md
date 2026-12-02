@@ -70,8 +70,9 @@ Verified 2026-12-02 against quota-axi 0.1.69, captured with `quota-axi --json` (
 }
 ```
 
-The `agy` provider publishes four windows: `gemini_5h`, `gemini_weekly`, `claude_gpt_5h`, and `claude_gpt_weekly`.
-Its `effectiveAvailability` publishes two scopes: `gemini`, bounded by `gemini_5h` and `gemini_weekly`, and `claude_gpt`, bounded by `claude_gpt_5h` and `claude_gpt_weekly`.
+On the captured account the `agy` provider published four windows: `gemini_5h`, `gemini_weekly`, `claude_gpt_5h`, and `claude_gpt_weekly`.
+Its `effectiveAvailability` published two scopes: `gemini`, bounded by `gemini_5h` and `gemini_weekly`, and `claude_gpt`, bounded by `claude_gpt_5h` and `claude_gpt_weekly`.
+A window outside those two scopes, such as the separate Gemini Argon pair, never marks a lane over pace ([regression](../../tests/fm-queue-snapshot.test.sh)).
 Each scope's `pace` object names `unknownWindowIds` when its read is stale and `aheadWindowIds` when a bounding window runs ahead; the captured read was stale, so both scopes reported `pace.status` `unknown` with their two bounding windows named.
 A default TOON snapshot does not carry these per-window fields, so the agy over-pace gate reads `--json`.
 [`bin/fm-quota-axi-lib.sh`](../../bin/fm-quota-axi-lib.sh) maps a gemini model to the `gemini` scope and a claude or gpt model to `claude_gpt`, and [`bin/fm-queue-snapshot.sh`](../../bin/fm-queue-snapshot.sh) and [`bin/fm-dispatch-resolve.sh`](../../bin/fm-dispatch-resolve.sh) mark the lane over pace only from its bound scope's `pace.aheadWindowIds`.
@@ -240,5 +241,5 @@ It asserts that the script accepts no harness, model, or provider input, never c
 `tests/fm-quota-array-dispatch-live-e2e.test.sh` drives the public Pi skill-loading interface against one fake schema-5 snapshot per case, served as quota-axi's default TOON.
 It covers TOON-first `spendPriority` ranking among candidates that pass eligibility, reasoning-class, and runway-feasibility gates, explicit accounting for unmeasurable runway, the strongest-reasoning constraint, and the runway feasibility floor over a higher `spendPriority`.
 `tests/fm-dispatch-resolve.test.sh`, `tests/fm-quota-choose.test.sh`, and `tests/fm-procevent-quota.test.sh` cover schema-6 account-row binding, account separation, and schema-5 compatibility through the public script interfaces.
-`tests/fm-queue-snapshot.test.sh` pins the agy lane's model-family pool binding, the separate Gemini Argon window that never marks it, and the over-pace reason built only from the bound scope's `aheadWindowIds`.
+`tests/fm-queue-snapshot.test.sh` pins the agy lane's model-family pool binding, the separate Gemini Argon window that never marks it, the over-pace reason built only from the bound scope's `aheadWindowIds`, and a non-agy lane staying judged on its remaining allowance.
 The skill's primary path is that default TOON; `--json` is the documented defensive fallback, and this section records the producer `--json` shape that fallback consumes.
