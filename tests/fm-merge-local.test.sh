@@ -434,6 +434,38 @@ test_case_folding_does_not_decide_rules() {
   pass 'the head rules are evaluated case-sensitively on every host'
 }
 
+test_scratch_creation_is_skipped_without_rules_and_fails_loudly() {
+  local out rc=0 real_mktemp
+  real_mktemp=$(command -v mktemp)
+  make_case gitignore-scratch-failure seed_gitignore
+  record_done || fail 'scratch-failure done was not accepted'
+  mkdir -p "$CASE/fakebin"
+  cat > "$CASE/fakebin/mktemp" <<SH
+#!/usr/bin/env bash
+case " \$* " in *fm-gitignore.*) exit 1 ;; esac
+exec "$real_mktemp" "\$@"
+SH
+  chmod +x "$CASE/fakebin/mktemp"
+  out=$(PATH="$CASE/fakebin:$PATH" land 2>&1) || rc=$?
+  [ "$rc" -ne 0 ] || fail "a failed scratch creation landed: $out"
+  grep -F -- 'could not create a scratch repository' <<< "$out" >/dev/null \
+    || fail "no diagnostic for a failed scratch creation: $out"
+  [ "$(git -C "$PROJ" rev-parse HEAD)" = "$BASE" ] || fail 'a failed scratch creation moved main'
+
+  make_case gitignore-no-scratch
+  record_done || fail 'no-scratch done was not accepted'
+  mkdir -p "$CASE/fakebin"
+  cat > "$CASE/fakebin/mktemp" <<SH
+#!/usr/bin/env bash
+case " \$* " in *fm-gitignore.*) exit 1 ;; esac
+exec "$real_mktemp" "\$@"
+SH
+  chmod +x "$CASE/fakebin/mktemp"
+  PATH="$CASE/fakebin:$PATH" land >/dev/null \
+    || fail 'a project with no .gitignore needed a scratch repository'
+  pass 'a missing root .gitignore skips scratch creation and a failed scratch creation refuses with a diagnostic'
+}
+
 # A git on PATH that fails the one read named by FM_TEST_GIT_FAIL.
 test_unreadable_rules_or_path_list_refuses() {
   local read out rc real_git
@@ -484,5 +516,6 @@ fm_test_run test_two_tasks_cannot_undo_a_same_tree_landing test_branch_advance_d
   test_rules_added_by_the_branch_apply \
   test_local_exclude_entries_do_not_refuse \
   test_nested_gitignore_rules_do_not_refuse test_case_folding_does_not_decide_rules \
+  test_scratch_creation_is_skipped_without_rules_and_fails_loudly \
   test_unreadable_rules_or_path_list_refuses \
   test_clean_path_lands_on_project_with_gitignore test_project_without_gitignore_lands_cleanly

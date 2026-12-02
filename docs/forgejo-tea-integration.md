@@ -211,10 +211,10 @@ Standing up a Forgejo Actions runner was out of scope for this pass; the merge g
 
 `bin/fm-pr-merge.sh` reads the pull request's changed files from `tea api ... /repos/{owner}/{repo}/pulls/{n}/files?limit=50&page={p}` before it applies the head's `.gitignore` rules.
 Each page is an array of `ChangedFile` records carrying a `filename` and a git-diff `status`: a deletion is `removed`, not `deleted`, the same spelling GitHub's changed-file records use.
-The reader skips deletions and pages until a page is empty; a page past the end is a literal `null` and a pull request with no changed files answers `[]`, while any other non-array body refuses the merge. It accepts both `removed` and `deleted` as a deletion so an instance that spells it either way cannot refuse a deletion the local landing path allows.
+The reader skips deletions and pages until a page is empty; a page past the end may be a literal `null` or an empty array, while any other non-array body refuses the merge. It accepts both `removed` and `deleted` as a deletion so an instance that spells it either way cannot refuse a deletion the local landing path allows.
 
 **Not verified here:** the changed-file endpoint was not read against the evidence instance.
-Its `status` values are the git-diff vocabulary documented by the Gitea API's `ChangedFile` record, and the `null` page terminator was observed on Forgejo 17.0.2, but the two were not confirmed together in a live read for this record.
+Its `status` values are the git-diff vocabulary documented by the Gitea API's `ChangedFile` record, and neither that spelling nor the page terminator was read live for this record; the reader accepts a literal `null` as well as an empty array so either terminator is handled.
 
 ## Registered `tea login`s used
 

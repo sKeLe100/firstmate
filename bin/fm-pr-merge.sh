@@ -1596,7 +1596,10 @@ fm_pr_changed_paths() {
   local json page=1 count
   case "$PROVIDER" in
     github)
-      json=$(gh api --paginate "repos/$PR_OWNER/$PR_REPO/pulls/$PR_NUMBER/files?per_page=100") || return 1
+      json=$(gh api --paginate "repos/$PR_OWNER/$PR_REPO/pulls/$PR_NUMBER/files?per_page=100") || {
+        printf 'error: merge refused: could not read the changed files of pull request %s from GitHub\n' "$PR_NUMBER" >&2
+        return 1
+      }
       # GitHub stops listing a pull request's files at 3000.
       printf '%s' "$json" | jq -js '
         if length == 0 or any(.[]; type != "array") then error("not a file list") else add end
@@ -1606,9 +1609,15 @@ fm_pr_changed_paths() {
       ;;
     gitlab)
       # An overflowed diff list reports a count such as "1000+".
-      [[ "$FM_PR_GITLAB_CHANGES_COUNT" =~ ^[0-9]+$ ]] || return 1
+      [[ "$FM_PR_GITLAB_CHANGES_COUNT" =~ ^[0-9]+$ ]] || {
+        printf 'error: merge refused: GitLab reports changes_count=%s for merge request %s; an overflowed diff list omits files above its diff_max_files cap\n' "${FM_PR_GITLAB_CHANGES_COUNT:-null}" "$PR_NUMBER" >&2
+        return 1
+      }
       json=$(GITLAB_HOST="$FM_PR_HOST" glab api --paginate \
-        "projects/$(github_urlencode_path_segment "$PR_PATH")/merge_requests/$PR_NUMBER/diffs?per_page=100") || return 1
+        "projects/$(github_urlencode_path_segment "$PR_PATH")/merge_requests/$PR_NUMBER/diffs?per_page=100") || {
+        printf 'error: merge refused: could not read the diffs of merge request %s from GitLab\n' "$PR_NUMBER" >&2
+        return 1
+      }
       printf '%s' "$json" | jq -js '
         if length == 0 or any(.[]; type != "array") then error("not a diff list") else add[] end
         | select(.deleted_file != true)
@@ -1617,7 +1626,10 @@ fm_pr_changed_paths() {
     forgejo)
       while [ "$page" -le 100 ]; do
         json=$(tea api --login "$FORGEJO_LOGIN" --repo "$PR_OWNER/$PR_REPO" \
-          "/repos/{owner}/{repo}/pulls/$PR_NUMBER/files?limit=50&page=$page") || return 1
+          "/repos/{owner}/{repo}/pulls/$PR_NUMBER/files?limit=50&page=$page") || {
+          printf 'error: merge refused: could not read page %s of the changed files of pull request %s from Forgejo\n' "$page" "$PR_NUMBER" >&2
+          return 1
+        }
         # Forgejo answers a page past the end with a literal null.
         [ "$page" = 1 ] || [ "$(printf '%s' "$json" | jq -cs .)" != '[null]' ] || return 0
         count=$(printf '%s' "$json" | jq -rs 'if length == 1 and (.[0] | type) == "array" then .[0] | length else error("not a file list") end') || return 1

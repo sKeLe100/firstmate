@@ -575,7 +575,7 @@ case "$endpoint" in
     elif [ "$page" = 1 ]; then
       printf '[]\n'
     else
-      # Forgejo 17.0.2 answers a page past the end with a literal null.
+      # A page past the end may be a literal null; the reader also accepts an empty array.
       printf 'null\n'
     fi
     ;;
@@ -5851,6 +5851,7 @@ test_github_gitignored_paths() {
   case_dir=$(make_gitignore_case gitignore-read-fails)
   : > "$case_dir/github-files-fail"
   expect_gitignore_run "$case_dir" "$url" 1 'complete list of changed paths'
+  assert_grep 'changed files of pull request 9 from GitHub' "$case_dir/stderr" "gitignore-read-fails: no read cause"
   assert_no_grep 'pr merge' "$case_dir/gh.log" "gitignore-read-fails: merged unverified"
 
   case_dir=$(make_gitignore_case gitignore-bad-payload)
@@ -5955,6 +5956,7 @@ test_gitlab_gitignored_paths() {
   assert_no_grep ' mr merge ' "$case_dir/glab.log" "gitignore-gitlab: merged despite the guard"
   : > "$case_dir/glab-diffs-fail"
   expect_gitignore_run "$case_dir" "$MR_URL" 1 'complete list of changed paths'
+  assert_grep 'diffs of merge request 7 from GitLab' "$case_dir/stderr" "gitignore-gitlab: no read cause"
   rm "$case_dir/glab-diffs-fail"
   printf '[{"new_path":"data/old.md","deleted_file":true}]\n' > "$case_dir/glab-diffs.json"
   expect_gitignore_run "$case_dir" "$MR_URL" 0 ''
@@ -5965,6 +5967,7 @@ test_gitlab_gitignored_paths() {
     head=$(seed_ignoring_head "$case_dir")
     write_mr_json "$case_dir/mr.json" head="$head" pipeline_sha="$head" changes_count="$count"
     expect_gitignore_run "$case_dir" "$MR_URL" 1 'complete list of changed paths'
+    assert_grep 'changes_count=' "$case_dir/stderr" "gitignore-gitlab: no truncation cause"
     assert_no_grep ' mr merge ' "$case_dir/glab.log" "gitignore-gitlab: merged a truncated diff list"
   done
   pass "fm-pr-merge applies the gitignored-path guard to GitLab diffs"
@@ -5982,6 +5985,7 @@ test_forgejo_gitignored_paths() {
   assert_absent "$case_dir/tea-merge-called" "gitignore-forgejo: merged despite the guard"
   : > "$case_dir/tea-files-fails"
   expect_gitignore_run "$case_dir" "$FJ_URL" 1 'complete list of changed paths'
+  assert_grep 'changed files of pull request 9 from Forgejo' "$case_dir/stderr" "gitignore-forgejo: no read cause"
   rm "$case_dir/tea-files-fails"
   : > "$case_dir/tea-files-page2.json"
   printf '[{"filename":"data/leak.md","status":"added"}]\n' > "$case_dir/tea-files-page3.json"

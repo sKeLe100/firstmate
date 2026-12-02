@@ -358,27 +358,30 @@ fm_pr_head_valid() {
 # the path list, or the rules cannot be read. Only a head with no root .gitignore returns 0
 # without running the list command.
 fm_pr_ignored_paths() {  # <project-dir> <head-commit> <list-command...>
-  local project=${1-} head=${2-} scratch status=0
+  local project=${1-} head=${2-} scratch entry status=0
   shift 2
   if [ -z "$project" ] || ! git -C "$project" rev-parse --git-dir >/dev/null 2>&1; then
     printf 'error: merge refused: the task has no readable project git checkout (project=%s) to check .gitignore rules in\n' "$project" >&2
     return 1
   fi
-  scratch=$(mktemp -d "${TMPDIR:-/tmp}/fm-gitignore.XXXXXX") || return 1
+  if ! entry=$(git -C "$project" ls-tree --full-tree "$head" .gitignore 2>/dev/null); then
+    printf 'error: merge refused: could not read the .gitignore rules of head %s in %s\n' "$head" "$project" >&2
+    return 1
+  fi
+  case "$entry" in 100*) ;; *) return 0 ;; esac
+  if ! scratch=$(mktemp -d "${TMPDIR:-/tmp}/fm-gitignore.XXXXXX"); then
+    printf 'error: merge refused: could not create a scratch repository to evaluate the .gitignore rules of head %s\n' "$head" >&2
+    return 1
+  fi
   fm_pr_ignored_paths_in "$scratch" "$project" "$head" "$@" || status=1
   rm -rf "$scratch"
   return "$status"
 }
 
 fm_pr_ignored_paths_in() {  # <scratch-dir> <project-dir> <head-commit> <list-command...>
-  local scratch=$1 project=$2 head=$3 entry rc=0 offenders=''
+  local scratch=$1 project=$2 head=$3 rc=0 offenders=''
   local source line pattern path
   shift 3
-  if ! entry=$(git -C "$project" ls-tree --full-tree "$head" .gitignore 2>/dev/null); then
-    printf 'error: merge refused: could not read the .gitignore rules of head %s in %s\n' "$head" "$project" >&2
-    return 1
-  fi
-  case "$entry" in 100*) ;; *) return 0 ;; esac
   if ! git init -q --template= "$scratch/rules" >/dev/null 2>&1 \
     || ! git -C "$project" cat-file blob "$head:.gitignore" > "$scratch/rules/.gitignore"; then
     printf 'error: merge refused: could not read the .gitignore rules of head %s in %s\n' "$head" "$project" >&2
