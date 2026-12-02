@@ -892,6 +892,14 @@ print_status_sections() {
     return 0
   fi
   acknowledged=$(status_acknowledge_presented_snapshot "$STATE" "$snapshot" "$fully_presented") || return 1
+  # A direct signal annotation is a presentation too: it prints the lines at or
+  # after the annotation cursor. Record that latest event in the outcome
+  # backstop receipt so a later backstop pass - and bin/fm-inactive-reconcile.sh,
+  # which reads that receipt as proof a terminal line reached main - does not
+  # present a line main already saw, including when the backstop's own byte
+  # budget omitted it. An event that starts behind the cursor was not printed
+  # by this annotation, so it is never recorded as shown
+  # (docs/pi-supervision-branch.md "Lost-wake outcome backstop").
   if [ "$ACTOR" = main ] && [ -n "$fully_presented" ]; then
     while IFS=$(printf '\t') read -r task endpoint ident; do
       [ -n "$task" ] || continue
