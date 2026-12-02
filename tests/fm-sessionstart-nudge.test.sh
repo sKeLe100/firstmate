@@ -1207,6 +1207,193 @@ test_run_reports_a_failed_session_start_as_digest_text() {
   pass "run wrapper: a session start that cannot take the lock still opens the session and says so"
 }
 
+# Test-only seam: shrink the staged copy's 150s outer bound, leaving nested
+# bounds and the real runner untouched. Both cap branches are covered: the
+# perl-backed fm_exec_timed and the perl-less fm_run_timed.
+make_capped_run_primary() {  # <root>
+  make_run_primary "$1"
+  cat >> "$1/bin/fm-timeout-lib.sh" <<'SH'
+eval "unshortened_$(declare -f fm_exec_timed)"
+fm_exec_timed() {
+  local seconds=$1
+  shift
+  [ "$seconds" != 150 ] || seconds=2
+  unshortened_fm_exec_timed "$seconds" "$@"
+}
+eval "unshortened_$(declare -f fm_run_timed)"
+fm_run_timed() {
+  local seconds=$1
+  shift
+  [ "$seconds" != 150 ] || seconds=2
+  unshortened_fm_run_timed "$seconds" "$@"
+}
+SH
+}
+
+test_run_caps_a_stalled_nested_digest() {
+  local root="$TMP_ROOT/run-stalled" out status=0 start elapsed source
+  make_capped_run_primary "$root"
+  cat > "$root/bin/fm-session-start.sh" <<'SH'
+#!/usr/bin/env bash
+. "$(dirname "$0")/fm-timeout-lib.sh"
+fm_run_timed 60 bash -c 'echo $$ > "$1"; exec sleep 60' _ "$FM_HOME/digest.pid"
+SH
+  for source in startup clear; do
+    status=0
+    rm -f "$root/digest.pid"
+    start=$(date +%s)
+    out=$(run_hook "$root" --source "$source" </dev/null 2>&1) || status=$?
+    elapsed=$(( $(date +%s) - start ))
+    expect_code 0 "$status" "capped $source run with a stalled nested digest"
+    assert_contains "$out" "STARTUP CAPPED" "the wall-clock cap did not report itself"
+    [ "$elapsed" -lt 15 ] || fail "the cap waited on the nested digest (${elapsed}s)"
+    [ -s "$root/digest.pid" ] || fail "the nested digest never started"
+    ! kill -0 "$(cat "$root/digest.pid")" 2>/dev/null || fail "the nested digest survived the cap"
+  done
+  pass "run wrapper: the wall-clock cap ends a stalled nested digest and says so"
+}
+
+test_run_dies_with_a_group_killed_caller() {
+  local root="$TMP_ROOT/run-group-killed" hook tries pid
+  make_run_primary "$root"
+  cat > "$root/bin/fm-session-start.sh" <<'SH'
+#!/usr/bin/env bash
+. "$(dirname "$0")/fm-timeout-lib.sh"
+echo $$ > "$FM_HOME/start.pid"
+fm_run_timed 60 bash -c 'echo $$ > "$1"; exec sleep 60' _ "$FM_HOME/digest.pid"
+SH
+  set -m
+  run_hook "$root" --source startup </dev/null >/dev/null 2>&1 &
+  hook=$!
+  set +m
+  tries=0
+  while [ ! -s "$root/digest.pid" ] && [ "$tries" -lt 100 ]; do sleep 0.1; tries=$((tries + 1)); done
+  [ -s "$root/digest.pid" ] || fail "the nested digest never started"
+  kill -KILL -- "-$hook"
+  wait "$hook" 2>/dev/null || true
+  for pid in "$(cat "$root/start.pid")" "$(cat "$root/digest.pid")"; do
+    tries=0
+    while kill -0 "$pid" 2>/dev/null && [ "$tries" -lt 50 ]; do sleep 0.1; tries=$((tries + 1)); done
+    ! kill -0 "$pid" 2>/dev/null || fail "session start outlived its group-killed caller"
+  done
+  pass "run wrapper: a group SIGKILL of the caller ends the session start and its digest"
+}
+
+test_run_keeps_the_recursion_guard_out_of_the_session_start() {
+  local root="$TMP_ROOT/run-guard" out
+  make_run_primary "$root"
+  # shellcheck disable=SC2016 # Expands in the stub, not here.
+  printf '%s\n' '#!/usr/bin/env bash' 'echo "guard=${FM_SESSIONSTART_BOUNDED:-unset}"' \
+    > "$root/bin/fm-session-start.sh"
+  out=$(run_hook "$root" --source startup </dev/null)
+  assert_contains "$out" "guard=unset" "the recursion guard leaked into the session start"
+  pass "run wrapper: the recursion guard does not reach descendants"
+}
+
+test_run_reports_an_unexpected_child_death() {
+  local root="$TMP_ROOT/run-died" out status=0
+  make_run_primary "$root"
+  # shellcheck disable=SC2016 # Expands in the stub, not here.
+  printf '%s\n' '#!/usr/bin/env bash' 'kill -KILL "$PPID"' > "$root/bin/fm-session-start.sh"
+  out=$(run_hook "$root" --source startup </dev/null 2>/dev/null) || status=$?
+  expect_code 0 "$status" "run wrapper whose bounded child was killed"
+  assert_contains "$out" "STARTUP FAILED" "an unexpected child death was silent"
+  assert_not_contains "$out" "STARTUP CAPPED" "a SIGKILL was reported as the cap"
+  status=0
+  run_hook "$root" --source startup --pi-prerequisite </dev/null >/dev/null 2>&1 || status=$?
+  expect_code 137 "$status" "Pi prerequisite run whose bounded child was killed"
+  pass "run wrapper: an unexpected child death is reported and stays a failure for Pi"
+}
+
+# A PATH that mirrors RUN_PATH but omits perl, so the wrapper takes its
+# fm_run_timed cap branch instead of the fm_exec_timed watchdog.
+make_perl_less_path() {  # <dir>
+  local dir=$1 entry tool
+  mkdir -p "$dir"
+  local IFS=:
+  for entry in $RUN_PATH; do
+    for tool in "$entry"/*; do
+      case "${tool##*/}" in perl) continue ;; esac
+      [ -e "$dir/${tool##*/}" ] || ln -s "$tool" "$dir/${tool##*/}" 2>/dev/null || true
+    done
+  done
+  unset IFS
+}
+
+test_run_reports_a_bound_it_cannot_set_up() {
+  local root="$TMP_ROOT/run-no-bound" bare="$TMP_ROOT/run-no-bound-path" out status=0
+  make_run_primary "$root"
+  make_perl_less_path "$bare"
+  printf '%s\n' '#!/usr/bin/env bash' 'echo DIGEST-RAN' > "$root/bin/fm-session-start.sh"
+  out=$(TMPDIR="$TMP_ROOT/missing-tmpdir" RUN_PATH="$bare" run_hook "$root" --source startup </dev/null 2>&1) || status=$?
+  expect_code 0 "$status" "startup when the bound cannot be set up"
+  assert_contains "$out" "STARTUP FAILED" "a bound setup failure was silent"
+  assert_contains "$out" "status 125" "a bound setup failure did not name its status"
+  assert_not_contains "$out" "DIGEST-RAN" "the open ran uncapped when the cap could not be set up"
+  assert_not_contains "$out" "STARTUP CAPPED" "a setup failure was reported as the cap"
+  pass "run wrapper: a cap that cannot be set up refuses with STARTUP FAILED instead of running uncapped"
+}
+
+test_run_caps_a_stalled_digest_without_perl() {
+  local root="$TMP_ROOT/run-stalled-no-perl" bare="$TMP_ROOT/run-stalled-no-perl-path" out status=0 start elapsed
+  make_capped_run_primary "$root"
+  make_perl_less_path "$bare"
+  # shellcheck disable=SC2016 # Expands in the stub, not here.
+  printf '%s\n' '#!/usr/bin/env bash' 'echo $$ > "$FM_HOME/digest.pid"' 'exec sleep 60' \
+    > "$root/bin/fm-session-start.sh"
+  start=$(date +%s)
+  out=$(RUN_PATH="$bare" run_hook "$root" --source startup </dev/null 2>&1) || status=$?
+  elapsed=$(( $(date +%s) - start ))
+  expect_code 0 "$status" "capped startup without perl"
+  assert_contains "$out" "STARTUP CAPPED" "the perl-less cap branch did not report itself"
+  [ "$elapsed" -lt 15 ] || fail "the perl-less cap waited on the digest (${elapsed}s)"
+  [ -s "$root/digest.pid" ] || fail "the perl-less cap never started the digest"
+  ! kill -0 "$(cat "$root/digest.pid")" 2>/dev/null || fail "the digest survived the perl-less cap"
+  pass "run wrapper: the perl-less cap branch ends a stalled digest and says so"
+}
+
+test_run_cap_honors_a_longer_digest_budget() {
+  local root="$TMP_ROOT/run-cap-budget"
+  make_run_primary "$root"
+  cat >> "$root/bin/fm-timeout-lib.sh" <<'SH'
+eval "recorded_$(declare -f fm_exec_timed)"
+fm_exec_timed() {
+  local seconds=$1
+  printf '%s\n' "$seconds" > "$FM_HOME/cap.seconds"
+  shift
+  recorded_fm_exec_timed "$seconds" "$@"
+}
+eval "recorded_$(declare -f fm_run_timed)"
+fm_run_timed() {
+  local seconds=$1
+  printf '%s\n' "$seconds" > "$FM_HOME/cap.seconds"
+  shift
+  recorded_fm_run_timed "$seconds" "$@"
+}
+SH
+  # shellcheck disable=SC2016 # Expands in the stub, not here.
+  printf '%s\n' '#!/usr/bin/env bash' 'echo "budget=${FM_SESSION_START_TIMEOUT:-unset}"' \
+    > "$root/bin/fm-session-start.sh"
+  cap_expect() {
+    local expected=$1 label=$2 out
+    rm -f "$root/cap.seconds"
+    out=$(run_hook "$root" --source startup </dev/null 2>&1) || fail "$label: hook exited nonzero: $out"
+    [ "$(cat "$root/cap.seconds" 2>/dev/null)" = "$expected" ] ||
+      fail "$label: expected a ${expected}s cap, got '$(cat "$root/cap.seconds" 2>/dev/null)'"
+  }
+  (
+    unset FM_SESSION_START_TIMEOUT
+    cap_expect 150 "default cap"
+    FM_SESSION_START_TIMEOUT=160 cap_expect 165 "a longer digest budget raises the cap above itself"
+    FM_SESSION_START_TIMEOUT=0160 cap_expect 165 "a leading-zero budget is read as decimal"
+    FM_SESSION_START_TIMEOUT=90 cap_expect 150 "a shorter digest budget never lowers the cap"
+    FM_SESSION_START_TIMEOUT=0200 cap_expect 170 "the cap stays below the 180s hook timeout"
+    out=$(FM_SESSION_START_TIMEOUT=200 run_hook "$root" --source startup </dev/null 2>&1)
+    assert_contains "$out" "budget=165" "the digest budget was not held below the cap"
+  ) || exit 1
+  pass "run wrapper: the cap honors the digest budget below the hook timeout"
+}
+
 test_genuine_primary_nudges
 test_gate_env_is_silent
 test_gate_common_dir_is_silent
@@ -1231,6 +1418,13 @@ test_run_gate_and_scope_are_silent
 test_run_creates_missing_state_on_a_fresh_primary
 test_run_reports_a_state_dir_it_cannot_create
 test_run_reports_a_failed_session_start_as_digest_text
+test_run_caps_a_stalled_nested_digest
+test_run_dies_with_a_group_killed_caller
+test_run_keeps_the_recursion_guard_out_of_the_session_start
+test_run_reports_an_unexpected_child_death
+test_run_reports_a_bound_it_cannot_set_up
+test_run_caps_a_stalled_digest_without_perl
+test_run_cap_honors_a_longer_digest_budget
 test_pi_startup_classifies_cli_continuations
 test_pi_sessionstart_generation_prerequisite
 test_pi_reload_releases_sessionstart_exit_listener

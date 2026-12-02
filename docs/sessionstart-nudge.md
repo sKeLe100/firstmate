@@ -179,13 +179,31 @@ The parent then prints a `STARTUP TRUNCATED` banner on any nonzero child exit, n
 
 The parent still exits 0.
 The regression evidence for both shapes is in [`docs/verification/supervision.md`](verification/supervision.md#per-task-endpoint-reads-cannot-truncate-the-digest).
-The registered hook timeouts sit above that budget, so the harness never preempts the banner.
+The [hook wall-clock cap](#hook-wall-clock-cap) keeps this bound under the registered hook timeouts, so the harness never preempts the banner.
 
 The deferred startup stage deliberately runs in its own process group under its own deadline.
 So a truncated digest does neither of these:
 
 - Kill the network checks and inactive-outcome scan it was not waiting for.
 - Orphan unbounded network work.
+
+### Hook wall-clock cap
+
+`bin/fm-sessionstart-run.sh` runs its whole session-open work as one child bounded at 150s by default through `bin/fm-timeout-lib.sh`.
+A digest budget (`FM_SESSION_START_TIMEOUT`, default 120s) above 145s raises the cap to 5s above itself, so a slow digest reports its `STARTUP TRUNCATED` banner first.
+The cap never exceeds 170s, which keeps it below the 180s registered hook timeout so a banner still reaches the session.
+The hook therefore clamps a digest budget above 165s to 165s.
+Cancelling a bounded call also ends the bounds nested inside it, so the cap and a harness cancellation both reach the digest.
+With `perl`, the cap's watchdog also ends the run when the hook process dies uncatchably, such as Pi's process-group `SIGKILL`.
+Without `perl`, the cap has no such owner tracking, so an uncatchable caller death can leave the session-open work running without the cap.
+A cap that cannot be set up at all, for example because `TMPDIR` is not writable, never runs the open uncapped either: it prints one `STARTUP FAILED` line naming status 125, even on a root that would otherwise [stand down silently](#shared-wrapper-and-safety), because the cap is set up before the eligibility check.
+
+- When the cap fires, the hook prints one `STARTUP CAPPED` line and exits 0.
+- When the bounded child ends with any other unexpected status, the hook prints one `STARTUP FAILED` line with that status, and the [exit contract](#exit-codes) then applies.
+
+This cap is containment, not a proven-cause fix.
+A `bin/fm-session-start.sh --source startup` child has been observed still alive and sleeping long after its session opened, outliving both its 120s bound and the 180s hook timeout.
+The operation it was blocked in, and whether this cap would have prevented it, remain unknown.
 
 ## Shared wrapper and safety
 
@@ -231,7 +249,8 @@ The reason is that a Claude SessionStart exit 2 blocks session initialization.
 
 The run wrapper's internal `--pi-prerequisite` mode uses silent exit 3 only for an intentional gate or scope stand-down.
 That exit lets Pi distinguish ineligibility from an eligible empty native result.
-It does not change any harness hook's exit contract.
+It keeps 0 for a capped run, and it returns the bounded run's own unexpected nonzero status, so Pi settles that attempt as failed and still delivers the printed `STARTUP FAILED` instruction instead of treating the open as successful.
+Both remain internal to the run wrapper and change no harness hook's exit contract.
 
 These conditions therefore surface as follows:
 
@@ -429,6 +448,16 @@ It proves the run wrapper's source routing end to end against a real `fm-session
 - Pi CLI continuation classification.
 - An unrecognized source falling through to the full digest.
 - Bounded loud delivery of an oversized Pi digest.
+
+It proves the outer wall-clock cap:
+
+- A stalled nested digest is ended and reported as `STARTUP CAPPED`.
+- A group `SIGKILL` of the caller ends the session start and its digest.
+- The recursion guard does not reach the session start.
+- An unexpected child death reports `STARTUP FAILED`.
+- A cap that cannot be set up refuses with status 125.
+- The perl-less branch caps a stalled digest too.
+- A longer digest budget raises the cap but stays below the hook timeout.
 
 Through the extension's public event surface, the same portable suite proves:
 

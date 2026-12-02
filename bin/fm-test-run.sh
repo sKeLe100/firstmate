@@ -1274,7 +1274,7 @@ tests/fm-teardown-parked-run.sh 7700
 tests/fm-teardown-pr-check.sh 4800
 tests/fm-teardown-process-reap.sh 11300
 tests/fm-teardown-secondmate.sh 8200
-tests/fm-teardown.test.sh 488962
+tests/fm-teardown.test.sh 740019
 tests/fm-test-compute.test.sh 117607
 tests/fm-test-fixture-cleanup.test.sh 4992
 tests/fm-test-fixtures.test.sh 15518

@@ -57,6 +57,16 @@
 # A fresh clone has no gitignored state dir yet; a root that otherwise
 # qualifies as primary gets one created here before the scope check runs, so
 # the first session takes the helm without a manual `mkdir state`.
+#
+# WALL-CLOCK CAP: the whole run is one child bounded at 150s by default, above
+# the digest's own 120s bound and below the 180s registered hook timeout. A
+# longer FM_SESSION_START_TIMEOUT raises the cap 5s above itself, so the
+# digest's stage-naming STARTUP TRUNCATED banner is still delivered first, up to
+# a 170s cap; the digest budget is clamped to 165s here to stay under it. This
+# is containment, not a proven-cause fix: a sleeping session-start child was
+# seen to outlive both of those bounds, and the operation it was blocked in is
+# unknown.
+# docs/sessionstart-nudge.md owns the details.
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -65,6 +75,60 @@ FM_HOME="${FM_HOME:-${FM_ROOT_OVERRIDE:-$FM_ROOT}}"
 STATE="${FM_STATE_OVERRIDE:-$FM_HOME/state}"
 COMPLETION_FILE="$STATE/.session-start-complete"
 CONVERSATION_FILE="$STATE/.session-start-conversation"
+
+# --- overall wall-clock cap ---------------------------------------------------
+# shellcheck source=bin/fm-timeout-lib.sh
+. "$SCRIPT_DIR/fm-timeout-lib.sh"
+
+if [ -z "${FM_SESSIONSTART_BOUNDED:-}" ]; then
+  SESSIONSTART_CAP=150
+  SESSIONSTART_BUDGET=${FM_SESSION_START_TIMEOUT:-}
+  case "$SESSIONSTART_BUDGET" in *[!0-9]*) SESSIONSTART_BUDGET= ;; esac
+  if [ "$SESSIONSTART_BUDGET" -gt 145 ] 2>/dev/null; then
+    if [ "$SESSIONSTART_BUDGET" -gt 165 ]; then
+      SESSIONSTART_BUDGET=165
+      export FM_SESSION_START_TIMEOUT=$SESSIONSTART_BUDGET
+    fi
+    SESSIONSTART_CAP=$((10#$SESSIONSTART_BUDGET + 5))
+  fi
+  # The watchdog gets its own process group so that it survives a SIGKILL of the
+  # caller's group, sees its owner gone, and ends the run.
+  if command -v perl >/dev/null 2>&1; then
+    set -m
+    fm_timeout_background fm_exec_timed "$SESSIONSTART_CAP" 2 env FM_SESSIONSTART_BOUNDED=1 \
+      "$SCRIPT_DIR/fm-sessionstart-run.sh" "$@"
+    SESSIONSTART_WATCHDOG=$!
+    set +m
+    wait "$SESSIONSTART_WATCHDOG"
+  else
+    fm_run_timed "$SESSIONSTART_CAP" env FM_SESSIONSTART_BOUNDED=1 \
+      "$SCRIPT_DIR/fm-sessionstart-run.sh" "$@"
+  fi
+  SESSIONSTART_RC=$?
+  case "$SESSIONSTART_RC" in
+    0|3) exit "$SESSIONSTART_RC" ;;
+    124)
+      printf 'STARTUP CAPPED - the session-open hook hit its %ss wall-clock cap; the session opened anyway. Run bin/fm-session-start.sh to finish taking the helm.\n' \
+        "$SESSIONSTART_CAP"
+      exit 0
+      ;;
+    *)
+      if [ "$SESSIONSTART_RC" -eq 125 ]; then
+        printf 'STARTUP FAILED - the session-open hook could not set up its wall-clock cap (status 125), so it did not run. Check that TMPDIR is writable, then run bin/fm-session-start.sh to finish taking the helm.\n'
+      else
+        printf 'STARTUP FAILED - the session-open hook ended with status %s before finishing. Run bin/fm-session-start.sh to finish taking the helm.\n' \
+          "$SESSIONSTART_RC"
+      fi
+      case " $* " in *' --pi-prerequisite '*) exit "$SESSIONSTART_RC" ;; esac
+      exit 0
+      ;;
+  esac
+else
+  # Outlive the foreground child on cancellation, so its nested bounds finish
+  # tearing down before the watchdog KILLs what is left of this group.
+  trap 'exit 143' TERM
+  unset FM_SESSIONSTART_BOUNDED
+fi
 
 # shellcheck source=bin/fm-gate-refuse-lib.sh
 . "$SCRIPT_DIR/fm-gate-refuse-lib.sh"

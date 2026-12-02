@@ -23,6 +23,16 @@ for tool in perl bash sleep; do
   ln -s "$(command -v "$tool")" "$PERL_ONLY/$tool"
 done
 
+# A PATH with GNU/BSD timeout and no perl, so fm_run_timed takes its external
+# mechanism and the status-file cleanup path is exercised.
+TIMEOUT_ONLY="$TMP_ROOT/timeout-only-bin"
+mkdir -p "$TIMEOUT_ONLY"
+if command -v timeout >/dev/null 2>&1; then
+  for tool in timeout bash sleep mktemp cat rm; do
+    ln -s "$(command -v "$tool")" "$TIMEOUT_ONLY/$tool"
+  done
+fi
+
 # exec_timed <path> <seconds> <grace> <command...>: source the library under
 # the ordinary PATH, then run the bounded call under <path> as the last command
 # of a subshell, exactly as a real caller does.
@@ -410,6 +420,7 @@ test_gnu_timeout_kills_a_term_ignoring_command_after_the_grace() {
   exec_timed "$fb" 1 2 bash -c 'trap "" TERM; exec sleep 300' || rc=$?
   elapsed=$((SECONDS - started))
   verdict=$( . "$ROOT/bin/fm-timeout-lib.sh"; fm_timed_out "$rc" && echo expired)
+  # shellcheck disable=SC2031 # rc is assigned in this shell; the sourced library's own local rc is not ours.
   [ "$verdict" = expired ] || fail "the GNU path's expiry status $rc is not a timed-out status"
   [ "$elapsed" -ge 3 ] || fail "the GNU path ended a TERM-ignoring command before bound plus grace (${elapsed}s)"
   [ "$elapsed" -lt 20 ] || fail "the GNU path did not kill a TERM-ignoring command after the grace (${elapsed}s)"
@@ -452,6 +463,122 @@ test_run_timed_passes_a_natural_exit_through_a_fired_bound() {
 # external timeout and bash mechanisms background their command, so a pipe or
 # file must be restored or a remote steer payload arrives empty. A terminal is
 # not attached, and a closed stdin still runs the command.
+test_run_timed_cancellation_ends_nested_bounds() {
+  local mechanism dir pid rc tries
+  for mechanism in default bash; do
+    dir="$TMP_ROOT/cancel-$mechanism"
+    mkdir -p "$dir"
+    FM_TIMEOUT_MECHANISM_OVERRIDE=${mechanism#default} bash -c '
+      . "$1"
+      fm_run_timed 60 bash -c '\''. "$1"; fm_run_timed 60 bash -c "echo \$\$ > \"\$1\"; exec sleep 60" _ "$2"'\'' _ "$1" "$2"
+    ' _ "$ROOT/bin/fm-timeout-lib.sh" "$dir/pid" &
+    pid=$!
+    tries=0
+    while [ ! -s "$dir/pid" ] && [ "$tries" -lt 100 ]; do sleep 0.1; tries=$((tries + 1)); done
+    [ -s "$dir/pid" ] || fail "$mechanism: the nested command never started"
+    kill -TERM "$pid"
+    rc=0
+    wait "$pid" 2>/dev/null || rc=$?
+    [ "$rc" -eq 143 ] || fail "$mechanism: a cancelled caller did not die by TERM (rc=$rc)"
+    tries=0
+    while kill -0 "$(cat "$dir/pid")" 2>/dev/null && [ "$tries" -lt 30 ]; do sleep 0.1; tries=$((tries + 1)); done
+    ! kill -0 "$(cat "$dir/pid")" 2>/dev/null || fail "$mechanism: the nested command survived cancellation"
+  done
+  pass "fm_run_timed cancellation reaches nested bounded commands"
+}
+
+# A bare fm_run_timed call under `set -e` must still reach its own cleanup. A
+# bound hit used to abort the set -e caller at the first bare nonzero command,
+# skipping the leftover-group reap, the status-file removal, and the caller's
+# trap restore. Exercise every mechanism that can enforce the bound.
+test_run_timed_reaps_and_restores_under_errexit() {
+  local mechanism dir rc tries pid leftovers trap_term bash_bin
+  bash_bin=$(command -v bash)
+  for mechanism in external perl bash; do
+    case "$mechanism" in
+      external)
+        [ -x "$TIMEOUT_ONLY/timeout" ] || continue ;;
+      perl)
+        command -v perl >/dev/null 2>&1 || continue ;;
+    esac
+    dir="$TMP_ROOT/errexit-$mechanism"
+    rm -rf "$dir"
+    mkdir -p "$dir/tmp"
+    # A separate shell process so the caller really runs under `set -e`; a
+    # `( ... ) || rc=$?` subshell would itself suppress errexit.
+    # shellcheck disable=SC2016 # each script expands its own variables.
+    printf '%s\n' \
+      '#!/usr/bin/env bash' \
+      'set -e' \
+      '. "$LIB"' \
+      'trap '"'"'trap -p TERM > "$EXIT_TRAP_FILE"'"'"' EXIT' \
+      'fm_run_timed 1 bash -c '"'"'( trap "" TERM; exec sleep 300 ) & echo $! > "$1"; wait'"'"' _ "$PID_FILE"' \
+      > "$dir/caller.sh"
+    case "$mechanism" in
+      external)
+        rc=0
+        env PATH="$TIMEOUT_ONLY" TMPDIR="$dir/tmp" LIB="$ROOT/bin/fm-timeout-lib.sh" \
+          EXIT_TRAP_FILE="$dir/trap" PID_FILE="$dir/pid" \
+          "$bash_bin" "$dir/caller.sh" || rc=$?
+        ;;
+      perl)
+        rc=0
+        env PATH="$PERL_ONLY" TMPDIR="$dir/tmp" LIB="$ROOT/bin/fm-timeout-lib.sh" \
+          EXIT_TRAP_FILE="$dir/trap" PID_FILE="$dir/pid" \
+          "$bash_bin" "$dir/caller.sh" || rc=$?
+        ;;
+      bash)
+        rc=0
+        env TMPDIR="$dir/tmp" LIB="$ROOT/bin/fm-timeout-lib.sh" \
+          EXIT_TRAP_FILE="$dir/trap" PID_FILE="$dir/pid" FM_TIMEOUT_MECHANISM_OVERRIDE=bash \
+          "$bash_bin" "$dir/caller.sh" || rc=$?
+        ;;
+    esac
+    [ "$rc" -eq 124 ] || fail "$mechanism: a bound hit under set -e did not report 124 (rc=$rc)"
+    pid=$(cat "$dir/pid" 2>/dev/null || true)
+    [ -n "$pid" ] || fail "$mechanism: the bounded command never recorded its descendant"
+    tries=0
+    while kill -0 "$pid" 2>/dev/null && [ "$tries" -lt 50 ]; do sleep 0.02; tries=$((tries + 1)); done
+    if kill -0 "$pid" 2>/dev/null; then
+      kill -KILL "$pid" 2>/dev/null || true
+      fail "$mechanism: errexit skipped the leftover-group reap, so the TERM-ignoring descendant survived"
+    fi
+    leftovers=$(ls -A "$dir/tmp" 2>/dev/null || true)
+    [ -z "$leftovers" ] || fail "$mechanism: errexit skipped cleanup and leaked: $leftovers"
+    trap_term=$(cat "$dir/trap" 2>/dev/null || true)
+    [ -z "$trap_term" ] || fail "$mechanism: errexit skipped the caller's trap restore: $trap_term"
+  done
+  pass "fm_run_timed reaps and restores caller state under set -e"
+}
+
+# The status file is how the external and bash mechanisms tell a bound hit from
+# a command's own death. When it cannot be created, the bound cannot be set up,
+# so the command must not run: 125, never an unbounded run and never a false 124.
+test_run_timed_refuses_without_a_writable_status_file() {
+  local mechanism dir rc
+  for mechanism in external bash; do
+    if [ "$mechanism" = external ] && [ ! -x "$TIMEOUT_ONLY/timeout" ]; then
+      pass "fm_run_timed $mechanism status-file setup (skipped: no timeout binary on this host)"
+      continue
+    fi
+    dir="$TMP_ROOT/no-status-$mechanism"
+    rm -rf "$dir"
+    mkdir -p "$dir"
+    rc=0
+    (
+      . "$ROOT/bin/fm-timeout-lib.sh"
+      PATH="$TIMEOUT_ONLY" TMPDIR="$dir/missing" \
+        FM_TIMEOUT_MECHANISM_OVERRIDE=${mechanism#external} \
+        fm_run_timed 5 bash -c ': > "$1"' _ "$dir/ran"
+    ) || rc=$?
+    # shellcheck disable=SC2031 # mechanism is this shell's loop variable; the sourced library's own local is not ours.
+    [ "$rc" -eq 125 ] || fail "$mechanism: a missing status file did not refuse with 125 (rc=$rc)"
+    # shellcheck disable=SC2031 # same loop variable, unmodified by the subshell.
+    [ ! -e "$dir/ran" ] || fail "$mechanism: the command ran although the bound could not be set up"
+  done
+  pass "fm_run_timed refuses with 125 instead of running when the status file cannot be created"
+}
+
 test_run_timed_delivers_piped_stdin_on_every_mechanism() {
   local payload=piped-stdin-payload out rc mechanism timeout_path perl_bin dir
   dir="$TMP_ROOT/stdin"
@@ -1020,6 +1147,9 @@ test_system_bash_preserves_completion_and_signal_statuses
 test_run_timed_reports_the_bound_when_the_wrapper_records_a_signal_death
 test_run_timed_passes_a_natural_exit_through_a_fired_bound
 test_run_timed_keeps_stdout_and_nonzero_status_when_a_function_shadows_timeout
+test_run_timed_cancellation_ends_nested_bounds
+test_run_timed_reaps_and_restores_under_errexit
+test_run_timed_refuses_without_a_writable_status_file
 test_run_timed_delivers_piped_stdin_on_every_mechanism
 test_term_ends_a_cooperative_command_at_the_bound
 test_kill_ends_a_term_ignoring_command_after_the_grace

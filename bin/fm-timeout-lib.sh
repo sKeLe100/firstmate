@@ -27,16 +27,19 @@
 #       exit, and is reported as 124 too. Only 137 raised by GNU/BSD timeout's
 #       own KILL escalation, with no status recorded by the bounded command,
 #       also collapses into 124: there it means the bound fired, not that the
-#       command chose to die. A pipe or file on standard input reaches the
-#       command on every mechanism. The timeout and bash mechanisms background
-#       the command and restore that redirected stdin afterwards; they do not
-#       attach a terminal, and a closed stdin does not fail the call.
-#       On caller INT/HUP/TERM, the Perl fallback reaps its command group with
-#       up to 0.2s TERM-to-KILL grace, then restores traps active in the current
-#       process and redelivers the signal. In a command substitution, inherited
-#       but inactive parent handlers stay disabled. If the caller continues,
-#       it returns 128+n.
-#       Its deadline and cleanup grace use a monotonic clock.
+#       command chose to die. 125 means the bound could not be set up and the
+#       command was not run (no writable TMPDIR for the status file, on either
+#       the bash or the external mechanism). A pipe or file on standard input
+#       reaches the command on every mechanism. The timeout and bash mechanisms
+#       background the command and restore that redirected stdin afterwards;
+#       they do not attach a terminal, and a closed stdin does not fail the call.
+#       On caller INT/HUP/TERM, every mechanism forwards the cancellation to
+#       its command group, KILLs what remains after a short grace, then restores
+#       traps active in the current process and redelivers the signal. Nested
+#       bounds therefore end with the outer one. In a command substitution,
+#       inherited but inactive parent handlers stay disabled. If the caller
+#       continues, it returns 128+n.
+#       The Perl deadline and cleanup grace use a monotonic clock.
 #
 #   fm_exec_timed <seconds> <grace-seconds> <command> [args...]
 #       Replaces the calling shell with the bounded command, so it must be the
@@ -146,7 +149,7 @@ fm_bash_timeout_child() {
 fm_run_bash_timeout() {
   local seconds=$1 command_status deadline_status child_pid watchdog_pid command_rc recorded_rc monitor_was_on=0
   shift
-  command_status=$(mktemp "${TMPDIR:-/tmp}/fm-bash-timeout-command.XXXXXX" 2>/dev/null) || return 124
+  command_status=$(mktemp "${TMPDIR:-/tmp}/fm-bash-timeout-command.XXXXXX" 2>/dev/null) || return 125
   deadline_status="${command_status}.deadline"
   case $- in *m*) monitor_was_on=1 ;; esac
   set -m
@@ -163,13 +166,20 @@ fm_run_bash_timeout() {
   ) &
   watchdog_pid=$!
   [ "$monitor_was_on" -eq 1 ] || set +m
+  signal_target="-$child_pid"
+  [ -z "${interrupted:-}" ] || kill -"$interrupted" -- "$signal_target" 2>/dev/null || true
 
   if wait "$child_pid" 2>/dev/null; then
     command_rc=0
   else
     command_rc=$?
   fi
-  if [ -s "$deadline_status" ]; then
+  if [ -n "${interrupted:-}" ]; then
+    kill -TERM -- "-$watchdog_pid" 2>/dev/null || true
+    sleep 0.2
+    kill -KILL -- "-$child_pid" 2>/dev/null || true
+    wait "$child_pid" "$watchdog_pid" 2>/dev/null || true
+  elif [ -s "$deadline_status" ]; then
     wait "$watchdog_pid" 2>/dev/null || true
     command_rc=124
   else
@@ -185,7 +195,7 @@ fm_run_bash_timeout() {
 fm_run_external_timeout() {
   local runner=$1 seconds=$2 status_file runner_pid runner_rc command_rc polls=0
   shift 2
-  status_file=$(mktemp "${TMPDIR:-/tmp}/fm-timeout-status.XXXXXX" 2>/dev/null) || return 124
+  status_file=$(mktemp "${TMPDIR:-/tmp}/fm-timeout-status.XXXXXX" 2>/dev/null) || return 125
   # Run the executable path asynchronously (never a bare name: that is the omp
   # timeout builtin, and backgrounding it leaves $! empty) so its pid - also
   # the process-group id created by GNU/BSD timeout without --foreground -
@@ -204,13 +214,18 @@ fm_run_external_timeout() {
     exit "$command_rc"
   ' _ "$status_file" "$@"
   runner_pid=$!
-  if wait "$runner_pid"; then
-    runner_rc=0
-  else
-    runner_rc=$?
-  fi
+  signal_target=$runner_pid
+  [ -z "${interrupted:-}" ] || kill -"$interrupted" "$runner_pid" 2>/dev/null || true
+  # Capture the status errexit-safely: a bare nonzero command would abort a
+  # `set -e` caller here, before the cleanup and reap below.
+  fm_timeout_wait "$runner_pid" && runner_rc=0 || runner_rc=$?
   command_rc=$(cat "$status_file" 2>/dev/null || true)
   rm -f "$status_file" 2>/dev/null || true
+  if [ -n "${interrupted:-}" ]; then
+    command_rc=
+    runner_rc=124
+    polls=8
+  fi
   case "$command_rc" in
     ''|*[!0-9]*) ;;
     *)
@@ -238,32 +253,49 @@ fm_run_external_timeout() {
   esac
 }
 
+# A trap interrupts wait before the runner has finished its cleanup.
+fm_timeout_wait() {  # <pid>
+  local rc
+  while :; do
+    if wait "$1"; then rc=0; else rc=$?; fi
+    kill -0 "$1" 2>/dev/null || break
+  done
+  return "$rc"
+}
+
 fm_run_timed() {  # <seconds> <command...>
-  local seconds=$1 timeout_path
+  local seconds=$1 timeout_path mechanism
+  local saved_traps='' caller_trap signal signal_target='' interrupted='' runner_rc monitor_was_on=0
   shift
-  case "$(fm_timeout_mechanism)" in
+  mechanism=$(fm_timeout_mechanism)
+  # Bash 4.3+ drops inherited inactive trap strings on any trap change.
+  # Older Bash retains them across a reset, so save only strings it clears.
+  trap - KILL
+  for signal in INT HUP TERM; do
+    caller_trap=$(trap -p "$signal")
+    trap - "$signal"
+    if [ "$caller_trap" != "$(trap -p "$signal")" ]; then
+      saved_traps="$saved_traps
+$caller_trap"
+    fi
+  done
+  # wait on an asynchronous runner so Bash handles a process-directed signal
+  # immediately instead of deferring the trap until a foreground child exits.
+  trap 'interrupted=INT; [ -z "$signal_target" ] || kill -INT -- "$signal_target" 2>/dev/null || true' INT
+  trap 'interrupted=HUP; [ -z "$signal_target" ] || kill -HUP -- "$signal_target" 2>/dev/null || true' HUP
+  trap 'interrupted=TERM; [ -z "$signal_target" ] || kill -TERM -- "$signal_target" 2>/dev/null || true' TERM
+  case "$mechanism" in
     timeout|gtimeout)
-      timeout_path=$(fm_external_timeout_path) || return 127
-      fm_run_external_timeout "$timeout_path" "$seconds" "$@"
+      if timeout_path=$(fm_external_timeout_path); then
+        # && || keeps a `set -e` caller from exiting before the cleanup and
+        # trap restore below run.
+        fm_run_external_timeout "$timeout_path" "$seconds" "$@" && runner_rc=0 || runner_rc=$?
+      else
+        runner_rc=127
+      fi
       ;;
     perl)
-      local saved_traps='' caller_trap signal runner_pid='' interrupted='' runner_rc monitor_was_on=0
-      # Bash 4.3+ drops inherited inactive trap strings on any trap change.
-      # Older Bash retains them across a reset, so save only strings it clears.
-      trap - KILL
-      for signal in INT HUP TERM; do
-        caller_trap=$(trap -p "$signal")
-        trap - "$signal"
-        if [ "$caller_trap" != "$(trap -p "$signal")" ]; then
-          saved_traps="$saved_traps
-$caller_trap"
-        fi
-      done
-      # wait on an asynchronous runner so Bash handles a process-directed signal
-      # immediately instead of deferring the trap until a foreground Perl exits.
-      trap 'interrupted=INT; [ -z "$runner_pid" ] || kill -INT "$runner_pid" 2>/dev/null || true' INT
-      trap 'interrupted=HUP; [ -z "$runner_pid" ] || kill -HUP "$runner_pid" 2>/dev/null || true' HUP
-      trap 'interrupted=TERM; [ -z "$runner_pid" ] || kill -TERM "$runner_pid" 2>/dev/null || true' TERM
+      local runner_pid
       case $- in *m*) monitor_was_on=1 ;; esac
       set -m
       perl -MPOSIX=WNOHANG,setpgid -MTime::HiRes=clock_gettime,CLOCK_MONOTONIC -e '
@@ -307,25 +339,25 @@ $caller_trap"
       ' -- "$seconds" "$@" <&0 &
       runner_pid=$!
       [ "$monitor_was_on" -eq 1 ] || set +m
-      [ -z "$interrupted" ] || kill -"$interrupted" "$runner_pid" 2>/dev/null || true
-      while :; do
-        if wait "$runner_pid"; then runner_rc=0; else runner_rc=$?; fi
-        # A trap interrupts wait before the runner has finished its cleanup.
-        kill -0 "$runner_pid" 2>/dev/null || break
-      done
-      trap - INT HUP TERM
-      eval "$saved_traps"
-      [ -z "$interrupted" ] || kill -s "$interrupted" "$(exec perl -e 'print getppid()')"
-      case "$interrupted" in
-        INT) return 130 ;;
-        HUP) return 129 ;;
-        TERM) return 143 ;;
-      esac
-      return "$runner_rc"
+      signal_target=$runner_pid
+      [ -z "${interrupted:-}" ] || kill -"$interrupted" "$runner_pid" 2>/dev/null || true
+      fm_timeout_wait "$runner_pid" && runner_rc=0 || runner_rc=$?
       ;;
-    bash) fm_run_bash_timeout "$seconds" "$@" ;;
-    *) return 124 ;;
+    bash)
+      fm_run_bash_timeout "$seconds" "$@" && runner_rc=0 || runner_rc=$?
+      ;;
+    *) runner_rc=124 ;;
   esac
+  trap - INT HUP TERM
+  eval "$saved_traps"
+  # shellcheck disable=SC2016 # PPID expands in the child shell.
+  [ -z "$interrupted" ] || kill -s "$interrupted" "$(exec "$BASH" -c 'echo "$PPID"')"
+  case "$interrupted" in
+    INT) return 130 ;;
+    HUP) return 129 ;;
+    TERM) return 143 ;;
+  esac
+  return "$runner_rc"
 }
 
 fm_timed_out() {  # <status>
