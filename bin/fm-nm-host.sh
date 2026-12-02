@@ -357,7 +357,11 @@ set_remote_paths() {  # <index> <worktree>
   REMOTE_SSH=${HOST_SSH[$i]}
   REMOTE_HOME=${HOST_HOMES[$i]}
   REMOTE_BRANCH=$branch
-  REMOTE_WT="$(dirname "${HOST_MIRROR[$i]}")/worktrees/$(project_key "$wt")/$slug"
+  # Client worktrees stay beside the mirror host's daemon home on its POSIX
+  # filesystem, not on the mirror drive: the project mirror clone lives on the
+  # large external drive, but a git worktree on drvfs reports mode-only changes
+  # and would look dirty.
+  REMOTE_WT="$(dirname "${HOST_HOMES[$i]}")/worktrees/$(project_key "$wt")/$slug"
 }
 
 # Push the current commit and prepare the per-branch remote worktree. Returns 3
