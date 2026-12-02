@@ -57,13 +57,13 @@
 # On every forge, a merge is also refused when a path the pull or merge request
 # adds or modifies matches the root .gitignore committed in the verified head (that
 # head's own rules, not the base branch's newer ones). The head is read in the
-# task's project= checkout, or in a temporary repository fetched from that
-# checkout's origin when the head is absent, so the project checkout is never
-# written. A missing project= or git checkout, an unreadable head, or a failed
-# or truncated changed-file read refuses; deletions are allowed, and only a
-# head with no root .gitignore skips the file read. On GitHub the check runs
-# before any --update-branch write and again on the updated head. bin/fm-pr-lib.sh
-# fm_pr_ignored_paths owns the matching.
+# task's project= checkout, or in a temporary repository holding one commit
+# fetched from that checkout's origin when the head is absent, so the project
+# checkout is never written. A missing project= or git checkout, an unreadable
+# head, or a failed or truncated changed-file read refuses; deletions are
+# allowed, and only a head with no root .gitignore skips the file read. On
+# GitHub the check runs before any --update-branch write and again on the
+# updated head. bin/fm-pr-lib.sh fm_pr_ignored_paths owns the matching.
 # The verified head is then passed to gh as
 # --match-head-commit, so a push that lands between that read and the merge
 # fails the merge instead of landing commits nothing verified.
@@ -1608,11 +1608,20 @@ fm_pr_changed_paths() {
         | if (.filename | type) == "string" then .filename + "\u0000" else error("no path") end'
       ;;
     gitlab)
-      # An overflowed diff list reports a count such as "1000+".
-      [[ "$FM_PR_GITLAB_CHANGES_COUNT" =~ ^[0-9]+$ ]] || {
-        printf 'error: merge refused: GitLab reports changes_count=%s for merge request %s; an overflowed diff list omits files above its diff_max_files cap\n' "${FM_PR_GITLAB_CHANGES_COUNT:-null}" "$PR_NUMBER" >&2
-        return 1
-      }
+      # changes_count gains a "+" suffix once the diff list overflows
+      # diff_max_files; a payload that omits the field carries no truncation
+      # signal, so the fetched list is used as-is.
+      case "$FM_PR_GITLAB_CHANGES_COUNT" in
+        '') ;;
+        *+)
+          printf 'error: merge refused: GitLab reports changes_count=%s for merge request %s; an overflowed diff list omits files above its diff_max_files cap\n' "$FM_PR_GITLAB_CHANGES_COUNT" "$PR_NUMBER" >&2
+          return 1
+          ;;
+        *[!0-9]*)
+          printf 'error: merge refused: could not read the changed-file count of merge request %s from GitLab (changes_count=%s)\n' "$PR_NUMBER" "$FM_PR_GITLAB_CHANGES_COUNT" >&2
+          return 1
+          ;;
+      esac
       json=$(GITLAB_HOST="$FM_PR_HOST" glab api --paginate \
         "projects/$(github_urlencode_path_segment "$PR_PATH")/merge_requests/$PR_NUMBER/diffs?per_page=100") || {
         printf 'error: merge refused: could not read the diffs of merge request %s from GitLab\n' "$PR_NUMBER" >&2
@@ -1660,7 +1669,7 @@ fm_pr_gitignore_preflight() {
     fi
     if [ -n "$fetch_dir" ] \
       && git init -q --template= "$fetch_dir" >/dev/null 2>&1 \
-      && git -C "$fetch_dir" fetch --quiet --no-tags "$origin" "$ref" >/dev/null 2>&1; then
+      && git -C "$fetch_dir" fetch --quiet --no-tags --depth=1 "$origin" "$ref" >/dev/null 2>&1; then
       project=$fetch_dir
     fi
   fi

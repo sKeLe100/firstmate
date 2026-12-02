@@ -5826,6 +5826,23 @@ make_gitignore_case() {  # <name>
   printf '%s\n' "$case_dir"
 }
 
+# log_git_fetches <case-dir>: a git for the script's search path that records
+# every fetch it is asked to run and delegates to the real one, so a test can
+# prove how much history the preflight copies.
+log_git_fetches() {
+  local case_dir=$1 real
+  real=$(command -v git) || fail "these tests need git"
+  cat > "$case_dir/fakebin/git" <<SH
+#!/usr/bin/env bash
+case " \$* " in
+  *" fetch "*) printf '%s\n' "\$*" >> "$case_dir/git.log" ;;
+esac
+exec "$real" "\$@"
+SH
+  chmod +x "$case_dir/fakebin/git"
+  : > "$case_dir/git.log"
+}
+
 # expect_gitignore_run <case-dir> <url> <exit-code> <stderr-text>
 expect_gitignore_run() {
   local case_dir=$1 url=$2 want=$3 text=$4 rc=0
@@ -5922,6 +5939,7 @@ test_gitignore_absent_head_is_fetched_or_refused() {
   local url=https://github.com/example/repo/pull/9 case_dir origin head
   case_dir=$(make_case gitignore-absent-head)
   mkdir -p "$case_dir/wt"
+  log_git_fetches "$case_dir"
   origin="$case_dir/origin"
   git clone -q "$case_dir/project" "$origin"
   head=$(seed_ignoring_head "$case_dir")
@@ -5940,6 +5958,8 @@ test_gitignore_absent_head_is_fetched_or_refused() {
   assert_no_grep 'pr merge' "$case_dir/gh.log" "gitignore-absent-head: merged an unreadable head"
   git -C "$case_dir/project" remote set-url origin "$origin"
   expect_gitignore_run "$case_dir" "$url" 1 'data/leak.md'
+  assert_grep '--depth=1' "$case_dir/git.log" \
+    'gitignore-absent-head: the preflight copied the head whole history'
   ! git -C "$case_dir/project" cat-file -e "$head" 2>/dev/null \
     || fail 'gitignore-absent-head: the preflight fetched into the project checkout'
   pass "fm-pr-merge fetches an absent head from origin and refuses one it cannot read"
@@ -5961,15 +5981,21 @@ test_gitlab_gitignored_paths() {
   printf '[{"new_path":"data/old.md","deleted_file":true}]\n' > "$case_dir/glab-diffs.json"
   expect_gitignore_run "$case_dir" "$MR_URL" 0 ''
 
-  local count
-  for count in '"1000+"' null; do
-    case_dir=$(make_gitlab_case "gitignore-gitlab-count-${count//[^a-z0-9]/}")
-    head=$(seed_ignoring_head "$case_dir")
-    write_mr_json "$case_dir/mr.json" head="$head" pipeline_sha="$head" changes_count="$count"
-    expect_gitignore_run "$case_dir" "$MR_URL" 1 'complete list of changed paths'
-    assert_grep 'changes_count=' "$case_dir/stderr" "gitignore-gitlab: no truncation cause"
-    assert_no_grep ' mr merge ' "$case_dir/glab.log" "gitignore-gitlab: merged a truncated diff list"
-  done
+  case_dir=$(make_gitlab_case gitignore-gitlab-overflow)
+  head=$(seed_ignoring_head "$case_dir")
+  write_mr_json "$case_dir/mr.json" head="$head" pipeline_sha="$head" changes_count='"1000+"'
+  expect_gitignore_run "$case_dir" "$MR_URL" 1 'complete list of changed paths'
+  assert_grep 'changes_count=1000+' "$case_dir/stderr" "gitignore-gitlab: no truncation cause"
+  assert_no_grep ' mr merge ' "$case_dir/glab.log" "gitignore-gitlab: merged a truncated diff list"
+
+  case_dir=$(make_gitlab_case gitignore-gitlab-no-count)
+  head=$(seed_ignoring_head "$case_dir")
+  write_mr_json "$case_dir/mr.json" head="$head" pipeline_sha="$head"
+  jq 'del(.changes_count)' "$case_dir/mr.json" > "$case_dir/mr.without-count"
+  mv "$case_dir/mr.without-count" "$case_dir/mr.json"
+  printf '[{"new_path":"data/leak.md","deleted_file":false}]\n' > "$case_dir/glab-diffs.json"
+  expect_gitignore_run "$case_dir" "$MR_URL" 1 'data/leak.md'
+  assert_no_grep 'changes_count=' "$case_dir/stderr" "gitignore-gitlab: reported an absent count as a truncation"
   pass "fm-pr-merge applies the gitignored-path guard to GitLab diffs"
 }
 
