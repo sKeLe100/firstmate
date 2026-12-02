@@ -217,14 +217,15 @@ host_healthy() {  # <index>
 # 0 when the overflow host is manually unavailable for validation because the
 # captain's PC02 personal-use switch is on. bin/fm-pc02-personal-use.sh owns
 # that switch, so this asks it for the overflow host's status instead of
-# restating the flag rule.
+# restating the flag rule; anything other than a clean "off" counts as
+# unavailable, matching the fail-closed rule for slot readings.
 host_unavailable() {  # <index>
   local i=$1 ssh=${HOST_SSH[$1]:-} owner="$SCRIPT_DIR/fm-pc02-personal-use.sh" switch
   [ "$i" -gt 0 ] || return 1
   [ -n "$ssh" ] || return 1
-  [ -x "$owner" ] || return 1
-  switch=$(FM_PC02_OFFLOAD_HOST="$ssh" timeout 10 "$owner" status 2>/dev/null) || return 1
-  [ "$switch" = on ]
+  [ -x "$owner" ] || return 0
+  switch=$(FM_PC02_OFFLOAD_HOST="$ssh" timeout 10 "$owner" status 2>/dev/null) || return 0
+  [ "$switch" != off ]
 }
 
 # Free slot count, or empty when health or the reading is unavailable.

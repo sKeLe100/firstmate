@@ -15,6 +15,13 @@ set -u
 TMP_ROOT=$(fm_test_tmproot fm-nm-host)
 HOST="$ROOT/bin/fm-nm-host.sh"
 
+# A private HOME and cleared personal-use overrides keep the switch reading out
+# of the host's real environment, so selection never depends on it.
+HOME="$TMP_ROOT/home"
+mkdir -p "$HOME"
+export HOME
+unset FM_PC02_HOSTNAME FM_PC02_OFFLOAD_PERSONAL_USE_FLAG
+
 # make_host <status>...: a fresh fake no-mistakes home whose database holds one
 # run per given status.
 make_host() {
@@ -275,9 +282,10 @@ detached_head_is_refused_remotely() {
 }
 
 
-# install_fake_ssh <dir> [fail]: a fake ssh that drops options and the host and
-# runs the remote command locally, so the remote path is exercised without a
-# second host. "fail" makes every call fail.
+# install_fake_ssh <dir> [fail|ownerfail]: a fake ssh that drops options and
+# the host and runs the remote command locally, so the remote path is exercised
+# without a second host. "fail" makes every call fail; "ownerfail" fails only
+# the login-shell form the personal-use owner script uses for its status probe.
 install_fake_ssh() {
   local dir=$1 fail=${2:-} fakebin
   fakebin=$(fm_fakebin "$dir")
@@ -285,6 +293,24 @@ install_fake_ssh() {
     cat > "$fakebin/ssh" <<'SH'
 #!/usr/bin/env bash
 exit 255
+SH
+  elif [ "$fail" = ownerfail ]; then
+    cat > "$fakebin/ssh" <<'SH'
+#!/usr/bin/env bash
+for arg in "$@"; do
+  case "$arg" in
+    *'bash -lc'*) exit 255 ;;
+  esac
+done
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -o) shift 2 ;;
+    -o*) shift ;;
+    -*) shift ;;
+    *) shift; break ;;
+  esac
+done
+exec bash -c "$*"
 SH
   else
     cat > "$fakebin/ssh" <<'SH'
@@ -385,15 +411,17 @@ remote_failure_does_not_pin_host() {
 }
 
 remote_nonrun_without_worktree_is_refused() {
-  local cfg="$TMP_ROOT/r6" fakebin sshbin repo rc=0
+  local cfg="$TMP_ROOT/r6" fakebin sshbin repo rc=0 err
   setup_remote_world "$cfg"
   write_remote_config "$cfg"
   fakebin=$(install_fake_nm "$cfg")
   sshbin=$(install_fake_ssh "$cfg/ssh")
   repo="$cfg/repo"
-  ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
-      "$HOST" exec --host pc02 -- axi status ) >/dev/null 2>&1 || rc=$?
+  err=$( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec --host pc02 -- axi status 2>&1 >/dev/null ) || rc=$?
   [ "$rc" = 3 ] || fail "a remote non-run command without a worktree exited $rc instead of 3"
+  printf '%s\n' "$err" | grep -q 'no remote worktree' \
+    || fail "the refusal did not name the missing remote worktree: $err"
   if [ -e "$cfg/nm.log" ] && grep -q 'ARGS=axi status' "$cfg/nm.log"; then
     fail "a refused non-run command still reached no-mistakes"
   fi
@@ -427,32 +455,48 @@ sync_fast_forwards_from_origin() {
 }
 
 unavailable_flag_blocks_overflow() {
-  local cfg="$TMP_ROOT/r5" fakebin sshbin home out
+  local cfg="$TMP_ROOT/r5" fakebin sshbin out
   setup_remote_world "$cfg"
   # Primary full, so only the overflow host can take the run.
   write_remote_config "$cfg" running
   fakebin=$(install_fake_nm "$cfg")
   sshbin=$(install_fake_ssh "$cfg/ssh")
-  home="$cfg/pc02-home"
-  mkdir -p "$home"
-  : > "$home/.fm-pc02-personal-use"
-  out=$( cd "$cfg/repo" && HOME="$home" PATH="$fakebin:$sshbin:$PATH" \
+  : > "$HOME/.fm-pc02-personal-use"
+  out=$( cd "$cfg/repo" && PATH="$fakebin:$sshbin:$PATH" \
     FM_CONFIG_OVERRIDE="$cfg" "$HOST" status ) || fail "status exited nonzero"
   printf '%s\n' "$out" | grep -q '^pc02 .*unavailable=yes' \
     || fail "status did not mark the overflow unavailable while PC02 personal use was on: $out"
-  if ( cd "$cfg/repo" && HOME="$home" PATH="$fakebin:$sshbin:$PATH" \
+  if ( cd "$cfg/repo" && PATH="$fakebin:$sshbin:$PATH" \
       FM_CONFIG_OVERRIDE="$cfg" "$HOST" select ) >/dev/null 2>&1; then
     fail "select chose the overflow host while PC02 personal use was on"
   fi
-  rm -f "$home/.fm-pc02-personal-use"
-  out=$( cd "$cfg/repo" && HOME="$home" PATH="$fakebin:$sshbin:$PATH" \
+  rm -f "$HOME/.fm-pc02-personal-use"
+  out=$( cd "$cfg/repo" && PATH="$fakebin:$sshbin:$PATH" \
     FM_CONFIG_OVERRIDE="$cfg" "$HOST" select ) || fail "select failed after the switch cleared"
   [ "$out" = pc02 ] || fail "expected the overflow host after the switch cleared, got '$out'"
   pass "the PC02 personal-use switch blocks overflow routing until it clears"
 }
 
+personal_use_reading_fails_closed() {
+  local cfg="$TMP_ROOT/r8" fakebin sshbin out
+  setup_remote_world "$cfg"
+  write_remote_config "$cfg" running
+  fakebin=$(install_fake_nm "$cfg")
+  # Health and slot reads succeed; only the owner's status probe fails.
+  sshbin=$(install_fake_ssh "$cfg/ssh" ownerfail)
+  out=$( cd "$cfg/repo" && PATH="$fakebin:$sshbin:$PATH" \
+    FM_CONFIG_OVERRIDE="$cfg" "$HOST" status ) || fail "status exited nonzero"
+  printf '%s\n' "$out" | grep -q '^pc02 health=ok active=0 max=1 free=1 unavailable=yes' \
+    || fail "an unreadable personal-use reading did not fail closed: $out"
+  if ( cd "$cfg/repo" && PATH="$fakebin:$sshbin:$PATH" \
+      FM_CONFIG_OVERRIDE="$cfg" "$HOST" select ) >/dev/null 2>&1; then
+    fail "select routed to the overflow host while its personal-use reading was unreadable"
+  fi
+  pass "an unreadable personal-use reading blocks overflow routing"
+}
+
 sync_refusals() {
-  local cfg="$TMP_ROOT/r7" fakebin sshbin repo rc
+  local cfg="$TMP_ROOT/r7" fakebin sshbin repo err rc
   setup_remote_world "$cfg"
   write_remote_config "$cfg"
   fakebin=$(install_fake_nm "$cfg")
@@ -460,21 +504,27 @@ sync_refusals() {
   repo="$cfg/repo"
 
   rc=0
-  ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" "$HOST" sync ) >/dev/null 2>&1 || rc=$?
-  [ "$rc" = 1 ] || fail "sync without a recorded host exited $rc instead of 1"
+  err=$( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" "$HOST" sync 2>&1 >/dev/null ) || rc=$?
+  [ "$rc" = 1 ] || fail "sync without a recorded host exited $rc instead of 1: $err"
+  printf '%s\n' "$err" | grep -q 'sync needs a routed worktree' \
+    || fail "sync without a recorded host did not say it needs a routed worktree: $err"
 
   git -C "$repo" checkout -q -b feature
   ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
       "$HOST" exec --host pc01 -- axi run ) >/dev/null 2>&1 || fail "forced local run failed"
   rc=0
-  ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" "$HOST" sync ) >/dev/null 2>&1 || rc=$?
-  [ "$rc" = 1 ] || fail "sync on a local host exited $rc instead of 1"
+  err=$( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" "$HOST" sync 2>&1 >/dev/null ) || rc=$?
+  [ "$rc" = 1 ] || fail "sync on a local host exited $rc instead of 1: $err"
+  printf '%s\n' "$err" | grep -q 'is local' \
+    || fail "sync on a recorded local host did not say it is local: $err"
 
   ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
       "$HOST" exec --host pc02 -- axi run ) >/dev/null 2>&1 || fail "forced remote run failed"
   rc=0
-  ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" "$HOST" sync ) >/dev/null 2>&1 || rc=$?
-  [ "$rc" = 1 ] || fail "sync without an origin branch exited $rc instead of 1"
+  err=$( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" "$HOST" sync 2>&1 >/dev/null ) || rc=$?
+  [ "$rc" = 1 ] || fail "sync without an origin branch exited $rc instead of 1: $err"
+  printf '%s\n' "$err" | grep -q 'origin has no branch' \
+    || fail "sync without an origin branch did not name the missing branch: $err"
   pass "sync refuses without a recorded host, on a local host, and without an origin branch"
 }
 
@@ -495,6 +545,7 @@ fm_test_run \
   remote_exec_prepares_and_reuses_worktree \
   detached_head_is_refused_remotely \
   unavailable_flag_blocks_overflow \
+  personal_use_reading_fails_closed \
   remote_failure_does_not_pin_host \
   remote_nonrun_without_worktree_is_refused \
   sync_refusals \
