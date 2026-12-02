@@ -1454,9 +1454,11 @@ overflow_ssh=pc02
 overflow_nm_home=/home/sean_/fm-validation/nm-home
 overflow_max=4
 overflow_mirror_root=/mnt/e/fm-validation/clones
+overflow_unavailable_flag=/home/sean_/.fm-pc02-personal-use
 ```
 
 The primary is always this host; a non-empty `primary_ssh` is refused, and a remote host belongs in the overflow block.
+`overflow_unavailable_flag` is an optional absolute path on the overflow host: while that file exists the host counts as full, so the captain's PC02 personal-use switch also stops validation routing, matching the test-offload policy.
 
 `<phase>_max` is that host's no-mistakes `max_concurrent_runs`; run selection never reads it from the daemon, so a host whose configured count disagrees with its daemon can be overfilled.
 [`bin/fm-nm-host.sh`](../bin/fm-nm-host.sh) owns the routing:
@@ -1473,7 +1475,7 @@ A command that starts or continues a run (`axi run`, `retry`, `rerun`) records i
 A non-run command with no recorded run goes to the local primary and records nothing, so a fresh `axi run` always re-selects by current slot availability instead of inheriting a host a status poll happened to pick.
 `--host` forces one host for a single invocation, and `reset` clears the record.
 `exec` returns the forwarded no-mistakes (or ssh) exit status unchanged; exit 3 is reserved for a remote preparation failure before the command runs.
-For the overflow host, a command that starts or continues a run mirrors the project from its `origin` into `overflow_mirror_root/<project>` on first use, initializes its no-mistakes gate there (repairing a mirror whose gate is missing), refreshes the mirror from origin, pushes the current commit, and runs the command in a per-branch worktree beside the mirror root.
+For the overflow host, a command that starts or continues a run mirrors the project from its `origin` into `overflow_mirror_root/<project>` on first use, initializes its no-mistakes gate there (repairing a mirror whose gate is missing), refreshes the mirror from origin, pushes the current commit, and runs the command in a per-branch worktree beside that host's no-mistakes home.
 Every other command (`status`, `respond`, `logs`, `abort`) reuses that worktree untouched, so polling and answering never rebuild or reset the checkout a run was started from.
 The no-mistakes CLI, daemon socket, gate and run worktrees therefore all stay on the host that runs the validation; the two machines never share a filesystem.
 The mirrored project clone and test evidence live on that host's largest external drive that already holds project files.

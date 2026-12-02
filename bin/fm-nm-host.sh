@@ -55,12 +55,18 @@
 #   overflow_nm_home=/home/sean_/fm-validation/nm-home
 #   overflow_max=4
 #   overflow_mirror_root=/mnt/e/fm-validation/clones
+#   overflow_unavailable_flag=/home/sean_/.fm-pc02-personal-use
+#
+# overflow_unavailable_flag is an optional absolute path on the overflow host;
+# while that file exists the host is treated as full, so the captain's PC02
+# personal-use switch also stops validation routing, not only test offload.
 #
 # <phase>_max is the daemon's max_concurrent_runs for that host. A missing or
 # unreadable slot reading is treated as no free slot (fail closed) so a blip
 # cannot overfill a host. A missing overflow block disables overflow. Remote
 # project mirrors live under overflow_mirror_root; their per-branch worktrees
-# live beside it under ../worktrees.
+# live beside that host's no-mistakes home under ../worktrees, on its POSIX
+# filesystem.
 #
 # Environment overrides:
 #   FM_CONFIG_OVERRIDE   config directory holding validation-hosts
@@ -113,10 +119,11 @@ HOST_SSH=()
 HOST_HOMES=()
 HOST_MAX=()
 HOST_MIRROR=()
+HOST_FLAG=()
 
-add_host() {  # <name> <ssh> <home> <max> <mirror>
-  local name ssh home max mirror
-  name=$(trim "$1"); ssh=$(trim "$2"); home=$(trim "$3"); max=$(trim "$4"); mirror=$(trim "$5")
+add_host() {  # <name> <ssh> <home> <max> <mirror> [unavailable-flag]
+  local name ssh home max mirror flag
+  name=$(trim "$1"); ssh=$(trim "$2"); home=$(trim "$3"); max=$(trim "$4"); mirror=$(trim "$5"); flag=$(trim "${6:-}")
   [ -n "$name" ] || die_usage "host name is empty"
   [ -n "$home" ] || die_usage "host $name has no nm_home"
   case "$max" in ''|*[!0-9]*) die_usage "host $name max must be a positive integer: $max" ;; esac
@@ -127,11 +134,12 @@ add_host() {  # <name> <ssh> <home> <max> <mirror>
   HOST_HOMES+=("$home")
   HOST_MAX+=("$max")
   HOST_MIRROR+=("$mirror")
+  HOST_FLAG+=("$flag")
 }
 
 load_config() {
   local name=pc01 ssh="" home="${NM_HOME:-$HOME/.no-mistakes}" max=4 mirror=""
-  local oname="" ossh="" ohome="" omax="" omirror=""
+  local oname="" ossh="" ohome="" omax="" omirror="" oflag=""
   local line key value
   if [ -f "$CONFIG_FILE" ]; then
     while IFS= read -r line || [ -n "$line" ]; do
@@ -153,13 +161,14 @@ load_config() {
         overflow_nm_home) ohome=$value ;;
         overflow_max) omax=$value ;;
         overflow_mirror_root) omirror=$value ;;
+        overflow_unavailable_flag) oflag=$value ;;
         *) die_usage "unknown key in $CONFIG_FILE: $key" ;;
       esac
     done < "$CONFIG_FILE"
   fi
   add_host "$name" "$ssh" "$home" "$max" "$mirror"
   if [ -n "$oname" ]; then
-    add_host "$oname" "$ossh" "${ohome:-}" "${omax:-4}" "$omirror"
+    add_host "$oname" "$ossh" "${ohome:-}" "${omax:-4}" "$omirror" "$oflag"
   fi
 }
 
@@ -206,9 +215,22 @@ host_healthy() {  # <index>
   fi
 }
 
+# 0 when the host is manually unavailable for validation (for example the
+# captain's PC02 personal-use switch is on).
+host_unavailable() {  # <index>
+  local flag=${HOST_FLAG[$1]:-} ssh=${HOST_SSH[$1]:-}
+  [ -n "$flag" ] || return 1
+  if [ -z "$ssh" ]; then
+    [ -f "$flag" ]
+  else
+    ssh -o BatchMode=yes -o ConnectTimeout=5 "$ssh" "test -f $(printf '%q' "$flag")" 2>/dev/null
+  fi
+}
+
 # Free slot count, or empty when health or the reading is unavailable.
 host_free() {  # <index>
   local i=$1 active free
+  host_unavailable "$i" && return 0
   host_healthy "$i" || return 0
   active=$(host_active "$i")
   case "$active" in ''|*[!0-9]*) return 0 ;; esac
@@ -230,8 +252,10 @@ cmd_status() {
       free=$(( HOST_MAX[i] - active ))
       [ "$free" -ge 0 ] || free=0
     fi
-    printf '%s health=%s active=%s max=%s free=%s\n' \
-      "${HOST_NAMES[$i]}" "$health" "$active" "${HOST_MAX[$i]}" "$free"
+    local extra=""
+    host_unavailable "$i" && extra=" unavailable=yes"
+    printf '%s health=%s active=%s max=%s free=%s%s\n' \
+      "${HOST_NAMES[$i]}" "$health" "$active" "${HOST_MAX[$i]}" "$free" "$extra"
     [ "$health" = ok ] && healthy_any=0
   done
   return "$healthy_any"

@@ -391,6 +391,23 @@ sync_fast_forwards_from_origin() {
   pass "sync fast-forwards the routed branch from origin"
 }
 
+unavailable_flag_blocks_overflow() {
+  local cfg="$TMP_ROOT/c13" fakebin out
+  make_config "$cfg/validation-hosts" 1 running -- --
+  printf 'overflow_unavailable_flag=%s/flag\n' "$cfg" >> "$cfg/validation-hosts"
+  fakebin=$(install_fake_nm "$cfg")
+  : > "$cfg/flag"
+  if PATH="$fakebin:$PATH" FM_CONFIG_OVERRIDE="$cfg" "$HOST" select >/dev/null 2>&1; then
+    fail "select chose a host marked unavailable"
+  fi
+  out=$(PATH="$fakebin:$PATH" FM_CONFIG_OVERRIDE="$cfg" "$HOST" status) || fail "status exited nonzero"
+  printf '%s\n' "$out" | grep -q 'unavailable=yes' || fail "status did not mark the unavailable host: $out"
+  rm -f "$cfg/flag"
+  out=$(PATH="$fakebin:$PATH" FM_CONFIG_OVERRIDE="$cfg" "$HOST" select) || fail "select failed after the flag cleared"
+  [ "$out" = pc02 ] || fail "expected overflow after the flag cleared, got '$out'"
+  pass "an unavailable flag blocks overflow routing until it clears"
+}
+
 fm_test_run \
   handed_off_is_terminal \
   select_prefers_primary \
@@ -406,5 +423,6 @@ fm_test_run \
   unknown_host_is_usage_error \
   remote_exec_prepares_and_reuses_worktree \
   detached_head_is_refused_remotely \
+  unavailable_flag_blocks_overflow \
   remote_failure_does_not_pin_host \
   sync_fast_forwards_from_origin
