@@ -1,0 +1,131 @@
+{
+  "generatedAt": "2026-12-02T02:22:20.635Z",
+  "schemaVersion": 5,
+  "providers": [
+    {
+      "provider": "agy",
+      "windows": [
+        {
+          "id": "gemini_5h",
+          "label": "gemini_5h",
+          "kind": "session",
+          "percentRemaining": 90,
+          "resetsAt": "2026-12-02T05:25:17Z",
+          "pace": {
+            "status": "behind",
+            "reservePercentPoints": 29.0202,
+            "burnMultiple": 0.2563
+          }
+        },
+        {
+          "id": "gemini_weekly",
+          "label": "gemini_weekly",
+          "kind": "weekly",
+          "percentRemaining": 90,
+          "resetsAt": "2026-12-07T07:40:17Z",
+          "pace": {
+            "status": "behind",
+            "reservePercentPoints": 15.4173,
+            "burnMultiple": 0.3934
+          }
+        },
+        {
+          "id": "claude_gpt_5h",
+          "label": "claude_gpt_5h",
+          "kind": "session",
+          "percentRemaining": 90,
+          "resetsAt": "2026-12-02T05:25:17Z",
+          "pace": {
+            "status": "behind",
+            "reservePercentPoints": 29.0202,
+            "burnMultiple": 0.2563
+          }
+        },
+        {
+          "id": "claude_gpt_weekly",
+          "label": "claude_gpt_weekly",
+          "kind": "weekly",
+          "percentRemaining": 35,
+          "resetsAt": "2026-12-07T07:40:17Z",
+          "pace": {
+            "status": "ahead",
+            "reservePercentPoints": -39.5827,
+            "burnMultiple": 2.5573
+          }
+        }
+      ],
+      "state": {
+        "status": "fresh",
+        "stale": false,
+        "refreshedAt": "2026-12-02T01:40:17Z",
+        "reused": true
+      },
+      "plan": "Pro",
+      "quotaSemantics": {
+        "status": "known",
+        "effectiveAvailability": [
+          {
+            "scope": "gemini",
+            "status": "known",
+            "effectivePercentRemaining": 90,
+            "boundedBy": [
+              "gemini_5h",
+              "gemini_weekly"
+            ],
+            "limitingWindowIds": [
+              "gemini_5h",
+              "gemini_weekly"
+            ],
+            "pace": {
+              "status": "behind",
+              "worstReservePercentPoints": 15.4173,
+              "worstReserveWindowId": "gemini_weekly"
+            },
+            "runway": {
+              "status": "through_reset",
+              "projectionConfidence": "established"
+            },
+            "selection": {
+              "status": "known",
+              "spendPriority": 0.8251
+            }
+          },
+          {
+            "scope": "claude_gpt",
+            "status": "known",
+            "effectivePercentRemaining": 35,
+            "boundedBy": [
+              "claude_gpt_5h",
+              "claude_gpt_weekly"
+            ],
+            "limitingWindowIds": [
+              "claude_gpt_weekly"
+            ],
+            "pace": {
+              "status": "mixed",
+              "aheadWindowIds": [
+                "claude_gpt_weekly"
+              ],
+              "worstReservePercentPoints": -39.5827,
+              "worstReserveWindowId": "claude_gpt_weekly"
+            },
+            "runway": {
+              "status": "projected_exhaustion",
+              "usableRunwaySeconds": 82774,
+              "projectedExhaustedAt": "2026-12-03T01:21:54.900Z",
+              "limitingWindowId": "claude_gpt_weekly",
+              "projectionConfidence": "established"
+            },
+            "selection": {
+              "status": "known",
+              "spendPriority": -1.9924
+            }
+          }
+        ]
+      },
+      "accountKeys": [
+        "default"
+      ]
+    }
+  ]
+}

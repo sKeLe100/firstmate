@@ -1,0 +1,49 @@
+FM_TEST_SUMMARY total=25 failed=0 skipped_gate=2 duration_ms=2620705
+FM_TEST_SUMMARY_FAMILY family=backend-dispatch count=1 duration_ms=1275104 failed=0
+FM_TEST_SUMMARY_FAMILY family=live-harness-optin count=1 duration_ms=942 failed=0
+FM_TEST_SUMMARY_FAMILY family=pure-contract-unit count=2 duration_ms=290432 failed=0
+FM_TEST_SUMMARY_FAMILY family=session-bootstrap count=11 duration_ms=3045653 failed=0
+FM_TEST_SUMMARY_FAMILY family=standalone count=4 duration_ms=119198 failed=0
+FM_TEST_SUMMARY_FAMILY family=unclassified count=6 duration_ms=107779 failed=0
+FM_TEST_SLOWEST rank=1 script=tests/fm-spawn-dispatch-profile.test.sh duration_ms=1275104
+FM_TEST_SLOWEST rank=2 script=tests/fm-backlog-atomicity.test.sh duration_ms=860780
+FM_TEST_SLOWEST rank=3 script=tests/fm-session-start.test.sh duration_ms=720970
+FM_TEST_SLOWEST rank=4 script=tests/fm-bootstrap.test.sh duration_ms=438628
+FM_TEST_SLOWEST rank=5 script=tests/fm-test-run.test.sh duration_ms=284647
+FM_TEST_SLOWEST rank=6 script=tests/fm-sessionstart-nudge.test.sh duration_ms=282343
+FM_TEST_SLOWEST rank=7 script=tests/fm-startup-network.test.sh duration_ms=218683
+FM_TEST_SLOWEST rank=8 script=tests/fm-bootstrap-network-parallel.test.sh duration_ms=181292
+FM_TEST_SLOWEST rank=9 script=tests/fm-update.test.sh duration_ms=126476
+FM_TEST_SLOWEST rank=10 script=tests/fm-fleet-sync.test.sh duration_ms=109566
+FM_TEST_SLOWEST rank=11 script=tests/fm-dispatch-resolve.test.sh duration_ms=71124
+FM_TEST_SLOWEST rank=12 script=tests/fm-gate-refuse.test.sh duration_ms=55361
+FM_TEST_SLOWEST rank=13 script=tests/fm-queue-snapshot.test.sh duration_ms=53344
+FM_TEST_SLOWEST rank=14 script=tests/fm-tangle-guard.test.sh duration_ms=41299
+FM_TEST_SLOWEST rank=15 script=tests/fm-test-fixtures.test.sh duration_ms=36599
+command: bin/fm-test-run.sh --changed --exclude-family real-herdr-gated --exclude-quarantined --pc02-if-idle
+exit: 0
+tests/fm-test-run.test.sh duration_ms=284647 gate_skip=false 
+tests/fm-documentation-audiences.test.sh duration_ms=5785 gate_skip=false 
+tests/fm-startup-network.test.sh duration_ms=218683 gate_skip=false 
+tests/fm-bootstrap-network-parallel.test.sh duration_ms=181292 gate_skip=false 
+tests/fm-bootstrap.test.sh duration_ms=438628 gate_skip=false 
+tests/fm-fleet-sync.test.sh duration_ms=109566 gate_skip=false 
+tests/fm-update.test.sh duration_ms=126476 gate_skip=false 
+tests/fm-sessionstart-nudge.test.sh duration_ms=282343 gate_skip=false 
+tests/fm-session-start.test.sh duration_ms=720970 gate_skip=false 
+tests/fm-tangle-guard.test.sh duration_ms=41299 gate_skip=false 
+tests/fm-gate-refuse.test.sh duration_ms=55361 gate_skip=false 
+tests/fm-gotmp.test.sh duration_ms=10255 gate_skip=false 
+tests/fm-backlog-atomicity.test.sh duration_ms=860780 gate_skip=false 
+tests/fm-claude-account-quota.test.sh duration_ms=2873 gate_skip=false 
+tests/fm-quota-choose.test.sh duration_ms=8602 gate_skip=false 
+tests/fm-test-fixtures.test.sh duration_ms=36599 gate_skip=false 
+tests/fm-dispatch-resolve.test.sh duration_ms=71124 gate_skip=false 
+tests/fm-quota-array-dispatch-live-e2e.test.sh duration_ms=942 gate_skip=true 
+tests/fm-spawn-dispatch-profile.test.sh duration_ms=1275104 gate_skip=false 
+tests/fm-pc02-churn-e2e.test.sh duration_ms=6472 gate_skip=false 
+tests/fm-pc02-fair-order.test.sh duration_ms=13436 gate_skip=false 
+tests/fm-queue-snapshot.test.sh duration_ms=53344 gate_skip=false 
+tests/fm-pc02-test-offload-live-e2e.test.sh duration_ms=807 gate_skip=true 
+tests/fm-underused-capacity.test.sh duration_ms=1350 gate_skip=false 
+tests/fm-usage-warner.test.sh duration_ms=32370 gate_skip=false 

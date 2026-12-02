@@ -1,0 +1,8 @@
+count: 0
+dispatchable: 0
+priority_analysis: priority_meaningful: no (0/0 items have priority, 0%)
+dispatch_config: present
+hierarchy_lanes[2]{source,for,harness,model,effort,available,availability_reason}:
+  default,default (no rule matched),agy,gemini-4-neon-high,high,yes,90% remaining (agy:gemini)
+  default,default (no rule matched),agy,antigravity-ultra-1,high,unknown,"agy model family not recognized (expected a gemini, claude, or gpt model)"
+live_slots: 0

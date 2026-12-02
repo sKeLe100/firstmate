@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 3,
+  "providers": [
+    {
+      "provider": "agy",
+      "label": "Antigravity",
+      "source": "cli",
+      "state": {
+        "status": "fresh",
+        "stale": false,
+        "sourcesTried": [
+          "cli"
+        ],
+        "refreshedAt": "2026-12-02T01:41:03Z"
+      },
+      "windows": [
+        {
+          "id": "gemini_5h",
+          "label": "gemini_5h",
+          "kind": "session",
+          "percentUsed": 100,
+          "percentRemaining": 0,
+          "startsAt": "2026-12-02T00:26:03Z",
+          "resetsAt": "2026-12-02T05:26:03Z",
+          "windowSeconds": 18000
+        },
+        {
+          "id": "gemini_weekly",
+          "label": "gemini_weekly",
+          "kind": "weekly",
+          "percentUsed": 100,
+          "percentRemaining": 0,
+          "startsAt": "2026-11-30T07:41:03Z",
+          "resetsAt": "2026-12-07T07:41:03Z",
+          "windowSeconds": 604800
+        },
+        {
+          "id": "claude_gpt_5h",
+          "label": "claude_gpt_5h",
+          "kind": "session",
+          "percentUsed": 10.0,
+          "percentRemaining": 90.0,
+          "startsAt": "2026-12-02T00:26:03Z",
+          "resetsAt": "2026-12-02T05:26:03Z",
+          "windowSeconds": 18000
+        },
+        {
+          "id": "claude_gpt_weekly",
+          "label": "claude_gpt_weekly",
+          "kind": "weekly",
+          "percentUsed": 10.0,
+          "percentRemaining": 90.0,
+          "startsAt": "2026-11-30T07:41:03Z",
+          "resetsAt": "2026-12-07T07:41:03Z",
+          "windowSeconds": 604800
+        }
+      ],
+      "plan": "Pro"
+    }
+  ]
+}

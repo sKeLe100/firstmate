@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+cat <<'JSON'
+{"generatedAt":"2030-01-01T00:00:00Z","schemaVersion":5,"providers":[
+ {"provider":"agy","state":{"status":"fresh"},"windows":[
+   {"id":"gemini_5h","pace":{"status":"ahead"}},
+   {"id":"gemini_weekly","pace":{"status":"ahead"}}],
+  "quotaSemantics":{"status":"known","effectiveAvailability":[
+   {"scope":"gemini","status":"known","effectivePercentRemaining":40,
+    "pace":{"status":"ahead"},
+    "runway":{"status":"through_reset"},"selection":{"spendPriority":0.4}}]}}]}
+JSON

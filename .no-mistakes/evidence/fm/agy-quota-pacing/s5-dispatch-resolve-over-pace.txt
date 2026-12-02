@@ -1,0 +1,8 @@
+dispatch-resolve:
+  status: escalate
+  model: local-emulator-1   latency_ms: 20   tokens: 100/10
+  rule: rule_1 (Antigravity Claude review work.)   confidence: 0.96
+  probabilities: rule_1=0.97 default=0.03
+  reason: no rankable eligible candidate
+  note: rule matched
+  candidate: agy:claude-opus-5-5-medium  provider=agy  scope=claude_gpt  remaining=35%  spendPriority=-  runway=projected_exhaustion  -> not eligible: over pace at claude_gpt (claude_gpt_weekly): [over pace]

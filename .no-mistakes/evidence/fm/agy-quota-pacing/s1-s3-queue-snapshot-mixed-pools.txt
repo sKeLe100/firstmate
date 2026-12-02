@@ -1,0 +1,9 @@
+count: 0
+dispatchable: 0
+priority_analysis: priority_meaningful: no (0/0 items have priority, 0%)
+dispatch_config: present
+hierarchy_lanes[3]{source,for,harness,model,effort,available,availability_reason}:
+  default,default (no rule matched),agy,gemini-4-neon-high,high,yes,90% remaining (agy:gemini)
+  default,default (no rule matched),agy,claude-opus-5-5-medium,medium,no,35% remaining (agy:claude_gpt) [over pace: claude_gpt_weekly]
+  default,default (no rule matched),claude,claude-opus-5,high,yes,35% remaining (all_models)
+live_slots: 0
