@@ -1,0 +1,19 @@
+### scenario: a running container named like a hosted service does not shadow the built-in row (F5)
+
+Disposable lab home: /tmp/fm-lab.DKMkU3. docker in PATH reports one running container literally named 'forgejo'
+with image codeberg.org/forgejo/forgejo:9.0.0; curl (boundary) answers this host's Forgejo API with
+version 9.0.2 and Codeberg's latest release v9.9.9. Both rows must survive the snapshot's
+machine+name dedupe.
+
+-- services[] (machine | name | installed | latest | behind | source | state | reason):
+docker:forgejo  codeberg.org/forgejo/forgejo:9.0.0         unknown  docker                    running   container image tag (registry digest not compared)
+forgejo         9.0.2                               9.9.9  minor    codeberg:forgejo/forgejo  active    
+forgejo-runner                                             unknown                            inactive  not installed (not on PATH)
+tailscale                                                  unknown                            unknown   not installed (not on PATH)
+
+-- assert: the built-in forgejo row keeps its API version, Codeberg latest, behind level and state
+   installed=9.0.2 latest=9.9.9 behind=minor source=codeberg:forgejo/forgejo state=active
+-- assert: the container keeps its own separately keyed row
+   name=docker:forgejo installed=codeberg.org/forgejo/forgejo:9.0.0 state=running
+-- assert: both rows coexist (count)
+   2

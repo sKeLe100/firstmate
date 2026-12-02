@@ -1,0 +1,27 @@
+### scenario: one-time setup arms the daily check, the watcher-dispatched shim is silent, disarm removes it
+
+Lab home: /tmp/fm-lab.Lnel6n (already has a fresh snapshot from the real sweep).
+
+-- arm:
+armed: state/versions.check.sh
+   exit=0
+   shim:            -rwx------ /tmp/fm-lab.Lnel6n/state/versions.check.sh
+   trust binding:   -rw------- /tmp/fm-lab.Lnel6n/state/versions.check-trust
+   shim content:    export FM_HOME=/tmp/fm-lab.Lnel6n / exec {run-worktree}/bin/fm-versions-collect.sh start --quiet
+   registered:      fm-custom-check-v1
+390fc1dd02ee5b1f638a1cbc2a81cfd7b08b730db
+
+-- the watcher dispatches the shim while the snapshot is fresh (this is the once-a-day path):
+   shim stdout/stderr=[] exit=0
+   snapshot epoch before=1796175463 after=1796175463 -> no extra collection
+
+-- status:
+   generated=2026-12-02T01:37:38Z behind_tools=4 projects=0 unavailable=2
+
+-- disarm:
+   disarmed: state/versions.check.sh
+   removed: state/versions-snapshot.json
+   shim present:     no
+   trust present:    no
+   snapshot present: no
+   reader after disarm: Versions: no snapshot yet (run bin/fm-versions-collect.sh start)

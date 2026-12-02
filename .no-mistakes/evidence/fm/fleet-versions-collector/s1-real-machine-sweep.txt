@@ -1,0 +1,92 @@
+### scenario: real sweep on this machine (real PATH, real HTTP) and the /fleet rendering
+
+Disposable lab home: /tmp/fm-lab.Lnel6n (bin/fm-lab-home.sh create). The collector ran with the machine's real
+PATH and network: installed versions come from the real binaries and services, latest versions from
+the real npm registry, nodejs.org, GitHub releases and this host's Forgejo API. config/watched-tools.json
+registers two real CLIs (gh, jq). Nothing outside the lab was written.
+
+-- collector exit: 0 ; snapshot schema: fm-versions-snapshot.v1 ; generated: 2026-12-02T01:37:38Z
+
+-- tools[] (machine | name | installed | latest | behind | source | reason):
+PC01  gh  2.104.0  2.106.0  minor    github:cli/cli    
+PC01  jq  1.8.2    1.8.2    current  github:jqlang/jq  
+
+-- runtimes[] (machine | name | installed | latest | behind | reason):
+PC01  docker         29.1.3   29.10.1  minor    
+PC01  git            2.53.0            unknown  no update source configured
+PC01  node           26.14.0  27.0.0   major    
+PC01  npm            11.6.1   12.2.3   major    
+PC01  nvidia-driver                    unknown  not installed (not on PATH)
+PC01  pip3           25.1.1            unknown  no update source configured
+PC01  python3        3.14.4            unknown  no update source configured
+PC01  ubuntu         26.04             unknown  no update source configured
+PC01  windows                          unknown  not installed (not on PATH)
+PC01  wsl                              unknown  not installed (not on PATH)
+
+-- services[] (machine | name | installed | latest | behind | state | reason):
+PC01  docker:groundwork-api-1  groundwork-api:local                              unknown  running   container image tag (registry digest not compared)
+PC01  docker:groundwork-web-1  groundwork-web:local                              unknown  running   container image tag (registry digest not compared)
+PC01  docker:gwtest-api-1      ghcr.io/duartesantos8/opengym-api:latest          unknown  running   container image tag (registry digest not compared)
+PC01  docker:gwtest-web-1      ghcr.io/duartesantos8/opengym-web:latest          unknown  running   container image tag (registry digest not compared)
+PC01  docker:holyarrs          holyarrs/holyarrs:latest                          unknown  running   container image tag (registry digest not compared)
+PC01  docker:pocket-id         ghcr.io/pocket-id/pocket-id:v2                    unknown  running   container image tag (registry digest not compared)
+PC01  docker:ts-holyarrs-pub   tailscale/tailscale:latest                        unknown  running   container image tag (registry digest not compared)
+PC01  docker:ts-id-pub         tailscale/tailscale:latest                        unknown  running   container image tag (registry digest not compared)
+PC01  forgejo                  17.0.2                                    17.0.2  current  active    
+PC01  forgejo-runner                                                             unknown  inactive  not installed (not on PATH)
+PC01  tailscale                                                                  unknown  unknown   not installed (not on PATH)
+
+-- unavailable[] (something unreadable is named, never zeroed):
+PC01  projects  project registry is absent
+PC02  pc02      no PC02 host configured (set pc02_host in config/versions-snapshot.json)
+
+-- /fleet summary line:
+   Versions: 4 behind (0 security) | 0 projects with unreleased merges | deps: 0 major, 0 security | 2 unreadable | 9s ago, fresh
+
+-- /fleet versions (reader, unmodified snapshot):
+   Fleet versions - checked 2026-12-02T01:37:38Z (9s ago, fresh)
+   
+   Tools and CLIs
+   MACHINE  NAME  INSTALLED  LATEST   BEHIND   SECURITY  STATE  REASON
+   PC01     gh    2.104.0    2.106.0  minor    unknown   -      -
+   PC01     jq    1.8.2      1.8.2    current  unknown   -      -
+   
+   Runtimes and system
+   MACHINE  NAME           INSTALLED  LATEST   BEHIND   STATE  REASON
+   PC01     docker         29.1.3     29.10.1  minor    -      -
+   PC01     git            2.53.0     -        unknown  -      no update source configured
+   PC01     node           26.14.0    27.0.0   major    -      -
+   PC01     npm            11.6.1     12.2.3   major    -      -
+   PC01     nvidia-driver  -          -        unknown  -      not installed (not on PATH)
+   PC01     pip3           25.1.1     -        unknown  -      no update source configured
+   PC01     python3        3.14.4     -        unknown  -      no update source configured
+   PC01     ubuntu         26.04      -        unknown  -      no update source configured
+   PC01     windows        -          -        unknown  -      not installed (not on PATH)
+   PC01     wsl            -          -        unknown  -      not installed (not on PATH)
+   
+   Hosted services
+   MACHINE  NAME                     INSTALLED                                 LATEST  BEHIND   STATE     REASON                                              URL
+   PC01     docker:groundwork-api-1  groundwork-api:local                      -       unknown  running   container image tag (registry digest not compared)  -
+   PC01     docker:groundwork-web-1  groundwork-web:local                      -       unknown  running   container image tag (registry digest not compared)  -
+   PC01     docker:gwtest-api-1      ghcr.io/duartesantos8/opengym-api:latest  -       unknown  running   container image tag (registry digest not compared)  -
+   PC01     docker:gwtest-web-1      ghcr.io/duartesantos8/opengym-web:latest  -       unknown  running   container image tag (registry digest not compared)  -
+   PC01     docker:holyarrs          holyarrs/holyarrs:latest                  -       unknown  running   container image tag (registry digest not compared)  -
+   PC01     docker:pocket-id         ghcr.io/pocket-id/pocket-id:v2            -       unknown  running   container image tag (registry digest not compared)  -
+   PC01     docker:ts-holyarrs-pub   tailscale/tailscale:latest                -       unknown  running   container image tag (registry digest not compared)  -
+   PC01     docker:ts-id-pub         tailscale/tailscale:latest                -       unknown  running   container image tag (registry digest not compared)  -
+   PC01     forgejo                  17.0.2                                    17.0.2  current  active    -                                                   http://100.93.55.109:3000
+   PC01     forgejo-runner           -                                         -       unknown  inactive  not installed (not on PATH)                         -
+   PC01     tailscale                -                                         -       unknown  unknown   not installed (not on PATH)                         https://login.tailscale.com
+   
+   Projects
+   MACHINE  PROJECT  RELEASE  UNRELEASED  LAST WORKED  WORKER  LAST MERGED PR
+   -        -        -        -           -            -       -
+   
+   Project dependencies
+   MACHINE  PROJECT  ECOSYSTEM  OUTDATED  TOTAL  MAJOR  SECURITY  REASON
+   -        -        -          -         -      -      -         -
+   
+   Unreadable sources
+   MACHINE  SOURCE    REASON
+   PC01     projects  project registry is absent
+   PC02     pc02      no PC02 host configured (set pc02_host in config/versions-snapshot.json)

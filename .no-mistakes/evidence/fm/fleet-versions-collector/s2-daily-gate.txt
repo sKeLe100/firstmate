@@ -1,0 +1,12 @@
+### scenario: daily gate
+-- snapshot before: 1796175165
+-- 1) start while snapshot is fresh (default 86400s interval):
+   stdout=[] exit=0
+   snapshot epoch after: 1796175165
+-- 2) a live owner holds the lock:
+   stdout=[] exit=0
+   lock still held by live owner: 685580 alive=yes
+-- 3) a dead owner's lock is reclaimed and a collection runs:
+   start printed pid=[685737] (dead owner pid was 685677) exit=0
+   snapshot epoch after: 1796085210 (expected 1796085210)
+   lock removed after the detached collection: yes

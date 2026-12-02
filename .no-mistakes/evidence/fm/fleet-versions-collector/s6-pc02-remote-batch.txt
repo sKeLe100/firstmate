@@ -1,0 +1,54 @@
+### scenario: PC02 remote batch (R2-2 wsl NUL decode + 'did not report a version', R2-3 the remote script really runs, R2-4 unaudited python project named)
+
+Isolation: disposable lab home /tmp/fm-lab.TjtROS. ssh is a boundary shim (drops ssh options and runs the
+delivered command on this host), so the collector's real remote script is piped to `bash -s -- <root>`
+against a fixture PC02 project root. npm/wsl.exe/nvidia-smi/tailscale/docker/systemctl in PATH are
+boundary fakes with fixed external output; git, jq, and the whole collector are the real product.
+
+-- injected npm JSON (oracle): outdated = left-pad 1.0.0->1.3.0, chalk 4.1.2->6.0.1 ; audit = lodash critical, minimist low
+-- injected wsl.exe output is UTF-16 (NUL-interleaved) 'WSL version: 2.3.26.0'
+-- injected nvidia-smi prints a failure message and exits 9 (no version anywhere)
+-- injected tailscale status --json is {"BackendState":"Running",...}; the first peer row would read 100.x
+
+-- PC02 runtimes (name | installed | latest | behind | reason):
+docker         29.1.3    29.10.1  minor    
+git            2.53.0             unknown  no update source configured
+node           26.14.0   27.0.0   major    
+npm            11.6.1    12.2.3   major    
+nvidia-driver                     unknown  did not report a version
+pip3           25.1.1             unknown  no update source configured
+python3        3.14.4             unknown  no update source configured
+ubuntu         26.04              unknown  no update source configured
+windows                           unknown  not installed
+wsl            2.3.26.0  3.0.5    major    
+
+-- PC02 services (name | installed | latest | state | reason):
+docker:forgejo  codeberg.org/forgejo/forgejo:17.0.0           running   container image tag (registry digest not compared)
+forgejo                                              17.0.2   active    installed version not reported
+forgejo-runner                                                inactive  installed version not reported
+tailscale       1.80.0                               1.104.7  Running   
+
+-- PC02 projects (name | release | unreleased | last change | author):
+nodeproj  v0.5.0  1  2026-11-16T09:00:00Z  Fixture
+pyproj    v0.5.0  1  2026-11-16T09:00:00Z  Fixture
+
+-- PC02 dependencies (project | ecosystem | outdated | total | major | security | reason):
+pyproj    python  0  0  0  0  Python virtualenv not found; pip outdated/audit not run
+nodeproj  node    2  3  1  1  
+
+-- PC02 named findings (project | ecosystem | package | installed | latest | kind | severity):
+nodeproj  node  chalk   4.1.2  6.0.1  major     
+nodeproj  node  lodash                security  critical
+
+-- assert: wsl on PC02 is read through its UTF-16 NUL bytes, not reported missing
+   installed=2.3.26.0 reason=[]
+-- assert: a remote command that exists but prints no version is not called 'not installed'
+   installed=[] reason=did not report a version
+-- assert: a remote command that is absent is still called 'not installed'
+   installed=[] reason=not installed
+-- assert: PC02 tailscale state is the BackendState, not the first peer row
+   state=Running latest=1.104.7
+-- assert: a PC02 Python project with no virtualenv is named, not silently dropped
+   row=python reason=Python virtualenv not found; pip outdated/audit not run
+-- assert: PC02 node counts match the injected npm JSON (2 outdated of 3, 1 major, 1 high/critical vuln)
+   outdated=2 total=3 major=1 security=1

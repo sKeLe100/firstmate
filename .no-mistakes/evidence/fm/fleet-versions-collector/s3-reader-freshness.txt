@@ -1,0 +1,16 @@
+### scenario: reader freshness follows the interval seams (snapshot is 20h old)
+-- default interval (86400s):
+Versions: 0 behind (0 security) | 0 projects with unreleased merges | deps: 0 major, 0 security | 0 unreadable | 20h ago, fresh
+-- FM_VERSIONS_INTERVAL=3600:
+Versions: 0 behind (0 security) | 0 projects with unreleased merges | deps: 0 major, 0 security | 0 unreadable | 20h ago, stale
+-- FM_VERSIONS_CONFIG with interval_seconds=3600:
+Versions: 0 behind (0 security) | 0 projects with unreleased merges | deps: 0 major, 0 security | 0 unreadable | 20h ago, stale
+-- env seam still outranks config (FM_VERSIONS_INTERVAL=86400 + config 3600):
+Versions: 0 behind (0 security) | 0 projects with unreleased merges | deps: 0 major, 0 security | 0 unreadable | 20h ago, fresh
+-- absent snapshot:
+Versions: no snapshot yet (run bin/fm-versions-collect.sh start)
+   exit=1
+   full report on absent snapshot exit=1
+-- unknown --section:
+fm-versions-snapshot: unknown section: nope
+   exit=2

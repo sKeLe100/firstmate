@@ -1,0 +1,22 @@
+### scenario: configured projects_dir and interval_seconds drive the collector and its daily gate
+
+Lab: /tmp/fm-lab.ErJ0T1. The project 'altproj' exists only under the configured projects_dir (/tmp/fm-lab.ErJ0T1/alt),
+and the registry lists it. Config: {"projects_dir":"/tmp/fm-lab.ErJ0T1/alt","interval_seconds":3600}.
+
+-- projects[] row read from the configured projects_dir:
+   Projects
+   MACHINE  PROJECT  RELEASE  UNRELEASED  LAST WORKED           WORKER  LAST MERGED PR
+   PC01     altproj  v2.0.0   1           2026-11-18T10:00:00Z  Alt     -
+
+-- daily gate with interval_seconds=3600 and a snapshot 2h old:
+   epoch before start: 1796168244 (now 1796175444)
+   start printed: [792527]
+   epoch after start:  1796175444  -> config interval_seconds allowed the refresh
+
+-- daily gate with interval_seconds=86400 and the same 2h-old snapshot:
+   start printed: [] (silent)
+   epoch after start:  1796168244 -> unchanged, the gate skipped
+
+-- env seam outranks config: config interval_seconds=3600 with FM_VERSIONS_INTERVAL=86400:
+   start printed: [] (silent)
+   epoch after start:  1796168244 -> unchanged

@@ -1,0 +1,19 @@
+1..17
+ok - fixture sweep writes the documented shape
+ok - reader renders summary and named sections
+ok - an unknown --section is a usage error, not an empty table
+ok - an absent snapshot is stated, not rendered as zero
+ok - a stale snapshot is labelled stale
+ok - the reader labels freshness with the collector's interval seams
+ok - start is silent while the snapshot is within its interval
+ok - a malformed config falls back to the built-ins with a reason
+ok - a missing tool is reported with its reason
+ok - a Forgejo API row resolves its latest through the shared resolver
+ok - the PC02 batch executes the remote probes and dependency audits
+ok - an unreachable or unsafe PC02 is named, never guessed
+ok - the PC02 host seam outranks config and an empty value skips
+ok - PC02 is never guessed from the secondmate records
+ok - config projects_dir and interval_seconds are honored with the env seam first
+ok - start is single-flight and reclaims a dead owner
+ok - disarm removes the shim, its trust binding, and the snapshot record
+FM_TEST_COMPLETE
