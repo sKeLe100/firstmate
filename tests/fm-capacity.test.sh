@@ -13,9 +13,18 @@ set -u
 BASE_PATH=${FM_TEST_BASE_PATH:-/usr/bin:/bin:/usr/sbin:/sbin}
 # The lane count reads captain holds from the backlog through tasks-axi, which
 # lives outside BASE_PATH on a normal install; keep it reachable when present.
+# tasks-axi is a `#!/usr/bin/env node` script, so its interpreter must be on the
+# same PATH: node is not always beside the launcher (a custom npm prefix puts
+# only the launcher in its bin dir) and not every host has it in BASE_PATH, so
+# keep the node directory reachable too. Without it tasks-axi cannot run, the
+# hold read comes back empty, and a held record wrongly counts as a lane.
 TASKS_AXI_DIR=
 if tasks_axi_path=$(command -v tasks-axi 2>/dev/null); then
   TASKS_AXI_DIR=$(dirname "$tasks_axi_path")
+fi
+NODE_DIR=
+if node_path=$(command -v node 2>/dev/null); then
+  NODE_DIR=$(dirname "$node_path")
 fi
 TMP_ROOT=$(fm_test_tmproot fm-capacity)
 CAPACITY="$ROOT/bin/fm-capacity.sh"
@@ -80,7 +89,7 @@ SH
 }
 
 run_capacity() {  # <home> <fakebin>
-  PATH="$2:$BASE_PATH${TASKS_AXI_DIR:+:$TASKS_AXI_DIR}" FM_HOME="$1" "$CAPACITY" 2>&1
+  PATH="$2:$BASE_PATH${TASKS_AXI_DIR:+:$TASKS_AXI_DIR}${NODE_DIR:+:$NODE_DIR}" FM_HOME="$1" "$CAPACITY" 2>&1
 }
 
 test_no_target_prints_counts_only() {
