@@ -536,6 +536,40 @@ EOF
   pass "a remote probe that reads stdin cannot swallow the rest of the batch"
 }
 
+test_pc01_stdin_hungry_probe_keeps_runtime_rows() {
+  local home="$TMP_ROOT/pc01stdin/home" fb="$TMP_ROOT/pc01stdin/bin" snap
+  setup_world "$home" "$fb"
+  # A Windows interop probe that reads stdin, like the real wsl.exe. On PC01 the
+  # built-in runtime loop is fed from stdin, so a probe that consumes it swallows
+  # every row after wsl: ubuntu, windows, and nvidia-driver all vanish silently.
+  cat > "$fb/wsl.exe" <<'EOF'
+#!/usr/bin/env bash
+cat >/dev/null 2>&1
+printf 'W\000S\000L\000 \000v\000e\000r\000s\000i\000o\000n\000:\000 \0002\000.\0003\000.\0002\0006\000.\0000\000\n\000'
+EOF
+  cat > "$fb/lsb_release" <<'EOF'
+#!/usr/bin/env bash
+printf 'Ubuntu 24.04.1 LTS\n'
+EOF
+  cat > "$fb/cmd.exe" <<'EOF'
+#!/usr/bin/env bash
+printf 'Microsoft Windows [Version 10.0.26100.1]\n'
+EOF
+  chmod +x "$fb/wsl.exe" "$fb/lsb_release" "$fb/cmd.exe"
+  run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
+    || { fail "collector run failed with a stdin-hungry local probe"; return 1; }
+  snap=$(snapshot "$home")
+  assert_equals '2.3.26.0' "$(jq -r '.runtimes[] | select(.machine=="PC01" and .name=="wsl") | .installed' "$snap")" \
+    'the stdin-hungry PC01 Windows probe still reports its version'
+  assert_equals '24.04.1' "$(jq -r '.runtimes[] | select(.machine=="PC01" and .name=="ubuntu") | .installed' "$snap")" \
+    'a local runtime after the Windows probe still reports its version'
+  assert_equals '10.0.26100.1' "$(jq -r '.runtimes[] | select(.machine=="PC01" and .name=="windows") | .installed' "$snap")" \
+    'the local Windows runtime row survives a probe that reads stdin'
+  assert_equals '1' "$(jq '[.runtimes[] | select(.machine=="PC01" and .name=="nvidia-driver")] | length' "$snap")" \
+    'the last local runtime row survives a probe that reads stdin'
+  pass "a local probe that reads stdin cannot swallow the remaining runtime rows"
+}
+
 test_pc02_failures_are_named() {
   local home="$TMP_ROOT/pc02fail/home" fb="$TMP_ROOT/pc02fail/bin" snap
   setup_world "$home" "$fb"
@@ -844,6 +878,7 @@ fm_test_run test_fixture_snapshot_shape test_reader_summary_and_sections \
   test_forgejo_api_row_uses_the_shared_latest_resolver \
   test_pc02_batch_runs_against_the_remote_root \
   test_pc02_stdin_hungry_probe_keeps_the_batch \
+  test_pc01_stdin_hungry_probe_keeps_runtime_rows \
   test_pc02_failures_are_named \
   test_pc02_timeout_keeps_the_partial_output \
   test_pc02_timeout_keeps_a_complete_last_row \

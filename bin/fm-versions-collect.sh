@@ -180,7 +180,12 @@ cleanup() {
   [ -z "$TMP" ] || rm -rf -- "$TMP"
   [ -z "$RUN_LOCK" ] || rm -rf -- "$RUN_LOCK"
 }
-trap cleanup EXIT HUP INT TERM
+# EXIT always cleans up. A signal must clean up and then actually stop, so it
+# cannot leave the detached collector running against a deleted work directory.
+trap cleanup EXIT
+trap 'cleanup; exit 129' HUP
+trap 'cleanup; exit 130' INT
+trap 'cleanup; exit 143' TERM
 
 # --- text and version helpers ----------------------------------------------
 
@@ -449,7 +454,10 @@ probe_output() {  # <secs> <command> <args...>
   local bound=$1 out status
   shift
   out=$TMP/.probe.$$.$RANDOM
-  fm_run_timed "$bound" "$@" >"$out" 2>&1
+  # A probed tool (notably wsl.exe/cmd.exe) may read stdin. The callers feed a
+  # loop from stdin, so without this redirect one probe consumes every row that
+  # follows it and the sweep silently drops them.
+  fm_run_timed "$bound" "$@" >"$out" 2>&1 </dev/null
   status=$?
   tr -d '\000' < "$out"
   rm -f -- "$out"
@@ -463,7 +471,7 @@ probe_entry() {
   local stream=$1 machine=$2 kind=$3 name=$4 command_name=$5 args_joined=$6
   local published=$7 published_id=$8 version_url=$9 announce=${10} announce_args=${11}
   local url=${12} state_command=${13}
-  local path='' out version installed='' latest='' source='' reason='' state='-' status
+  local path='' out version installed='' latest='' source='' reason='' state='-' status announce_status=-1
   if [ -n "$command_name" ]; then
     path=$(first_real_path "$command_name" | head -n 1)
   fi
@@ -490,12 +498,23 @@ probe_entry() {
     if [ -z "$latest" ] && [ -n "$announce" ] && [ -n "$announce_args" ] && [ -n "$path" ]; then
       # shellcheck disable=SC2086  # deliberate split; set -f stops a config glob
       out=$(set -f; probe_output "$PROBE_SECS" "$path" $announce_args)
+      announce_status=$?
       latest=$(printf '%s' "$out" | grep -oE -- "$announce" 2>/dev/null | head -n 1)
       latest=$(parse_last_version "$latest")
       [ -n "$latest" ] && source=announcement
     fi
     if [ -n "$latest" ]; then
       reason=
+    elif [ "$announce_status" -eq 0 ]; then
+      # The probe ran cleanly and the pattern (which fires only when an update
+      # exists) did not match, so the installed build is treated as current.
+      latest=$installed
+      source=announcement
+      reason='no update announced'
+    elif [ "$announce_status" -eq 124 ]; then
+      reason="$path did not answer within ${PROBE_SECS}s"
+    elif [ "$announce_status" -gt 0 ]; then
+      [ -n "$reason" ] || reason='announcement check failed'
     elif [ -z "$reason" ]; then
       reason='no update source configured'
     fi
@@ -853,7 +872,7 @@ audit_node_deps() {  # <machine> <project> <dir>
   if ! budget_left; then return 1; fi
   # npm outdated prints {} with exit 0 when current, the outdated object with
   # exit 1 when behind, and nothing with a nonzero status on failure.
-  out=$( ( cd "$dir" && fm_run_timed "$DEP_SECS" "$npm_bin" outdated --json 2>/dev/null ) ) || true
+  out=$( ( cd "$dir" && fm_run_timed "$DEP_SECS" "$npm_bin" outdated --json 2>/dev/null </dev/null ) ) || true
   if [ -z "$out" ]; then
     dep_row "$machine" "$project" node 0 "$total" 0 0 'npm outdated read failed'
     return 0
@@ -881,7 +900,7 @@ audit_node_deps() {  # <machine> <project> <dir>
     return 0
   fi
   local audit
-  audit=$( ( cd "$dir" && fm_run_timed "$DEP_SECS" "$npm_bin" audit --json 2>/dev/null ) ) || true
+  audit=$( ( cd "$dir" && fm_run_timed "$DEP_SECS" "$npm_bin" audit --json 2>/dev/null </dev/null ) ) || true
   if printf '%s' "$audit" | jq -e '.vulnerabilities | type == "object"' >/dev/null 2>&1; then
     local vname severity
     while IFS= read -r row; do
@@ -909,8 +928,8 @@ audit_python_deps() {  # <machine> <project> <dir>
     return 0
   fi
   if ! budget_left; then return 1; fi
-  out=$(fm_run_timed "$DEP_SECS" "$pip" list --outdated --format=json 2>/dev/null) || reason='pip list --outdated failed'
-  total=$(fm_run_timed "$DEP_SECS" "$pip" list --format=json 2>/dev/null | jq 'length' 2>/dev/null) || total=0
+  out=$(fm_run_timed "$DEP_SECS" "$pip" list --outdated --format=json 2>/dev/null </dev/null) || reason='pip list --outdated failed'
+  total=$(fm_run_timed "$DEP_SECS" "$pip" list --format=json 2>/dev/null </dev/null | jq 'length' 2>/dev/null) || total=0
   case "$total" in ''|*[!0-9]*) total=0 ;; esac
   if [ -n "$out" ] && printf '%s' "$out" | jq -e 'type == "array"' >/dev/null 2>&1; then
     outdated=$(printf '%s' "$out" | jq 'length' 2>/dev/null) || outdated=0
@@ -942,7 +961,7 @@ audit_python_deps() {  # <machine> <project> <dir>
     # was installed into. pip-audit exits 1 when it finds vulnerabilities while
     # still printing the JSON report, so only a timeout or empty output is a
     # failed read; any other nonzero exit keeps its report.
-    audit=$(fm_run_timed "$DEP_SECS" env PIPAPI_PYTHON_LOCATION="$py" pip-audit -f json 2>/dev/null) || audit_rc=$?
+    audit=$(fm_run_timed "$DEP_SECS" env PIPAPI_PYTHON_LOCATION="$py" pip-audit -f json 2>/dev/null </dev/null) || audit_rc=$?
     if [ "$audit_rc" -eq 124 ]; then
       reason=${reason:+$reason; }'pip-audit timed out'
     elif [ -n "$audit" ] && printf '%s' "$audit" | jq -e '.dependencies | type == "array"' >/dev/null 2>&1; then
