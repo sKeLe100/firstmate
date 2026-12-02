@@ -1173,8 +1173,9 @@ collect_pc02() {
   esac
   root=$(cfg '.pc02_projects_root')
   [ -n "$root" ] || root=${FM_VERSIONS_PC02_PROJECTS_ROOT:-/mnt/e/Projects}
-  out=$(run_pc02_remote "$host" "$root" 2>/dev/null)
+  out=$(run_pc02_remote "$host" "$root" 2>/dev/null; r=$?; printf .; exit "$r")
   rc=$?
+  out=${out%.}
   if [ "$rc" -ne 0 ] && [ "$rc" -ne 124 ]; then
     unavailable_row PC02 pc02 "PC02 read failed (status $rc)"
     return 0
@@ -1183,6 +1184,7 @@ collect_pc02() {
     || unavailable_row PC02 pc02 'PC02 read timed out; only the rows completed before the bound are reported'
   if [ "$rc" -eq 124 ]; then
     case "$out" in
+      *$'\n') ;;
       *$'\n'*) out=${out%$'\n'*} ;;
       *) out= ;;
     esac

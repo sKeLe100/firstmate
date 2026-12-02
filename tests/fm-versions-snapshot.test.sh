@@ -602,6 +602,28 @@ EOF
   pass "a timed-out PC02 batch keeps its partial output and names the timeout"
 }
 
+test_pc02_timeout_keeps_a_complete_last_row() {
+  local home="$TMP_ROOT/pc02complete/home" fb="$TMP_ROOT/pc02complete/bin" snap
+  setup_world "$home" "$fb"
+  cat > "$fb/ssh" <<'EOF'
+#!/usr/bin/env bash
+printf 'R\tnode\t9.0.0\t-\n'
+printf 'P\tshipped\tv1.0.0\t2\t2026-01-02T00:00:00Z\tworker1\n'
+exit 124
+EOF
+  chmod +x "$fb/ssh"
+  FIXTURE_SKIP_REMOTE=0 FIXTURE_PC02_HOST=pc02 run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
+    || { fail "collector run failed on a timed-out PC02 batch"; return 1; }
+  snap=$(snapshot "$home")
+  assert_equals '1' "$(jq '[.runtimes[] | select(.machine=="PC02" and .name=="node" and .installed=="9.0.0")] | length' "$snap")" \
+    'a timed-out batch keeps its first complete row'
+  assert_equals '1' "$(jq '[.projects[] | select(.machine=="PC02" and .name=="shipped" and .merged_unreleased==2)] | length' "$snap")" \
+    'a complete last row received before the bound is kept'
+  assert_equals '1' "$(jq '[.unavailable[] | select(.machine=="PC02" and (.reason|contains("timed out")))] | length' "$snap")" \
+    'a batch that times out between records names the timeout'
+  pass "a timed-out PC02 batch keeps a complete last row"
+}
+
 test_last_worked_compares_utc_and_names_its_author() {
   local home="$TMP_ROOT/offset/home" fb="$TMP_ROOT/offset/bin" snap proj out
   setup_world "$home" "$fb"
@@ -634,6 +656,7 @@ fm_test_run test_fixture_snapshot_shape test_reader_summary_and_sections \
   test_forgejo_api_row_uses_the_shared_latest_resolver \
   test_pc02_batch_runs_against_the_remote_root test_pc02_failures_are_named \
   test_pc02_timeout_keeps_the_partial_output \
+  test_pc02_timeout_keeps_a_complete_last_row \
   test_last_worked_compares_utc_and_names_its_author \
   test_pc02_host_precedence_and_skip test_pc02_host_is_never_guessed \
   test_config_projects_dir_and_interval_gate \
