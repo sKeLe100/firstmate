@@ -1656,7 +1656,7 @@ fm_pr_changed_paths() {
 # An absent head is fetched into a throwaway repository from the project
 # checkout's own origin, never into that checkout or a task worktree.
 fm_pr_gitignore_preflight() {
-  local ref="refs/pull/$PR_NUMBER/head" project=$PROJECT_DIR status=0 fetch_dir= origin=
+  local ref="refs/pull/$PR_NUMBER/head" project=$PROJECT_DIR status=0 fetch_dir='' origin=''
   [ "$PROVIDER" != gitlab ] || ref="refs/merge-requests/$PR_NUMBER/head"
   if [ -n "$project" ] && ! git -C "$project" ls-tree "$FM_PR_MERGE_HEAD" >/dev/null 2>&1; then
     origin=$(git -C "$project" remote get-url origin 2>/dev/null || true)
