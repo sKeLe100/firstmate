@@ -422,6 +422,18 @@ test_nested_gitignore_rules_do_not_refuse() {
   pass 'only the root .gitignore refuses landing'
 }
 
+test_case_folding_does_not_decide_rules() {
+  make_case gitignore-case
+  printf 'docs/\n' > "$WT/.gitignore"
+  mkdir -p "$WT/Docs"
+  printf 'x\n' > "$WT/Docs/index.md"
+  git -C "$WT" add -f .gitignore Docs/index.md
+  advance_branch
+  GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.ignorecase GIT_CONFIG_VALUE_0=true \
+    land >/dev/null || fail 'core.ignorecase folded a case-sensitive rule'
+  pass 'the head rules are evaluated case-sensitively on every host'
+}
+
 # A git on PATH that fails the one read named by FM_TEST_GIT_FAIL.
 test_unreadable_rules_or_path_list_refuses() {
   local read out rc real_git
@@ -471,5 +483,6 @@ fm_test_run test_two_tasks_cannot_undo_a_same_tree_landing test_branch_advance_d
   test_removing_a_tracked_ignored_path_lands test_untouched_tracked_ignored_path_lands \
   test_rules_added_by_the_branch_apply \
   test_local_exclude_entries_do_not_refuse \
-  test_nested_gitignore_rules_do_not_refuse test_unreadable_rules_or_path_list_refuses \
+  test_nested_gitignore_rules_do_not_refuse test_case_folding_does_not_decide_rules \
+  test_unreadable_rules_or_path_list_refuses \
   test_clean_path_lands_on_project_with_gitignore test_project_without_gitignore_lands_cleanly

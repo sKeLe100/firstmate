@@ -398,7 +398,8 @@ fm_pr_ignored_paths_in() {  # <scratch-dir> <project-dir> <head-commit> <list-co
       160000*) mkdir -p -- "$scratch/rules/${entry#*$'\t'}" || return 1 ;;
     esac
   done < "$scratch/tree"
-  git -C "$scratch/rules" -c core.excludesFile=/dev/null check-ignore --no-index -v -z --stdin \
+  git -C "$scratch/rules" -c core.excludesFile=/dev/null -c core.ignoreCase=false \
+    check-ignore --no-index -v -z --stdin \
     < "$scratch/paths" > "$scratch/matches" || rc=$?
   if [ "$rc" -gt 1 ]; then
     printf 'error: merge refused: could not evaluate the .gitignore rules of head %s\n' "$head" >&2

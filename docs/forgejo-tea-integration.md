@@ -207,6 +207,15 @@ error: refusing to merge ...
 **Not verified here:** the shape of a populated (non-empty) combined-status response from a real Forgejo Actions run, its pagination, and the pull request `draft` field.
 Standing up a Forgejo Actions runner was out of scope for this pass; the merge gate requires the combined status's `state` field to read exactly `success`, matching GitHub's and GitLab's own state enums, and refuses on anything else including an unrecognized value - the same fail-safe-refuse posture as every other condition here.
 
+## Changed-file pages for the gitignored-path guard
+
+`bin/fm-pr-merge.sh` reads the pull request's changed files from `tea api ... /repos/{owner}/{repo}/pulls/{n}/files?limit=50&page={p}` before it applies the head's `.gitignore` rules.
+Each page is an array of `ChangedFile` records carrying a `filename` and a git-diff `status`: a deletion is `removed`, not `deleted`, the same spelling GitHub's changed-file records use.
+The reader skips deletions and pages until a page is empty; a page past the end is a literal `null` and a pull request with no changed files answers `[]`, while any other non-array body refuses the merge. It accepts both `removed` and `deleted` as a deletion so an instance that spells it either way cannot refuse a deletion the local landing path allows.
+
+**Not verified here:** the changed-file endpoint was not read against the evidence instance.
+Its `status` values are the git-diff vocabulary documented by the Gitea API's `ChangedFile` record, and the `null` page terminator was observed on Forgejo 17.0.2, but the two were not confirmed together in a live read for this record.
+
 ## Registered `tea login`s used
 
 `fm-fixture` (`http://localhost:3980`) was created solely for this verification and removed afterward, along with the fixture instance itself.

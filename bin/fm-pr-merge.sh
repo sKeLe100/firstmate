@@ -1621,7 +1621,7 @@ fm_pr_changed_paths() {
         [ "$page" = 1 ] || [ "$(printf '%s' "$json" | jq -cs .)" != '[null]' ] || return 0
         count=$(printf '%s' "$json" | jq -rs 'if length == 1 and (.[0] | type) == "array" then .[0] | length else error("not a file list") end') || return 1
         [ "$count" != 0 ] || return 0
-        printf '%s' "$json" | jq -j '.[] | select(.status != "deleted")
+        printf '%s' "$json" | jq -j '.[] | select(.status != "removed" and .status != "deleted")
           | if (.filename | type) == "string" then .filename + "\u0000" else error("no path") end' || return 1
         page=$((page + 1))
       done

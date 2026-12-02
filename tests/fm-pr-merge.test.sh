@@ -5987,9 +5987,15 @@ test_forgejo_gitignored_paths() {
   expect_gitignore_run "$case_dir" "$FJ_URL" 1 'complete list of changed paths'
   assert_absent "$case_dir/tea-merge-called" "gitignore-forgejo: merged past an empty page"
   rm "$case_dir/tea-files-page2.json" "$case_dir/tea-files-page3.json"
-  printf '[{"filename":"data/old.md","status":"deleted"}]\n' > "$case_dir/tea-files-page1.json"
-  expect_gitignore_run "$case_dir" "$FJ_URL" 0 ''
-  assert_grep 'files?limit=50&page=2' "$case_dir/tea.log" "gitignore-forgejo: never read past page 1"
+  local status
+  for status in removed deleted; do
+    rm -f "$case_dir/tea-merged" "$case_dir/tea-merge-called"
+    write_forgejo_pr_json "$case_dir/pr.json" head="$head"
+    printf '[{"filename":"data/old.md","status":"%s"}]\n' "$status" > "$case_dir/tea-files-page1.json"
+    expect_gitignore_run "$case_dir" "$FJ_URL" 0 ''
+    assert_grep 'files?limit=50&page=2' "$case_dir/tea.log" "gitignore-forgejo: never read past page 1"
+    rm -f "$case_dir/tea.log"
+  done
   pass "fm-pr-merge applies the gitignored-path guard to every Forgejo file page"
 }
 
