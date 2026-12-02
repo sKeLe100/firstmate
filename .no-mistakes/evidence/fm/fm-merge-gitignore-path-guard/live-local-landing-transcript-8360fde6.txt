@@ -1,0 +1,99 @@
+
+=== scenario: refuse-force-added-ignored-path
+exit: 1
+stderr:
+  error: merge refused: tracked paths match the .gitignore rules of head 751782752e43093be9a68dd8f7d764810fa7704b:
+    - data/leak.md (.gitignore:1: data/)
+project head before: 043ba8596ae9ebe6c96212b183364f84e9980848
+project head after:  043ba8596ae9ebe6c96212b183364f84e9980848
+project status: 
+ASSERT pass: landing was refused
+ASSERT pass: default branch did not move
+ASSERT pass: ignored file did not land
+ASSERT pass: diagnostic names the offending path
+ASSERT pass: diagnostic names the deciding rule
+
+=== scenario: clean-path-lands
+exit: 0
+stderr:
+  merged fm/local-task into local main (2e7dba76d48345b821a2a82db845e60df1bc31b0 -> fc42a10) in /var/tmp/nm-daemon-tmp/fm-live-guard.M1ydlA/clean/project
+project head before: 2e7dba76d48345b821a2a82db845e60df1bc31b0
+project head after:  fc42a1080207e710e345c62fb35f68c67d9ad17f
+project status: 
+ASSERT pass: clean landing succeeded
+ASSERT pass: default branch fast-forwarded to the head
+ASSERT pass: checkout was updated
+
+=== scenario: branch-added-rule-refuses
+exit: 1
+stderr:
+  error: merge refused: tracked paths match the .gitignore rules of head 5f82f1f73d5132bd6d6e1783c12d99f6a9287cc6:
+    - secrets/key (.gitignore:1: secrets/)
+project head before: e8722cff2eaaebbcca90d79d64f9402b4ff77818
+project head after:  e8722cff2eaaebbcca90d79d64f9402b4ff77818
+project status: 
+ASSERT pass: branch-added rule refused the landing
+ASSERT pass: diagnostic names the path
+
+=== scenario: deletion-of-tracked-ignored-path-lands
+exit: 0
+stderr:
+  merged fm/local-task into local main (b6e6505cc8c0d4e1974ba39b2e03d762a43b716d -> 6656d6c) in /var/tmp/nm-daemon-tmp/fm-live-guard.M1ydlA/deletion/project
+project head before: b6e6505cc8c0d4e1974ba39b2e03d762a43b716d
+project head after:  6656d6cd63d38a2b9883d03abd4a557ba12c0f0b
+project status: 
+ASSERT pass: removal landed
+ASSERT pass: removal took effect
+
+=== scenario: untouched-tracked-ignored-path-lands
+exit: 0
+stderr:
+  merged fm/local-task into local main (be0f4ec9eab5451f894fb47c0c763d0bd9c5314d -> 9d70b2a) in /var/tmp/nm-daemon-tmp/fm-live-guard.M1ydlA/untouched/project
+project head before: be0f4ec9eab5451f894fb47c0c763d0bd9c5314d
+project head after:  9d70b2acc9de17a6259d36595c88c76aa4251052
+project status: 
+ASSERT pass: untouched ignored file did not refuse
+
+=== scenario: negation-info-exclude-and-nested-rules-do-not-refuse
+exit: 0
+stderr:
+  merged fm/local-task into local main (55f27491db0b1b203a8de210379497ef7150273d -> ba6321c) in /var/tmp/nm-daemon-tmp/fm-live-guard.M1ydlA/no-false-positive/project
+project head before: 55f27491db0b1b203a8de210379497ef7150273d
+project head after:  ba6321c32115e1ea51cc66bc3c073624c4defa82
+project status: 
+ASSERT pass: re-included, locally-excluded and nested-ignored paths all landed
+ASSERT pass: re-included path landed
+
+=== scenario: gitlink-under-directory-rule-refuses
+exit: 1
+stderr:
+  error: merge refused: tracked paths match the .gitignore rules of head 7507528425ef667d7b6ddd9b8416e2e962fcc1ae:
+    - vendor (.gitignore:1: vendor/)
+project head before: a64a51172111b230bd7f9940cee266472f3152ce
+project head after:  a64a51172111b230bd7f9940cee266472f3152ce
+project status: 
+ASSERT pass: ignored submodule was refused
+ASSERT pass: diagnostic names the submodule path
+
+=== scenario: unreadable-changed-path-list-refuses
+exit: 1
+stderr:
+  injected: path list unreadable
+  error: merge refused: could not read the complete list of changed paths for head bcceca1ff795fad2699a751c5b79e718f5464c70
+project head before: 4c2f813034d3a3c753f9a2cc9ba4552b3bcc41f2
+project head after:  4c2f813034d3a3c753f9a2cc9ba4552b3bcc41f2
+project status: 
+ASSERT pass: unreadable path list refused
+ASSERT pass: refusal named the failed read
+ASSERT pass: default branch did not move
+
+=== scenario: no-gitignore-project-lands
+exit: 0
+stderr:
+  merged fm/local-task into local main (c6cbe053e67b081955105c79f391f8139ab4c87e -> dcc926c) in /var/tmp/nm-daemon-tmp/fm-live-guard.M1ydlA/no-gitignore/project
+project head before: c6cbe053e67b081955105c79f391f8139ab4c87e
+project head after:  dcc926c52c3589ded3014f5e302be15a75a662e1
+project status: 
+ASSERT pass: project without .gitignore landed
+
+TOTAL ASSERTION FAILURES: 0

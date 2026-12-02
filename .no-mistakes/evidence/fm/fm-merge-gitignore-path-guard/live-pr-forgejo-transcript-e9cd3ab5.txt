@@ -1,0 +1,61 @@
+remote: 
+remote: Create a new pull request for 'fm/clean':        
+remote:   https://127.0.0.1:3017/labadmin/demo/compare/main...fm/clean        
+remote: 
+remote: 
+remote: Create a new pull request for 'fm/removal':        
+remote:   https://127.0.0.1:3017/labadmin/demo/compare/main...fm/removal        
+remote: 
+
+=== scenario: ignored-path-pull-request-refused
+head under test: c4d5ed6c1bd4bcab977a71c7ebfab098875104c2
+pull request: https://127.0.0.1/labadmin/demo/pulls/1
+exit: 1
+stderr:
+  armed: state/task-x1.check.sh
+  verified: https://127.0.0.1/labadmin/demo/pulls/1 is open and mergeable, with a successful combined status at head c4d5ed6c1bd4bcab977a71c7ebfab098875104c2
+  error: merge refused: tracked paths match the .gitignore rules of head c4d5ed6c1bd4bcab977a71c7ebfab098875104c2:
+    - data/leak.md (.gitignore:1: data/)
+pull request state after: open merged=false
+ASSERT pass: the merge was refused
+ASSERT pass: the refusal names the ignored path
+ASSERT pass: Forgejo still has the pull request open
+
+=== scenario: clean-pull-request-merges
+head under test: 8988b4b0788601e97b476b5327851a31797283b5
+pull request: https://127.0.0.1/labadmin/demo/pulls/2
+exit: 0
+stdout+stderr:
+  armed: state/task-x1.check.sh
+  verified: https://127.0.0.1/labadmin/demo/pulls/2 is open and mergeable, with a successful combined status at head 8988b4b0788601e97b476b5327851a31797283b5
+pull request state after: closed merged=true
+ASSERT pass: the clean pull request merged
+ASSERT pass: Forgejo reports it merged
+ASSERT pass: the merged file is on main
+
+=== scenario: deletion-pull-request-merges
+head under test: b41ceff0b138fe36c73e60ad83ece85996bcc81e
+pull request: https://127.0.0.1/labadmin/demo/pulls/3
+files page status: [{"filename":"data/old.md","status":"deleted"}]
+exit: 0
+stdout+stderr:
+  armed: state/task-x1.check.sh
+  verified: https://127.0.0.1/labadmin/demo/pulls/3 is open and mergeable, with a successful combined status at head b41ceff0b138fe36c73e60ad83ece85996bcc81e
+pull request state after: closed merged=true
+ASSERT pass: the deletion-only pull request merged
+ASSERT pass: the ignored file is gone from main
+
+=== scenario: absent-head-is-fetched-and-refused
+ASSERT pass: the project checkout does not have the head
+exit: 1
+stderr:
+  armed: state/task-x1.check.sh
+  verified: https://127.0.0.1/labadmin/demo/pulls/1 is open and mergeable, with a successful combined status at head c4d5ed6c1bd4bcab977a71c7ebfab098875104c2
+  error: merge refused: tracked paths match the .gitignore rules of head c4d5ed6c1bd4bcab977a71c7ebfab098875104c2:
+    - data/leak.md (.gitignore:1: data/)
+pull request state after: open merged=false
+ASSERT pass: the merge was refused
+ASSERT pass: the refusal names the ignored path
+ASSERT pass: the head was fetched outside the project checkout
+
+TOTAL ASSERTION FAILURES: 0

@@ -1,0 +1,351 @@
+FM_TEST_ENV_RECORD v=1
+shell=bash version=5.3.9(1)-release flags=ehuB argv0=fm-test-run.sh pid=692539 ppid=692538
+runner_login_shell=no
+path_entries=~/.pi/agent/bin:~/.local/bin:~/.local/bin:~/.npm-global/bin:~/bin:~/.npm-global/bin:~/.local/bin:~/.local/bin:~/go/bin:~/.cargo/bin:~/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/local/sbin:/usr/bin:/bin:/usr/sbin:/sbin:/snap/bin:
+shell_options=braceexpand,errexit,hashall,interactive-comments,nounset
+os=Linux kernel=6.18.33.2-microsoft-standard-WSL2 machine=x86_64
+process_model=pid=692539 ppid=692538 pgid=692538 sid=692537 subreaper=not-exposed-by-procfs
+tmpdir_fs=ext4
+ulimit=real-time non-blocking time  (microseconds, -R) unlimited
+ulimit=core file size              (blocks, -c) 0
+ulimit=data seg size               (kbytes, -d) unlimited
+ulimit=scheduling priority                 (-e) 0
+ulimit=file size                   (blocks, -f) unlimited
+ulimit=pending signals                     (-i) 88019
+ulimit=max locked memory           (kbytes, -l) 65536
+ulimit=max memory size             (kbytes, -m) unlimited
+ulimit=open files                          (-n) 1048576
+ulimit=pipe size                (512 bytes, -p) 8
+ulimit=POSIX message queues         (bytes, -q) 819200
+ulimit=real-time priority                  (-r) 0
+ulimit=stack size                  (kbytes, -s) 8192
+ulimit=cpu time                   (seconds, -t) unlimited
+ulimit=max user processes                  (-u) 88019
+ulimit=virtual memory              (kbytes, -v) unlimited
+ulimit=file locks                          (-x) unlimited
+tool=bash path=/usr/bin/bash version=GNU bash, version 5.3.9(1)-release (x86_64-pc-linux-gnu)
+tool=node path=~/.local/bin/node version=v26.14.0
+tool=pi path=~/.npm-global/bin/pi version=1.6.0
+tool=tasks-axi path=~/.npm-global/bin/tasks-axi version=0.2.6
+tool=timeout path=/usr/bin/timeout version=timeout (GNU coreutils) 9.7
+tool=git path=/usr/bin/git version=git version 2.53.0
+tool=herdr path=~/.local/bin/herdr version=herdr 0.9.5
+tool=tmux path=/usr/bin/tmux version=tmux 3.6
+tool=rsync path=/usr/bin/rsync version=rsync  version 3.4.1  protocol version 32
+tool=no-mistakes path=~/.local/bin/no-mistakes version=no-mistakes version v1.106.1 (5732d1e) 2026-10-31T05:16:02Z
+chrome_startup=ok path=~/.cache/ms-playwright/chromium_headless_shell-1228/chrome-headless-shell-linux64/chrome-headless-shell
+FM_TEST_ENV_RECORD_END
+FM_TEST_HOST_LOAD load5=3.93 cpus=16 jobs=4 per_script_timeout_secs=0 watch_triage_timeout_secs=0 captain_hold_timeout_secs=0
+FM_TEST_BEGIN 2026-12-02T18:22:01Z tests/fm-pr-merge.test.sh family=pr-forge expected_gate_skip=none
+FM_TEST_BEGIN 2026-12-02T18:22:01Z tests/fm-test-run.test.sh family=pure-contract-unit expected_gate_skip=none
+ok - exact suite coverage: --all lists every tests/*.test.sh once
+ok - family selection returns a proper subset of the suite
+ok - single-script selection lists exactly that path
+ok - the runner emits one bounded secret-free environment record and records missing tools safely
+ok - changed-file selection stays conservative (never silent full suite)
+ok - a task marker refuses execution in the primary checkout and leaves worktrees and inspection alone
+ok - runner retains broad execution coverage while documentation selects its owners
+ok - shell line-ending policy selects runner coverage
+ok - quarantine list change selects runner coverage
+ok - changed inheritance sender, receiver and counter select the focused generation contract
+fm-test-run: no tests selected for changes vs HEAD (map is conservative; use --all for the complete suite)
+ok - changed selection covers dependents, fails closed for live unmapped source, and accepts retired unconsumed source
+ok - a tests/assets harness or tests/*.mjs driver selects its readers instead of failing closed
+ok - a .opencode/plugins/ change selects covering tests instead of failing closed
+ok - bin references and consumer references select individual scripts
+ok - changed reference closure handles cycles, comments, prose, wrappers, hubs, and removals
+ok - real inventory selection stays bounded for docs, skills, leaves, a watcher, a shared lib, and the recorded feature
+ok - changed defaults to bounded automatic scheduling with serial override
+ok - Windows emulation exempts only synthetic POSIX modes
+ok - a plain script list defaults to bounded automatic concurrency without an automatic timeout
+ok - family proofs run concurrently only within separate family phases
+ok - empty changed selection emits deterministic text and JSON summaries
+ok - timing markers and JSON artifact are valid
+ok - aggregate exit reflects any script failure
+ok - gate-skip accounting is honest and non-failing
+ok - a gate skip records why it skipped
+ok - a script that actually ran records no skip reason
+ok - live guards are recorded as a capability class, not a bare env opt-in
+ok - fail-on-gate-skip converts herdr-not-found into a hard failure
+ok - exclude-family drops the named primary family after selection
+ok - exclude-quarantined drops exactly the listed scripts and reports each skip loudly
+fm-test-run: FM_TEST_QUARANTINE_EVIDENCE_INCOMPLETE tests/fm-wake-pair-dedup.test.sh
+fm-test-run: FM_TEST_QUARANTINE_EVIDENCE_INCOMPLETE tests/fm-backend-herdr.test.sh
+fm-test-run: FM_TEST_QUARANTINE_EVIDENCE_INCOMPLETE tests/fm-procevent.test.sh
+fm-test-run: FM_TEST_QUARANTINE_EVIDENCE_INCOMPLETE tests/fm-watch-triage.test.sh
+fm-test-run: FM_TEST_QUARANTINE_EVIDENCE_INCOMPLETE tests/fm-calm-pi-extension.test.sh
+fm-test-run: FM_TEST_QUARANTINE_EVIDENCE_INCOMPLETE tests/fm-wake-queue.test.sh
+fm-test-run: FM_TEST_QUARANTINE_EVIDENCE_INCOMPLETE tests/fm-secondmate-harness.test.sh
+fm-test-run: FM_TEST_QUARANTINE_EVIDENCE_INCOMPLETE tests/fm-remote-transport-lanes.test.sh
+fm-test-run: FM_TEST_QUARANTINE_EVIDENCE_INCOMPLETE tests/fm-composer-codex-idle-live-e2e.test.sh
+fm-test-run: FM_TEST_QUARANTINE_EVIDENCE_INCOMPLETE tests/fm-remote-secondmate-lifecycle-e2e.test.sh
+fm-test-run: FM_TEST_QUARANTINE_EVIDENCE_INCOMPLETE tests/fm-agy-harness.test.sh
+fm-test-run: FM_TEST_QUARANTINE_EVIDENCE_INCOMPLETE tests/fm-extension-binding.test.sh
+FM_TEST_QUARANTINED tests/fm-agy-harness.test.sh signature=a zero model bound disabled the deadline reason=Historical whole-spawn elapsed-time assertion under load; zero does not disable the clamped probe deadline. Fresh S3 isolation passes including zero-bound clamp; original contention and same-signature base comparison remain unproven. Evidence: data/upstream-sync/triage.md Run 6; data/test-rerun-review/report.md F4. owner=sync-preexisting-test-failures
+fm-test-run: quarantined skip: tests/fm-agy-harness.test.sh (signature: a zero model bound disabled the deadline, owner: sync-preexisting-test-failures)
+FM_TEST_QUARANTINED tests/fm-backend-herdr.test.sh signature=coreutils: unknown program 'pi' reason=Historical uutils agent-named descendant rejection reproduced on base; Run 5 reports earlier fixes, without retained proof here that the original case passed. Keep pending owner verification. Evidence: data/upstream-sync/triage.md row 5 and Run 5. owner=sync-preexisting-test-failures
+fm-test-run: quarantined skip: tests/fm-backend-herdr.test.sh (signature: coreutils: unknown program 'pi', owner: sync-preexisting-test-failures)
+FM_TEST_QUARANTINED tests/fm-calm-pi-extension.test.sh signature=Pi queued-row queued_mixed case did not list the captain's queued follow-up reason=Chrome absence is obsolete. Fresh main and S3 fail queued_mixed on PC01; S2/S3 saved gates fail later native skill geometry instead. PC02 complete-script pass does not explain PC01 failures; earlier failure masks original geometry case. Evidence: data/test-rerun-review/report.md F3/F6. owner=sync-preexisting-test-failures
+fm-test-run: quarantined skip: tests/fm-calm-pi-extension.test.sh (signature: Pi queued-row queued_mixed case did not list the captain's queued follow-up, owner: sync-preexisting-test-failures)
+FM_TEST_QUARANTINED tests/fm-composer-codex-idle-live-e2e.test.sh signature=idle screen never classified empty reason=Historical codex idle-classification failure with codex-cli 0.155.1; detection/version incompatibility was proposed, not proven. Base fails the live e2e and Run 5 head fails the idle assertion in isolation. Current installed version and exact reproduction date are unrecorded. Evidence: data/upstream-sync/triage.md row 9 and Runs 3/4/5. owner=sync-preexisting-test-failures
+fm-test-run: quarantined skip: tests/fm-composer-codex-idle-live-e2e.test.sh (signature: idle screen never classified empty, owner: sync-preexisting-test-failures)
+FM_TEST_QUARANTINED tests/fm-extension-binding.test.sh signature=an isolated extension conformance section failed reason=The aggregate coordinator runs real sections against a fixed 34-second wall deadline (tests/fm-extension-binding.test.sh:447). It was one of three recurring failures in the 2026-11-03 PC02 316-script eight-worker measurement recorded in bin/fm-pc02-test-offload.sh, where the wall is dominated by unproven serial scripts; the same overrun still fails an explicit --jobs 1 hosted partition, so retry admission was removed. Follow-up: make the coordinator deadline load-scaled or split the aggregate, then retire this row after the original overrun passes under load. owner=local-gate-test-timeouts
+fm-test-run: quarantined skip: tests/fm-extension-binding.test.sh (signature: an isolated extension conformance section failed, owner: local-gate-test-timeouts)
+FM_TEST_QUARANTINED tests/fm-procevent-quota.test.sh signature=provider retire targeted the wrong source reason=Base delegates provider retirement to the generic private-state owner. Upstream preserves that retirement contract and adds schema-6 handling elsewhere. Merged test, quota adapter and generic process-event owner equal pinned upstream; all three reach the same refusal and retirement assertion. The environmental cause is unconfirmed. Evidence: docs/upstream-sync-quarantine-evidence.json. owner=sync-preexisting-test-failures
+fm-test-run: quarantined skip: tests/fm-procevent-quota.test.sh (signature: provider retire targeted the wrong source, owner: sync-preexisting-test-failures)
+FM_TEST_QUARANTINED tests/fm-procevent.test.sh signature=the listener under test was not reparented away from its session reason=Historical listener reparenting assertion failure; subreaper adoption is a hypothesis, not established root cause. Run 5 reports fixes without exact-case proof here. Evidence: data/upstream-sync/triage.md row 8 and Run 5. owner=sync-preexisting-test-failures
+fm-test-run: quarantined skip: tests/fm-procevent.test.sh (signature: the listener under test was not reparented away from its session, owner: sync-preexisting-test-failures)
+FM_TEST_QUARANTINED tests/fm-public-followup.test.sh signature=a wake whose line could not be written must stay queued reason=Base lacks rejection-wake draining and this assertion. Upstream prints a queued wake before removing it and tests closed-stdout retention. Merged write/drain owners equal upstream; failing assertions are preserved. Both merged and upstream fail the new case; base passes without that case. Cause is unconfirmed. Evidence: docs/upstream-sync-quarantine-evidence.json. owner=sync-preexisting-test-failures
+fm-test-run: quarantined skip: tests/fm-public-followup.test.sh (signature: a wake whose line could not be written must stay queued, owner: sync-preexisting-test-failures)
+FM_TEST_QUARANTINED tests/fm-remote-secondmate-lifecycle-e2e.test.sh signature=remote spawn never reached its blocked inheritance write reason=Historical remote spawn assertion failure under suite load and isolated noncompletion around remote-reply-ios retire on base/head. No bounded trace establishes the cause; retain separately from the assertion signature. Evidence: data/upstream-sync/triage.md row 3 and Runs 3/4/5; original shell/date unrecorded. owner=sync-preexisting-test-failures
+fm-test-run: quarantined skip: tests/fm-remote-secondmate-lifecycle-e2e.test.sh (signature: remote spawn never reached its blocked inheritance write, owner: sync-preexisting-test-failures)
+FM_TEST_QUARANTINED tests/fm-remote-transport-lanes.test.sh signature=concurrent sequence claims were not unique and monotonic reason=Historical intermittent secondmate test: concurrent sequence claims produce a duplicate value intermittently, even in isolation. Pre-existing on main: data/upstream-sync/triage.md Run 3/5 Root cause and full reproduction shell/date unrecorded; isolated passes do not retire the original failing context. owner=sync-preexisting-test-failures
+fm-test-run: quarantined skip: tests/fm-remote-transport-lanes.test.sh (signature: concurrent sequence claims were not unique and monotonic, owner: sync-preexisting-test-failures)
+FM_TEST_QUARANTINED tests/fm-secondmate-harness.test.sh signature=first config push did not reach pointer delivery reason=Historical suite-only secondmate test: "first config push did not reach pointer delivery" under full-suite load, passes in isolation (exit=0). Pre-existing on main: data/upstream-sync/triage.md Run 3/5 Root cause and full reproduction shell/date unrecorded; isolated passes do not retire the original failing context. owner=sync-preexisting-test-failures
+fm-test-run: quarantined skip: tests/fm-secondmate-harness.test.sh (signature: first config push did not reach pointer delivery, owner: sync-preexisting-test-failures)
+FM_TEST_QUARANTINED tests/fm-session-lock-ancestry.test.sh signature=the pty-host was not reparented to init after the daemon ended reason=Imported upstream orphan-ppid assertion fails on merged and pure upstream; fork base lacks the case. Fresh PC01 rerun inside the runner concurrency-admission contract fails the same pty-host assertion; subreaper causality is not re-established by that output. Evidence: data/upstream-sync-b2/triage.md; data/tf-quarantine-refresh/runner-test-600.log. owner=sync-preexisting-test-failures
+fm-test-run: quarantined skip: tests/fm-session-lock-ancestry.test.sh (signature: the pty-host was not reparented to init after the daemon ended, owner: sync-preexisting-test-failures)
+FM_TEST_QUARANTINED tests/fm-supervision-host.test.sh signature=a routine outcome a drain could not print must follow on the next drain reason=Base predates this test: exit 127 means absent, not a failed test. The merged test and host owner equal upstream at this test head. Wake-drain differs only in retained acknowledgement/rearm reset, outside this fixture; outcome printing/read-cursor behavior equals upstream. Both available scripts fail the same closed-stdout retention assertion. Cause is unconfirmed; actual operational host remains off. Evidence: docs/upstream-sync-quarantine-evidence.json. owner=sync-preexisting-test-failures
+fm-test-run: quarantined skip: tests/fm-supervision-host.test.sh (signature: a routine outcome a drain could not print must follow on the next drain, owner: sync-preexisting-test-failures)
+FM_TEST_QUARANTINED tests/fm-task-delivery.test.sh signature=a ref-format-valid metacharacter prefix should promote safely reason=Base lacks the new metacharacter promotion case and passes. Merged promotion owner equals upstream; test differences are two role-fixture harness selections outside the failing case. Both merged and upstream fail the preserved metacharacter-prefix assertion with private disk TMPDIR. No shorter-path retry was made; cause is unconfirmed. Evidence: docs/upstream-sync-quarantine-evidence.json. owner=sync-preexisting-test-failures
+fm-test-run: quarantined skip: tests/fm-task-delivery.test.sh (signature: a ref-format-valid metacharacter prefix should promote safely, owner: sync-preexisting-test-failures)
+FM_TEST_QUARANTINED tests/fm-wake-pair-dedup.test.sh signature=no process-event result reason=Historical captured-result miss; runner identity refusal was observed, but systemd causality is unconfirmed. Run 5 did not rerun this subject. Evidence: data/upstream-sync/triage.md rows 6 and Run 5. owner=sync-preexisting-test-failures
+fm-test-run: quarantined skip: tests/fm-wake-pair-dedup.test.sh (signature: no process-event result, owner: sync-preexisting-test-failures)
+FM_TEST_QUARANTINED tests/fm-wake-queue.test.sh signature=a foreign queue with no progress did not alert reason=Historical suite-only watcher-wake-lock test: "a foreign queue with no progress did not alert: check: rearm-resurface" under full-suite load, passes in isolation (exit=0). Pre-existing on main: data/upstream-sync/triage.md Run 3/5 Root cause and full reproduction shell/date unrecorded; isolated passes do not retire the original failing context. owner=sync-preexisting-test-failures
+fm-test-run: quarantined skip: tests/fm-wake-queue.test.sh (signature: a foreign queue with no progress did not alert, owner: sync-preexisting-test-failures)
+FM_TEST_QUARANTINED tests/fm-watch-triage.test.sh signature=exceeded the per-script bound reason=Historical 900s timeout on base and head; a reported isolated runtime around 924s does not prove completion within that bound or explain the timeout. Later Run 5 reports fixes without original-case proof. Evidence: data/upstream-sync/triage.md row 4 and Run 5. owner=sync-preexisting-test-failures
+fm-test-run: quarantined skip: tests/fm-watch-triage.test.sh (signature: exceeded the per-script bound, owner: sync-preexisting-test-failures)
+FM_TEST_QUARANTINE_SUMMARY quarantined=17
+ok - quarantine diagnostics classify drift without weakening ordinary gates
+ok - fm-test-run: family tern selects the tern suite and smoke test, and the lane coverage guard accepts them
+ok - proven-isolated scheduling ignores parallel hints
+ok - family, all, changed, and script selections ignore parallel hints
+ok - portable shard union, disjointness, and coverage guard hold
+ok - portable parallel lanes are fully hinted and packed within 5% of each other
+ok - portable serial shard listing is backed by the exhaustive coverage guard
+ok - coverage guard bounds the unmeasured share and serial packing within twenty minutes
+ok - serial packing accepts the exact budget and refuses one millisecond above it
+ok - portable serial shard lanes refuse mismatched, out-of-range, and countless names
+ok - --jobs refuses non-proven / stateful selections
+ok - --jobs admits and schedules a family with a recorded concurrent proof
+ok - an unclassified new test stays serial while the proven residual family runs concurrently
+ok - a changed shared test fixture selects its readers while an unread tests/ path still refuses
+ok - a changed T3 fake or adapter selects the suites that read it beyond backend-dispatch
+ok - a concurrent run starts the longest-hint script first
+ok - --per-script-timeout-secs turns a hung script into a bounded failure
+ok - the automatic --changed bound gives the slow watcher suite at least 1500s
+ok - a portable-serial lane derives its per-script timeout from the hint table, and an explicit flag still overrides it
+ok - --max-wall-ms fails an over-budget run and refuses a malformed budget
+ok - jobs scheduler runs proven scripts; failure propagates; non-proven refused
+ok - Herdr CI family-run step times out at 20 min under a 75 min job backstop
+ok - aggregate-json merges lane timing artifacts
+ok - --check-hint-drift only refuses a hint that drifts on two consecutive runs, and warns on a single-run spike
+ok - --check-hint-drift ignores a ratio-only swing under PORTABLE_SERIAL_HINT_DRIFT_FLOOR_MS
+ok - --fail-fast stops after the first failure and is off by default
+ok - --fail-fast stops the --jobs scheduler after the first failure
+ok - --fail-fast stops the unproven serial remainder after a concurrent failure
+ok - automatic eight-job phases retain family caps, serial tails and explicit refusals
+ok - FM_TEST_HOST_LOAD reports load/cpus/jobs and throttles automatic concurrency, never an explicit --jobs
+ok - the --changed default per-script timeout scales by max(1, load5/cpus)
+ok - the --changed path bounds fm-watch-triage at its own load-scaled 1500s base
+ok - the --changed path bounds fm-captain-hold-lifecycle at its own load-scaled 1500s base
+ok - token-free retry re-runs a load-sensitive failure once and clears it without a real regression
+ok - the token-free retry admits exit=124 regardless of the load-sensitive name list
+ok - token-free retry never fires when any failure is outside the load-sensitive/timeout class
+ok - a read-only dir left under the run root never changes the aggregate exit status
+FM_TEST_END 2026-12-02T18:26:12Z tests/fm-test-run.test.sh exit=0 duration_ms=251279 gate_skip=false
+observation: visibility=updated blocker=draft waiting=pending preflight_reads=2 retry_advice=false
+observation: visibility=updated blocker=draft waiting=missing preflight_reads=2 retry_advice=false
+observation: visibility=updated blocker=closed waiting=pending preflight_reads=2 retry_advice=false
+observation: visibility=updated blocker=closed waiting=missing preflight_reads=2 retry_advice=false
+observation: visibility=updated blocker=conflict waiting=pending preflight_reads=2 retry_advice=false
+observation: visibility=updated blocker=conflict waiting=missing preflight_reads=2 retry_advice=false
+observation: visibility=updated blocker=required-source waiting=pending preflight_reads=2 retry_advice=false
+observation: visibility=updated blocker=required-source waiting=missing preflight_reads=2 retry_advice=false
+observation: visibility=delayed blocker=draft waiting=pending preflight_reads=2 retry_advice=false
+observation: visibility=delayed blocker=draft waiting=missing preflight_reads=2 retry_advice=false
+observation: visibility=delayed blocker=closed waiting=pending preflight_reads=2 retry_advice=false
+observation: visibility=delayed blocker=closed waiting=missing preflight_reads=2 retry_advice=false
+observation: visibility=delayed blocker=conflict waiting=pending preflight_reads=2 retry_advice=false
+observation: visibility=delayed blocker=conflict waiting=missing preflight_reads=2 retry_advice=false
+observation: visibility=delayed blocker=required-source waiting=pending preflight_reads=2 retry_advice=false
+observation: visibility=delayed blocker=required-source waiting=missing preflight_reads=2 retry_advice=false
+ok - fm-pr-merge immediately refuses draft, closed, conflicting, or unreadable updated heads despite pending or missing checks
+ok - fm-pr-merge refuses a concurrent source-head change before updating, with or without --expected-head
+ok - fm-pr-merge reports exact queue retry flags after a zero-exit false success
+ok - fm-pr-merge omits merge-queue retry guidance for a closed GitHub PR
+ok - fm-pr-merge aggregates agreeing merge-queue rules
+ok - fm-pr-merge reports ambiguity for conflicting merge-queue rules
+ok - fm-pr-merge records pr= and pr_head= for a verified GitHub merge
+ok - fm-pr-merge records pr= before the forge call can land the merge
+ok - fm-pr-merge propagates a real merge failure without silently succeeding
+ok - fm-pr-merge refuses a GitHub merge call that leaves the PR open and unqueued
+ok - fm-pr-merge retries a bounded number of times when mergeable is UNKNOWN and merges once it resolves
+ok - fm-pr-merge reports mergeability still pending after its bounded UNKNOWN retry is spent
+ok - fm-pr-merge refuses on the UNKNOWN re-check when a check turned red between reads
+ok - fm-pr-merge refuses a genuine mergeable conflict immediately, without retrying
+ok - fm-pr-merge keeps PR bookkeeping when it cannot read a successful merge call's outcome
+ok - fm-pr-merge refuses with the forge's own output quoted apart from its verdict
+ok - fm-pr-merge quotes the forge output when it cannot read the outcome either
+ok - fm-pr-merge does not echo back queue flags the caller already used
+ok - fm-pr-merge still names retry flags when the caller used a different method
+ok - fm-pr-merge names the queue requirement even when its method is unrecognised
+ok - fm-pr-merge distinguishes unreadable branch rules from a base with no merge queue
+ok - fm-pr-merge reads a plan-gated 403 on branch rules as no merge queue, not unreadable
+ok - fm-pr-merge says nothing about a merge queue when the base branch has no queue rule
+ok - fm-pr-merge accepts only a proved merge from the gh-axi fallback
+ok - fm-pr-merge explains an armed auto-merge that landed nothing on a queue-less base
+ok - fm-pr-merge never reports auto-merge as armed when the merge command failed
+ok - fm-pr-merge claims no acceptance for a failed merge command carrying queue flags
+ok - fm-pr-merge falls back to the gh-axi view when gh's read fails
+ok - fm-pr-merge names a landed state hiding behind a failed GitHub merge command
+ok - fm-pr-merge refuses a GitHub merge when gh is missing, before recording
+ok - fm-pr-merge refuses a GitHub merge when gh is missing rather than merging blind
+ok - fm-pr-merge verifies a genuinely merged GitHub pull request
+ok - fm-pr-merge refuses to claim a merge when poll recording fails
+ok - fm-pr-merge accepts and accurately reports a GitHub merge-queue entry
+ok - fm-pr-merge explains how to retry with the required GitHub merge queue method
+ok - fm-pr-merge refuses branch deletion unless --attended-override is passed
+ok - fm-pr-merge refuses before merging when task meta is missing
+ok - fm-pr-merge refuses malformed PR URLs before calling gh-axi
+ok - fm-pr-merge --help and -h print the header usage and exit 0
+ok - fm-pr-merge refuses unsafe PR URL segments before recording state
+ok - fm-pr-merge refuses repo override args before recording state
+ok - fm-pr-merge refuses a bundled short-option repo override and refuses -d unless attended
+ok - fm-pr-merge does not add default --squash when the caller passes an explicit merge method
+ok - fm-pr-merge respects --method=<value> as an explicit merge method
+ok - fm-pr-merge parses a GitHub PR URL into gh-axi number and --repo arguments
+ok - fm-pr-merge refuses a caller --sha on GitHub because the head comes from the live read
+ok - fm-pr-merge merges a GitLab merge request through glab instead of refusing it
+ok - fm-pr-merge takes the GitLab instance from the URL rather than assuming one
+ok - fm-pr-merge imposes no merge method on GitLab, leaving the project's own one
+ok - fm-pr-merge refuses GitLab source-branch deletion unless --attended-override is passed
+ok - fm-pr-merge propagates a real glab merge failure without silently succeeding
+ok - fm-pr-merge refuses on each GitLab pre-merge condition independently
+ok - fm-pr-merge reports every failing GitLab condition, not only the first
+ok - fm-pr-merge reports a stale recorded head and verifies the live one
+ok - fm-pr-merge refuses an unreadable GitLab merge request state rather than merging blind
+ok - fm-pr-merge refuses a GitLab head commit it cannot validate
+ok - fm-pr-merge refuses before recording anything when glab or jq is absent
+ok - fm-pr-merge merges a Forgejo pull request through tea api instead of refusing it
+ok - fm-pr-merge resolves the tea login by matching the PR's host against every registered login
+ok - fm-pr-merge refuses when zero or more than one tea login matches the pull request's host
+ok - fm-pr-merge refuses on each Forgejo pre-merge condition independently
+ok - fm-pr-merge treats an unconfigured Forgejo combined status as none, refusing rather than skipping the check
+ok - fm-pr-merge reads every Forgejo combined-status page before merging
+ok - fm-pr-merge reports a stale recorded head and binds the merge to the live one instead
+ok - fm-pr-merge refuses a Forgejo head commit it cannot validate
+ok - fm-pr-merge refuses before recording anything when tea or jq is absent
+ok - fm-pr-merge never trusts tea api's exit status alone; a rejected merge is caught by the confirm read
+ok - fm-pr-merge retries a failed Forgejo confirmation read and persists the merge authority
+ok - fm-pr-merge maps --squash/--rebase to Forgejo's Do field, defaults to the repository's default merge style, and refuses any other extra argument
+ok - fm-pr-merge refuses a GitLab head override before recording state
+ok - a merge a secondmate home performs itself is reported upward exactly once
+ok - a locally routed secondmate home reports the landed PR into its parent's own channel
+ok - a landed GitLab merge request is reported upward on the same channel
+ok - a queued GitLab merge stays silent and leaves confirmation to the armed poll
+ok - a refused or failed merge reports no outcome
+ok - a GitLab merge refused before the forge call reports no outcome
+ok - a merge a main home performs itself leaves one durable wake naming the PR
+ok - a queued GitHub merge stays silent and leaves confirmation to the armed poll
+ok - distinct merged PRs for one task retain distinct captain-facing wakes
+ok - an uncommitted marker retry preserves at least one durable outcome
+ok - a secondmate home that cannot report upward says so instead of merging in silence
+ok - fm-pr-merge proceeds when the home carries no backlog at all
+ok - fm-pr-merge refuses when the backlog exists but cannot be read
+ok - fm-pr-merge refuses when its configured backend cannot be read
+ok - fm-pr-merge refuses when its user backend configuration cannot be read
+ok - fm-pr-merge refuses when its user backend configuration directory cannot be traversed
+ok - fm-pr-merge proceeds once when its user configuration directory and backlog are genuinely absent
+ok - fm-pr-merge honors a backend override over an unreadable user configuration
+ok - fm-pr-merge updates behind branches only with explicit opt-in after all guards pass
+ok - fm-pr-merge retains --expected-head before and after a consented behind-branch update
+ok - fm-pr-merge refuses failed updated checks immediately while other checks are pending
+ok - fm-pr-merge updates a green behind branch and merges only after the new head is green
+ok - fm-pr-merge refuses red GitHub checks and waives only a named --allow-red check
+ok - fm-pr-merge refuses a draft pull request and one with no boolean draft state
+ok - fm-pr-merge merges when a failed check run was replaced by a passing re-run
+ok - fm-pr-merge never lets a check run supersede a legacy status context
+ok - fm-pr-merge still refuses when a check's current run failed after an earlier pass
+ok - fm-pr-merge uses start order when the old success finishes last
+ok - fm-pr-merge supersedes an old cancellation that finishes last
+ok - fm-pr-merge keeps a check red while its re-run is still in flight
+ok - fm-pr-merge never lets one check's pass clear another check's failure
+ok - fm-pr-merge clears a failure only on a proven later pass of the same check
+ok - fm-pr-merge keeps --allow-red scoped to its named check beside a superseded failure
+ok - fm-pr-merge rechecks away presence before an attended red merge
+ok - fm-pr-merge keeps a quiet-mode home's merges attended, the named red-check waiver included
+ok - fm-pr-merge accepts exactly one separately named red-check waiver
+ok - while the away-posture record exists any green merge lands under away authority, yolo or not, and attended merges stay untagged
+ok - under the away-posture record the branch merges a green task, is refused on a red check with or without --allow-red, and is refused at the partition while attended
+ok - a branch merge refuses under the lock when the away record is archived during preflight
+ok - away posture permits immediate merges but refuses every asynchronous path
+ok - away merge proceeds on a plan-gated 403 because that repository cannot have a merge queue
+ok - the away record does not bypass red checks, and a recorded pr= must match the URL
+ok - an unreadable away-posture record refuses the merge instead of skipping the record
+ok - no away-record archive or replacement lands between the authority read and the merge
+ok - a record made unreadable before the merge's own authority read refuses the merge
+ok - a merge that cannot lock the away record refuses instead of merging unlocked
+ok - fm-pr-merge refuses --allow-red on GitLab
+ok - fm-pr-merge refuses when a required check from branch protection or a ruleset never reported
+ok - fm-pr-merge merges when every required check reported and is green
+ok - fm-pr-merge reports a red check and an unreported required check together with every other failure
+ok - fm-pr-merge refuses when the required checks cannot be read, and tells a plan without rules apart
+ok - fm-pr-merge --allow-missing waives only its named unreported check
+ok - fm-pr-merge --allow-missing is single use, attended-only, and GitHub-only like --allow-red
+ok - fm-pr-merge enforces required producer identity and named waivers
+ok - fm-pr-merge matches an app-bound required commit status by name
+ok - fm-pr-merge reports known missing checks and all independent read errors
+ok - fm-pr-merge refuses --allow-red on Forgejo
+ok - fm-pr-merge refuses --allow-missing on Forgejo
+ok - fm-pr-merge --allow-no-pipeline waives only a null GitLab head pipeline and keeps every other condition
+ok - fm-pr-merge --allow-no-pipeline is attended-only, takes no value, and applies only to GitLab
+warning: re-init: ignored --initial-branch=main
+ok - fm-pr-merge sends a matching --expected-head to each forge
+ok - fm-pr-merge refuses before any merge write when the live head differs from --expected-head
+ok - fm-pr-merge binds the forge write to the supplied head after that head moves
+ok - fm-pr-merge does not replace --expected-head when a later preflight reads a new head
+ok - fm-pr-merge refuses a malformed, abbreviated, missing, or conflicting --expected-head before any effect
+ok - fm-pr-merge keeps draft, hold, review, check, authority, and identity refusals when --expected-head matches
+ok - fm-pr-merge applies the head's .gitignore to every GitHub file page and fails closed
+ok - fm-pr-merge checks gitignored paths before the branch update and again on the updated head
+ok - fm-pr-merge fetches an absent head from origin and refuses one it cannot read
+ok - fm-pr-merge applies the gitignored-path guard to GitLab diffs
+ok - fm-pr-merge applies the gitignored-path guard to every Forgejo file page
+ok - fm-pr-merge squash-merges with the PR title and only its What Changed section when opted in
+ok - fm-pr-merge reads the What Changed section from a CRLF PR body
+ok - fm-pr-merge keeps the repository's squash text when not opted in, the section is absent or empty, the PR text is unreadable, or the method is merge or rebase
+ok - fm-pr-merge never adds the PR summary when the caller passed its own subject or body
+ok - fm-pr-merge leaves GitLab and Forgejo merges unchanged under the squash-summary opt-in
+ok - fm-pr-merge ignores headings inside fenced code, and treats a backtick run holding a backtick as inline code, when reading the What Changed section
+FM_TEST_END 2026-12-02T18:44:27Z tests/fm-pr-merge.test.sh exit=0 duration_ms=1346703 gate_skip=false
+FM_TEST_BEGIN 2026-12-02T18:44:27Z tests/fm-merge-local.test.sh family=pure-contract-unit expected_gate_skip=none
+1..20
+ok - two approved tasks with the same tree cannot roll back a successful landing
+ok - branch advance refuses, and restoring the reported X lands exactly X
+ok - missing, malformed and ambiguous done heads refuse without moving main
+ok - a branch move inside the final Git invocation refuses without changing main or its checkout
+ok - a diverged default branch refuses without changing main or its checkout
+ok - approval and branch changes during the hold read refuse without moving main
+ok - captured metadata cannot pin a replacement task generation
+ok - ledger and teardown record the first done head without reacquiring or releasing caller locks
+ok - a force-tracked path under an ignored top-level entry refuses landing before main moves
+ok - a submodule under a directory-only rule refuses landing
+ok - removing a tracked ignored file lands
+ok - an untouched tracked ignored file does not refuse landing
+ok - rules committed in the landing head apply
+ok - info/exclude entries do not refuse landing
+ok - only the root .gitignore refuses landing
+ok - the head rules are evaluated case-sensitively on every host
+ok - a missing root .gitignore skips scratch creation and a failed scratch creation refuses with a diagnostic
+ok - a failed rules, path-list or head-tree read refuses landing
+ok - a non-ignored path still lands on a project that ignores a top-level entry
+ok - a project with no .gitignore is unaffected by the path guard
+FM_TEST_COMPLETE
+FM_TEST_END 2026-12-02T18:44:53Z tests/fm-merge-local.test.sh exit=0 duration_ms=25713 gate_skip=false
+FM_TEST_SUMMARY total=3 failed=0 skipped_gate=0 duration_ms=1373698
+FM_TEST_SUMMARY_FAMILY family=pr-forge count=1 duration_ms=1346703 failed=0
+FM_TEST_SUMMARY_FAMILY family=pure-contract-unit count=2 duration_ms=276992 failed=0
+FM_TEST_SLOWEST rank=1 script=tests/fm-pr-merge.test.sh duration_ms=1346703
+FM_TEST_SLOWEST rank=2 script=tests/fm-test-run.test.sh duration_ms=251279
+FM_TEST_SLOWEST rank=3 script=tests/fm-merge-local.test.sh duration_ms=25713
