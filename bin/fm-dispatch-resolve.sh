@@ -665,7 +665,7 @@ RESULT=$(jq -n --arg floor "$CONFIDENCE_FLOOR" --argjson lat "$LAT_MS" --arg non
       .scope == "all_models" or .scope == "all_products" or
       ($m != "" and (.scope == ("model:" + $bare) or .scope == ("product:" + $bare))) or
       ($qs != null and .scope == $qs) or
-      ($p == "agy" and ($agy != null) and .scope == $agy)
+      ($p == "agy" and $qs == null and ($agy != null) and .scope == $agy)
     )];
   def over_pace_binding($p; $lane; $m; $qs):
     if $p != "agy" then null
@@ -706,8 +706,7 @@ RESULT=$(jq -n --arg floor "$CONFIDENCE_FLOOR" --argjson lat "$LAT_MS" --arg non
         {profile: $c, provider: $p, bounds: $bounds, scope: $bad.scope, pct: $bad.effectivePercentRemaining, runway: $bad.runway.status, eligible: false, reason: "0% remaining at \($bad.scope)"}
       elif (over_pace_binding($p; $lane; ($c.model // ""); ($c.quota_scope // null)) != null) then
         (over_pace_binding($p; $lane; ($c.model // ""); ($c.quota_scope // null))) as $bad |
-        ((([($bad.pace.aheadWindowIds // [])[] | select(type == "string")]) +
-          agy_ahead_windows($q; $p; $bad.scope)) | unique) as $ahead |
+        ([($bad.pace.aheadWindowIds // [])[] | select(type == "string")] | unique) as $ahead |
         {profile: $c, provider: $p, bounds: $bounds, scope: $bad.scope, pct: ($bad.effectivePercentRemaining // null), runway: ($bad.runway.status // null), eligible: false, over_pace: true, reason: "over pace at \($bad.scope)\(if ($ahead | length) > 0 then " (\($ahead | join(", ")))" else "" end): [over pace]"}
       elif $profile_floor_state == "below" then
         ([rows($p; $lane)[] | select(

@@ -2635,7 +2635,7 @@ This single-provider table is separate from the frozen legacy mapping used by `f
 - The named row joins the candidate's applicable rows by exact scope match, so a known zero or `exhausted_now` row makes the candidate ineligible and a healthy row ranks it.
 - A named row absent from the snapshot leaves the candidate eligible but unranked and is reported as disclosed uncertainty, never as a block.
 - Firstmate never derives a scope from a model name except for Antigravity's two metered pools, and never falls back to a profile or rule `floor` scope.
-- An `agy` profile without `quota_scope` binds to its model family's pool: a gemini model to `gemini`, a claude or gpt model to `claude_gpt`.
+- An `agy` profile without `quota_scope` binds to its model family's pool: a gemini model to `gemini`, a claude or gpt model to `claude_gpt`; a declared `quota_scope` replaces that family pool rather than joining it.
 - Either of that pool's 5-hour and weekly windows burning ahead of pace marks the candidate `[over pace]` and ineligible, so going over pace needs the captain's word.
 - A profile without `quota_scope` resolves exactly as before on every other provider.
 

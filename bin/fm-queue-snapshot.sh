@@ -190,10 +190,10 @@
 #     number instead. An agy lane is bound to its model family's pool instead:
 #     a gemini model to the `gemini` scope, a claude or gpt model to the
 #     `claude_gpt` scope, each of which quota-axi already bounds by both that
-#     pool's 5-hour and weekly window. A lane whose binding scope has any
+#     pool's 5-hour and weekly window. An agy lane whose bound pool has any
 #     window burning ahead of pace is reported unavailable with
-#     "[over pace: <window ids>]" in its reason, so [pace] applies to agy and
-#     Claude accounts alike and needs the captain's word to go over it. This
+#     "[over pace: <window ids>]" in its reason, so [pace] needs the captain's
+#     word to go over that pool; no other provider's lane is gated on pace. This
 #     block never lists a lane firstmate's dispatch config does not
 #     itself configure, so a harness with no configured rule (a retired
 #     subscription, for example) never appears here.
@@ -699,39 +699,19 @@ def agy_scope(model):
     return None
 
 
-def over_pace_windows(scope_entry, provider, lane_scope):
+def over_pace_windows(scope_entry):
     """Windows already burning ahead of pace for one bound quota scope.
 
-    quota-axi --json names them on the scope's pace object; a scope reported
-    only as mixed without ids falls back to the provider's own per-window pace,
-    so either 5-hour or weekly being ahead always marks the lane.
+    quota-axi --json names them on the scope's own pace object, so either of a
+    scope's bounding windows being ahead marks only that scope's lane.
     """
     pace = scope_entry.get("pace") if isinstance(scope_entry, dict) else None
-    if isinstance(pace, dict):
-        ids = pace.get("aheadWindowIds")
-        if isinstance(ids, list):
-            ahead = [i for i in ids if isinstance(i, str) and i]
-            if ahead:
-                return ahead
-        if pace.get("status") == "ahead":
-            return [str(scope_entry.get("scope") or "window")]
-    if lane_scope:
-        prefix = lane_scope + "_"
-        ahead = []
-        for window in provider.get("windows") or []:
-            if not isinstance(window, dict):
-                continue
-            window_id = window.get("id")
-            pace = window.get("pace")
-            if (
-                isinstance(window_id, str)
-                and window_id.startswith(prefix)
-                and isinstance(pace, dict)
-                and pace.get("status") == "ahead"
-            ):
-                ahead.append(window_id)
-        return ahead
-    return []
+    if not isinstance(pace, dict):
+        return []
+    ids = pace.get("aheadWindowIds")
+    if not isinstance(ids, list):
+        return []
+    return [i for i in ids if isinstance(i, str) and i]
 
 
 def availability_for(harness, model, quota_data, declared_scope=None):
@@ -781,12 +761,13 @@ def availability_for(harness, model, quota_data, declared_scope=None):
         scope_label = binding.get("scope")
         if lane_scope is not None and scope_label == lane_scope:
             scope_label = f"agy:{lane_scope}"
-        ahead = over_pace_windows(binding, provider, lane_scope)
-        if ahead:
-            return "no", (
-                f"{remaining}% remaining ({scope_label}) "
-                f"[over pace: {', '.join(ahead)}]"
-            )
+        if lane_scope is not None:
+            ahead = over_pace_windows(binding)
+            if ahead:
+                return "no", (
+                    f"{remaining}% remaining ({scope_label}) "
+                    f"[over pace: {', '.join(ahead)}]"
+                )
         verdict = "yes" if remaining > 0 else "no"
         return verdict, f"{remaining}% remaining ({scope_label})"
     return "unknown", f"no model or account-wide quota evidence for {provider_name}"
