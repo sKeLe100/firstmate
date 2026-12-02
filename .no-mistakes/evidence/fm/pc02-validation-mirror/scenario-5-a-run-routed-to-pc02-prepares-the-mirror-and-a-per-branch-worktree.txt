@@ -1,0 +1,16 @@
+scenario: 5 a run routed to pc02 prepares the mirror and a per-branch worktree
+run: 2026-12-02T21:55:55Z
+
+local HEAD: b5c1b2eadad223840c0fff55b0607906e8cf1f70
+$ fm-nm-host.sh exec -- axi run   # pc01 full, run routed to pc02
+exit=0
+no-mistakes calls:
+host=pc02-nm NM_HOME=/tmp/fm-lab-nmhost-s5/pc02-nm cwd=/tmp/fm-lab-nmhost-s5/mirror-root/origin-9607ac40a0e5 ARGS=init
+host=pc02-nm NM_HOME=/tmp/fm-lab-nmhost-s5/pc02-nm cwd=/tmp/fm-lab-nmhost-s5/worktrees/origin-9607ac40a0e5/fm_test-work-90b98ef38e05 ARGS=axi run
+recorded host: pc02
+mirror clone: /tmp/fm-lab-nmhost-s5/mirror-root/origin-9607ac40a0e5 (origin /tmp/fm-lab-nmhost-s5/origin.git)
+mirror gate remote: /tmp/fm-lab-nmhost-s5/mirror-root/origin-9607ac40a0e5/.git/no-mistakes-gate
+per-branch worktree: /tmp/fm-lab-nmhost-s5/worktrees/origin-9607ac40a0e5/fm_test-work-90b98ef38e05
+worktree HEAD: b5c1b2eadad223840c0fff55b0607906e8cf1f70
+worktree branch: fm/test-work
+worktree files: file.txt work.txt 

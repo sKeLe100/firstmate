@@ -1,0 +1,24 @@
+Lab method for the live router scenarios (bin/fm-nm-host.sh)
+=============================================================
+Each scenario ran bin/fm-nm-host.sh from a disposable lab under /tmp with
+FM_CONFIG_OVERRIDE pointing at a lab config/validation-hosts:
+
+* Real: the project checkout and origin are real git repositories; the pc02
+  mirror clone, the gate-init step's gate remote, the refs/fmvalidation push,
+  and the per-branch worktree are real git operations on disk; the sticky host
+  record is the real per-worktree file in .git; the PC02 personal-use switch is
+  flipped through the real bin/fm-pc02-personal-use.sh owner script; exit codes
+  and stdout are the script's own.
+* Emulated (local stand-ins for unavailable external services): this machine
+  cannot resolve or reach "pc02" (no such ssh host, ssh to localhost denies the
+  public key, and a second no-mistakes daemon cannot be installed without
+  touching system services). So an `ssh` shim runs the "remote" command on this
+  machine, and a `no-mistakes` shim answers only `daemon status` and `init`
+  (registering the gate remote) and logs every other call with the NM_HOME and
+  cwd it saw. Each host's state.sqlite was seeded with the real no-mistakes
+  schema (repos/runs) and real status names (running, completed, failed,
+  cancelled, handed_off).
+
+Consequence: these runs prove the router's routing, preparation, reattach,
+record and refusal logic end to end. They do not prove behaviour of the real
+PC02 daemon, WSL paths or a real ssh login.

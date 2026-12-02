@@ -1,0 +1,20 @@
+scenario: 8 non-run commands follow the record and a forced non-run leaves it alone
+run: 2026-12-02T21:55:56Z
+
+$ fm-nm-host.sh exec -- axi status   # follows the record
+exit=0
+host=pc02-nm NM_HOME=/tmp/fm-lab-nmhost-s5/pc02-nm cwd=/tmp/fm-lab-nmhost-s5/worktrees/origin-9607ac40a0e5/fm_test-work-90b98ef38e05 ARGS=axi status
+$ fm-nm-host.sh exec --host pc02 -- axi status   # forced probe of the other daemon
+exit=0
+host=pc02-nm NM_HOME=/tmp/fm-lab-nmhost-s5/pc02-nm cwd=/tmp/fm-lab-nmhost-s5/worktrees/origin-9607ac40a0e5/fm_test-work-90b98ef38e05 ARGS=axi status
+record after the forced non-run: pc01
+$ fm-nm-host.sh exec -- axi status   # still the recorded daemon
+exit=0
+host=primary-nm NM_HOME=/tmp/fm-lab-nmhost-s5/primary-nm cwd=/tmp/fm-lab-nmhost-s5/project ARGS=axi status
+$ fm-nm-host.sh reset
+cleared
+exit=0
+ls: cannot access '.git/fm-nm-host': No such file or directory
+$ fm-nm-host.sh exec -- axi status   # no record: local primary
+exit=0
+host=primary-nm NM_HOME=/tmp/fm-lab-nmhost-s5/primary-nm cwd=/tmp/fm-lab-nmhost-s5/project ARGS=axi status

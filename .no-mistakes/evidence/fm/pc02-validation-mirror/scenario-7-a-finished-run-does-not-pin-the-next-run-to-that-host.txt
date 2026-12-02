@@ -1,0 +1,12 @@
+scenario: 7 a finished run does not pin the next run to that host
+run: 2026-12-02T21:55:56Z
+
+-- the pc02 run finished and pc01 has a free slot again:
+pc01 health=ok active=4 max=4 free=0
+pc02 health=ok active=0 max=4 free=4
+$ fm-nm-host.sh exec -- axi run   # a fresh run must not stay pinned to the finished host
+exit=0
+no-mistakes calls:
+host=pc02-nm NM_HOME=/tmp/fm-lab-nmhost-s5/pc02-nm cwd=/tmp/fm-lab-nmhost-s5/worktrees/origin-9607ac40a0e5/fm_test-work-90b98ef38e05 ARGS=axi run
+recorded host: pc02
+pc02 checkout untouched: 

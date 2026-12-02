@@ -1,0 +1,26 @@
+scenario: 10 sync fast-forwards and refuses a non-fast-forward
+run: 2026-12-02T21:55:58Z
+
+local HEAD 1992eab; origin/fm/test-work a8df15b
+$ fm-nm-host.sh sync
+Updating 1992eab..a8df15b
+Fast-forward
+ file.txt | 1 +
+ 1 file changed, 1 insertion(+)
+exit=0
+local HEAD now a8df15b; file tail: fix
+$ fm-nm-host.sh sync   # diverged: refuse
+hint: Diverging branches can't be fast-forwarded, you need to either:
+hint:
+hint: 	git merge --no-ff
+hint:
+hint: or:
+hint:
+hint: 	git rebase
+hint:
+hint: Disable this message with "git config set advice.diverging false"
+fatal: Not possible to fast-forward, aborting.
+exit=128 (non-zero expected)
+$ fm-nm-host.sh sync   # no recorded host
+fm-nm-host.sh: sync needs a routed worktree; run exec first
+exit=1

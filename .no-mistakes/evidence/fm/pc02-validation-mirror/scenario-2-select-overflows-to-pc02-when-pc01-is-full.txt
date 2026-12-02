@@ -1,0 +1,9 @@
+scenario: 2 select overflows to pc02 when pc01 is full
+run: 2026-12-02T21:55:53Z
+
+$ fm-nm-host.sh status
+pc01 health=ok active=4 max=4 free=0
+pc02 health=ok active=1 max=4 free=3
+$ fm-nm-host.sh select   # pc01 is 4/4, pc02 has a free slot
+pc02
+exit=0

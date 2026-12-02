@@ -1,0 +1,12 @@
+scenario: 3 a run queues on pc01 when every host is full
+run: 2026-12-02T21:55:53Z
+
+$ fm-nm-host.sh select
+fm-nm-host.sh: no validation host has a free slot
+exit=1
+$ fm-nm-host.sh exec -- axi run   # every host full: queue on pc01
+fm-nm-host.sh: all validation hosts are full; queueing on pc01
+exit=0
+no-mistakes calls:
+host=primary-nm NM_HOME=/tmp/fm-lab-nmhost-s3/primary-nm cwd=/tmp/fm-lab-nmhost-s3/project ARGS=axi run
+recorded host: pc01

@@ -1,0 +1,28 @@
+scenario: 9 documented failure exits
+run: 2026-12-02T21:55:57Z
+
+-- (a) a no-mistakes exit status is forwarded unchanged:
+exit=7 (expected 7)
+-- (b) status with every daemon down:
+pc01 health=down active=? max=4 free=?
+pc02 health=down active=? max=4 free=?
+exit=1 (expected 1)
+exec exit=0
+-- (c) a failed mirror preparation refuses with exit 3 and records nothing:
+pc01 health=ok active=4 max=4 free=0
+pc02 health=ok active=1 max=4 free=3
+fm-nm-host.sh: failed to clone mirror pc02:/tmp/fm-lab-nmhost-s9/mirror-root/origin-3efc7ce20349: clone failed: no space left on device
+fm-nm-host.sh: not recording pc02 after a failed preparation; rerun the command to retry
+exit=3 (expected 3)
+record after the failed preparation: pc01
+no-mistakes calls: [host=primary-nm NM_HOME=/tmp/fm-lab-nmhost-s9/primary-nm cwd=/tmp/fm-lab-nmhost-s9/project ARGS=axi run
+host=primary-nm NM_HOME=/tmp/fm-lab-nmhost-s9/primary-nm cwd=/tmp/fm-lab-nmhost-s9/project ARGS=axi run]
+-- with the clone working, the same run succeeds and records pc02:
+exit=0
+recorded host: pc02
+host=pc02-nm NM_HOME=/tmp/fm-lab-nmhost-s9/pc02-nm cwd=/tmp/fm-lab-nmhost-s9/mirror-root/origin-3efc7ce20349 ARGS=init
+host=pc02-nm NM_HOME=/tmp/fm-lab-nmhost-s9/pc02-nm cwd=/tmp/fm-lab-nmhost-s9/worktrees/origin-3efc7ce20349/fm_clone-fail-66b8753bdc6e ARGS=axi run
+-- (d) a retry to a recorded host with no prepared worktree is refused:
+fm-nm-host.sh: no remote worktree for fm/clone-fail on pc02; axi retry needs the run's existing worktree (or reset to re-select a host)
+exit=3 (expected 3)
+no-mistakes calls: []

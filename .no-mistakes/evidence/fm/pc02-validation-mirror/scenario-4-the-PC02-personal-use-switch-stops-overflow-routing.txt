@@ -1,0 +1,28 @@
+scenario: 4 the PC02 personal-use switch stops overflow routing
+run: 2026-12-02T21:55:54Z
+
+$ fm-nm-host.sh status   # switch off
+pc01 health=ok active=4 max=4 free=0
+pc02 health=ok active=1 max=4 free=3
+$ fm-pc02-personal-use.sh on
+on
+$ fm-nm-host.sh status   # pc02 slots withdrawn
+pc01 health=ok active=4 max=4 free=0
+pc02 health=ok active=1 max=4 free=3 unavailable=yes
+$ fm-nm-host.sh select
+fm-nm-host.sh: no validation host has a free slot
+exit=1
+$ fm-nm-host.sh exec -- axi run   # new work stays off pc02
+fm-nm-host.sh: all validation hosts are full; queueing on pc01
+exit=0
+no-mistakes calls:
+host=primary-nm NM_HOME=/tmp/fm-lab-nmhost-s4/primary-nm cwd=/tmp/fm-lab-nmhost-s4/project ARGS=axi run
+recorded host: pc01
+$ fm-nm-host.sh exec -- axi retry   # recorded pc02 run, switch on
+fm-nm-host.sh: pc02 is unavailable (PC02 personal use is on, or its switch reading failed); not starting new work there
+exit=3
+no-mistakes calls: []
+$ fm-pc02-personal-use.sh off; fm-nm-host.sh select
+off
+pc02
+exit=0

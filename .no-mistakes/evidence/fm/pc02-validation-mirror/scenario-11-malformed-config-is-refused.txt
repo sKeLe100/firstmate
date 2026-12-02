@@ -1,0 +1,6 @@
+scenario: 11 malformed config is refused
+run: 2026-12-02T21:55:58Z
+
+-- config refusal: a non-empty primary_ssh is a usage error
+fm-nm-host.sh: primary_ssh must be empty: the primary is always this host (use overflow_ssh for the second host)
+exit=2 (expected 2)

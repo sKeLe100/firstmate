@@ -1,0 +1,7 @@
+scenario: 1 status reports four-slot hosts and ignores terminal runs
+run: 2026-12-02T21:55:53Z
+
+$ fm-nm-host.sh status   # pc01: 2 running + 2 terminal; pc02: 1 running + 1 failed; each max=4
+pc01 health=ok active=2 max=4 free=2
+pc02 health=ok active=1 max=4 free=3
+exit=0

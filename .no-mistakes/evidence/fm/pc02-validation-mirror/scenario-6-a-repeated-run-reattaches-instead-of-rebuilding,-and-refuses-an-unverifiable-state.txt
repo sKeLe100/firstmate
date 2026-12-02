@@ -1,0 +1,16 @@
+scenario: 6 a repeated run reattaches instead of rebuilding, and refuses an unverifiable state
+run: 2026-12-02T21:55:55Z
+
+$ fm-nm-host.sh exec -- axi run   # repeated while the branch run is live
+-- with the mirror identity not yet registered, the router refuses rather than rebuilding:
+fm-nm-host.sh: could not read this project's run state on pc02; refusing to rebuild an active worktree
+exit=3
+no-mistakes calls: []
+uncommitted marker still there: yes
+-- with the identity registered and a live run, the same command reattaches:
+exit=0
+no-mistakes calls:
+host=pc02-nm NM_HOME=/tmp/fm-lab-nmhost-s5/pc02-nm cwd=/tmp/fm-lab-nmhost-s5/worktrees/origin-9607ac40a0e5/fm_test-work-90b98ef38e05 ARGS=axi run
+uncommitted marker still there: yes
+worktree git dir unchanged: yes
+recorded host: pc02
