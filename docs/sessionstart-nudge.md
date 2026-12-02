@@ -179,7 +179,7 @@ The parent then prints a `STARTUP TRUNCATED` banner on any nonzero child exit, n
 
 The parent still exits 0.
 The regression evidence for both shapes is in [`docs/verification/supervision.md`](verification/supervision.md#per-task-endpoint-reads-cannot-truncate-the-digest).
-The registered hook timeouts sit above that budget, so the harness never preempts the banner.
+The [hook wall-clock cap](#hook-wall-clock-cap) keeps this bound under the registered hook timeouts, so the harness never preempts the banner.
 
 The deferred startup stage deliberately runs in its own process group under its own deadline.
 So a truncated digest does neither of these:

@@ -29,11 +29,10 @@
 #       also collapses into 124: there it means the bound fired, not that the
 #       command chose to die. 125 means the bound could not be set up and the
 #       command was not run (no writable TMPDIR for the status file, on either
-#       the bash or the external mechanism). A
-#       pipe or file on standard input reaches the
-#       command on every mechanism. The timeout and bash mechanisms background
-#       the command and restore that redirected stdin afterwards; they do not
-#       attach a terminal, and a closed stdin does not fail the call.
+#       the bash or the external mechanism). A pipe or file on standard input
+#       reaches the command on every mechanism. The timeout and bash mechanisms
+#       background the command and restore that redirected stdin afterwards;
+#       they do not attach a terminal, and a closed stdin does not fail the call.
 #       On caller INT/HUP/TERM, every mechanism forwards the cancellation to
 #       its command group, KILLs what remains after a short grace, then restores
 #       traps active in the current process and redelivers the signal. Nested
