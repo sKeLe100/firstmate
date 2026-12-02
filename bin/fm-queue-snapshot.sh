@@ -187,13 +187,15 @@
 #     of them is the one reported, whatever order quota-axi listed them in. A scope naming any other distinct model
 #     ("model:gpt-5-codex" against a "gpt-5" lane, or "model:gpt-5" against a
 #     "gpt-5-codex" lane) never binds, and that lane reads the account-wide
-#     number instead. An agy lane is bound to its model family's pool instead:
-#     a gemini model to the `gemini` scope, a claude or gpt model to the
-#     `claude_gpt` scope, each of which quota-axi already bounds by both that
-#     pool's 5-hour and weekly window. An agy lane whose bound pool has any
-#     window burning ahead of pace is reported unavailable with
-#     "[over pace: <window ids>]" in its reason, so [pace] needs the captain's
-#     word to go over that pool; no other provider's lane is gated on pace. This
+#     number instead. An agy lane binds to its profile's declared
+#     `quota_scope` when it has one, else to its model family's pool: a gemini
+#     model to the `gemini` scope, a claude or gpt model to the `claude_gpt`
+#     scope, each of which quota-axi already bounds by both that pool's 5-hour
+#     and weekly windows; an agy lane with no recognized model family and no
+#     `quota_scope` reads unknown. An agy lane whose bound scope has any window
+#     burning ahead of pace is reported unavailable with
+#     "[over pace: <window ids>]" in its reason, so going over that scope needs
+#     the captain's word; no other provider's lane is gated on pace. This
 #     block never lists a lane firstmate's dispatch config does not
 #     itself configure, so a harness with no configured rule (a retired
 #     subscription, for example) never appears here.

@@ -59,11 +59,12 @@
 #   reads its own account's row and an expanded provider with no row for the
 #   candidate is unmeasured, never blocked), then the optional preferred_provider
 #   family restriction before spendPriority ranks the remaining candidates.
-#   An agy profile binds to one of the provider's two metered pools by its model
-#   family - a gemini model to the `gemini` scope, a claude or gpt model to the
-#   `claude_gpt` scope - and is marked [over pace] and made ineligible when
-#   either of that pool's 5-hour and weekly windows burns ahead of pace, so
-#   [pace] needs the captain's word before an agy Claude model is dispatched.
+#   An agy profile binds to one of the provider's two metered pools: its
+#   declared `quota_scope` when it has one, else its model family's pool (a
+#   gemini model to `gemini`, a claude or gpt model to `claude_gpt`). It is
+#   marked [over pace] and made ineligible when either of the bound pool's
+#   5-hour and weekly windows burns ahead of pace, so going over that pool needs
+#   the captain's word before an agy model is dispatched.
 #   An eligible but wholly unrankable preferred family escalates rather than
 #   authorizing another family.
 #   The model never sees quota, catalogs, approvals, preferred_provider,
