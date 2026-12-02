@@ -856,7 +856,7 @@ audit_python_deps() {  # <machine> <project> <dir>
   elif [ -z "$reason" ]; then
     reason='pip list --outdated returned no JSON'
   fi
-  local pydir=${pip%/pip} py='' candidate audit
+  local pydir=${pip%/pip} py='' candidate audit audit_rc=0
   for candidate in "$pydir/python" "$pydir/python3"; do
     [ -x "$candidate" ] && { py=$candidate; break; }
   done
@@ -868,9 +868,13 @@ audit_python_deps() {  # <machine> <project> <dir>
     reason=${reason:+$reason; }'time budget ran out before the security audit'
   else
     # Audit the project's own virtualenv, not whatever environment pip-audit
-    # was installed into.
-    audit=$(fm_run_timed "$DEP_SECS" env PIPAPI_PYTHON_LOCATION="$py" pip-audit -f json 2>/dev/null) || audit=
-    if [ -n "$audit" ] && printf '%s' "$audit" | jq -e '.dependencies | type == "array"' >/dev/null 2>&1; then
+    # was installed into. pip-audit exits 1 when it finds vulnerabilities while
+    # still printing the JSON report, so only a timeout or empty output is a
+    # failed read; any other nonzero exit keeps its report.
+    audit=$(fm_run_timed "$DEP_SECS" env PIPAPI_PYTHON_LOCATION="$py" pip-audit -f json 2>/dev/null) || audit_rc=$?
+    if [ "$audit_rc" -eq 124 ]; then
+      reason=${reason:+$reason; }'pip-audit timed out'
+    elif [ -n "$audit" ] && printf '%s' "$audit" | jq -e '.dependencies | type == "array"' >/dev/null 2>&1; then
       while IFS= read -r row; do
         [ -n "$row" ] || continue
         name=$(printf '%s' "$row" | jq -r '.name')
@@ -887,6 +891,7 @@ audit_python_deps() {  # <machine> <project> <dir>
 
 collect_dependencies() {
   [ -d "$PROJECTS_DIR" ] || return 0
+  [ -f "$PROJECTS_REG" ] || return 0
   local count=0 line name dir
   while IFS= read -r line || [ -n "$line" ]; do
     case "$line" in '- '*) ;; *) continue ;; esac
@@ -1201,10 +1206,12 @@ collect_pc02() {
 # --- assemble --------------------------------------------------------------
 
 write_snapshot() {
-  local epoch generated
+  local epoch generated tmp
   epoch=$(now_epoch)
   generated=$READ_ISO
-  jq -n --arg schema "$SCHEMA" --arg generated "$generated" --arg epoch "$epoch" \
+  mkdir -p "$STATE" 2>/dev/null || return 1
+  tmp=$(mktemp "$STATE/.versions-snapshot.tmp.XXXXXX") || return 1
+  if ! jq -n --arg schema "$SCHEMA" --arg generated "$generated" --arg epoch "$epoch" \
     --slurpfile tools "$TOOLS" --slurpfile runtimes "$RUNTIMES" \
     --slurpfile services "$SERVICES" --slurpfile projects "$PROJECTS" \
     --slurpfile dependencies "$DEPS" --slurpfile dependency_findings "$DEP_FINDINGS" \
@@ -1214,8 +1221,11 @@ write_snapshot() {
       tools:(dedupe($tools)),runtimes:(dedupe($runtimes)),services:(dedupe($services)),
       projects:(dedupe($projects)),
       dependencies:$dependencies,dependency_findings:$dependency_findings,
-      unavailable:$unavailable}' > "$TMP/snapshot.json" || return 1
-  mv -f -- "$TMP/snapshot.json" "$SNAPSHOT"
+      unavailable:$unavailable}' > "$tmp"; then
+    rm -f -- "$tmp"
+    return 1
+  fi
+  mv -f -- "$tmp" "$SNAPSHOT" || { rm -f -- "$tmp"; return 1; }
 }
 
 action_run() {  # <print-json>
@@ -1341,7 +1351,7 @@ action_arm() {
     || ! mv -f -- "$tmp" "$CHECK_SHIM"; then
     rm -f -- "$tmp"; return 1
   fi
-  if ! FM_HOME="$home" "$REGISTER_BIN" "$CHECK_ID" >/dev/null; then
+  if ! FM_HOME="$home" FM_STATE_OVERRIDE="$STATE" "$REGISTER_BIN" "$CHECK_ID" >/dev/null; then
     rm -f -- "$CHECK_SHIM" "$CHECK_TRUST"
     return 1
   fi

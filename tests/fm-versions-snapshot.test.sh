@@ -27,6 +27,7 @@ setup_world() {
 EOF
   cat > "$home/data/projects.md" <<'EOF'
 - proj [no-mistakes] - fixture project
+- pyproj [no-mistakes] - fixture python project
 EOF
   cat > "$home/projects/proj/package.json" <<'EOF'
 {"name":"proj","dependencies":{"left-pad":"1.0.0"}}
@@ -34,6 +35,17 @@ EOF
   cat > "$home/projects/proj/package-lock.json" <<'EOF'
 {"lockfileVersion":3}
 EOF
+  mkdir -p "$home/projects/pyproj/.venv/bin"
+  printf '[project]\nname = "pyproj"\n' > "$home/projects/pyproj/pyproject.toml"
+  cat > "$home/projects/pyproj/.venv/bin/pip" <<'PYEOF'
+#!/usr/bin/env bash
+case "$*" in
+  *--outdated*) printf '%s\n' '[{"name":"requests","version":"2.19.0","latest_version":"2.32.0"}]' ;;
+  *) printf '%s\n' '[{"name":"requests","version":"2.19.0"}]' ;;
+esac
+PYEOF
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$home/projects/pyproj/.venv/bin/python"
+  chmod +x "$home/projects/pyproj/.venv/bin/pip" "$home/projects/pyproj/.venv/bin/python"
 
   cat > "$fb/fake" <<'EOF'
 #!/usr/bin/env bash
@@ -83,7 +95,8 @@ EOF
 #!/usr/bin/env bash
 case "${PIPAPI_PYTHON_LOCATION:-}" in
   */.venv/bin/python|*/.venv/bin/python3)
-    printf '%s\n' '{"dependencies":[{"name":"requests","version":"2.19.0","vulns":[{"id":"CVE-1"}]}]}' ;;
+    printf '%s\n' '{"dependencies":[{"name":"requests","version":"2.19.0","vulns":[{"id":"CVE-1"}]}]}'
+    exit 1 ;;
   *)
     printf '%s\n' '{"dependencies":[]}' ;;
 esac
@@ -211,6 +224,10 @@ test_fixture_snapshot_shape() {
 
   assert_equals '1' "$(jq '[.dependency_findings[] | select(.kind=="major")] | length' "$snap")" 'major finding'
   assert_equals '1' "$(jq '[.dependency_findings[] | select(.kind=="security" and .severity=="high")] | length' "$snap")" 'security finding'
+
+  row=$(jq -c '.dependencies[] | select(.project=="pyproj")' "$snap")
+  assert_contains "$row" '"security":1' 'PC01 python security count survives pip-audit exit 1'
+  assert_equals '1' "$(jq '[.dependency_findings[] | select(.project=="pyproj" and .kind=="security" and .severity=="vulnerable")] | length' "$snap")" 'PC01 python vulnerability finding'
   pass "fixture sweep writes the documented shape"
 }
 

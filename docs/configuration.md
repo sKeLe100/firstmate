@@ -3220,7 +3220,8 @@ It reports only: it never installs, updates, restarts, or edits anything.
 
 - `published` is `{"source":"npm","package":"<name>"}`, `{"source":"github","repo":"<owner/repo>"}`, or `{"source":"codeberg","repo":"<owner/repo>"}`, and may also carry `announce_pattern`/`announce_args` like a watched tool.
 - `projects_dir` names the project clone root (default `<home>/projects`) and `interval_seconds` is the daily gate; both fall back to the built-in defaults.
-- `pc02_host` is an ssh alias already in `~/.ssh/config`; when it is absent, PC02 is reported as not configured, never guessed from the secondmate records. `pc02_projects_root` defaults to `/mnt/e/Projects`.
+- `pc02_host` is an ssh alias already in `~/.ssh/config`; when it is absent, PC02 is reported as not configured, never guessed from the secondmate records.
+- `pc02_projects_root` defaults to `/mnt/e/Projects`.
 - A malformed config never stops the sweep: the collector records the reason in `unavailable[]` and falls back to the built-in probes.
 - `FM_VERSIONS_PC02_HOST` (an explicitly empty value skips PC02), `FM_VERSIONS_PROJECTS_DIR`, `FM_VERSIONS_INTERVAL`, `FM_VERSIONS_STATE_DIR`, `FM_VERSIONS_NOW`, and the probe/budget bounds override their config or defaults for a run; the collector header owns the full list.
 

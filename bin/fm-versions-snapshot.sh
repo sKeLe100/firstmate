@@ -22,7 +22,7 @@ export LC_ALL=C
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FM_ROOT="${FM_ROOT_OVERRIDE:-$(cd "$SCRIPT_DIR/.." && pwd)}"
-FM_HOME="${FM_HOME:-${FM_ROOT_OVERRIDE:-$FM_ROOT}}"
+FM_HOME="${FM_VERSIONS_HOME:-${FM_HOME:-${FM_ROOT_OVERRIDE:-$FM_ROOT}}}"
 STATE="${FM_VERSIONS_STATE_DIR:-${FM_STATE_OVERRIDE:-$FM_HOME/state}}"
 CONFIG_DIR="${FM_CONFIG_OVERRIDE:-$FM_HOME/config}"
 CONFIG=${FM_VERSIONS_CONFIG:-$CONFIG_DIR/versions-snapshot.json}
@@ -149,23 +149,10 @@ emit_section() {
       printf 'Project dependencies\n'
       table '.dependencies[] | [.machine,.project,.ecosystem,(.outdated|tostring),(.total|tostring),(.major|tostring),(.security|tostring),(.reason // "-")] | @tsv' \
         'MACHINE|PROJECT|ECOSYSTEM|OUTDATED|TOTAL|MAJOR|SECURITY|REASON'
-      local findings
-      findings=$(jq -r '.dependency_findings[] | [.project,.ecosystem,.name,(.installed // "-"),(.latest // "-"),.kind,(.severity // "-")] | @tsv' "$SNAPSHOT" 2>/dev/null)
-      if [ -n "$findings" ]; then
+      if jq -e '(.dependency_findings // []) | length > 0' "$SNAPSHOT" >/dev/null 2>&1; then
         printf '\nNamed findings (security and major gaps)\n'
-        printf '%s\n' "$findings" | awk -F'\t' -v h='PROJECT|ECOSYSTEM|PACKAGE|INSTALLED|LATEST|KIND|SEVERITY' '
-          BEGIN { n = split(h, hd, "|"); for (i = 1; i <= n; i++) w[i] = length(hd[i]) }
-          NF { for (i = 1; i <= NF; i++) if (length($i) > w[i]) w[i] = length($i) }
-          { lines[NR] = $0 }
-          END {
-            for (i = 1; i <= n; i++) printf "%-*s  ", w[i], hd[i]
-            printf "\n"
-            for (r = 1; r <= NR; r++) {
-              split(lines[r], f, "\t")
-              for (i = 1; i <= n; i++) printf "%-*s  ", w[i], f[i]
-              printf "\n"
-            }
-          }' | sed 's/[[:space:]]*$//'
+        table '.dependency_findings[] | [.machine,.project,.ecosystem,.name,((.installed // "") | if . == "" then "-" else . end),((.latest // "") | if . == "" then "-" else . end),.kind,((.severity // "") | if . == "" then "-" else . end)] | @tsv' \
+          'MACHINE|PROJECT|ECOSYSTEM|PACKAGE|INSTALLED|LATEST|KIND|SEVERITY'
       fi
       ;;
     unavailable)
