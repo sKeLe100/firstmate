@@ -353,7 +353,7 @@ write_remote_config() {
   python3 - "$cfg/nm-home/state.sqlite" <<'PY'
 import sqlite3, sys
 c = sqlite3.connect(sys.argv[1])
-c.execute('create table runs (id text, status text)')
+c.execute('create table runs (id text, branch text, status text)')
 c.commit()
 PY
   cat > "$cfg/validation-hosts" <<CFG
@@ -366,6 +366,17 @@ overflow_nm_home=$cfg/nm-home
 overflow_max=1
 overflow_mirror_root=$cfg/mirror-root
 CFG
+}
+
+# add_remote_run <cfg> <branch> <status>: record one overflow run so the
+# routing code can tell a reattach (non-terminal) from a new run (terminal).
+add_remote_run() {
+  python3 - "$1/nm-home/state.sqlite" "$2" "$3" <<'PY'
+import sqlite3, sys
+c = sqlite3.connect(sys.argv[1])
+c.execute('insert into runs values (?, ?, ?)', ('r-' + sys.argv[3], sys.argv[2], sys.argv[3]))
+c.commit()
+PY
 }
 
 remote_exec_prepares_and_reuses_worktree() {
@@ -559,6 +570,90 @@ sync_refusals() {
   pass "sync refuses without a recorded host, on a local host, and without an origin branch"
 }
 
+# A repeated `axi run` after --wait elapses (or after respond) must reattach to
+# the active run instead of rebuilding and resetting the daemon's registered
+# worktree. This reproduces the pre-merge F1 defect.
+remote_reattach_preserves_active_worktree() {
+  local cfg="$TMP_ROOT/r10" fakebin sshbin repo wt before after
+  setup_remote_world "$cfg"
+  write_remote_config "$cfg"
+  fakebin=$(install_fake_nm "$cfg")
+  sshbin=$(install_fake_ssh "$cfg/ssh")
+  repo="$cfg/repo"
+  ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec --host pc02 -- axi run ) >/dev/null 2>&1 || fail "first remote run failed"
+  wt="$cfg/worktrees/origin/main"
+  [ -d "$wt" ] || fail "remote worktree was not created"
+  printf 'inflight\n' > "$wt/.inflight"
+  git -C "$wt" -c user.email=t@t -c user.name=t commit -q --allow-empty -m 'pipeline correction'
+  before=$(git -C "$wt" rev-parse HEAD)
+  add_remote_run "$cfg" main running
+  ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec -- axi run --wait 9m ) >/dev/null 2>&1 || fail "reattach failed"
+  [ -f "$wt/.inflight" ] \
+    || fail "a reattach rebuilt the active worktree and discarded its files"
+  after=$(git -C "$wt" rev-parse HEAD)
+  [ "$before" = "$after" ] \
+    || fail "a reattach reset the active worktree HEAD ($before -> $after)"
+  pass "a repeated axi run reattaches to the active worktree without rebuilding it"
+}
+
+# axi retry validates the failed run's preserved head, so it must reuse the
+# worktree the run left behind and never rebuild it at the local head.
+remote_retry_reuses_worktree() {
+  local cfg="$TMP_ROOT/r11" fakebin sshbin repo wt head
+  setup_remote_world "$cfg"
+  write_remote_config "$cfg"
+  fakebin=$(install_fake_nm "$cfg")
+  sshbin=$(install_fake_ssh "$cfg/ssh")
+  repo="$cfg/repo"
+  ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec --host pc02 -- axi run ) >/dev/null 2>&1 || fail "first remote run failed"
+  wt="$cfg/worktrees/origin/main"
+  printf 'preserved\n' > "$wt/.preserved"
+  git -C "$wt" -c user.email=t@t -c user.name=t commit -q --allow-empty -m 'pipeline correction'
+  head=$(git -C "$wt" rev-parse HEAD)
+  ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec -- axi retry ) >/dev/null 2>&1 || fail "remote retry failed"
+  [ -f "$wt/.preserved" ] || fail "axi retry rebuilt the worktree and discarded its files"
+  [ "$(git -C "$wt" rev-parse HEAD)" = "$head" ] || fail "axi retry reset the worktree HEAD"
+  grep -q 'ARGS=axi retry' "$cfg/nm.log" || fail "retry did not reach the remote no-mistakes"
+  pass "axi retry reuses the existing worktree instead of rebuilding it"
+}
+
+remote_retry_without_worktree_is_refused() {
+  local cfg="$TMP_ROOT/r12" fakebin sshbin repo rc=0 err
+  setup_remote_world "$cfg"
+  write_remote_config "$cfg"
+  fakebin=$(install_fake_nm "$cfg")
+  sshbin=$(install_fake_ssh "$cfg/ssh")
+  repo="$cfg/repo"
+  err=$( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec --host pc02 -- axi retry 2>&1 >/dev/null ) || rc=$?
+  [ "$rc" = 3 ] || fail "axi retry without a remote worktree exited $rc instead of 3: $err"
+  printf '%s\n' "$err" | grep -q 'no remote worktree' \
+    || fail "the retry refusal did not name the missing remote worktree: $err"
+  pass "axi retry without a prepared worktree is refused"
+}
+
+# The top-level `rerun` is the real rerun command; `axi` has no rerun. It must
+# route like a run (push the current commit and prepare the worktree).
+top_level_rerun_is_a_run() {
+  local cfg="$TMP_ROOT/r13" fakebin sshbin repo
+  setup_remote_world "$cfg"
+  # Primary full, so only the overflow host can take the rerun.
+  write_remote_config "$cfg" running
+  fakebin=$(install_fake_nm "$cfg")
+  sshbin=$(install_fake_ssh "$cfg/ssh")
+  repo="$cfg/repo"
+  ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec -- rerun ) >/dev/null 2>&1 || fail "top-level rerun failed"
+  [ -d "$cfg/mirror-root/origin/.git" ] || fail "rerun did not prepare the overflow mirror"
+  [ -d "$cfg/worktrees/origin/main" ] || fail "rerun did not prepare the overflow worktree"
+  grep -q 'ARGS=rerun' "$cfg/nm.log" || fail "rerun did not reach the remote no-mistakes"
+  pass "a top-level rerun is routed as a run and prepares the remote worktree"
+}
+
 fm_test_run \
   handed_off_is_terminal \
   select_prefers_primary \
@@ -580,5 +675,9 @@ fm_test_run \
   remote_failure_does_not_pin_host \
   remote_nonrun_without_worktree_is_refused \
   remote_preparation_recovers_after_mirror_reclone \
+  remote_reattach_preserves_active_worktree \
+  remote_retry_reuses_worktree \
+  remote_retry_without_worktree_is_refused \
+  top_level_rerun_is_a_run \
   sync_refusals \
   sync_fast_forwards_from_origin

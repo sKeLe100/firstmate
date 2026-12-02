@@ -36,10 +36,13 @@
 #          one, so later calls without --host reach it too. When no host has a
 #          free slot, a run is queued on the primary host (the daemon's own
 #          queue) instead of being refused.
-#          For a remote host, a command that starts or continues a run pushes
-#          the current commit into that host's project mirror, refreshes the
-#          mirror from origin, and runs in a per-branch worktree; every other
-#          command reuses that worktree untouched.
+#          For a remote host, a new run (one with no active run on the branch)
+#          pushes the current commit into that host's project mirror, refreshes
+#          the mirror from origin, and starts in a per-branch worktree. A
+#          repeated `axi run` while that branch has an active run reattaches to
+#          the existing worktree untouched, and `axi retry` always reuses it;
+#          every non-run command reuses it too, so polling and answering never
+#          rebuild or reset the checkout a run was started from.
 # sync     Fast-forwards the current branch from origin after a remote run
 #          pushed fixes (the pipeline push target), refusing a non-fast-forward.
 # reset    Clears the sticky host choice for this worktree.
@@ -188,6 +191,26 @@ try:
         "select count(*) from runs where status not in "
         "('completed','failed','cancelled','checks_passed',"
         "'ci_monitor_interrupted','handed_off')"
+    ).fetchone()[0])
+except Exception:
+    pass
+PY
+}
+
+# Count the non-terminal runs a daemon holds for one branch, so a repeated
+# `axi run` is told apart from a genuinely new run: only a new run rebuilds the
+# remote worktree, while an active one must reattach to it untouched. Prints
+# nothing when the reading cannot be taken.
+branch_active_query() {
+  cat <<'PY'
+import sqlite3, sys
+try:
+    c = sqlite3.connect('file:' + sys.argv[1] + '?mode=ro', uri=True)
+    print(c.execute(
+        "select count(*) from runs where branch = ? and status not in "
+        "('completed','failed','cancelled','checks_passed',"
+        "'ci_monitor_interrupted','handed_off')",
+        (sys.argv[2],),
     ).fetchone()[0])
 except Exception:
     pass
@@ -356,11 +379,22 @@ ensure_remote_mirror() {  # <index> <worktree>
   printf '%s\n' "$mirror"
 }
 
-# Commands that start or continue a run, and therefore need the remote worktree
-# prepared from the local commit. Everything else reuses the existing worktree.
+# Classify a no-mistakes command: a run-starting command prints its kind and
+# returns 0, so the caller can decide whether the remote worktree needs
+# preparing. A new `axi run` or a top-level `rerun` may rebuild it; a repeated
+# `axi run` on an active branch reattaches, and `axi retry` always reuses it.
 starts_run() {  # <args...>
-  [ "${1:-}" = axi ] || return 1
-  case "${2:-}" in run|retry|rerun) return 0 ;; esac
+  # Print the run kind so the caller can tell a fresh run (rebuild the remote
+  # worktree), an active-run reattach (reuse it untouched), a retry (reuse it,
+  # never rebuild) and a top-level rerun (rebuild from the local commit) apart.
+  # `retry` and `rerun` are top-level no-mistakes commands; `axi` has no rerun.
+  if [ "${1:-}" = rerun ]; then printf 'rerun\n'; return 0; fi
+  if [ "${1:-}" = axi ]; then
+    case "${2:-}" in
+      run) printf 'run\n'; return 0 ;;
+      retry) printf 'retry\n'; return 0 ;;
+    esac
+  fi
   return 1
 }
 
@@ -425,6 +459,14 @@ remote_worktree_exists() {
     "test -d $(printf '%q' "$REMOTE_WT")" 2>/dev/null
 }
 
+# Non-terminal run count for REMOTE_BRANCH on the remote daemon, or empty when
+# the reading cannot be taken. Uses the remote host's own state database so the
+# answer matches the daemon that would receive a reissued run.
+remote_branch_active() {
+  branch_active_query | ssh -o BatchMode=yes -o ConnectTimeout=5 "$REMOTE_SSH" \
+    "python3 - $(printf '%q' "$REMOTE_HOME/state.sqlite") $(printf '%q' "$REMOTE_BRANCH")" 2>/dev/null
+}
+
 # Run the command in the prepared remote worktree and return its own status.
 run_remote() {  # <args...>
   local quoted
@@ -434,7 +476,7 @@ run_remote() {  # <args...>
 }
 
 cmd_exec() {
-  local forced="" i host wt run=0
+  local forced="" i host wt run=0 kind="" reattach=0 active
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --host) [ "$#" -ge 2 ] || die_usage "--host requires a name"; forced=$2; shift 2 ;;
@@ -443,7 +485,8 @@ cmd_exec() {
     esac
   done
   [ "$#" -gt 0 ] || die_usage "exec requires a no-mistakes command"
-  starts_run "$@" && run=1
+  kind=$(starts_run "$@") || kind=""
+  [ -n "$kind" ] && run=1
   wt=$(pwd -P)
   if [ -n "$forced" ]; then
     host=$forced
@@ -471,8 +514,32 @@ cmd_exec() {
     NM_HOME="${HOST_HOMES[$i]}" no-mistakes "$@"
     return
   fi
-  if [ "$run" = 1 ]; then
-    prepare_remote "$i" "$wt" || { warn "not recording $host after a failed preparation; rerun the command to retry"; return 3; }
+  if [ "$kind" = retry ]; then
+    # retry validates the failed run's preserved head, so it must reuse the
+    # existing worktree; rebuilding at the local head would break that
+    # precondition and discard the pipeline's corrections.
+    set_remote_paths "$i" "$wt" || return 3
+    if ! remote_worktree_exists; then
+      warn "no remote worktree for $REMOTE_BRANCH on $REMOTE_SSH; axi retry needs the run's existing worktree (or reset to re-select a host)"
+      return 3
+    fi
+    write_sticky "$wt" "$host" || true
+  elif [ "$run" = 1 ]; then
+    set_remote_paths "$i" "$wt" || return 3
+    if [ "$kind" = run ] && remote_worktree_exists; then
+      # Reissuing `axi run` after --wait elapses or after respond must reattach
+      # to the active run and never rebuild (and reset) its registered worktree.
+      # Only a genuinely new run with no active run on the branch rebuilds.
+      active=$(remote_branch_active)
+      case "$active" in
+        '' | *[!0-9]*) warn "could not read the run state on $REMOTE_SSH; refusing to rebuild an active worktree"; return 3 ;;
+        0) : ;;
+        *) reattach=1 ;;
+      esac
+    fi
+    if [ "$reattach" != 1 ]; then
+      prepare_remote "$i" "$wt" || { warn "not recording $host after a failed preparation; rerun the command to retry"; return 3; }
+    fi
     write_sticky "$wt" "$host" || true
   else
     set_remote_paths "$i" "$wt" || return 3
