@@ -1,0 +1,37 @@
+### queue snapshot, real quota-axi 0.1.69 reading disposable snapshot fixtures
+===== S1/S2 two agy pools: gemini healthy, claude_gpt weekly ahead  (fixture: pools.json, exit 0)
+dispatch_config: present
+hierarchy_lanes[2]{source,for,harness,model,effort,available,availability_reason}:
+  default,default (no rule matched),agy,gemini-4-neon-high,high,yes,95% remaining (agy:gemini)
+  default,default (no rule matched),agy,claude-opus-5-5-medium,medium,no,84% remaining (agy:claude_gpt) [over pace: claude_gpt_weekly]
+
+===== S2b separate Gemini Argon pool ahead, gemini pool healthy  (fixture: argon.json, exit 0)
+dispatch_config: present
+hierarchy_lanes[1]{source,for,harness,model,effort,available,availability_reason}:
+  default,default (no rule matched),agy,gemini-4-neon-high,high,yes,95% remaining (agy:gemini)
+
+===== S3 gemini pool exhausted at 0%  (fixture: gemini-exhausted.json, exit 0)
+dispatch_config: present
+hierarchy_lanes[1]{source,for,harness,model,effort,available,availability_reason}:
+  default,default (no rule matched),agy,gemini-4-neon-high,high,no,0% remaining (agy:gemini)
+
+===== S4a declared quota_scope claude_gpt replaces the exhausted gemini family pool  (fixture: gemini-exhausted.json, exit 0)
+dispatch_config: present
+hierarchy_lanes[1]{source,for,harness,model,effort,available,availability_reason}:
+  default,default (no rule matched),agy,gemini-4-neon-high,high,yes,95% remaining (agy:claude_gpt)
+
+===== S5 claude lane at 70% with a five-hour window ahead is not gated on pace  (fixture: claude-pace.json, exit 0)
+dispatch_config: present
+hierarchy_lanes[1]{source,for,harness,model,effort,available,availability_reason}:
+  default,default (no rule matched),claude,claude-opus-5,high,yes,70% remaining (all_models)
+
+===== S6 agy lane with an unrecognized model family and no quota_scope  (fixture: pools.json, exit 0)
+dispatch_config: present
+hierarchy_lanes[1]{source,for,harness,model,effort,available,availability_reason}:
+  default,default (no rule matched),agy,antigravity-pro-preview,high,unknown,"agy model family not recognized (expected a gemini, claude, or gpt model)"
+
+===== S7 pace.status ahead naming no ahead window never gates  (fixture: stub, exit 0)
+dispatch_config: present
+hierarchy_lanes[1]{source,for,harness,model,effort,available,availability_reason}:
+  default,default (no rule matched),agy,gemini-4-neon-high,high,yes,40% remaining (agy:gemini)
+

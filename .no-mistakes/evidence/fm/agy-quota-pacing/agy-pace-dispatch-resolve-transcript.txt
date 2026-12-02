@@ -1,0 +1,61 @@
+### dispatch resolve, real quota-axi 0.1.69 producer + fake TypeSafe HTTP boundary
+===== S8 agy Claude candidate whose claude_gpt weekly window is ahead  (fixture: pools.json, exit 0)
+  dispatch-resolve:
+    status: escalate
+    model: jev-1.13.0   latency_ms: 9   tokens: 640/40
+    rule: rule_1 (Agy Claude review work.)   confidence: 0.95
+    probabilities: rule_1=0.95 default=0.05
+    reason: no rankable eligible candidate
+    note: rule matched
+    candidate: agy:claude-opus-5-5-medium  provider=agy  scope=claude_gpt  remaining=84%  spendPriority=-  runway=projected_exhaustion  -> not eligible: over pace at claude_gpt (claude_gpt_weekly): [over pace]
+
+===== S9 agy Gemini candidate on the healthy gemini pool  (fixture: pools.json, exit 0)
+  dispatch-resolve:
+    status: clear
+    model: jev-1.13.0   latency_ms: 9   tokens: 640/40
+    rule: rule_1 (Agy Gemini work.)   confidence: 0.95
+    probabilities: rule_1=0.95 default=0.05
+    note: rule matched
+    candidate: agy:gemini-4-neon-high  provider=agy  scope=gemini  remaining=95%  spendPriority=0.7525  runway=through_reset  -> eligible
+    profile: --harness 'agy' --model 'gemini-4-neon-high'
+
+===== S10a agy Gemini candidate when its gemini pool is exhausted at 0%  (fixture: gemini-exhausted.json, exit 0)
+  dispatch-resolve:
+    status: escalate
+    model: jev-1.13.0   latency_ms: 10   tokens: 640/40
+    rule: rule_1 (Agy Gemini work.)   confidence: 0.95
+    probabilities: rule_1=0.95 default=0.05
+    reason: no rankable eligible candidate
+    note: rule matched
+    candidate: agy:gemini-4-neon-high  provider=agy  scope=gemini  remaining=0%  spendPriority=-  runway=exhausted_now  -> not eligible: runway exhausted_now at gemini
+
+===== S10b declared quota_scope claude_gpt replaces that exhausted family pool  (fixture: gemini-exhausted.json, exit 0)
+  dispatch-resolve:
+    status: clear
+    model: jev-1.13.0   latency_ms: 10   tokens: 640/40
+    rule: rule_1 (Agy Gemini work.)   confidence: 0.95
+    probabilities: rule_1=0.95 default=0.05
+    note: rule matched
+    candidate: agy:gemini-4-neon-high  provider=agy  scope=claude_gpt  remaining=95%  spendPriority=0.7942  runway=through_reset  -> eligible
+    profile: --harness 'agy' --model 'gemini-4-neon-high'
+
+===== S11 pace.status ahead naming no ahead window never blocks the candidate  (fixture: stub, exit 0)
+  dispatch-resolve:
+    status: clear
+    model: jev-1.13.0   latency_ms: 11   tokens: 640/40
+    rule: rule_1 (Agy Gemini work.)   confidence: 0.95
+    probabilities: rule_1=0.95 default=0.05
+    note: rule matched
+    candidate: agy:gemini-4-neon-high  provider=agy  scope=gemini  remaining=40%  spendPriority=0.4  runway=through_reset  -> eligible
+    profile: --harness 'agy' --model 'gemini-4-neon-high'
+
+===== S12 claude candidate at 70% with a five-hour window ahead is not gated on pace  (fixture: claude-pace.json, exit 0)
+  dispatch-resolve:
+    status: clear
+    model: jev-1.13.0   latency_ms: 10   tokens: 640/40
+    rule: rule_1 (Claude review work.)   confidence: 0.95
+    probabilities: rule_1=0.95 default=0.05
+    note: rule matched
+    candidate: claude:claude-opus-5  provider=claude  scope=all_models  remaining=70%  spendPriority=0.2758  runway=projected_exhaustion  -> eligible
+    profile: --harness 'claude' --model 'claude-opus-5'
+

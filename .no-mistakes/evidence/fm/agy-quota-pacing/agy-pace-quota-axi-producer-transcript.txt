@@ -1,0 +1,32 @@
+===== real quota-axi 0.1.69 --json reading disposable fixture fix/pools.json
+  provider=agy state=fresh quotaSemantics=known
+    window gemini_5h            kind=session  remaining=95 pace=behind reserve=5.0012
+    window gemini_weekly        kind=weekly   remaining=95 pace=behind reserve=9.2858
+    window claude_gpt_5h        kind=session  remaining=100 pace=behind reserve=50.0012
+    window claude_gpt_weekly    kind=weekly   remaining=84 pace=ahead reserve=-1.7142
+    scope  gemini               status=known remaining=95 boundedBy=['gemini_5h', 'gemini_weekly'] pace={'status': 'behind', 'worstReservePercentPoints': 5.0012, 'worstReserveWindowId': 'gemini_5h'}
+    scope  claude_gpt           status=known remaining=84 boundedBy=['claude_gpt_5h', 'claude_gpt_weekly'] pace={'status': 'mixed', 'aheadWindowIds': ['claude_gpt_weekly'], 'worstReservePercentPoints': -1.7142, 'worstReserveWindowId': 'claude_gpt_weekly'}
+
+===== real quota-axi 0.1.69 --json reading disposable fixture fix/argon.json
+  provider=agy state=fresh quotaSemantics=partial
+    window gemini_5h            kind=session  remaining=95 pace=behind reserve=5.0021
+    window gemini_weekly        kind=weekly   remaining=95 pace=behind reserve=9.2858
+    window gemini_argon_5h      kind=session  remaining=100 pace=behind reserve=10.0021
+    window gemini_argon_weekly  kind=weekly   remaining=5 pace=ahead reserve=-80.7142
+    scope  gemini               status=known remaining=95 boundedBy=['gemini_5h', 'gemini_weekly'] pace={'status': 'behind', 'worstReservePercentPoints': 5.0021, 'worstReserveWindowId': 'gemini_5h'}
+
+===== real quota-axi 0.1.69 --json reading disposable fixture fix/gemini-exhausted.json
+  provider=agy state=fresh quotaSemantics=known
+    window gemini_5h            kind=session  remaining=0 pace=on_pace reserve=-0.6638
+    window gemini_weekly        kind=weekly   remaining=100 pace=behind reserve=1.1906
+    window claude_gpt_5h        kind=session  remaining=100 pace=behind reserve=50.0029
+    window claude_gpt_weekly    kind=weekly   remaining=95 pace=behind reserve=9.2858
+    scope  gemini               status=known remaining=0 boundedBy=['gemini_5h', 'gemini_weekly'] pace={'status': 'behind', 'worstReservePercentPoints': -0.6638, 'worstReserveWindowId': 'gemini_5h'}
+    scope  claude_gpt           status=known remaining=95 boundedBy=['claude_gpt_5h', 'claude_gpt_weekly'] pace={'status': 'behind', 'worstReservePercentPoints': 9.2858, 'worstReserveWindowId': 'claude_gpt_weekly'}
+
+===== real quota-axi 0.1.69 --json reading disposable fixture fix/claude-pace.json
+  provider=claude state=fresh quotaSemantics=known
+    window five_hour            kind=session  remaining=70 pace=ahead reserve=-19.9963
+    window seven_day            kind=weekly   remaining=90 pace=behind reserve=4.2858
+    scope  all_models           status=known remaining=70 boundedBy=['five_hour', 'seven_day'] pace={'status': 'mixed', 'aheadWindowIds': ['five_hour'], 'worstReservePercentPoints': -19.9963, 'worstReserveWindowId': 'five_hour'}
+

@@ -1,0 +1,8 @@
+### Live fleet command against this machine's real agy quota read (stale right now),
+### disposable FM_HOME, no QUOTA_AXI_SNAPSHOT fixture:
+
+$ FM_ROOT_OVERRIDE=$H FM_HOME=$H bin/fm-queue-snapshot.sh
+dispatch_config: present
+hierarchy_lanes[2]{source,for,harness,model,effort,available,availability_reason}:
+  default,default (no rule matched),agy,gemini-4-neon-high,high,unknown,no model or account-wide quota evidence for agy
+  default,default (no rule matched),agy,claude-opus-5-5-medium,medium,unknown,no model or account-wide quota evidence for agy

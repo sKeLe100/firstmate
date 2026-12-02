@@ -1,0 +1,11 @@
+### The change's own targeted suites, driven at this head (31ff7d0).
+
+$ bash tests/fm-queue-snapshot.test.sh
+PASS fm-queue-snapshot.test.sh
+exit=0
+
+$ bash tests/fm-dispatch-resolve.test.sh
+ok - shared-quota keeps preferred_provider narrowing: the preferred family wins in declared order with no quota call
+ok - shared_quota false keeps the unchanged quota-ranked behavior
+# all fm-dispatch-resolve tests passed
+exit=0

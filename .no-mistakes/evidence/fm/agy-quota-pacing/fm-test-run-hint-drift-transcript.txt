@@ -1,0 +1,28 @@
+### portable-serial balance hints vs the CI job's own measured durations.
+### Inputs: PR 379 run 46803455794 timing-aggregate job 143210052671 measured
+### durations for the four reported scripts, plus a prior-drift history file,
+### which is what makes the check refuse on a repeat rather than warn.
+
+{"scripts":[
+ {"path":"tests/fm-kimi-trust-prompt-live-e2e.test.sh","duration_ms":771},
+ {"path":"tests/fm-sessionstart-nudge.test.sh","duration_ms":135484},
+ {"path":"tests/fm-backend-t3code-pr-tools-live-e2e.test.sh","duration_ms":775},
+ {"path":"tests/fm-project-origin.test.sh","duration_ms":919}
+]}
+
+--- BASE 95cc189 (previous hints) ---
+fm-test-run: hint drift: measured duration exceeded hint by more than 1.5x and by at least 250ms on two consecutive runs for 4 script(s):
+  tests/fm-backend-t3code-pr-tools-live-e2e.test.sh: hint=415ms measured=775ms ratio=1.87x
+  tests/fm-kimi-trust-prompt-live-e2e.test.sh: hint=339ms measured=771ms ratio=2.27x
+  tests/fm-project-origin.test.sh: hint=490ms measured=919ms ratio=1.88x
+  tests/fm-sessionstart-nudge.test.sh: hint=90178ms measured=135484ms ratio=1.50x
+fm-test-run: refresh the hints: docs/fm-test-portable-shards.md
+exit=1
+
+--- TARGET 31ff7d0 (refreshed hints) ---
+FM_TEST_HINT_DRIFT ok checked=4 confirmed=0 warned=0
+exit=0
+
+--- shard packing unchanged ---
+FM_TEST_COVERAGE ok total=432 parallel=26 parallel_max_ms=791206 parallel_imbalance_ms=26780 parallel_unhinted=0 serial=390 serial_shards=19 serial_unhinted=46 serial_max_ms=1196801 serial_budget_ms=1200000 herdr=16
+exit=0
