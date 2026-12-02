@@ -3,7 +3,10 @@
 # switch: a flag file in PC02's own WSL home directory that
 # bin/fm-pc02-test-offload.sh checks fresh on every run before ever
 # offloading a heavy test or lint run there. This switch is the only thing
-# that stops PC02 testing.
+# that stops PC02 testing. bin/fm-nm-host.sh also asks this script's `status`
+# before routing a no-mistakes validation run to that host, so the switch gates
+# validation there too; configuration.md's validation host routing section owns
+# that routing rule.
 #
 # An offload that is already running is stopped too: it watches the same flag
 # on PC02 while it waits for a slot and while its suite executes, then ends

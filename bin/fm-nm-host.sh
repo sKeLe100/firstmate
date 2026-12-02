@@ -24,7 +24,12 @@
 #   fm-nm-host.sh reset
 #
 # status   Prints one line per configured host:
-#            <name> health=<ok|down> active=<n> max=<n> free=<n>
+#            <name> health=<ok|down> active=<n|?> max=<n> free=<n|?>
+#            [unavailable=yes]
+#          `active` and `free` print `?` when that reading cannot be taken.
+#          `unavailable=yes` marks the overflow host while the captain's PC02
+#          personal-use switch is on or unreadable, which selection treats as
+#          full.
 #          Exit 0 when at least one host is healthy, 1 otherwise.
 # select   Prints the name of the first healthy host with a free slot, primary
 #          first. Exit 1 when no configured host has a free slot.
@@ -35,14 +40,17 @@
 #          while it continues work already on the recorded host: `axi retry` and
 #          the top-level `rerun` reissue the run whose state and preserved
 #          worktree are left there, and a repeated `axi run` reattaches while
-#          the branch has an active run there. Any other run selects a host
-#          again by current slot availability and records the new choice, so a
-#          finished run never pins later runs to a full host. A non-run exec
-#          records nothing: it follows the recorded host, or the local primary
-#          when there is none. --host forces a host for that invocation, and a
-#          forced run is recorded like a selected one, so later calls without
-#          --host reach it too. When no host has a free slot, a run is queued on
-#          the primary host (the daemon's own queue) instead of being refused.
+#          the branch has an active run there. Any other `axi run` selects a
+#          host again by current slot availability and records the new choice,
+#          so a finished run never pins later runs to a full host. A non-run
+#          exec records nothing: it follows the recorded host, or the local
+#          primary when there is none. --host forces a host for that invocation,
+#          and a forced run is recorded like a selected one, so later calls
+#          without --host reach it too. A forced host is used as given: it
+#          overrides the personal-use check below, so a forced run still starts
+#          on the overflow host while the switch is on. When no host has a free
+#          slot, a run is queued on the primary host (the daemon's own queue)
+#          instead of being refused.
 #          For a remote host, a new run (one with no active run for this project
 #          on the branch) pushes the current commit into that host's project
 #          mirror, refreshes the mirror from origin, and starts in a per-branch
@@ -50,12 +58,13 @@
 #          reattaches to the existing worktree untouched, and `axi retry` always
 #          reuses it; every non-run command reuses it too, so polling and
 #          answering never rebuild or reset the checkout a run was started from.
-#          A run-starting command never opens the overflow host for new work
-#          while the captain's PC02 personal-use switch is on: a fresh run
+#          A routed run-starting command never opens the overflow host for new
+#          work while the captain's PC02 personal-use switch is on: a fresh run
 #          selects another host, and a retry or rerun that needs that host's run
-#          state is refused with exit 3. A worktree-presence or run-state
-#          reading that cannot be taken also refuses with exit 3 instead of
-#          reading as an absent worktree.
+#          state is refused with exit 3 (a run forced with --host is manual
+#          placement and overrides that refusal). A worktree-presence or
+#          run-state reading that cannot be taken also refuses with exit 3
+#          instead of reading as an absent worktree.
 # sync     Fast-forwards the current branch from origin after a remote run
 #          pushed fixes (the pipeline push target), refusing a non-fast-forward.
 # reset    Clears the sticky host choice for this worktree.
@@ -76,9 +85,10 @@
 #
 # The captain's PC02 personal-use switch stops validation routing too, not only
 # test offload: bin/fm-pc02-personal-use.sh owns that switch, and its status for
-# the overflow host is asked fresh here, so the host counts as full while the
-# switch is on, and a run-starting command that can only continue on the
-# overflow host is refused instead of starting new work there.
+# the overflow host is asked fresh here, so selection treats the host as full
+# while the switch is on, and a routed run-starting command that can only
+# continue on the overflow host is refused instead of starting new work there
+# (a run forced with --host is manual placement and overrides that refusal).
 #
 # <phase>_max is the daemon's max_concurrent_runs for that host. A missing or
 # unreadable slot reading is treated as no free slot (fail closed) so a blip

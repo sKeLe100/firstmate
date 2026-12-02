@@ -1457,14 +1457,14 @@ overflow_mirror_root=/mnt/e/fm-validation/clones
 ```
 
 The primary is always this host; a non-empty `primary_ssh` is refused, and a remote host belongs in the overflow block.
-The captain's PC02 personal-use switch also stops validation routing, matching the test-offload policy: [`bin/fm-pc02-personal-use.sh`](../bin/fm-pc02-personal-use.sh) owns that switch, and routing asks it for the overflow host's status, passing `overflow_ssh` as `FM_PC02_OFFLOAD_HOST`, so the overflow host counts as full while the switch is on.
+The captain's PC02 personal-use switch also stops validation routing, matching the test-offload policy: [`bin/fm-pc02-personal-use.sh`](../bin/fm-pc02-personal-use.sh) owns that switch, and routing asks it for the overflow host's status, passing `overflow_ssh` as `FM_PC02_OFFLOAD_HOST`, so selection treats the overflow host as full while the switch is on.
 A switch read that fails, times out, or answers anything other than `off` also counts as full during selection, so a probe fault never opens the overflow host's slots.
-A run-starting command never opens the overflow host for new work while the switch is on: a fresh `axi run` selects another host (or queues on the primary), and an `axi retry` or `rerun` that can only continue on the recorded overflow host is refused with exit 3 instead of running there.
+A routed run-starting command never opens the overflow host for new work while the switch is on: a fresh `axi run` selects another host (or queues on the primary), and an `axi retry` or `rerun` that can only continue on the recorded overflow host is refused with exit 3 instead of running there. `--host` is manual placement and overrides that check, so a forced run still starts on the named host while the switch is on.
 
 `primary_max` and `overflow_max` are that host's no-mistakes `max_concurrent_runs`; run selection never reads it from the daemon, so a host whose configured count disagrees with its daemon can be overfilled.
 [`bin/fm-nm-host.sh`](../bin/fm-nm-host.sh) owns the routing:
-`status` prints `health`, active non-terminal runs, `max` and free slots per host;
-`select` prints the first healthy host with a free slot, primary first, and exits non-zero when every host is full;
+`status` prints `health`, active non-terminal runs, `max` and free slots per host, and marks the overflow host `unavailable=yes` while the PC02 switch is on or unreadable;
+`select` prints the first healthy host with a free slot, primary first, and exits 1 when no host has a free slot;
 `exec` runs a no-mistakes command on the chosen host; and
 `sync` fast-forwards the current branch from origin after a remote run pushed fixes.
 A run parked at an approval gate counts as active and keeps its slot, matching the daemon.
@@ -1474,7 +1474,7 @@ Selection reads slot counts but reserves nothing: two simultaneous first-time se
 
 A command that starts or continues a run (`axi run`, `axi retry`, or the top-level `rerun`) records its host in the task worktree's own git directory once it is ready to run, so later `status`, `respond`, `rerun` and `sync` calls keep talking to the same daemon even when slot counts change.
 A run-starting command keeps that record only while it continues work already on the recorded host: `axi retry` and `rerun` reissue the run whose state and preserved worktree were left there, and a repeated `axi run` reattaches while the branch still has an active run there.
-Any other run selects a host again by current slot availability and records the new choice, so a run that has finished never pins later runs to a full host: in the usual run, fail, fix, run loop the second run moves to whichever host has a free slot.
+Any other `axi run` selects a host again by current slot availability and records the new choice, so a run that has finished never pins later runs to a full host: in the usual run, fail, fix, run loop the second run moves to whichever host has a free slot.
 A non-run command with no recorded run goes to the local primary and records nothing, so it never inherits a host a status poll happened to pick.
 A local host whose repository identity or branch cannot be read keeps the recorded host, because the local daemon then decides between reattaching and a new run itself; an unreadable remote reading still refuses with exit 3.
 `--host` forces one host for that invocation; a forced run records its host the same way once it starts, so later calls without `--host` reach the same daemon. `reset` clears the record.
