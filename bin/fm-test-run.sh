@@ -1032,7 +1032,7 @@ tests/fm-claude-stop-autoarm.test.sh 81663
 tests/fm-claude-tool-exclude-live.test.sh 458
 tests/fm-claude-stop-autostow.test.sh 8987
 tests/fm-claude-trust.test.sh 15566
-tests/fm-cmux-claude-composer-live-e2e.test.sh 361
+tests/fm-cmux-claude-composer-live-e2e.test.sh 796
 tests/fm-codex-continuity-live-e2e.test.sh 320
 tests/fm-codex-hook-layer-live-e2e.test.sh 479
 tests/fm-codex-stop-park.test.sh 35000
@@ -1223,7 +1223,7 @@ tests/fm-send-inbox-doorbell-live-e2e.test.sh 422
 tests/fm-send-inbox.test.sh 50042
 tests/fm-send-remote-delivery.test.sh 36755
 tests/fm-send-resolve-key.test.sh 84222
-tests/fm-send-secondmate-marker-herdr-e2e.test.sh 444
+tests/fm-send-secondmate-marker-herdr-e2e.test.sh 803
 tests/fm-send-secondmate-marker.test.sh 10224
 tests/fm-session-lock-ancestry.test.sh 18918
 tests/fm-session-lock-ps-denied.test.sh 3026
@@ -1288,7 +1288,7 @@ tests/fm-timed-dispatch.test.sh 35556
 tests/fm-timeout-lib.test.sh 33616
 tests/fm-tmux-agent-liveness.test.sh 7225
 tests/fm-tool-update-check.test.sh 32850
-tests/fm-trace-context-lib.test.sh 692
+tests/fm-trace-context-lib.test.sh 1136
 tests/fm-trace-context-spawn.test.sh 78531
 tests/fm-turnend-foreign-owner-arm-fix.test.sh 7204
 tests/fm-turnend-guard.test.sh 104307
