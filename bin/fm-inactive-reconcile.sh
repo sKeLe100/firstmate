@@ -95,11 +95,15 @@
 # In a main home, a presentation-stage record is acknowledged by fm-wake-drain
 # only after its corresponding inactive-outcome wake is handled.
 # A receipt is intentionally independent of .hb-surfaced-* bookkeeping, but it
-# does consult the drain's own presentation record: when the drain's outcome
-# backstop recorded printing that exact terminal status line, or a signal wake
-# for that status file is still queued and will annotate the still-unprinted
-# line, the receipt is retired as presented without minting a second
-# inactive-outcome wake for the same outcome.
+# does consult the drain's own presentation record. When the task's last status
+# line is the outcome's own terminal line (or its configured paused verb) and
+# that exact line was printed - by the drain's outcome backstop, or by a direct
+# signal annotation the drain recorded in that same backstop receipt - the
+# receipt is retired as presented. A signal wake still queued for that status
+# file retires it too, because that annotation will print the still-unprinted
+# line. Either way no second inactive-outcome wake is minted for an outcome
+# already presented, while a routine line appended after the outcome proves
+# nothing about it.
 #
 # New fm-terminal-outcome.v1 receipts contain schema, fingerprint, task_id,
 # incarnation, state, outcome_key, origin, phase, pr, created_epoch, and
