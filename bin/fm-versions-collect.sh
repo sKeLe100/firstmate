@@ -31,10 +31,10 @@
 # bin/fm-check-register.sh, so the existing watcher dispatches it on its normal
 # FM_CHECK_INTERVAL cadence; no separate cron or Windows task is involved. The
 # shim asks `start`, which is silent and cheap until the snapshot is due once
-# every FM_VERSIONS_INTERVAL seconds (default 86400, 0 disables the gate). A
-# collection can outlive the watcher's short per-check bound, so `start`
-# detaches it with nohup in its own process group and the shim returns
-# immediately. A lock file makes concurrent starts single-flight.
+# every interval_seconds (or FM_VERSIONS_INTERVAL) seconds, default 86400, 0
+# disables the gate. A collection can outlive the watcher's short per-check
+# bound, so `start` detaches it with nohup in its own process group and the shim
+# returns immediately. A lock file makes concurrent starts single-flight.
 #
 # Sources, reused rather than reimplemented:
 #   tools      config/watched-tools.json (same schema as fm-tool-update-check;
@@ -42,14 +42,15 @@
 #              is the first real PATH copy's --version; latest comes from the
 #              entry's published/version_url source or its own announcement.
 #   runtimes   config/versions-snapshot.json "runtimes", plus built-in node, npm,
-#              python3, pip3, git, docker, wsl, and nvidia driver probes.
+#              python3, pip3, git, docker, wsl, ubuntu, windows, and nvidia
+#              driver probes.
 #   services   config/versions-snapshot.json "services", plus built-in tailscale,
 #              forgejo, and forgejo-runner probes.
 #   projects   data/projects.md, each clone's git tags and log, and gh's latest
 #              merged PR per GitHub project.
 #   deps       each project's native tooling: npm outdated/audit for Node,
-#              pip list --outdated / pip-audit for Python, gradle reported as
-#              unavailable because its outdated task needs a plugin.
+#              pip list --outdated / pip-audit for Python. A project with no
+#              Node or Python manifest gets no dependency row.
 #   PC02       one bounded ssh batch reading runtimes, services, project git
 #              facts, and project dependency audits. Host comes from config
 #              "pc02_host" or FM_VERSIONS_PC02_HOST; absent is reported as not
@@ -80,13 +81,13 @@
 #   FM_VERSIONS_PROJECTS_REG    projects.md override
 #   FM_VERSIONS_NOW             epoch seconds reported as now
 #   FM_VERSIONS_PC02_HOST       PC02 ssh alias override; empty string skips PC02
-#   FM_VERSIONS_PC02_PROJECTS_ROOT  PC02 project root override
+#   FM_VERSIONS_PC02_PROJECTS_ROOT  PC02 project root when config has none
 #   FM_VERSIONS_SKIP_REMOTE=1   skip PC02 collection
 #   FM_VERSIONS_PROBE_SECS      per probe bound (default 8)
 #   FM_VERSIONS_DEP_SECS        per dependency audit bound (default 25)
 #   FM_VERSIONS_BUDGET_SECS     whole sweep budget (default 900)
 #   FM_VERSIONS_INTERVAL        daily gate seconds override (default 86400)
-#   FM_VERSIONS_MAX_PROJECTS    dependency-audit project cap (default 25)
+#   FM_VERSIONS_MAX_PROJECTS    PC01 dependency-audit project cap (default 25)
 #   FM_VERSIONS_GH              gh executable override (empty disables PR reads)
 #   FM_VERSIONS_SSH             ssh executable override
 set -u

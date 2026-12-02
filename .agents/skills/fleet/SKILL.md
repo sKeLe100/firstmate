@@ -46,9 +46,9 @@ Read the columns as follows:
 - Every row carries its own `read_utc`; the report header states the snapshot time and whether it is fresh or stale against the daily interval.
 - `behind` is `current`, `patch`, `minor`, `major`, `ahead`, or `unknown`, measured from `installed` to `latest`.
   A non-empty `reason` (for example `no update source configured`, `not installed (not on PATH)`, or a failed lookup) means the version or comparison was not readable, not that it is current.
-- `security` is `yes`, `no`, or `unknown`; tools and services usually report `unknown`, while dependency findings carry a real `high`/`critical` severity.
+- `security` is `yes`, `no`, or `unknown`; tools and services usually report `unknown`, while dependency findings carry their audit severity, such as `high`, `critical`, or `vulnerable`.
 - Projects show the current release/tag, merged-but-unreleased commit count, last change date and author, and the last merged PR URL.
   An empty release with reason `no release tag` is a project that does not tag releases, not a failed read.
-- Dependencies give a per-project outdated/total count plus named rows only for security issues and major-version gaps; other ecosystems name their own unreadable reason.
+- Dependencies give a per-project outdated/total count plus named rows only for security issues and major-version gaps; only Node and Python projects are audited, and a project without one of those manifests has no dependency row.
 - PC02 rows arrive from the same collector's remote read; a `PC02` entry in `unavailable` names why, and its absence is never a zero.
 - Convert read times to US Eastern when speaking to the captain, and never present a stale table as current.

@@ -3168,15 +3168,15 @@ It reports only: it never installs, updates, restarts, or edits anything.
 **What is collected, and from which native tool**
 
 - Tools and CLIs: the existing [`config/watched-tools.json`](#watched-tool-updates-configwatched-toolsjson) entry list, plus a small built-in public release source for the fleet's own tooling whose installed CLI identity was verified.
-- Runtimes and system: built-in probes for node, npm, python3, pip3, git, docker, wsl, ubuntu, the Windows build, and the NVIDIA driver on both PC01 and PC02, plus any configured entries.
+- Runtimes and system: built-in probes for node, npm, python3, pip3, git, docker, wsl, ubuntu, the Windows build, and the NVIDIA driver on both PC01 and PC02, plus any configured entries on PC01.
   A runtime resolves its latest version from the same verified public source on both machines: nodejs.org for Node, the npm registry for npm, and the GitHub release feed for Moby Docker and WSL.
   A runtime without a source whose ordering is verified (python3, pip3, git, Ubuntu, the Windows build, the NVIDIA driver) is reported with `no update source configured` rather than compared against a guessed tag.
-- Hosted services: built-in probes for Tailscale, Forgejo (its own `/api/v1/version` when the binary is absent), and the Forgejo runner, plus any configured entries.
+- Hosted services: built-in probes for Tailscale, Forgejo (its own `/api/v1/version` when the service URL is reachable), and the Forgejo runner, plus any configured entries on PC01.
   Their latest versions come from the GitHub or Codeberg release feed, and their running state from `tailscale status --json` or `systemctl`.
   Running Docker containers are separate `docker:<container>` service rows with the image tag as `installed`, so a container never replaces the same-named service probe.
 - Projects: each `data/projects.md` clone's `git describe` tag, commits since that tag, last change and author, and `gh`'s latest merged PR.
 - Dependencies: each project's own tooling; `npm outdated`/`npm audit` for Node and `pip list --outdated`/`pip-audit` for a Python virtualenv, with `pip-audit` pointed at that virtualenv's interpreter (`PIPAPI_PYTHON_LOCATION`) rather than the environment pip-audit was installed into.
-  Gradle and other ecosystems are reported with a reason rather than probed by an invented method.
+  Gradle and other ecosystems are not probed, so a project with no Node or Python manifest has no dependency row rather than an invented audit.
 - PC02: one bounded ssh batch reading its runtimes, services, project git facts, and per-project Node and Python dependency audits (outdated counts, major gaps, and security findings) when a host is configured.
   Its dependency audits stop at a project cap or the batch's own time bound and name that in `unavailable[]`.
 
@@ -3220,7 +3220,7 @@ It reports only: it never installs, updates, restarts, or edits anything.
 
 - `published` is `{"source":"npm","package":"<name>"}`, `{"source":"github","repo":"<owner/repo>"}`, or `{"source":"codeberg","repo":"<owner/repo>"}`, and may also carry `announce_pattern`/`announce_args` like a watched tool.
 - `projects_dir` names the project clone root (default `<home>/projects`) and `interval_seconds` is the daily gate; both fall back to the built-in defaults.
-- `pc02_host` is an ssh alias already in `~/.ssh/config`; when it and `pc02_projects_root` are absent, PC02 is reported as not configured, never guessed from the secondmate records.
+- `pc02_host` is an ssh alias already in `~/.ssh/config`; when it is absent, PC02 is reported as not configured, never guessed from the secondmate records. `pc02_projects_root` defaults to `/mnt/e/Projects`.
 - A malformed config never stops the sweep: the collector records the reason in `unavailable[]` and falls back to the built-in probes.
 - `FM_VERSIONS_PC02_HOST` (an explicitly empty value skips PC02), `FM_VERSIONS_PROJECTS_DIR`, `FM_VERSIONS_INTERVAL`, `FM_VERSIONS_STATE_DIR`, `FM_VERSIONS_NOW`, and the probe/budget bounds override their config or defaults for a run; the collector header owns the full list.
 
