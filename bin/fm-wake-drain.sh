@@ -885,7 +885,7 @@ record_open_decisions_presented() {  # <rows>
 }
 
 print_status_sections() {
-  local snapshot=${1:-} fully_presented=${2:-} acknowledged prepared backstop_acks='' task endpoint offset receipt _ident
+  local snapshot=${1:-} fully_presented=${2:-} acknowledged prepared backstop_acks='' task endpoint offset receipt ident
   if [ -z "$snapshot" ]; then snapshot=$(status_presentation_snapshot "$STATE") || return 1; fi
   if [ -z "$snapshot" ]; then
     record_open_decisions_presented ''
@@ -893,15 +893,17 @@ print_status_sections() {
   fi
   acknowledged=$(status_acknowledge_presented_snapshot "$STATE" "$snapshot" "$fully_presented") || return 1
   if [ "$ACTOR" = main ] && [ -n "$fully_presented" ]; then
-    while IFS=$(printf '\t') read -r task endpoint _ident; do
+    while IFS=$(printf '\t') read -r task endpoint ident; do
       [ -n "$task" ] || continue
       case "
 $fully_presented
 " in *$'\n'"$task"$'\n'*) ;; *) continue ;; esac
       offset=$(status_presentation_cursor_offset "$STATE/$task.status") || continue
       receipt=$(status_outcome_backstop_cursor_offset "$STATE/$task.status") || continue
-      [ "$endpoint" -gt "$receipt" ] && [ "$offset" -le "$receipt" ] || continue
-      backstop_acks="$backstop_acks$task"$'\t'"$endpoint"$'\n'
+      status_snapshot_latest_event "$STATE/$task.status" "$endpoint" "$ident" || continue
+      [ "$FM_STATUS_SNAPSHOT_EVENT_START" -ge "$offset" ] || continue
+      [ "$FM_STATUS_SNAPSHOT_EVENT_ENDPOINT" -gt "$receipt" ] || continue
+      backstop_acks="$backstop_acks$task"$'\t'"$FM_STATUS_SNAPSHOT_EVENT_ENDPOINT"$'\n'
     done <<EOF
 $snapshot
 EOF

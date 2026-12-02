@@ -1573,6 +1573,48 @@ test_saturated_backstop_presented_signal_line_suppresses_inactive_outcome_wake()
   pass "a terminal line printed only by the annotation still suppresses the duplicate inactive-outcome wake"
 }
 
+# The contiguous cursor commonly runs ahead of the backstop receipt: presenting
+# an informational note through UNREAD STATUS moves it, and a note never goes
+# through the backstop. A later direct annotation still prints the terminal line
+# that follows that cursor, and that print is the presentation of the outcome.
+test_note_presented_then_annotated_outcome_suppresses_inactive_outcome_wake() {
+  local err seq generation
+  make_world note-then-annotated-outcome
+  write_child "$MAIN" child 'note: summary of work'
+  saturate_outcome_backstop "$MAIN"
+  printf '%s\t1\tcheck\tother\tcheck: unrelated\n' "$(date +%s)" >> "$MAIN/state/.wake-queue"
+  printf '1\n' > "$MAIN/state/.wake-queue.seq"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain.out" 2> "$WORLD/drain.err"
+  grep -F 'child note: summary of work' "$WORLD/drain.out" >/dev/null \
+    || { cat "$WORLD/drain.out"; fail "fixture: the drain did not present the child's informational line"; }
+  printf 'done: PR https://example.test/owner/repo/pull/1 checks green\n' >> "$MAIN/state/child.status"
+  age "$MAIN/state/child.status"
+  saturate_outcome_backstop "$MAIN" again
+  printf '%s\t2\tsignal\tchild.status\tsignal:%s/state/child.status\n' \
+    "$(date +%s)" "$MAIN" >> "$MAIN/state/.wake-queue"
+  printf '2\n' > "$MAIN/state/.wake-queue.seq"
+  err="$WORLD/drain2.err"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" > "$WORLD/drain2.out" 2> "$err"
+  grep -F 'wake annotation:' "$WORLD/drain2.out" | grep -F 'child.status: done: PR' >/dev/null \
+    || { cat "$WORLD/drain2.out"; fail "fixture: the signal annotation did not print the terminal line"; }
+  ! grep -F 'child done: PR' "$WORLD/drain2.out" >/dev/null \
+    || fail "fixture: the outcome backstop printed the child's terminal line: $(cat "$WORLD/drain2.out")"
+  seq=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through \([0-9][0-9]*\) --recovery-generation .*/\1/p' "$err")
+  generation=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--recovery-generation \([A-Za-z0-9._-][A-Za-z0-9._-]*\)$/\1/p' "$err")
+  [ -n "$seq" ] && [ -n "$generation" ] \
+    || { cat "$err"; fail "signal presentation did not require durable acknowledgement"; }
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    --ack-through "$seq" --recovery-generation "$generation" \
+    || fail "signal acknowledgement failed"
+  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 0 ] \
+    || fail "an outcome the annotation printed after an already-presented note was queued again as an inactive outcome"
+  [ "$(outcome_count "$MAIN" presented)" = 1 ] \
+    || fail "an annotation-printed outcome after a presented note did not retire its receipt"
+  pass "an outcome printed after an already-presented informational line still suppresses the duplicate wake"
+}
+
 # A signal row drained after the contiguous presentation cursor already passed
 # the terminal line prints nothing: the annotation carries only lines past the
 # cursor. Such a drain has presented nothing and must not be recorded as having
@@ -1717,6 +1759,7 @@ test_queued_signal_presentation_suppresses_inactive_outcome_wake
 test_rewritten_status_file_resets_presented_line
 test_presented_signal_line_suppresses_inactive_outcome_wake
 test_saturated_backstop_presented_signal_line_suppresses_inactive_outcome_wake
+test_note_presented_then_annotated_outcome_suppresses_inactive_outcome_wake
 test_drained_signal_behind_cursor_does_not_suppress_inactive_outcome
 test_cursor_advance_alone_does_not_suppress_inactive_outcome
 test_cursor_passed_queued_signal_does_not_suppress_inactive_outcome

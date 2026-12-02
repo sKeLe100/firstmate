@@ -1705,13 +1705,15 @@ status_presentation_snapshot() {  # <state>
 FM_STATUS_SNAPSHOT_EVENT_LINE=
 FM_STATUS_SNAPSHOT_EVENT_MTIME=
 FM_STATUS_SNAPSHOT_EVENT_ENDPOINT=
+FM_STATUS_SNAPSHOT_EVENT_START=
 # shellcheck disable=SC2034 # Output globals are consumed by sourcing drain scripts.
 status_snapshot_latest_event() {  # <status-file> <captured-endpoint> <captured-identity>
-  local f=$1 endpoint=$2 expected_ident=$3 limit=65536 start length scratch record line event_endpoint
+  local f=$1 endpoint=$2 expected_ident=$3 limit=65536 start length scratch record line event_endpoint event_start
   local before_mtime after_mtime before_size after_size before_ident after_ident skip_first=0
   FM_STATUS_SNAPSHOT_EVENT_LINE=
   FM_STATUS_SNAPSHOT_EVENT_MTIME=
   FM_STATUS_SNAPSHOT_EVENT_ENDPOINT=
+  FM_STATUS_SNAPSHOT_EVENT_START=
   case "$endpoint" in ''|*[!0-9]*|0) return 1 ;; esac
   [ -n "$expected_ident" ] || return 1
 
@@ -1737,19 +1739,23 @@ status_snapshot_latest_event() {  # <status-file> <captured-endpoint> <captured-
     open my $file, "<", $path or exit 1;
     binmode $file;
     scalar(<$file>) if $skip_first;
-    my ($latest, $end);
+    my ($latest, $end, $beg);
     while (defined(my $line = <$file>)) {
       next unless $line =~ /[^\s]/;
-      $line =~ s/[\r\n]+\z//;
-      ($latest, $end) = ($line, $start + tell($file));
+      $latest = $line;
+      $latest =~ s/[\r\n]+\z//;
+      $end = $start + tell($file);
+      $beg = $end - length($line);
     }
     exit 1 unless defined $end;
-    print "$end\t$latest";
+    print "$end\t$beg\t$latest";
   ' "$scratch" "$start" "$skip_first"); then :; else rm -f "$scratch"; return 1; fi
   rm -f "$scratch"
   event_endpoint=${record%%$'\t'*}
+  record=${record#*$'\t'}
+  event_start=${record%%$'\t'*}
   line=${record#*$'\t'}
-  case "$event_endpoint" in ''|*[!0-9]*) return 1 ;; esac
+  case "$event_endpoint$event_start" in ''|*[!0-9]*) return 1 ;; esac
   [ -n "$line" ] || return 1
 
   after_mtime=$(_fm_status_file_mtime "$f") || return 1
@@ -1765,6 +1771,7 @@ status_snapshot_latest_event() {  # <status-file> <captured-endpoint> <captured-
   FM_STATUS_SNAPSHOT_EVENT_LINE=$line
   FM_STATUS_SNAPSHOT_EVENT_MTIME=$before_mtime
   FM_STATUS_SNAPSHOT_EVENT_ENDPOINT=$event_endpoint
+  FM_STATUS_SNAPSHOT_EVENT_START=$event_start
 }
 
 status_presentation_cursor_offset() {  # <status-file>
