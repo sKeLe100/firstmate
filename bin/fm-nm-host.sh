@@ -38,11 +38,11 @@
 #          the branch has an active run there. Any other run selects a host
 #          again by current slot availability and records the new choice, so a
 #          finished run never pins later runs to a full host. A non-run exec
-#          with no recorded host goes to the local primary and records nothing.
-#          --host forces a host for that invocation, and a forced run is
-#          recorded like a selected one, so later calls without --host reach it
-#          too. When no host has a free slot, a run is queued on the primary
-#          host (the daemon's own queue) instead of being refused.
+#          records nothing: it follows the recorded host, or the local primary
+#          when there is none. --host forces a host for that invocation, and a
+#          forced run is recorded like a selected one, so later calls without
+#          --host reach it too. When no host has a free slot, a run is queued on
+#          the primary host (the daemon's own queue) instead of being refused.
 #          For a remote host, a new run (one with no active run for this project
 #          on the branch) pushes the current commit into that host's project
 #          mirror, refreshes the mirror from origin, and starts in a per-branch
@@ -680,7 +680,7 @@ cmd_exec() {
     set_remote_paths "$i" "$wt" || return 3
     require_remote_worktree "start a run with exec first (or reset to re-select a host)" || return 3
   fi
-  write_sticky "$wt" "$host" || true
+  if [ "$run" = 1 ]; then write_sticky "$wt" "$host" || true; fi
   run_remote "$@"
 }
 

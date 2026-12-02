@@ -214,68 +214,114 @@ exec_returns_forwarded_status() {
   pass "exec returns the forwarded no-mistakes status unchanged"
 }
 
+# make_scoped_host <home> <project-root>: a host database whose runs are scoped
+# to the project registered at the given working path, as the daemon records
+# them. It holds no runs.
+make_scoped_host() {
+  local home=$1 root=$2
+  mkdir -p "$home"
+  python3 - "$home/state.sqlite" "$root" <<'PY'
+import sqlite3, sys
+c = sqlite3.connect(sys.argv[1])
+c.execute('create table repos (id text primary key, working_path text unique, upstream_url text)')
+c.execute('create table runs (id text, repo_id text, branch text, status text)')
+c.execute('insert into repos values (?, ?, ?)', ('repo', sys.argv[2], 'origin'))
+c.commit()
+PY
+}
+
+# add_scoped_run <home> <branch> <status>: record one run of the project on the
+# branch in that host's database.
+add_scoped_run() {
+  python3 - "$1/state.sqlite" "$2" "$3" <<'PY'
+import sqlite3, sys
+c = sqlite3.connect(sys.argv[1])
+c.execute('insert into runs values (?, ?, ?, ?)', ('r', 'repo', sys.argv[2], sys.argv[3]))
+c.commit()
+PY
+}
+
+# write_scoped_config <cfg> <primary-home> <overflow-home>: primary and a local
+# overflow host, one slot each.
+write_scoped_config() {
+  cat > "$1/validation-hosts" <<CFG
+primary_name=pc01
+primary_nm_home=$2
+primary_max=1
+overflow_name=pc02
+overflow_ssh=
+overflow_nm_home=$3
+overflow_max=1
+CFG
+}
+
+# scoped_world <cfg>: a project checkout on a branch, a primary host with this
+# project's earlier run already finished, and an empty overflow host. Sets
+# scoped_repo, scoped_root, scoped_branch, scoped_primary, scoped_overflow.
+scoped_world() {
+  local cfg=$1
+  scoped_repo="$cfg/repo"
+  mkdir -p "$scoped_repo"
+  git -C "$scoped_repo" init -q
+  printf 'base\n' > "$scoped_repo/file.txt"
+  git -C "$scoped_repo" add file.txt
+  git -C "$scoped_repo" -c user.email=t@t -c user.name=t commit -qm base
+  scoped_root=$(dirname "$(git -C "$scoped_repo" rev-parse --path-format=absolute --git-common-dir)")
+  scoped_branch=$(git -C "$scoped_repo" rev-parse --abbrev-ref HEAD)
+  scoped_primary="$cfg/primary-home"
+  scoped_overflow="$cfg/overflow-home"
+  make_scoped_host "$scoped_primary" "$scoped_root"
+  make_scoped_host "$scoped_overflow" "$scoped_root"
+  write_scoped_config "$cfg" "$scoped_primary" "$scoped_overflow"
+}
+
 # The usual worker loop runs, fails, fixes, and runs again. Once the earlier run
 # on the primary is finished, a fresh run must follow the current slot counts
 # again instead of inheriting the recorded host, or it queues for hours behind
 # a full primary while the overflow host sits idle.
 finished_primary_run_reselects_overflow() {
-  local cfg="$TMP_ROOT/c20" fakebin repo primary_home overflow_home root branch
-  repo="$cfg/repo"
-  mkdir -p "$repo"
-  git -C "$repo" init -q
-  printf 'base\n' > "$repo/file.txt"
-  git -C "$repo" add file.txt
-  git -C "$repo" -c user.email=t@t -c user.name=t commit -qm base
-  mkdir -p "$cfg/primary-home" "$cfg/overflow-home"
-  python3 - "$cfg/primary-home/state.sqlite" "$cfg/overflow-home/state.sqlite" <<'PY'
-import sqlite3, sys
-for path in sys.argv[1:]:
-    c = sqlite3.connect(path)
-    c.execute('create table repos (id text primary key, working_path text unique, upstream_url text)')
-    c.execute('create table runs (id text, repo_id text, branch text, status text)')
-    c.commit()
-PY
-  primary_home="$cfg/primary-home"
-  overflow_home="$cfg/overflow-home"
-  root=$(dirname "$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir)")
-  branch=$(git -C "$repo" rev-parse --abbrev-ref HEAD)
+  local cfg="$TMP_ROOT/c20" fakebin
+  scoped_world "$cfg"
   # The branch's earlier run on the primary is terminal, so it holds no slot.
-  python3 - "$primary_home/state.sqlite" "$root" "$branch" <<'PY'
-import sqlite3, sys
-c = sqlite3.connect(sys.argv[1])
-c.execute('insert into repos values (?, ?, ?)', ('repo', sys.argv[2], 'origin'))
-c.execute('insert into runs values (?, ?, ?, ?)', ('r1', 'repo', sys.argv[3], 'failed'))
-c.commit()
-PY
-  cat > "$cfg/validation-hosts" <<CFG
-primary_name=pc01
-primary_nm_home=$primary_home
-primary_max=1
-overflow_name=pc02
-overflow_ssh=
-overflow_nm_home=$overflow_home
-overflow_max=1
-CFG
+  add_scoped_run "$scoped_primary" "$scoped_branch" failed
   fakebin=$(install_fake_nm "$cfg")
-  ( cd "$repo" && PATH="$fakebin:$PATH" FM_CONFIG_OVERRIDE="$cfg" "$HOST" exec -- axi run ) \
+  ( cd "$scoped_repo" && PATH="$fakebin:$PATH" FM_CONFIG_OVERRIDE="$cfg" "$HOST" exec -- axi run ) \
     || fail "the first run failed"
-  grep -q "NM_HOME=$primary_home ARGS=axi run" "$cfg/nm.log" || fail "the first run did not take the free primary"
+  grep -q "NM_HOME=$scoped_primary ARGS=axi run" "$cfg/nm.log" \
+    || fail "the first run did not take the free primary"
   # Another branch's run now fills the primary's only slot.
-  python3 - "$primary_home/state.sqlite" "$root" <<'PY'
-import sqlite3, sys
-c = sqlite3.connect(sys.argv[1])
-c.execute('insert into runs values (?, ?, ?, ?)', ('r2', 'repo', 'other-branch', 'running'))
-c.commit()
-PY
-  ( cd "$repo" && PATH="$fakebin:$PATH" FM_CONFIG_OVERRIDE="$cfg" "$HOST" exec -- axi run ) \
+  add_scoped_run "$scoped_primary" other-branch running
+  ( cd "$scoped_repo" && PATH="$fakebin:$PATH" FM_CONFIG_OVERRIDE="$cfg" "$HOST" exec -- axi run ) \
     || fail "the second run failed"
-  grep -q "NM_HOME=$overflow_home ARGS=axi run" "$cfg/nm.log" \
+  grep -q "NM_HOME=$scoped_overflow ARGS=axi run" "$cfg/nm.log" \
     || fail "a finished primary run kept a fresh run queueing on the full primary: $(cat "$cfg/nm.log")"
-  ( cd "$repo" && PATH="$fakebin:$PATH" FM_CONFIG_OVERRIDE="$cfg" "$HOST" exec -- axi status ) \
+  ( cd "$scoped_repo" && PATH="$fakebin:$PATH" FM_CONFIG_OVERRIDE="$cfg" "$HOST" exec -- axi status ) \
     || fail "status after the re-selected run failed"
-  grep -q "NM_HOME=$overflow_home ARGS=axi status" "$cfg/nm.log" \
+  grep -q "NM_HOME=$scoped_overflow ARGS=axi status" "$cfg/nm.log" \
     || fail "the re-selected host was not recorded for later commands"
   pass "a fresh run re-selects the overflow host once the recorded run has finished"
+}
+
+# A repeated `axi run` while the branch has an active run on the recorded
+# primary must reattach there. The primary is full because of that very run, so
+# a reading that missed it would start a second, duplicate validation on the
+# free overflow host.
+local_reattach_keeps_recorded_primary() {
+  local cfg="$TMP_ROOT/c21" fakebin runs
+  scoped_world "$cfg"
+  fakebin=$(install_fake_nm "$cfg")
+  ( cd "$scoped_repo" && PATH="$fakebin:$PATH" FM_CONFIG_OVERRIDE="$cfg" "$HOST" exec -- axi run ) \
+    || fail "the first run failed"
+  add_scoped_run "$scoped_primary" "$scoped_branch" running
+  ( cd "$scoped_repo" && PATH="$fakebin:$PATH" FM_CONFIG_OVERRIDE="$cfg" "$HOST" exec -- axi run ) \
+    || fail "the repeated run failed"
+  runs=$(grep -c "NM_HOME=$scoped_primary ARGS=axi run" "$cfg/nm.log")
+  [ "$runs" = 2 ] \
+    || fail "a repeated run did not reattach on the recorded primary: $(cat "$cfg/nm.log")"
+  if grep -q "NM_HOME=$scoped_overflow ARGS=axi run" "$cfg/nm.log"; then
+    fail "a repeated run on an active branch also started on the overflow host: $(cat "$cfg/nm.log")"
+  fi
+  pass "a repeated axi run reattaches on the recorded primary instead of overflowing"
 }
 
 sticky_survives_slot_change_until_reset() {
@@ -778,9 +824,10 @@ sync_refusals() {
 # the active run instead of rebuilding and resetting the daemon's registered
 # worktree. This reproduces the pre-merge F1 defect.
 remote_reattach_preserves_active_worktree() {
-  local cfg="$TMP_ROOT/r10" fakebin sshbin repo wt before after
+  local cfg="$TMP_ROOT/r10" fakebin sshbin repo wt before after primary_home
   setup_remote_world "$cfg"
   write_remote_config "$cfg"
+  primary_home=$(sed -n 's/^primary_nm_home=//p' "$cfg/validation-hosts")
   fakebin=$(install_fake_nm "$cfg")
   sshbin=$(install_fake_ssh "$cfg/ssh")
   repo="$cfg/repo"
@@ -800,7 +847,39 @@ remote_reattach_preserves_active_worktree() {
   after=$(git -C "$wt" rev-parse HEAD)
   [ "$before" = "$after" ] \
     || fail "a reattach reset the active worktree HEAD ($before -> $after)"
+  grep -q "NM_HOME=$cfg/nm-home ARGS=axi run --wait 9m" "$cfg/nm.log" \
+    || fail "the repeated run did not reach the recorded overflow host: $(cat "$cfg/nm.log")"
+  if grep -q "NM_HOME=$primary_home ARGS=axi run --wait 9m" "$cfg/nm.log"; then
+    fail "the repeated run on an active branch also started on the free primary"
+  fi
   pass "a repeated axi run reattaches to the active worktree without rebuilding it"
+}
+
+# Only a run records its host. A forced non-run command inspects another host's
+# daemon without moving the worktree's record, so a run waiting on the recorded
+# host still receives the next respond, status or logs.
+forced_nonrun_keeps_record() {
+  local cfg="$TMP_ROOT/r21" fakebin sshbin repo primary_home remote_status
+  setup_remote_world "$cfg"
+  write_remote_config "$cfg"
+  fakebin=$(install_fake_nm "$cfg")
+  sshbin=$(install_fake_ssh "$cfg/ssh")
+  repo="$cfg/repo"
+  primary_home=$(sed -n 's/^primary_nm_home=//p' "$cfg/validation-hosts")
+  ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec --host pc02 -- axi run ) >/dev/null 2>&1 || fail "forced remote run failed"
+  ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec --host pc01 -- axi run ) >/dev/null 2>&1 || fail "forced local run failed"
+  ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec --host pc02 -- axi status ) >/dev/null 2>&1 || fail "forced remote status failed"
+  ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec -- axi status ) >/dev/null 2>&1 || fail "status on the recorded host failed"
+  remote_status=$(grep -c "NM_HOME=$cfg/nm-home ARGS=axi status" "$cfg/nm.log")
+  [ "$remote_status" = 1 ] \
+    || fail "a forced non-run command moved the record to the overflow host: $(cat "$cfg/nm.log")"
+  grep -q "NM_HOME=$primary_home ARGS=axi status" "$cfg/nm.log" \
+    || fail "the command after a forced non-run did not reach the recorded primary: $(cat "$cfg/nm.log")"
+  pass "a forced non-run command leaves the recorded host unchanged"
 }
 
 # axi retry validates the failed run's preserved head, so it must reuse the
@@ -1022,6 +1101,7 @@ fm_test_run \
   exec_returns_forwarded_status \
   sticky_survives_slot_change_until_reset \
   finished_primary_run_reselects_overflow \
+  local_reattach_keeps_recorded_primary \
   config_refusals \
   unknown_host_is_usage_error \
   forced_run_records_host \
@@ -1035,6 +1115,7 @@ fm_test_run \
   remote_nonrun_without_worktree_is_refused \
   remote_preparation_recovers_after_mirror_reclone \
   remote_reattach_preserves_active_worktree \
+  forced_nonrun_keeps_record \
   remote_reattach_is_scoped_to_this_project \
   remote_worktree_probe_failure_is_refused \
   remote_identity_mismatch_is_refused \
