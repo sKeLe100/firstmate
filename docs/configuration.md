@@ -1476,7 +1476,9 @@ A non-run command with no recorded run goes to the local primary and records not
 For the overflow host, a command that starts or continues a run mirrors the project from its `origin` into `overflow_mirror_root/<project>` on first use, initializes its no-mistakes gate there (repairing a mirror whose gate is missing), refreshes the mirror from origin, pushes the current commit, and runs the command in a per-branch worktree beside the mirror root.
 Every other command (`status`, `respond`, `logs`, `abort`) reuses that worktree untouched, so polling and answering never rebuild or reset the checkout a run was started from.
 The no-mistakes CLI, daemon socket, gate and run worktrees therefore all stay on the host that runs the validation; the two machines never share a filesystem.
-The mirrored clone, run worktrees and test evidence should live on that host's largest external drive that already holds project files, while the daemon root, its unix socket and its state database stay on a POSIX filesystem because WSL drvfs does not support `AF_UNIX` sockets.
+The mirrored project clone and test evidence live on that host's largest external drive that already holds project files.
+The daemon root, its unix socket, its state database, its gate repositories and its run worktrees stay on a POSIX filesystem: WSL drvfs does not support `AF_UNIX` sockets, and git on drvfs reports every tracked file as mode-changed, which makes a run worktree dirty and breaks `--changed` test selection.
+A gate repository cannot move off the daemon root either, because the daemon derives that root from the gate path.
 Workers route a validation by invoking `bin/fm-nm-host.sh exec -- <no-mistakes args>` in place of `no-mistakes`; `config/brief-include.md` can carry that standing instruction for a home.
 
 ## Captain Preferences (data/captain.md / data/captain-shared.md)
