@@ -210,11 +210,12 @@ Standing up a Forgejo Actions runner was out of scope for this pass; the merge g
 ## Changed-file pages for the gitignored-path guard
 
 `bin/fm-pr-merge.sh` reads the pull request's changed files from `tea api ... /repos/{owner}/{repo}/pulls/{n}/files?limit=50&page={p}` before it applies the head's `.gitignore` rules.
-Each page is an array of `ChangedFile` records carrying a `filename` and a git-diff `status`: a deletion is `removed`, not `deleted`, the same spelling GitHub's changed-file records use.
-The reader skips deletions and pages until a page is empty; a page past the end may be a literal `null` or an empty array, while any other non-array body refuses the merge. It accepts both `removed` and `deleted` as a deletion so an instance that spells it either way cannot refuse a deletion the local landing path allows.
+Each page is an array of `ChangedFile` records carrying a `filename` and a `status`.
+Read live against a disposable Forgejo 17.0.2 instance, a pull request that only deleted a tracked file reported its files page as `[{"filename":"data/old.md","status":"deleted"}]`, and a page past the end came back as a literal `null`.
+The reader therefore skips deletions spelled `deleted` or `removed`, so an instance that spells it either way cannot refuse a deletion the local landing path allows, and it pages until a page past the end is `null` or an empty array, while any other non-array body refuses the merge.
 
-**Not verified here:** the changed-file endpoint was not read against the evidence instance.
-Its `status` values are the git-diff vocabulary documented by the Gitea API's `ChangedFile` record, and neither that spelling nor the page terminator was read live for this record; the reader accepts a literal `null` as well as an empty array so either terminator is handled.
+**Not verified here:** the `removed` spelling (the git-diff vocabulary documented by the Gitea API's `ChangedFile` record and used by GitHub) was not observed on the 17.0.2 instance; only `deleted` was.
+This section's shapes were read on that disposable lab, not on the Forgejo 7 evidence instance described above, so treat `removed` and any other `status` value as accepted but unobserved.
 
 ## Registered `tea login`s used
 
