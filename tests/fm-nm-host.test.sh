@@ -3,10 +3,13 @@
 # no-mistakes state database (including terminal statuses that must not hold a
 # slot), primary-then-overflow selection, the all-full and unhealthy refusals,
 # the all-full queue fallback, malformed-config refusal, unreadable-database
-# fail-closed behavior, local exec forwarding, the per-worktree sticky host
-# record surviving a slot change until reset (including a host forced with
-# --host), the documented failure exits, and the PC02 personal-use switch
-# stopping overflow routing through bin/fm-pc02-personal-use.sh.
+# fail-closed behavior, local exec forwarding, the recorded host following
+# non-run commands until reset (including a host forced with --host), a fresh
+# run re-selecting by current slot availability once its earlier run finished,
+# the documented failure exits (a forwarded no-mistakes status and a status with
+# no healthy host), and the PC02 personal-use switch stopping overflow routing
+# through bin/fm-pc02-personal-use.sh, both for selection and for a recorded
+# overflow host.
 set -u
 
 # shellcheck source=tests/lib.sh
@@ -70,10 +73,11 @@ overflow_max=1
 CFG
 }
 
-# install_fake_nm <dir> [down]: a no-mistakes that reports a daemon (healthy, or
-# down when "down") and logs every other invocation with the NM_HOME it saw.
+# install_fake_nm <dir> [down] [exit-code]: a no-mistakes that reports a daemon
+# (healthy, or down when "down") and logs every other invocation with the
+# NM_HOME it saw, then exits exit-code.
 install_fake_nm() {
-  local dir=$1 down=${2:-} fakebin log
+  local dir=$1 down=${2:-} rc=${3:-0} fakebin log
   fakebin=$(fm_fakebin "$dir")
   log="$dir/nm.log"
   cat > "$fakebin/no-mistakes" <<SH
@@ -83,6 +87,7 @@ if [ "\${1:-}" = daemon ]; then
   exit 0
 fi
 printf 'NM_HOME=%s ARGS=%s\n' "\${NM_HOME:-}" "\$*" >> "$log"
+exit $rc
 SH
   chmod +x "$fakebin/no-mistakes"
   printf '%s\n' "$fakebin"
@@ -159,6 +164,15 @@ CFG
   pass "an unreadable slot reading counts as full"
 }
 
+status_fails_when_no_host_healthy() {
+  make_config "$TMP_ROOT/c18/validation-hosts" 1 -- --
+  local fakebin rc=0
+  fakebin=$(install_fake_nm "$TMP_ROOT/c18" down)
+  run_status "$TMP_ROOT/c18" "$fakebin" >/dev/null 2>&1 || rc=$?
+  [ "$rc" = 1 ] || fail "status exited $rc instead of 1 with every daemon down"
+  pass "status exits 1 when no configured host daemon is healthy"
+}
+
 bad_config_is_usage_error() {
   mkdir -p "$TMP_ROOT/c7"
   printf 'primary_nm_home=/tmp/x\nprimary_max=zero\n' > "$TMP_ROOT/c7/validation-hosts"
@@ -189,6 +203,79 @@ exec_queues_on_primary_when_all_full() {
   grep -q "NM_HOME=$primary_home ARGS=axi run" "$TMP_ROOT/c9/nm.log" \
     || fail "exec did not queue on the primary when every host was full"
   pass "exec queues on the primary when every host is full"
+}
+
+exec_returns_forwarded_status() {
+  make_config "$TMP_ROOT/c19/validation-hosts" 1 -- --
+  local fakebin rc=0
+  fakebin=$(install_fake_nm "$TMP_ROOT/c19" "" 7)
+  PATH="$fakebin:$PATH" FM_CONFIG_OVERRIDE="$TMP_ROOT/c19" "$HOST" exec --host pc01 -- axi run >/dev/null 2>&1 || rc=$?
+  [ "$rc" = 7 ] || fail "exec remapped the forwarded no-mistakes status 7 to $rc"
+  pass "exec returns the forwarded no-mistakes status unchanged"
+}
+
+# The usual worker loop runs, fails, fixes, and runs again. Once the earlier run
+# on the primary is finished, a fresh run must follow the current slot counts
+# again instead of inheriting the recorded host, or it queues for hours behind
+# a full primary while the overflow host sits idle.
+finished_primary_run_reselects_overflow() {
+  local cfg="$TMP_ROOT/c20" fakebin repo primary_home overflow_home root branch
+  repo="$cfg/repo"
+  mkdir -p "$repo"
+  git -C "$repo" init -q
+  printf 'base\n' > "$repo/file.txt"
+  git -C "$repo" add file.txt
+  git -C "$repo" -c user.email=t@t -c user.name=t commit -qm base
+  mkdir -p "$cfg/primary-home" "$cfg/overflow-home"
+  python3 - "$cfg/primary-home/state.sqlite" "$cfg/overflow-home/state.sqlite" <<'PY'
+import sqlite3, sys
+for path in sys.argv[1:]:
+    c = sqlite3.connect(path)
+    c.execute('create table repos (id text primary key, working_path text unique, upstream_url text)')
+    c.execute('create table runs (id text, repo_id text, branch text, status text)')
+    c.commit()
+PY
+  primary_home="$cfg/primary-home"
+  overflow_home="$cfg/overflow-home"
+  root=$(dirname "$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir)")
+  branch=$(git -C "$repo" rev-parse --abbrev-ref HEAD)
+  # The branch's earlier run on the primary is terminal, so it holds no slot.
+  python3 - "$primary_home/state.sqlite" "$root" "$branch" <<'PY'
+import sqlite3, sys
+c = sqlite3.connect(sys.argv[1])
+c.execute('insert into repos values (?, ?, ?)', ('repo', sys.argv[2], 'origin'))
+c.execute('insert into runs values (?, ?, ?, ?)', ('r1', 'repo', sys.argv[3], 'failed'))
+c.commit()
+PY
+  cat > "$cfg/validation-hosts" <<CFG
+primary_name=pc01
+primary_nm_home=$primary_home
+primary_max=1
+overflow_name=pc02
+overflow_ssh=
+overflow_nm_home=$overflow_home
+overflow_max=1
+CFG
+  fakebin=$(install_fake_nm "$cfg")
+  ( cd "$repo" && PATH="$fakebin:$PATH" FM_CONFIG_OVERRIDE="$cfg" "$HOST" exec -- axi run ) \
+    || fail "the first run failed"
+  grep -q "NM_HOME=$primary_home ARGS=axi run" "$cfg/nm.log" || fail "the first run did not take the free primary"
+  # Another branch's run now fills the primary's only slot.
+  python3 - "$primary_home/state.sqlite" "$root" <<'PY'
+import sqlite3, sys
+c = sqlite3.connect(sys.argv[1])
+c.execute('insert into runs values (?, ?, ?, ?)', ('r2', 'repo', 'other-branch', 'running'))
+c.commit()
+PY
+  ( cd "$repo" && PATH="$fakebin:$PATH" FM_CONFIG_OVERRIDE="$cfg" "$HOST" exec -- axi run ) \
+    || fail "the second run failed"
+  grep -q "NM_HOME=$overflow_home ARGS=axi run" "$cfg/nm.log" \
+    || fail "a finished primary run kept a fresh run queueing on the full primary: $(cat "$cfg/nm.log")"
+  ( cd "$repo" && PATH="$fakebin:$PATH" FM_CONFIG_OVERRIDE="$cfg" "$HOST" exec -- axi status ) \
+    || fail "status after the re-selected run failed"
+  grep -q "NM_HOME=$overflow_home ARGS=axi status" "$cfg/nm.log" \
+    || fail "the re-selected host was not recorded for later commands"
+  pass "a fresh run re-selects the overflow host once the recorded run has finished"
 }
 
 sticky_survives_slot_change_until_reset() {
@@ -576,6 +663,66 @@ unavailable_flag_blocks_overflow() {
   pass "the PC02 personal-use switch blocks overflow routing until it clears"
 }
 
+# A worktree whose earlier run was routed to the overflow host must not start a
+# new run there while the captain's personal-use switch is on: the record
+# continues work already there, it never opens PC02 for fresh work.
+switch_blocks_recorded_overflow_run() {
+  local cfg="$TMP_ROOT/r19" fakebin sshbin repo primary_home wt before
+  setup_remote_world "$cfg"
+  write_remote_config "$cfg"
+  fakebin=$(install_fake_nm "$cfg")
+  sshbin=$(install_fake_ssh "$cfg/ssh")
+  repo="$cfg/repo"
+  primary_home=$(sed -n 's/^primary_nm_home=//p' "$cfg/validation-hosts")
+  ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec --host pc02 -- axi run ) >/dev/null 2>&1 || fail "first remote run failed"
+  wt=$(remote_worktree "$cfg")
+  add_current_repo "$cfg"
+  git -C "$wt" -c user.email=t@t -c user.name=t commit -q --allow-empty -m 'pipeline correction'
+  before=$(git -C "$wt" rev-parse HEAD)
+  : > "$HOME/.fm-pc02-personal-use"
+  ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec -- axi run ) >/dev/null 2>&1 \
+    || fail "a run with the switch on failed instead of routing to the primary"
+  rm -f "$HOME/.fm-pc02-personal-use"
+  grep -q "NM_HOME=$primary_home ARGS=axi run" "$cfg/nm.log" \
+    || fail "a recorded overflow host took a fresh run while PC02 personal use was on: $(cat "$cfg/nm.log")"
+  [ "$(git -C "$wt" rev-parse HEAD)" = "$before" ] \
+    || fail "the overflow worktree was rebuilt while PC02 personal use was on"
+  pass "a recorded overflow host never takes a fresh run while PC02 personal use is on"
+}
+
+# axi retry and the top-level rerun continue the run whose state and worktree
+# were left on the recorded host, so while that host is unavailable they refuse
+# rather than start new work there or lose the preserved run.
+switch_refuses_recorded_overflow_retry() {
+  local cfg="$TMP_ROOT/r20" fakebin sshbin repo wt before rc=0 rerun_rc=0
+  setup_remote_world "$cfg"
+  write_remote_config "$cfg"
+  fakebin=$(install_fake_nm "$cfg")
+  sshbin=$(install_fake_ssh "$cfg/ssh")
+  repo="$cfg/repo"
+  ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec --host pc02 -- axi run ) >/dev/null 2>&1 || fail "first remote run failed"
+  wt=$(remote_worktree "$cfg")
+  git -C "$wt" -c user.email=t@t -c user.name=t commit -q --allow-empty -m 'pipeline correction'
+  before=$(git -C "$wt" rev-parse HEAD)
+  : > "$HOME/.fm-pc02-personal-use"
+  ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec -- axi retry ) >/dev/null 2>&1 || rc=$?
+  ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec -- rerun ) >/dev/null 2>&1 || rerun_rc=$?
+  rm -f "$HOME/.fm-pc02-personal-use"
+  [ "$rc" = 3 ] || fail "axi retry on an unavailable recorded host exited $rc instead of 3"
+  [ "$rerun_rc" = 3 ] || fail "rerun on an unavailable recorded host exited $rerun_rc instead of 3"
+  [ "$(git -C "$wt" rev-parse HEAD)" = "$before" ] \
+    || fail "a refused retry or rerun rebuilt the overflow worktree"
+  if grep -q 'ARGS=axi retry' "$cfg/nm.log" || grep -q 'ARGS=rerun' "$cfg/nm.log"; then
+    fail "a refused retry or rerun still reached no-mistakes"
+  fi
+  pass "the PC02 personal-use switch refuses a retry or rerun that needs the overflow host"
+}
+
 personal_use_reading_fails_closed() {
   local cfg="$TMP_ROOT/r8" fakebin sshbin out
   setup_remote_world "$cfg"
@@ -718,7 +865,10 @@ top_level_rerun_is_a_run() {
 remote_reattach_is_scoped_to_this_project() {
   local cfg="$TMP_ROOT/r14" fakebin sshbin repo wt head
   setup_remote_world "$cfg"
-  write_remote_config "$cfg"
+  # Primary full, so the fresh run below must re-select the overflow host, which
+  # keeps a second slot free of the other project's live run.
+  write_remote_config "$cfg" running
+  sed -i 's/^overflow_max=1$/overflow_max=2/' "$cfg/validation-hosts"
   fakebin=$(install_fake_nm "$cfg")
   sshbin=$(install_fake_ssh "$cfg/ssh")
   repo="$cfg/repo"
@@ -865,16 +1015,21 @@ fm_test_run \
   select_fails_when_all_full \
   unhealthy_host_is_not_selected \
   unreadable_db_fails_closed \
+  status_fails_when_no_host_healthy \
   bad_config_is_usage_error \
   exec_forwards_with_host_nm_home \
   exec_queues_on_primary_when_all_full \
+  exec_returns_forwarded_status \
   sticky_survives_slot_change_until_reset \
+  finished_primary_run_reselects_overflow \
   config_refusals \
   unknown_host_is_usage_error \
   forced_run_records_host \
   remote_exec_prepares_and_reuses_worktree \
   detached_head_is_refused_remotely \
   unavailable_flag_blocks_overflow \
+  switch_blocks_recorded_overflow_run \
+  switch_refuses_recorded_overflow_retry \
   personal_use_reading_fails_closed \
   remote_failure_does_not_pin_host \
   remote_nonrun_without_worktree_is_refused \

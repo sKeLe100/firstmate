@@ -28,16 +28,21 @@
 #          Exit 0 when at least one host is healthy, 1 otherwise.
 # select   Prints the name of the first healthy host with a free slot, primary
 #          first. Exit 1 when no configured host has a free slot.
-# exec     Runs a no-mistakes command on the chosen host. The host choice is
-#          sticky per worktree: a run-starting exec selects a host and records
-#          it once preparation succeeds, so later status/respond/sync calls for
-#          the same worktree keep talking to the same daemon even when slot
-#          counts change; a non-run exec with no recorded host goes to the local
-#          primary and records nothing, so a fresh run still re-selects. --host
-#          forces a host for that invocation, and a forced run is recorded like
-#          a selected one, so later calls without --host reach it too. When no
-#          host has a free slot, a run is queued on the primary host (the
-#          daemon's own queue) instead of being refused.
+# exec     Runs a no-mistakes command on the chosen host and records that host
+#          in the worktree once the command is ready to run, so later
+#          status/respond/logs/sync calls keep talking to the same daemon even
+#          when slot counts change. A run-starting command keeps the record only
+#          while it continues work already on the recorded host: `axi retry` and
+#          the top-level `rerun` reissue the run whose state and preserved
+#          worktree are left there, and a repeated `axi run` reattaches while
+#          the branch has an active run there. Any other run selects a host
+#          again by current slot availability and records the new choice, so a
+#          finished run never pins later runs to a full host. A non-run exec
+#          with no recorded host goes to the local primary and records nothing.
+#          --host forces a host for that invocation, and a forced run is
+#          recorded like a selected one, so later calls without --host reach it
+#          too. When no host has a free slot, a run is queued on the primary
+#          host (the daemon's own queue) instead of being refused.
 #          For a remote host, a new run (one with no active run for this project
 #          on the branch) pushes the current commit into that host's project
 #          mirror, refreshes the mirror from origin, and starts in a per-branch
@@ -45,8 +50,12 @@
 #          reattaches to the existing worktree untouched, and `axi retry` always
 #          reuses it; every non-run command reuses it too, so polling and
 #          answering never rebuild or reset the checkout a run was started from.
-#          A worktree-presence or run-state reading that cannot be taken refuses
-#          with exit 3 instead of reading as an absent worktree.
+#          A run-starting command never opens the overflow host for new work
+#          while the captain's PC02 personal-use switch is on: a fresh run
+#          selects another host, and a retry or rerun that needs that host's run
+#          state is refused with exit 3. A worktree-presence or run-state
+#          reading that cannot be taken also refuses with exit 3 instead of
+#          reading as an absent worktree.
 # sync     Fast-forwards the current branch from origin after a remote run
 #          pushed fixes (the pipeline push target), refusing a non-fast-forward.
 # reset    Clears the sticky host choice for this worktree.
@@ -68,7 +77,8 @@
 # The captain's PC02 personal-use switch stops validation routing too, not only
 # test offload: bin/fm-pc02-personal-use.sh owns that switch, and its status for
 # the overflow host is asked fresh here, so the host counts as full while the
-# switch is on.
+# switch is on, and a run-starting command that can only continue on the
+# overflow host is refused instead of starting new work there.
 #
 # <phase>_max is the daemon's max_concurrent_runs for that host. A missing or
 # unreadable slot reading is treated as no free slot (fail closed) so a blip
@@ -87,10 +97,12 @@
 #   FM_ROOT_OVERRIDE     fallback home when neither of the above resolves
 #
 # Exit codes: 0 status has a healthy host; 1 select found no free slot;
-# 2 usage or config error; 3 remote preparation failure, or a worktree/run-state
-# reading that could not be taken or shows the worktree absent, for a command
-# that needs it. exec otherwise returns the forwarded no-mistakes (or ssh)
-# status unchanged, so a command's own 1 or higher code is not remapped.
+# 2 usage or config error; 3 remote preparation failure, an unavailable routed
+# host for new work (the PC02 personal-use switch is on or unreadable), or a
+# worktree/run-state reading that could not be taken or shows the worktree
+# absent, for a command that needs it. exec otherwise returns the forwarded
+# no-mistakes (or ssh) status unchanged, so a command's own 1 or higher code is
+# not remapped.
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -447,6 +459,25 @@ any_host_healthy() {
   return 1
 }
 
+# Host for a run that is not continuing a recorded one: the first host with a
+# free slot, or the primary host's own queue when every host is full or
+# unreachable. Selection asks the personal-use switch, so an unavailable
+# overflow host is never chosen here.
+select_run_host() {
+  local host
+  if host=$(cmd_select 2>/dev/null); then
+    printf '%s\n' "$host"
+    return 0
+  fi
+  host=${HOST_NAMES[0]}
+  if any_host_healthy; then
+    warn "all validation hosts are full; queueing on $host"
+  else
+    warn "no validation host daemon is healthy; queueing on $host"
+  fi
+  printf '%s\n' "$host"
+}
+
 # Resolve the remote identity and per-branch worktree path without contacting
 # the host, so a non-run command can reuse the worktree a run prepared.
 set_remote_paths() {  # <index> <worktree>
@@ -541,6 +572,44 @@ remote_branch_active() {
     "python3 - $(printf '%q' "$REMOTE_HOME/state.sqlite") $(printf '%q' "$REMOTE_MIRROR") $(printf '%q' "$REMOTE_BRANCH")" 2>/dev/null
 }
 
+# 0 when this worktree's branch still has a non-terminal run on host i (so a
+# run command reattaches or reuses it there), 1 when that host has no run left
+# for the branch, and 3 when the reading cannot be taken so nothing may be
+# rebuilt. A local host whose repository identity or branch cannot be read also
+# answers 3: the local daemon then decides for itself, which is the safe
+# direction. A remote host's paths are set for it on the way in.
+host_run_attached() {  # <index> <worktree>
+  local i=$1 wt=$2 home=${HOST_HOMES[$1]} active root branch
+  if host_is_remote "$i"; then
+    set_remote_paths "$i" "$wt" || return 3
+    remote_worktree_state
+    case "$?" in
+      0) active=$(remote_branch_active) ;;
+      1) return 1 ;;
+      *)
+        warn "could not read the worktree state on $REMOTE_SSH; refusing to rebuild an active worktree"
+        return 3
+        ;;
+    esac
+    case "$active" in
+      '' | *[!0-9]*)
+        warn "could not read this project's run state on $REMOTE_SSH; refusing to rebuild an active worktree"
+        return 3
+        ;;
+      0) return 1 ;;
+      *) return 0 ;;
+    esac
+  fi
+  root=$(git -C "$wt" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 3
+  branch=$(git -C "$wt" rev-parse --abbrev-ref HEAD 2>/dev/null) || return 3
+  active=$(active_query | python3 - "$home/state.sqlite" "$(dirname "$root")" "$branch" 2>/dev/null)
+  case "$active" in
+    '' | *[!0-9]*) return 3 ;;
+    0) return 1 ;;
+    *) return 0 ;;
+  esac
+}
+
 # Run the command in the prepared remote worktree and return its own status.
 run_remote() {  # <args...>
   local quoted
@@ -550,7 +619,7 @@ run_remote() {  # <args...>
 }
 
 cmd_exec() {
-  local forced="" i host wt run=0 kind="" reattach=0 active
+  local forced="" host="" wt run=0 kind="" recorded="" reattach=0 i attached
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --host) [ "$#" -ge 2 ] || die_usage "--host requires a name"; forced=$2; shift 2 ;;
@@ -565,21 +634,25 @@ cmd_exec() {
   if [ -n "$forced" ]; then
     host=$forced
   else
-    host=$(read_sticky "$wt" 2>/dev/null) || host=""
-    if [ -z "$host" ]; then
-      if [ "$run" = 1 ]; then
-        if ! host=$(cmd_select 2>/dev/null); then
-          host=${HOST_NAMES[0]}
-          if any_host_healthy; then
-            warn "all validation hosts are full; queueing on $host"
-          else
-            warn "no validation host daemon is healthy; queueing on $host"
-          fi
-        fi
-      else
-        # A non-run command with no routed run belongs to the local primary.
-        host=${HOST_NAMES[0]}
-      fi
+    recorded=$(read_sticky "$wt" 2>/dev/null) || recorded=""
+    host=$recorded
+  fi
+  if [ "$kind" = run ] && [ -n "$host" ]; then
+    i=$(host_index_by_name "$host") || die_usage "unknown host: $host (run reset if the host was removed)"
+    attached=0
+    host_run_attached "$i" "$wt" || attached=$?
+    case "$attached" in
+      0) reattach=1 ;;
+      1) [ -n "$forced" ] || host="" ;;
+      3) host_is_remote "$i" && return 3 ;;
+    esac
+  fi
+  if [ -z "$host" ]; then
+    if [ "$run" = 1 ]; then
+      host=$(select_run_host)
+    else
+      # A non-run command with no routed run belongs to the local primary.
+      host=${HOST_NAMES[0]}
     fi
   fi
   i=$(host_index_by_name "$host") || die_usage "unknown host: $host (run reset if the host was removed)"
@@ -588,45 +661,26 @@ cmd_exec() {
     NM_HOME="${HOST_HOMES[$i]}" no-mistakes "$@"
     return
   fi
+  if [ -z "$forced" ] && [ "$run" = 1 ] && [ "$reattach" != 1 ] && host_unavailable "$i"; then
+    warn "${HOST_NAMES[$i]} is unavailable (PC02 personal use is on, or its switch reading failed); not starting new work there"
+    return 3
+  fi
   if [ "$kind" = retry ]; then
     # retry validates the failed run's preserved head, so it must reuse the
     # existing worktree; rebuilding at the local head would break that
     # precondition and discard the pipeline's corrections.
     set_remote_paths "$i" "$wt" || return 3
     require_remote_worktree "axi retry needs the run's existing worktree (or reset to re-select a host)" || return 3
-    write_sticky "$wt" "$host" || true
   elif [ "$run" = 1 ]; then
     set_remote_paths "$i" "$wt" || return 3
-    if [ "$kind" = run ]; then
-      # Reissuing `axi run` after --wait elapses or after respond must reattach
-      # to the active run and never rebuild (and reset) its registered worktree.
-      # Only a genuinely new run with no active run on the branch rebuilds, and
-      # an unreadable state reading refuses rather than rebuilds.
-      remote_worktree_state
-      case "$?" in
-        0)
-          active=$(remote_branch_active)
-          case "$active" in
-            '' | *[!0-9]*) warn "could not read this project's run state on $REMOTE_SSH; refusing to rebuild an active worktree"; return 3 ;;
-            0) : ;;
-            *) reattach=1 ;;
-          esac
-          ;;
-        1) : ;;
-        *)
-          warn "could not read the worktree state on $REMOTE_SSH; refusing to rebuild an active worktree"
-          return 3
-          ;;
-      esac
-    fi
     if [ "$reattach" != 1 ]; then
       prepare_remote "$i" "$wt" || { warn "not recording $host after a failed preparation; rerun the command to retry"; return 3; }
     fi
-    write_sticky "$wt" "$host" || true
   else
     set_remote_paths "$i" "$wt" || return 3
     require_remote_worktree "start a run with exec first (or reset to re-select a host)" || return 3
   fi
+  write_sticky "$wt" "$host" || true
   run_remote "$@"
 }
 
