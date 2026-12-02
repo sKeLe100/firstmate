@@ -3168,18 +3168,24 @@ It reports only: it never installs, updates, restarts, or edits anything.
 **What is collected, and from which native tool**
 
 - Tools and CLIs: the existing [`config/watched-tools.json`](#watched-tool-updates-configwatched-toolsjson) entry list, plus a small built-in public release source for the fleet's own tooling whose installed CLI identity was verified.
-- Runtimes and system: built-in probes for node, npm, python3, pip3, git, docker, wsl, and the NVIDIA driver on PC01, plus any configured entries.
+- Runtimes and system: built-in probes for node, npm, python3, pip3, git, docker, wsl, ubuntu, the Windows build, and the NVIDIA driver on both PC01 and PC02, plus any configured entries.
+  A runtime resolves its latest version from the same public source on both machines: nodejs.org for Node, the npm registry for npm, and the corresponding GitHub release or tag feed for CPython, git, Moby Docker, and WSL.
+  A runtime with no public update source (pip3, Ubuntu, the Windows build, the NVIDIA driver) is reported with `no update source configured`.
 - Hosted services: built-in probes for Tailscale, Forgejo (its own `/api/v1/version` when the binary is absent), and the Forgejo runner, plus any configured entries.
+  Their latest versions come from the GitHub or Codeberg release feed, and their running state from `tailscale status --json` or `systemctl`.
+  Running Docker containers are separate `docker:<container>` service rows with the image tag as `installed`, so a container never replaces the same-named service probe.
 - Projects: each `data/projects.md` clone's `git describe` tag, commits since that tag, last change and author, and `gh`'s latest merged PR.
-- Dependencies: each project's own tooling; `npm outdated`/`npm audit` for Node and `pip list --outdated`/`pip-audit` for a Python virtualenv.
+- Dependencies: each project's own tooling; `npm outdated`/`npm audit` for Node and `pip list --outdated`/`pip-audit` for a Python virtualenv, with `pip-audit` pointed at that virtualenv's interpreter (`PIPAPI_PYTHON_LOCATION`) rather than the environment pip-audit was installed into.
   Gradle and other ecosystems are reported with a reason rather than probed by an invented method.
-- PC02: one bounded ssh batch reading its runtimes, services, and project git facts when a host is configured.
+- PC02: one bounded ssh batch reading its runtimes, services, project git facts, and per-project Node and Python dependency audits (outdated counts, major gaps, and security findings) when a host is configured.
+  Its dependency audits stop at a project cap or the batch's own time bound and name that in `unavailable[]`.
 
 **Schedule**
 
 - `bin/fm-versions-collect.sh arm` writes `state/versions.check.sh` and binds it with `bin/fm-check-register.sh`, so the existing watcher dispatches it on its normal `FM_CHECK_INTERVAL` cadence.
-- The shim runs `start`, which does nothing until the snapshot is `interval_seconds` old (default 86400); the collection then detaches in its own process group so the watcher's short per-check bound cannot cut it short.
-- A lock makes concurrent starts single-flight, and `disarm` stops the schedule.
+- The shim runs `start`, which does nothing until the snapshot is `interval_seconds` (or `FM_VERSIONS_INTERVAL`) old, default 86400, 0 disables the gate; the collection then detaches in its own process group so the watcher's short per-check bound cannot cut it short.
+  The reader uses the same `interval_seconds` value for its fresh/stale label.
+- A lock makes concurrent starts single-flight and reclaims a dead owner, and `disarm` removes the shim, its trust binding, and the snapshot record to stop the schedule.
 - Nothing here is a Windows scheduled task, and `/fleet` never collects synchronously.
 
 **`config/versions-snapshot.json` (optional, local, gitignored)**
@@ -3212,10 +3218,11 @@ It reports only: it never installs, updates, restarts, or edits anything.
 }
 ```
 
-- `published` is `{"source":"npm","package":"<name>"}` or `{"source":"github","repo":"<owner/repo>"}` and may also carry `announce_pattern`/`announce_args` like a watched tool.
-- `pc02_host` is an ssh alias already in `~/.ssh/config`; when it and `pc02_projects_root` are absent, PC02 is reported as not configured, never guessed.
+- `published` is `{"source":"npm","package":"<name>"}`, `{"source":"github","repo":"<owner/repo>"}`, or `{"source":"codeberg","repo":"<owner/repo>"}`, and may also carry `announce_pattern`/`announce_args` like a watched tool.
+- `projects_dir` names the project clone root (default `<home>/projects`) and `interval_seconds` is the daily gate; both fall back to the built-in defaults.
+- `pc02_host` is an ssh alias already in `~/.ssh/config`; when it and `pc02_projects_root` are absent, PC02 is reported as not configured, never guessed from the secondmate records.
 - A malformed config never stops the sweep: the collector records the reason in `unavailable[]` and falls back to the built-in probes.
-- `FM_VERSIONS_PC02_HOST`, `FM_VERSIONS_PROJECTS_DIR`, `FM_VERSIONS_STATE_DIR`, `FM_VERSIONS_NOW`, and the probe/budget bounds override their config or defaults for a run; the collector header owns the full list.
+- `FM_VERSIONS_PC02_HOST` (an explicitly empty value skips PC02), `FM_VERSIONS_PROJECTS_DIR`, `FM_VERSIONS_INTERVAL`, `FM_VERSIONS_STATE_DIR`, `FM_VERSIONS_NOW`, and the probe/budget bounds override their config or defaults for a run; the collector header owns the full list.
 
 **`state/versions-snapshot.json` (schema `fm-versions-snapshot.v1`)**
 
@@ -3223,6 +3230,7 @@ Every section is a flat array; every row carries `read_utc`, and every row that 
 
 - `tools[]`, `runtimes[]`, `services[]`: `machine, kind, name, installed, latest, behind, security, source, url, state, reason, read_utc`.
   `behind` is `current|patch|minor|major|ahead|unknown`, `security` is `yes|no|unknown`, and `state` is `-` unless a service reports one.
+  A Docker container row is named `docker:<container>` so it keeps its own row beside the service probe of the same name.
 - `projects[]`: `machine, name, current_release, release_date, merged_unreleased, last_change, last_change_author, last_merged_pr, last_merged_pr_author, last_merged_pr_url, last_worked, reason, read_utc`.
 - `dependencies[]`: `machine, project, ecosystem, outdated, total, major, security, reason, read_utc`.
 - `dependency_findings[]`: `machine, project, ecosystem, name, installed, latest, kind (major|security), severity, read_utc`.
