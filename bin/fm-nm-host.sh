@@ -36,13 +36,13 @@
 #          one, so later calls without --host reach it too. When no host has a
 #          free slot, a run is queued on the primary host (the daemon's own
 #          queue) instead of being refused.
-#          For a remote host, a new run (one with no active run on the branch)
-#          pushes the current commit into that host's project mirror, refreshes
-#          the mirror from origin, and starts in a per-branch worktree. A
-#          repeated `axi run` while that branch has an active run reattaches to
-#          the existing worktree untouched, and `axi retry` always reuses it;
-#          every non-run command reuses it too, so polling and answering never
-#          rebuild or reset the checkout a run was started from.
+#          For a remote host, a new run (one with no active run for this project
+#          on the branch) pushes the current commit into that host's project
+#          mirror, refreshes the mirror from origin, and starts in a per-branch
+#          worktree. A repeated `axi run` while that branch has an active run
+#          reattaches to the existing worktree untouched, and `axi retry` always
+#          reuses it; every non-run command reuses it too, so polling and
+#          answering never rebuild or reset the checkout a run was started from.
 # sync     Fast-forwards the current branch from origin after a remote run
 #          pushed fixes (the pipeline push target), refusing a non-fast-forward.
 # reset    Clears the sticky host choice for this worktree.
@@ -69,9 +69,13 @@
 # <phase>_max is the daemon's max_concurrent_runs for that host. A missing or
 # unreadable slot reading is treated as no free slot (fail closed) so a blip
 # cannot overfill a host. A missing overflow block disables overflow. Remote
-# project mirrors live under overflow_mirror_root; their per-branch worktrees
-# live beside that host's no-mistakes home under ../worktrees, on its POSIX
-# filesystem.
+# project mirrors live under overflow_mirror_root, named from the project's
+# origin URL; their per-branch worktrees live beside that host's no-mistakes
+# home under ../worktrees, on its POSIX filesystem.
+#
+# Every remote command runs through the remote login shell, where the host's
+# no-mistakes and python3 are installed, and through bin/fm-timeout-lib.sh, so a
+# wedged probe or preparation cannot block selection indefinitely.
 #
 # Environment overrides:
 #   FM_CONFIG_OVERRIDE   config directory holding validation-hosts
@@ -86,6 +90,15 @@ set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FM_ROOT="${FM_ROOT_OVERRIDE:-$(cd "$SCRIPT_DIR/.." && pwd)}"
+# shellcheck source=bin/fm-timeout-lib.sh
+. "$SCRIPT_DIR/fm-timeout-lib.sh"
+
+# Remote phase bounds in seconds. A probe or a preparation step must never
+# block selection indefinitely, while a validation run may legitimately last
+# hours.
+REMOTE_PROBE_SECS=10
+REMOTE_PREP_SECS=900
+REMOTE_RUN_SECS=86400
 # Config lives in the Firstmate home, not the disposable task worktree: when a
 # worker runs this from a worktree, resolve the home from the shared git common
 # dir so the operationally configured overflow host is visible.
@@ -178,40 +191,38 @@ host_is_remote() {  # <index>
   [ -n "${HOST_SSH[$1]}" ]
 }
 
+# One owner for every remote invocation: the remote login shell carries the
+# PATH where no-mistakes and python3 are installed, and the repo's bounded
+# runner keeps a wedged connection from blocking selection or preparation.
+remote_ssh() {  # <seconds> <ssh-target> <command>
+  fm_run_timed "$1" ssh -o BatchMode=yes -o ConnectTimeout=8 "$2" \
+    "bash -lc $(printf '%q' "$3")"
+}
+
 # The no-mistakes terminal run statuses, kept in step with
 # internal/types.RunStatus.Terminal in the no-mistakes source. A run in any
 # other status still holds a daemon slot, including one parked at a gate.
-# Shared by the local and remote readers so the two queries cannot drift.
+# With a database alone this counts every non-terminal run on the host. With a
+# repository's working path and a branch it counts only that repository's runs
+# on that branch, so a run in another mirrored project never marks this
+# project's worktree as attached.
 active_query() {
   cat <<'PY'
 import sqlite3, sys
+TERMINAL = ('completed', 'failed', 'cancelled', 'checks_passed',
+            'ci_monitor_interrupted', 'handed_off')
 try:
     c = sqlite3.connect('file:' + sys.argv[1] + '?mode=ro', uri=True)
-    print(c.execute(
-        "select count(*) from runs where status not in "
-        "('completed','failed','cancelled','checks_passed',"
-        "'ci_monitor_interrupted','handed_off')"
-    ).fetchone()[0])
-except Exception:
-    pass
-PY
-}
-
-# Count the non-terminal runs a daemon holds for one branch, so a repeated
-# `axi run` is told apart from a genuinely new run: only a new run rebuilds the
-# remote worktree, while an active one must reattach to it untouched. Prints
-# nothing when the reading cannot be taken.
-branch_active_query() {
-  cat <<'PY'
-import sqlite3, sys
-try:
-    c = sqlite3.connect('file:' + sys.argv[1] + '?mode=ro', uri=True)
-    print(c.execute(
-        "select count(*) from runs where branch = ? and status not in "
-        "('completed','failed','cancelled','checks_passed',"
-        "'ci_monitor_interrupted','handed_off')",
-        (sys.argv[2],),
-    ).fetchone()[0])
+    marks = ','.join('?' * len(TERMINAL))
+    if len(sys.argv) > 2:
+        sql = ('select count(*) from runs join repos on repos.id = runs.repo_id'
+               ' where repos.working_path = ? and runs.branch = ?'
+               ' and runs.status not in (' + marks + ')')
+        args = (sys.argv[2], sys.argv[3]) + TERMINAL
+    else:
+        sql = 'select count(*) from runs where status not in (' + marks + ')'
+        args = TERMINAL
+    print(c.execute(sql, args).fetchone()[0])
 except Exception:
     pass
 PY
@@ -222,7 +233,7 @@ host_active() {  # <index>
   if [ -z "$ssh" ]; then
     active_query | python3 - "$home/state.sqlite" 2>/dev/null
   else
-    active_query | ssh -o BatchMode=yes -o ConnectTimeout=5 "$ssh" \
+    active_query | remote_ssh "$REMOTE_PROBE_SECS" "$ssh" \
       "python3 - $(printf '%q' "$home/state.sqlite")" 2>/dev/null
   fi
 }
@@ -232,7 +243,7 @@ host_healthy() {  # <index>
   if [ -z "$ssh" ]; then
     NM_HOME="$home" no-mistakes daemon status >/dev/null 2>&1
   else
-    ssh -o BatchMode=yes -o ConnectTimeout=5 "$ssh" \
+    remote_ssh "$REMOTE_PROBE_SECS" "$ssh" \
       "NM_HOME=$(printf '%q' "$home") no-mistakes daemon status" >/dev/null 2>&1
   fi
 }
@@ -247,7 +258,7 @@ host_unavailable() {  # <index>
   [ "$i" -gt 0 ] || return 1
   [ -n "$ssh" ] || return 1
   [ -x "$owner" ] || return 0
-  switch=$(FM_PC02_OFFLOAD_HOST="$ssh" timeout 10 "$owner" status 2>/dev/null) || return 0
+  switch=$(FM_PC02_OFFLOAD_HOST="$ssh" fm_run_timed 10 "$owner" status 2>/dev/null) || return 0
   [ "$switch" != off ]
 }
 
@@ -334,8 +345,15 @@ clear_sticky() {  # <worktree>
   rm -f "$f"
 }
 
-# Project mirror name from the worktree's origin URL basename, falling back to
-# the main-repo directory name.
+# Short, filesystem-safe identity for a string, using git's own hasher so it
+# is available everywhere this script can run.
+identity_hash() {  # <worktree> <text>
+  printf '%s' "$2" | git -C "$1" hash-object --stdin 2>/dev/null | cut -c1-12
+}
+
+# Project mirror name: the origin URL basename for readability plus a hash of
+# the whole URL, so two projects sharing a repository name never share a mirror
+# or worktree path. Falls back to the main-repo directory name.
 project_key() {  # <worktree>
   local wt=$1 url name
   url=$(git -C "$wt" remote get-url origin 2>/dev/null) || url=""
@@ -344,7 +362,21 @@ project_key() {  # <worktree>
   if [ -z "$name" ]; then
     name=$(basename "$(git -C "$wt" rev-parse --show-toplevel 2>/dev/null)")
   fi
-  printf '%s\n' "${name//[^A-Za-z0-9._-]/_}"
+  name=${name//[^A-Za-z0-9._-]/_}
+  printf '%s-%s\n' "${name:-repo}" "$(identity_hash "$wt" "${url:-$name}")"
+}
+
+# Per-branch worktree name: the branch made filesystem-safe plus a hash of the
+# whole branch, so `fm/a/b` and `fm/a_b` never share a checkout.
+branch_dir() {  # <worktree> <branch>
+  local name=${2//[^A-Za-z0-9._-]/_}
+  printf '%s-%s\n' "$name" "$(identity_hash "$1" "$2")"
+}
+
+# Mirror clone path on one host: the configured root plus the project identity.
+mirror_path() {  # <index> <worktree>
+  [ -n "${HOST_MIRROR[$1]}" ] || return 1
+  printf '%s/%s\n' "${HOST_MIRROR[$1]%/}" "$(project_key "$2")"
 }
 
 # Ensure the remote project mirror clone exists and is a no-mistakes gate.
@@ -352,25 +384,24 @@ project_key() {  # <worktree>
 # (clone succeeded, init failed) is repaired on the next call instead of being
 # trusted forever.
 ensure_remote_mirror() {  # <index> <worktree>
-  local i=$1 wt=$2 ssh=${HOST_SSH[$1]} home=${HOST_HOMES[$1]} root=${HOST_MIRROR[$1]}
-  local key mirror origin out
-  [ -n "$root" ] || { warn "host ${HOST_NAMES[$i]} has no mirror root"; return 3; }
-  key=$(project_key "$wt")
-  mirror="$root/$key"
+  local i=$1 wt=$2 ssh=${HOST_SSH[$1]} home=${HOST_HOMES[$1]}
+  local mirror origin out
+  mirror=$(mirror_path "$i" "$wt") \
+    || { warn "host ${HOST_NAMES[$i]} has no mirror root"; return 3; }
   origin=$(git -C "$wt" remote get-url origin 2>/dev/null) || origin=""
-  if ! ssh -o BatchMode=yes -o ConnectTimeout=8 "$ssh" \
+  if ! remote_ssh "$REMOTE_PROBE_SECS" "$ssh" \
       "test -d $(printf '%q' "$mirror/.git")" 2>/dev/null; then
     [ -n "$origin" ] || { warn "worktree has no origin to mirror"; return 3; }
-    if ! out=$(ssh -o BatchMode=yes -o ConnectTimeout=8 "$ssh" \
-        "mkdir -p $(printf '%q' "$root") && git clone -q $(printf '%q' "$origin") $(printf '%q' "$mirror")" 2>&1); then
+    if ! out=$(remote_ssh "$REMOTE_PREP_SECS" "$ssh" \
+        "mkdir -p $(printf '%q' "$(dirname "$mirror")") && git clone -q $(printf '%q' "$origin") $(printf '%q' "$mirror")" 2>&1); then
       warn "failed to clone mirror $ssh:$mirror: $out"
       return 3
     fi
   fi
   # Repair a mirror whose gate is missing (gnu: the no-mistakes remote).
-  if ! ssh -o BatchMode=yes -o ConnectTimeout=8 "$ssh" \
+  if ! remote_ssh "$REMOTE_PROBE_SECS" "$ssh" \
       "git -C $(printf '%q' "$mirror") remote get-url no-mistakes" >/dev/null 2>&1; then
-    if ! out=$(ssh -o BatchMode=yes -o ConnectTimeout=8 "$ssh" \
+    if ! out=$(remote_ssh "$REMOTE_PREP_SECS" "$ssh" \
         "cd $(printf '%q' "$mirror") && NM_HOME=$(printf '%q' "$home") no-mistakes init" 2>&1); then
       warn "failed to init gate in $ssh:$mirror: $out"
       return 3
@@ -409,10 +440,9 @@ any_host_healthy() {
 # Resolve the remote identity and per-branch worktree path without contacting
 # the host, so a non-run command can reuse the worktree a run prepared.
 set_remote_paths() {  # <index> <worktree>
-  local i=$1 wt=$2 branch slug
+  local i=$1 wt=$2 branch
   branch=$(git -C "$wt" rev-parse --abbrev-ref HEAD 2>/dev/null) || { warn "cannot read current branch"; return 3; }
   [ "$branch" != HEAD ] || { warn "cannot route a detached HEAD"; return 3; }
-  slug=${branch//\//_}
   REMOTE_SSH=${HOST_SSH[$i]}
   REMOTE_HOME=${HOST_HOMES[$i]}
   REMOTE_BRANCH=$branch
@@ -420,7 +450,8 @@ set_remote_paths() {  # <index> <worktree>
   # filesystem, not on the mirror drive: the project mirror clone lives on the
   # large external drive, but a git worktree on drvfs reports mode-only changes
   # and would look dirty.
-  REMOTE_WT="$(dirname "${HOST_HOMES[$i]}")/worktrees/$(project_key "$wt")/$slug"
+  REMOTE_WT="$(dirname "${HOST_HOMES[$i]}")/worktrees/$(project_key "$wt")/$(branch_dir "$wt" "$branch")"
+  REMOTE_MIRROR=$(mirror_path "$i" "$wt" 2>/dev/null) || REMOTE_MIRROR=""
 }
 
 # Push the current commit and prepare the per-branch remote worktree. Returns 3
@@ -432,7 +463,7 @@ prepare_remote() {  # <index> <worktree>
   set_remote_paths "$i" "$wt" || return 3
   mirror=$(ensure_remote_mirror "$i" "$wt") || return 3
   sha=$(git -C "$wt" rev-parse HEAD 2>/dev/null) || { warn "cannot read HEAD"; return 3; }
-  if ! out=$(git -C "$wt" push --force "$REMOTE_SSH:$mirror" \
+  if ! out=$(fm_run_timed "$REMOTE_PREP_SECS" git -C "$wt" push --force "$REMOTE_SSH:$mirror" \
       "$sha:refs/fmvalidation/$REMOTE_BRANCH" 2>&1); then
     warn "failed to push $REMOTE_BRANCH to $REMOTE_SSH:$mirror: $out"
     return 3
@@ -444,34 +475,39 @@ prepare_remote() {  # <index> <worktree>
   # commit, so nothing in it is kept anyway, and leaving it would wedge every
   # later run on the branch at exit 3.
   remote_cmd="mkdir -p $(printf '%q' "$(dirname "$REMOTE_WT")") && cd $(printf '%q' "$mirror") &&
+    git checkout -q --detach &&
     git fetch -q origin &&
     { git worktree remove --force $(printf '%q' "$REMOTE_WT") >/dev/null 2>&1; git worktree prune; } &&
     { [ ! -e $(printf '%q' "$REMOTE_WT") ] || rm -rf -- $(printf '%q' "$REMOTE_WT"); } &&
     git worktree add --force -B $(printf '%q' "$REMOTE_BRANCH") $(printf '%q' "$REMOTE_WT") $(printf '%q' "refs/fmvalidation/$REMOTE_BRANCH")"
-  if ! out=$(ssh -o BatchMode=yes -o ConnectTimeout=8 "$REMOTE_SSH" "$remote_cmd" 2>&1); then
+  if ! out=$(remote_ssh "$REMOTE_PREP_SECS" "$REMOTE_SSH" "$remote_cmd" 2>&1); then
     warn "failed to prepare worktree $REMOTE_SSH:$REMOTE_WT: $out"
     return 3
   fi
 }
 
 remote_worktree_exists() {
-  ssh -o BatchMode=yes -o ConnectTimeout=8 "$REMOTE_SSH" \
+  remote_ssh "$REMOTE_PROBE_SECS" "$REMOTE_SSH" \
     "test -d $(printf '%q' "$REMOTE_WT")" 2>/dev/null
 }
 
-# Non-terminal run count for REMOTE_BRANCH on the remote daemon, or empty when
-# the reading cannot be taken. Uses the remote host's own state database so the
-# answer matches the daemon that would receive a reissued run.
+# Non-terminal run count for REMOTE_BRANCH in this project's mirror on the
+# remote daemon, or empty when the reading cannot be taken. Uses the remote
+# host's own state database so the answer matches the daemon that would receive
+# a reissued run, and the mirror's repository identity so a run in another
+# mirrored project on the same branch name never counts here. Prints nothing
+# when the identity is unavailable, so the caller refuses to rebuild.
 remote_branch_active() {
-  branch_active_query | ssh -o BatchMode=yes -o ConnectTimeout=5 "$REMOTE_SSH" \
-    "python3 - $(printf '%q' "$REMOTE_HOME/state.sqlite") $(printf '%q' "$REMOTE_BRANCH")" 2>/dev/null
+  [ -n "$REMOTE_MIRROR" ] || return 0
+  active_query | remote_ssh "$REMOTE_PROBE_SECS" "$REMOTE_SSH" \
+    "python3 - $(printf '%q' "$REMOTE_HOME/state.sqlite") $(printf '%q' "$REMOTE_MIRROR") $(printf '%q' "$REMOTE_BRANCH")" 2>/dev/null
 }
 
 # Run the command in the prepared remote worktree and return its own status.
 run_remote() {  # <args...>
   local quoted
   quoted=$(printf '%q ' "$@")
-  ssh -o BatchMode=yes -o ConnectTimeout=15 "$REMOTE_SSH" \
+  remote_ssh "$REMOTE_RUN_SECS" "$REMOTE_SSH" \
     "cd $(printf '%q' "$REMOTE_WT") && exec env NM_HOME=$(printf '%q' "$REMOTE_HOME") no-mistakes $quoted"
 }
 

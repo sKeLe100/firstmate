@@ -285,7 +285,8 @@ detached_head_is_refused_remotely() {
 # install_fake_ssh <dir> [fail|ownerfail]: a fake ssh that drops options and
 # the host and runs the remote command locally, so the remote path is exercised
 # without a second host. "fail" makes every call fail; "ownerfail" fails only
-# the login-shell form the personal-use owner script uses for its status probe.
+# the personal-use owner's status probe, which is the one command that reads the
+# switch's flag file.
 install_fake_ssh() {
   local dir=$1 fail=${2:-} fakebin
   fakebin=$(fm_fakebin "$dir")
@@ -299,7 +300,7 @@ SH
 #!/usr/bin/env bash
 for arg in "$@"; do
   case "$arg" in
-    *'bash -lc'*) exit 255 ;;
+    *fm-pc02-personal-use*) exit 255 ;;
   esac
 done
 while [ "$#" -gt 0 ]; do
@@ -330,17 +331,28 @@ SH
   printf '%s\n' "$fakebin"
 }
 
-# setup_remote_world <cfg>: a local bare origin and a checkout of branch main.
+# make_project <dir> <origin>: a checkout of branch main whose origin is the
+# given repository, with one pushed commit.
+make_project() {
+  local dir=$1 origin=$2
+  mkdir -p "$dir"
+  git -C "$dir" init -q -b main
+  git -C "$dir" remote add origin "$origin"
+  printf 'base\n' > "$dir/file.txt"
+  git -C "$dir" add file.txt
+  git -C "$dir" -c user.email=t@t -c user.name=t commit -qm base
+  git -C "$dir" push -q origin main
+}
+
+# setup_remote_world <cfg>: a local bare origin whose HEAD is main, and a
+# checkout of branch main. The origin's own HEAD is main, so the mirror's clone
+# checks out main and preparation must cope with owning that branch.
 setup_remote_world() {
   local cfg=$1
   mkdir -p "$cfg"
   git init -q --bare "$cfg/origin.git"
-  git -C "$cfg" init -q -b main repo
-  git -C "$cfg/repo" remote add origin "$cfg/origin.git"
-  printf 'base\n' > "$cfg/repo/file.txt"
-  git -C "$cfg/repo" add file.txt
-  git -C "$cfg/repo" -c user.email=t@t -c user.name=t commit -qm base
-  git -C "$cfg/repo" push -q origin main
+  git -C "$cfg/origin.git" symbolic-ref HEAD refs/heads/main
+  make_project "$cfg/repo" "$cfg/origin.git"
 }
 
 # write_remote_config <cfg> <primary-status...>: primary max 1, overflow remote.
@@ -353,7 +365,8 @@ write_remote_config() {
   python3 - "$cfg/nm-home/state.sqlite" <<'PY'
 import sqlite3, sys
 c = sqlite3.connect(sys.argv[1])
-c.execute('create table runs (id text, branch text, status text)')
+c.execute('create table repos (id text primary key, working_path text unique, upstream_url text)')
+c.execute('create table runs (id text, repo_id text, branch text, status text)')
 c.commit()
 PY
   cat > "$cfg/validation-hosts" <<CFG
@@ -368,15 +381,65 @@ overflow_mirror_root=$cfg/mirror-root
 CFG
 }
 
-# add_remote_run <cfg> <branch> <status>: record one overflow run so the
-# routing code can tell a reattach (non-terminal) from a new run (terminal).
-add_remote_run() {
-  python3 - "$1/nm-home/state.sqlite" "$2" "$3" <<'PY'
+# remote_mirrors <cfg>: every mirror clone the router created under the
+# configured root, discovered from the filesystem rather than re-derived from
+# its naming.
+remote_mirrors() {
+  local dir found=1
+  for dir in "$1"/mirror-root/*/; do
+    [ -d "$dir/.git" ] || continue
+    printf '%s\n' "${dir%/}"
+    found=0
+  done
+  return "$found"
+}
+
+# remote_mirror <cfg>: the single mirror clone the router created.
+remote_mirror() {
+  remote_mirrors "$1" | head -n 1
+}
+
+# remote_worktrees <cfg>: every per-branch worktree the router created.
+remote_worktrees() {
+  local dir found=1
+  for dir in "$1"/worktrees/*/*/; do
+    [ -d "$dir" ] || continue
+    printf '%s\n' "${dir%/}"
+    found=0
+  done
+  return "$found"
+}
+
+# remote_worktree <cfg>: the single per-branch worktree the router created.
+remote_worktree() {
+  remote_worktrees "$1" | head -n 1
+}
+
+# add_remote_repo <cfg> <id> <working-path> <upstream-url>: register a mirrored
+# repository in the overflow daemon's database.
+add_remote_repo() {
+  python3 - "$1/nm-home/state.sqlite" "$2" "$3" "$4" <<'PY'
 import sqlite3, sys
 c = sqlite3.connect(sys.argv[1])
-c.execute('insert into runs values (?, ?, ?)', ('r-' + sys.argv[3], sys.argv[2], sys.argv[3]))
+c.execute('insert or ignore into repos values (?, ?, ?)', sys.argv[2:5])
 c.commit()
 PY
+}
+
+# add_remote_run <cfg> <repo-id> <branch> <status>: record one overflow run so
+# the routing code can tell a reattach (non-terminal) from a new run.
+add_remote_run() {
+  python3 - "$1/nm-home/state.sqlite" "$2" "$3" "$4" <<'PY'
+import sqlite3, sys
+c = sqlite3.connect(sys.argv[1])
+c.execute('insert into runs values (?, ?, ?, ?)', ('r-' + sys.argv[4], sys.argv[2], sys.argv[3], sys.argv[4]))
+c.commit()
+PY
+}
+
+# add_current_repo <cfg>: register this project's mirror as no-mistakes would.
+add_current_repo() {
+  add_remote_repo "$1" repo "$(remote_mirror "$1")" "$1/origin.git"
 }
 
 remote_exec_prepares_and_reuses_worktree() {
@@ -388,9 +451,9 @@ remote_exec_prepares_and_reuses_worktree() {
   repo="$cfg/repo"
   ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
       "$HOST" exec --host pc02 -- axi run ) >/dev/null 2>&1 || fail "remote run failed"
-  wt="$cfg/worktrees/origin/main"
-  [ -d "$cfg/mirror-root/origin/.git" ] || fail "mirror was not cloned"
-  [ -d "$wt" ] || fail "remote worktree was not created"
+  wt=$(remote_worktree "$cfg")
+  [ -n "$wt" ] || fail "remote worktree was not created"
+  [ -d "$(remote_mirror "$cfg")/.git" ] || fail "mirror was not cloned"
   marker="$wt/.keep-marker"
   : > "$marker"
   # No --host: the forced run above must be recorded, and the primary still has
@@ -452,9 +515,9 @@ remote_preparation_recovers_after_mirror_reclone() {
   repo="$cfg/repo"
   ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
       "$HOST" exec --host pc02 -- axi run ) >/dev/null 2>&1 || fail "first remote run failed"
-  wt="$cfg/worktrees/origin/main"
+  wt=$(remote_worktree "$cfg")
   [ -d "$wt" ] || fail "remote worktree was not created"
-  rm -rf "$cfg/mirror-root/origin"
+  rm -rf "$(remote_mirror "$cfg")"
   printf 'second\n' >> "$repo/file.txt"
   git -C "$repo" add file.txt
   git -C "$repo" -c user.email=t@t -c user.name=t commit -qm second
@@ -582,12 +645,13 @@ remote_reattach_preserves_active_worktree() {
   repo="$cfg/repo"
   ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
       "$HOST" exec --host pc02 -- axi run ) >/dev/null 2>&1 || fail "first remote run failed"
-  wt="$cfg/worktrees/origin/main"
+  wt=$(remote_worktree "$cfg")
   [ -d "$wt" ] || fail "remote worktree was not created"
   printf 'inflight\n' > "$wt/.inflight"
   git -C "$wt" -c user.email=t@t -c user.name=t commit -q --allow-empty -m 'pipeline correction'
   before=$(git -C "$wt" rev-parse HEAD)
-  add_remote_run "$cfg" main running
+  add_current_repo "$cfg"
+  add_remote_run "$cfg" repo main running
   ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
       "$HOST" exec -- axi run --wait 9m ) >/dev/null 2>&1 || fail "reattach failed"
   [ -f "$wt/.inflight" ] \
@@ -609,7 +673,7 @@ remote_retry_reuses_worktree() {
   repo="$cfg/repo"
   ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
       "$HOST" exec --host pc02 -- axi run ) >/dev/null 2>&1 || fail "first remote run failed"
-  wt="$cfg/worktrees/origin/main"
+  wt=$(remote_worktree "$cfg")
   printf 'preserved\n' > "$wt/.preserved"
   git -C "$wt" -c user.email=t@t -c user.name=t commit -q --allow-empty -m 'pipeline correction'
   head=$(git -C "$wt" rev-parse HEAD)
@@ -648,10 +712,94 @@ top_level_rerun_is_a_run() {
   repo="$cfg/repo"
   ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
       "$HOST" exec -- rerun ) >/dev/null 2>&1 || fail "top-level rerun failed"
-  [ -d "$cfg/mirror-root/origin/.git" ] || fail "rerun did not prepare the overflow mirror"
-  [ -d "$cfg/worktrees/origin/main" ] || fail "rerun did not prepare the overflow worktree"
+  [ -d "$(remote_mirror "$cfg")/.git" ] || fail "rerun did not prepare the overflow mirror"
+  [ -d "$(remote_worktree "$cfg")" ] || fail "rerun did not prepare the overflow worktree"
   grep -q 'ARGS=rerun' "$cfg/nm.log" || fail "rerun did not reach the remote no-mistakes"
   pass "a top-level rerun is routed as a run and prepares the remote worktree"
+}
+
+# A live run in another mirrored project on the same branch name must not make
+# this project's leftover worktree look attached: reattaching would validate
+# stale code instead of the pushed commit.
+remote_reattach_is_scoped_to_this_project() {
+  local cfg="$TMP_ROOT/r14" fakebin sshbin repo wt head
+  setup_remote_world "$cfg"
+  write_remote_config "$cfg"
+  fakebin=$(install_fake_nm "$cfg")
+  sshbin=$(install_fake_ssh "$cfg/ssh")
+  repo="$cfg/repo"
+  ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec --host pc02 -- axi run ) >/dev/null 2>&1 || fail "first remote run failed"
+  wt=$(remote_worktree "$cfg")
+  [ -d "$wt" ] || fail "remote worktree was not created"
+  printf 'stale\n' > "$wt/.stale"
+  add_current_repo "$cfg"
+  add_remote_repo "$cfg" other "$cfg/mirror-root/other" "$cfg/other.git"
+  add_remote_run "$cfg" other main running
+  printf 'next\n' >> "$repo/file.txt"
+  git -C "$repo" add file.txt
+  git -C "$repo" -c user.email=t@t -c user.name=t commit -qm next
+  head=$(git -C "$repo" rev-parse HEAD)
+  ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec -- axi run ) >/dev/null 2>&1 || fail "second remote run failed"
+  [ "$(git -C "$wt" rev-parse HEAD)" = "$head" ] \
+    || fail "another project's run made this worktree look attached; it was not reset to the pushed commit"
+  [ ! -e "$wt/.stale" ] \
+    || fail "another project's run made this worktree look attached; its stale files were kept"
+  pass "a live run in another project on the same branch does not reattach this project"
+}
+
+# Two projects whose repositories share a name must get separate mirrors: a
+# shared mirror would keep the first origin and push the second project's run
+# there.
+project_mirrors_are_distinct() {
+  local cfg="$TMP_ROOT/r15" fakebin sshbin count origins
+  setup_remote_world "$cfg"
+  mkdir -p "$cfg/remotes/org1" "$cfg/remotes/org2"
+  git init -q --bare "$cfg/remotes/org1/api.git"
+  git -C "$cfg/remotes/org1/api.git" symbolic-ref HEAD refs/heads/main
+  git init -q --bare "$cfg/remotes/org2/api.git"
+  git -C "$cfg/remotes/org2/api.git" symbolic-ref HEAD refs/heads/main
+  make_project "$cfg/one/api" "$cfg/remotes/org1/api.git"
+  make_project "$cfg/two/api" "$cfg/remotes/org2/api.git"
+  write_remote_config "$cfg"
+  fakebin=$(install_fake_nm "$cfg")
+  sshbin=$(install_fake_ssh "$cfg/ssh")
+  ( cd "$cfg/one/api" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec --host pc02 -- axi run ) >/dev/null 2>&1 || fail "first project's run failed"
+  ( cd "$cfg/two/api" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec --host pc02 -- axi run ) >/dev/null 2>&1 || fail "second project's run failed"
+  count=$(remote_mirrors "$cfg" | wc -l | tr -d ' ')
+  [ "$count" = 2 ] || fail "two projects sharing a repository name shared a mirror ($count mirror(s))"
+  origins=$(remote_mirrors "$cfg" | while IFS= read -r d; do git -C "$d" remote get-url origin; done)
+  printf '%s\n' "$origins" | grep -Fqx "$cfg/remotes/org1/api.git" \
+    || fail "the first project's mirror does not carry its own origin: $origins"
+  printf '%s\n' "$origins" | grep -Fqx "$cfg/remotes/org2/api.git" \
+    || fail "the second project's mirror does not carry its own origin: $origins"
+  pass "projects sharing a repository name keep separate mirrors with their own origins"
+}
+
+# Two branches whose names sanitize alike must keep separate worktrees: a shared
+# checkout would let one run remove the other's worktree.
+branch_worktrees_are_distinct() {
+  local cfg="$TMP_ROOT/r16" fakebin sshbin repo branches
+  setup_remote_world "$cfg"
+  write_remote_config "$cfg"
+  fakebin=$(install_fake_nm "$cfg")
+  sshbin=$(install_fake_ssh "$cfg/ssh")
+  repo="$cfg/repo"
+  git -C "$repo" checkout -q -b fm/a/b
+  ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec --host pc02 -- axi run ) >/dev/null 2>&1 || fail "first branch's run failed"
+  git -C "$repo" checkout -q -b fm/a_b main
+  ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec --host pc02 -- axi run ) >/dev/null 2>&1 || fail "second branch's run failed"
+  branches=$(remote_worktrees "$cfg" | while IFS= read -r d; do git -C "$d" rev-parse --abbrev-ref HEAD; done)
+  printf '%s\n' "$branches" | grep -qx 'fm/a/b' \
+    || fail "the fm/a/b worktree was replaced by the colliding branch: $branches"
+  printf '%s\n' "$branches" | grep -qx 'fm/a_b' \
+    || fail "the fm/a_b worktree is missing: $branches"
+  pass "branches whose names sanitize alike keep separate worktrees"
 }
 
 fm_test_run \
@@ -676,6 +824,9 @@ fm_test_run \
   remote_nonrun_without_worktree_is_refused \
   remote_preparation_recovers_after_mirror_reclone \
   remote_reattach_preserves_active_worktree \
+  remote_reattach_is_scoped_to_this_project \
+  project_mirrors_are_distinct \
+  branch_worktrees_are_distinct \
   remote_retry_reuses_worktree \
   remote_retry_without_worktree_is_refused \
   top_level_rerun_is_a_run \
