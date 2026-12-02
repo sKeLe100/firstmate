@@ -29,13 +29,15 @@
 # select   Prints the name of the first healthy host with a free slot, primary
 #          first. Exit 1 when no configured host has a free slot.
 # exec     Runs a no-mistakes command on the chosen host. The host choice is
-#          sticky per worktree: the first exec selects a host and records it, so
-#          later status/respond/sync calls for the same worktree keep talking to
-#          the same daemon even when slot counts change. --host forces a host
-#          for that invocation, and a forced run is recorded like a selected
-#          one, so later calls without --host reach it too. When no host has a
-#          free slot, a run is queued on the primary host (the daemon's own
-#          queue) instead of being refused.
+#          sticky per worktree: a run-starting exec selects a host and records
+#          it once preparation succeeds, so later status/respond/sync calls for
+#          the same worktree keep talking to the same daemon even when slot
+#          counts change; a non-run exec with no recorded host goes to the local
+#          primary and records nothing, so a fresh run still re-selects. --host
+#          forces a host for that invocation, and a forced run is recorded like
+#          a selected one, so later calls without --host reach it too. When no
+#          host has a free slot, a run is queued on the primary host (the
+#          daemon's own queue) instead of being refused.
 #          For a remote host, a new run (one with no active run for this project
 #          on the branch) pushes the current commit into that host's project
 #          mirror, refreshes the mirror from origin, and starts in a per-branch
@@ -85,9 +87,10 @@
 #   FM_ROOT_OVERRIDE     fallback home when neither of the above resolves
 #
 # Exit codes: 0 status has a healthy host; 1 select found no free slot;
-# 2 usage or config error; 3 remote preparation failure. exec otherwise returns
-# the forwarded no-mistakes (or ssh) status unchanged, so a command's own 1 or
-# higher code is not remapped.
+# 2 usage or config error; 3 remote preparation failure, or a worktree/run-state
+# reading that could not be taken or shows the worktree absent, for a command
+# that needs it. exec otherwise returns the forwarded no-mistakes (or ssh)
+# status unchanged, so a command's own 1 or higher code is not remapped.
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
