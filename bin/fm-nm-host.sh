@@ -43,6 +43,8 @@
 #          reattaches to the existing worktree untouched, and `axi retry` always
 #          reuses it; every non-run command reuses it too, so polling and
 #          answering never rebuild or reset the checkout a run was started from.
+#          A worktree-presence or run-state reading that cannot be taken refuses
+#          with exit 3 instead of reading as an absent worktree.
 # sync     Fast-forwards the current branch from origin after a remote run
 #          pushed fixes (the pipeline push target), refusing a non-fast-forward.
 # reset    Clears the sticky host choice for this worktree.
@@ -205,7 +207,9 @@ remote_ssh() {  # <seconds> <ssh-target> <command>
 # With a database alone this counts every non-terminal run on the host. With a
 # repository's working path and a branch it counts only that repository's runs
 # on that branch, so a run in another mirrored project never marks this
-# project's worktree as attached.
+# project's worktree as attached. A scoped count prints nothing when that
+# repository is not registered, so an unverifiable identity is never read as
+# "no active run".
 active_query() {
   cat <<'PY'
 import sqlite3, sys
@@ -215,10 +219,13 @@ try:
     c = sqlite3.connect('file:' + sys.argv[1] + '?mode=ro', uri=True)
     marks = ','.join('?' * len(TERMINAL))
     if len(sys.argv) > 2:
-        sql = ('select count(*) from runs join repos on repos.id = runs.repo_id'
-               ' where repos.working_path = ? and runs.branch = ?'
-               ' and runs.status not in (' + marks + ')')
-        args = (sys.argv[2], sys.argv[3]) + TERMINAL
+        repo = c.execute('select id from repos where working_path = ?',
+                         (sys.argv[2],)).fetchone()
+        if repo is None:
+            raise LookupError('repository identity is not registered')
+        sql = ('select count(*) from runs where repo_id = ? and branch = ?'
+               ' and status not in (' + marks + ')')
+        args = (repo[0], sys.argv[3]) + TERMINAL
     else:
         sql = 'select count(*) from runs where status not in (' + marks + ')'
         args = TERMINAL
@@ -486,9 +493,37 @@ prepare_remote() {  # <index> <worktree>
   fi
 }
 
-remote_worktree_exists() {
+# Per-branch worktree presence on the remote host: 0 present, 1 genuinely
+# absent, 3 when the reading could not be taken. A bounded probe that fires or
+# a transport failure must never read as an absent worktree, or a live run's
+# checkout would be rebuilt and reset.
+remote_worktree_state() {
   remote_ssh "$REMOTE_PROBE_SECS" "$REMOTE_SSH" \
     "test -d $(printf '%q' "$REMOTE_WT")" 2>/dev/null
+  case "$?" in
+    0) return 0 ;;
+    1) return 1 ;;
+    *) return 3 ;;
+  esac
+}
+
+# 0 when the per-branch worktree exists, else 3 with a diagnostic. $1 explains
+# what needed the worktree, for the genuinely absent case.
+require_remote_worktree() {  # <absence hint>
+  local status
+  remote_worktree_state
+  status=$?
+  case "$status" in
+    0) return 0 ;;
+    1)
+      warn "no remote worktree for $REMOTE_BRANCH on $REMOTE_SSH; $1"
+      return 3
+      ;;
+    *)
+      warn "could not read the worktree state on $REMOTE_SSH (status $status); refusing to treat $REMOTE_BRANCH as prepared"
+      return 3
+      ;;
+  esac
 }
 
 # Non-terminal run count for REMOTE_BRANCH in this project's mirror on the
@@ -555,22 +590,30 @@ cmd_exec() {
     # existing worktree; rebuilding at the local head would break that
     # precondition and discard the pipeline's corrections.
     set_remote_paths "$i" "$wt" || return 3
-    if ! remote_worktree_exists; then
-      warn "no remote worktree for $REMOTE_BRANCH on $REMOTE_SSH; axi retry needs the run's existing worktree (or reset to re-select a host)"
-      return 3
-    fi
+    require_remote_worktree "axi retry needs the run's existing worktree (or reset to re-select a host)" || return 3
     write_sticky "$wt" "$host" || true
   elif [ "$run" = 1 ]; then
     set_remote_paths "$i" "$wt" || return 3
-    if [ "$kind" = run ] && remote_worktree_exists; then
+    if [ "$kind" = run ]; then
       # Reissuing `axi run` after --wait elapses or after respond must reattach
       # to the active run and never rebuild (and reset) its registered worktree.
-      # Only a genuinely new run with no active run on the branch rebuilds.
-      active=$(remote_branch_active)
-      case "$active" in
-        '' | *[!0-9]*) warn "could not read the run state on $REMOTE_SSH; refusing to rebuild an active worktree"; return 3 ;;
-        0) : ;;
-        *) reattach=1 ;;
+      # Only a genuinely new run with no active run on the branch rebuilds, and
+      # an unreadable state reading refuses rather than rebuilds.
+      remote_worktree_state
+      case "$?" in
+        0)
+          active=$(remote_branch_active)
+          case "$active" in
+            '' | *[!0-9]*) warn "could not read this project's run state on $REMOTE_SSH; refusing to rebuild an active worktree"; return 3 ;;
+            0) : ;;
+            *) reattach=1 ;;
+          esac
+          ;;
+        1) : ;;
+        *)
+          warn "could not read the worktree state on $REMOTE_SSH; refusing to rebuild an active worktree"
+          return 3
+          ;;
       esac
     fi
     if [ "$reattach" != 1 ]; then
@@ -579,10 +622,7 @@ cmd_exec() {
     write_sticky "$wt" "$host" || true
   else
     set_remote_paths "$i" "$wt" || return 3
-    if ! remote_worktree_exists; then
-      warn "no remote worktree for $REMOTE_BRANCH on $REMOTE_SSH; start a run with exec first (or reset to re-select a host)"
-      return 3
-    fi
+    require_remote_worktree "start a run with exec first (or reset to re-select a host)" || return 3
   fi
   run_remote "$@"
 }

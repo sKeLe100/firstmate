@@ -282,51 +282,44 @@ detached_head_is_refused_remotely() {
 }
 
 
-# install_fake_ssh <dir> [fail|ownerfail]: a fake ssh that drops options and
-# the host and runs the remote command locally, so the remote path is exercised
-# without a second host. "fail" makes every call fail; "ownerfail" fails only
-# the personal-use owner's status probe, which is the one command that reads the
-# switch's flag file.
+# install_fake_ssh <dir> [fail|ownerfail|probefail]: a fake ssh that drops
+# options and the host and runs the remote command locally, so the remote path
+# is exercised without a second host. "fail" makes every call fail;
+# "ownerfail" fails only the personal-use owner's status probe, which is the one
+# command that reads the switch's flag file; "probefail" fails only a
+# worktree-presence probe.
 install_fake_ssh() {
   local dir=$1 fail=${2:-} fakebin
   fakebin=$(fm_fakebin "$dir")
-  if [ "$fail" = fail ]; then
-    cat > "$fakebin/ssh" <<'SH'
+  cat > "$fakebin/ssh" <<SH
 #!/usr/bin/env bash
-exit 255
-SH
-  elif [ "$fail" = ownerfail ]; then
-    cat > "$fakebin/ssh" <<'SH'
-#!/usr/bin/env bash
-for arg in "$@"; do
-  case "$arg" in
-    *fm-pc02-personal-use*) exit 255 ;;
-  esac
-done
-while [ "$#" -gt 0 ]; do
-  case "$1" in
+case "$fail" in
+  fail) exit 255 ;;
+  ownerfail)
+    for arg in "\$@"; do
+      case "\$arg" in
+        *fm-pc02-personal-use*) exit 255 ;;
+      esac
+    done
+    ;;
+  probefail)
+    for arg in "\$@"; do
+      case "\$arg" in
+        *'test\ -d'*) exit 255 ;;
+      esac
+    done
+    ;;
+esac
+while [ "\$#" -gt 0 ]; do
+  case "\$1" in
     -o) shift 2 ;;
     -o*) shift ;;
     -*) shift ;;
     *) shift; break ;;
   esac
 done
-exec bash -c "$*"
+exec bash -c "\$*"
 SH
-  else
-    cat > "$fakebin/ssh" <<'SH'
-#!/usr/bin/env bash
-while [ "$#" -gt 0 ]; do
-  case "$1" in
-    -o) shift 2 ;;
-    -o*) shift ;;
-    -*) shift ;;
-    *) shift; break ;;
-  esac
-done
-exec bash -c "$*"
-SH
-  fi
   chmod +x "$fakebin/ssh"
   printf '%s\n' "$fakebin"
 }
@@ -517,6 +510,7 @@ remote_preparation_recovers_after_mirror_reclone() {
       "$HOST" exec --host pc02 -- axi run ) >/dev/null 2>&1 || fail "first remote run failed"
   wt=$(remote_worktree "$cfg")
   [ -d "$wt" ] || fail "remote worktree was not created"
+  add_current_repo "$cfg"
   rm -rf "$(remote_mirror "$cfg")"
   printf 'second\n' >> "$repo/file.txt"
   git -C "$repo" add file.txt
@@ -749,6 +743,68 @@ remote_reattach_is_scoped_to_this_project() {
   pass "a live run in another project on the same branch does not reattach this project"
 }
 
+# A presence probe that could not be read must not pass for an absent worktree:
+# rebuilding then would discard a live run's pipeline corrections.
+remote_worktree_probe_failure_is_refused() {
+  local cfg="$TMP_ROOT/r17" fakebin sshbin repo wt marker before rc=0 err
+  setup_remote_world "$cfg"
+  write_remote_config "$cfg"
+  fakebin=$(install_fake_nm "$cfg")
+  sshbin=$(install_fake_ssh "$cfg/ssh")
+  repo="$cfg/repo"
+  ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec --host pc02 -- axi run ) >/dev/null 2>&1 || fail "first remote run failed"
+  wt=$(remote_worktree "$cfg")
+  marker="$wt/.inflight"
+  : > "$marker"
+  git -C "$wt" -c user.email=t@t -c user.name=t commit -q --allow-empty -m 'pipeline correction'
+  before=$(git -C "$wt" rev-parse HEAD)
+  add_current_repo "$cfg"
+  add_remote_run "$cfg" repo main running
+  sshbin=$(install_fake_ssh "$cfg/ssh-probefail" probefail)
+  err=$( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec -- axi run 2>&1 >/dev/null ) || rc=$?
+  [ "$rc" = 3 ] || fail "an unreadable presence probe exited $rc instead of 3: $err"
+  printf '%s\n' "$err" | grep -q 'could not read the worktree state' \
+    || fail "the refusal did not name the unreadable worktree state: $err"
+  [ -f "$marker" ] || fail "an unreadable presence probe rebuilt the active worktree"
+  [ "$(git -C "$wt" rev-parse HEAD)" = "$before" ] \
+    || fail "an unreadable presence probe reset the active worktree"
+  pass "an unreadable worktree presence probe refuses instead of rebuilding"
+}
+
+# A mirror identity the daemon does not record must refuse rather than read as
+# "no active run" and rebuild the checkout at the pushed commit.
+remote_identity_mismatch_is_refused() {
+  local cfg="$TMP_ROOT/r18" fakebin sshbin repo wt marker before rc=0 err
+  setup_remote_world "$cfg"
+  write_remote_config "$cfg"
+  fakebin=$(install_fake_nm "$cfg")
+  sshbin=$(install_fake_ssh "$cfg/ssh")
+  repo="$cfg/repo"
+  ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec --host pc02 -- axi run ) >/dev/null 2>&1 || fail "first remote run failed"
+  wt=$(remote_worktree "$cfg")
+  marker="$wt/.inflight"
+  : > "$marker"
+  git -C "$wt" -c user.email=t@t -c user.name=t commit -q --allow-empty -m 'pipeline correction'
+  before=$(git -C "$wt" rev-parse HEAD)
+  add_remote_repo "$cfg" repo "$cfg/mirror-root/elsewhere" "$cfg/origin.git"
+  add_remote_run "$cfg" repo main running
+  printf 'next\n' >> "$repo/file.txt"
+  git -C "$repo" add file.txt
+  git -C "$repo" -c user.email=t@t -c user.name=t commit -qm next
+  err=$( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec -- axi run 2>&1 >/dev/null ) || rc=$?
+  [ "$rc" = 3 ] || fail "an unregistered mirror identity exited $rc instead of 3: $err"
+  printf '%s\n' "$err" | grep -q 'run state' \
+    || fail "the refusal did not name the unreadable run state: $err"
+  [ -f "$marker" ] || fail "an unregistered mirror identity rebuilt the active worktree"
+  [ "$(git -C "$wt" rev-parse HEAD)" = "$before" ] \
+    || fail "an unregistered mirror identity reset the active worktree"
+  pass "a mirror identity the daemon does not record refuses instead of rebuilding"
+}
+
 # Two projects whose repositories share a name must get separate mirrors: a
 # shared mirror would keep the first origin and push the second project's run
 # there.
@@ -825,6 +881,8 @@ fm_test_run \
   remote_preparation_recovers_after_mirror_reclone \
   remote_reattach_preserves_active_worktree \
   remote_reattach_is_scoped_to_this_project \
+  remote_worktree_probe_failure_is_refused \
+  remote_identity_mismatch_is_refused \
   project_mirrors_are_distinct \
   branch_worktrees_are_distinct \
   remote_retry_reuses_worktree \
