@@ -531,7 +531,7 @@ default_latest_source() {
 }
 
 collect_watched_tools() {
-  [ -f "$WATCHED" ] || return 0
+  [ -f "$WATCHED" ] || { unavailable_row PC01 'watched-tools' "watched tool registry is absent: $WATCHED"; return 0; }
   if ! jq -e '.tools | type == "array"' "$WATCHED" >/dev/null 2>&1; then
     unavailable_row PC01 'watched-tools' "watched tool registry is not valid JSON: $WATCHED"
     return 0
@@ -725,6 +725,7 @@ project_row() {  # <machine> <name> <dir>
   local machine=$1 name=$2 dir=$3
   local release='' release_date='' unreleased=0 last_change='' last_author=''
   local last_pr='' last_pr_author='' last_pr_url='' last_worked='' last_worked_author='' reason='' slug
+  local pr_json
   if [ ! -d "$dir/.git" ] && ! git -C "$dir" rev-parse --git-dir >/dev/null 2>&1; then
     reason='project is not cloned locally'
     project_emit "$machine" "$name" '' '' 0 '' '' '' '' '' '' '' "$reason"
@@ -741,16 +742,19 @@ project_row() {  # <machine> <name> <dir>
   last_change=$(git -C "$dir" log -1 --format=%cI 2>/dev/null) || last_change=
   last_author=$(git -C "$dir" log -1 --format=%an 2>/dev/null) || last_author=
   slug=$(github_slug "$dir")
-  if [ -n "$slug" ] && [ -n "$GH_BIN" ] && command -v "$GH_BIN" >/dev/null 2>&1; then
-    local pr_json
-    pr_json=$(fm_run_timed "$PROBE_SECS" "$GH_BIN" pr list --repo "$slug" --state merged \
-      --limit 1 --json number,mergedAt,author,url 2>/dev/null </dev/null) || pr_json=
-    if [ -n "$pr_json" ] && printf '%s' "$pr_json" | jq -e 'type == "array"' >/dev/null 2>&1; then
-      last_pr=$(printf '%s' "$pr_json" | jq -r '.[0].mergedAt // empty' 2>/dev/null)
-      last_pr_author=$(printf '%s' "$pr_json" | jq -r '.[0].author.login // empty' 2>/dev/null)
-      last_pr_url=$(printf '%s' "$pr_json" | jq -r '.[0].url // empty' 2>/dev/null)
+  if [ -n "$slug" ] && [ -n "$GH_BIN" ]; then
+    if ! command -v "$GH_BIN" >/dev/null 2>&1; then
+      reason=${reason:+$reason; }"$GH_BIN not installed; last merged PR not read"
     else
-      [ -n "$reason" ] || reason='last merged PR read failed'
+      pr_json=$(fm_run_timed "$PROBE_SECS" "$GH_BIN" pr list --repo "$slug" --state merged \
+        --limit 1 --json number,mergedAt,author,url 2>/dev/null </dev/null) || pr_json=
+      if [ -n "$pr_json" ] && printf '%s' "$pr_json" | jq -e 'type == "array"' >/dev/null 2>&1; then
+        last_pr=$(printf '%s' "$pr_json" | jq -r '.[0].mergedAt // empty' 2>/dev/null)
+        last_pr_author=$(printf '%s' "$pr_json" | jq -r '.[0].author.login // empty' 2>/dev/null)
+        last_pr_url=$(printf '%s' "$pr_json" | jq -r '.[0].url // empty' 2>/dev/null)
+      else
+        [ -n "$reason" ] || reason='last merged PR read failed'
+      fi
     fi
   fi
   last_change=$(iso_utc "$last_change")
@@ -1056,7 +1060,14 @@ p=$(real_path tailscale 2>/dev/null) && {
 }
 for unit in forgejo forgejo-runner; do
   state=$(probe 6 systemctl --user is-active "$unit" 2>/dev/null | head -1)
-  [ -n "$state" ] && printf 'S\t%s\t-\t%s\n' "$unit" "$state"
+  [ -n "$state" ] || continue
+  unit_bin=$(real_path "$unit" 2>/dev/null) || unit_bin=
+  v=-
+  if [ -n "$unit_bin" ]; then
+    v=$(probe 6 "$unit_bin" --version | grep -oE '[0-9]+(\.[0-9]+)+' | head -1)
+    [ -n "$v" ] || v=-
+  fi
+  printf 'S\t%s\t%s\t%s\n' "$unit" "$v" "$state"
 done
 docker_bin=$(real_path docker 2>/dev/null) || docker_bin=
 if [ -n "$docker_bin" ]; then
@@ -1507,7 +1518,18 @@ action_status() {
 . "$SCRIPT_DIR/fm-check-lib.sh"
 
 case "${1:-run}" in
-  run) shift || true; pj=0; [ "${1:-}" = --json ] && pj=1; action_run "$pj" ;;
+  run)
+    shift || true
+    pj=0
+    while [ "$#" -gt 0 ]; do
+      case "$1" in
+        --json) pj=1 ;;
+        *) die_usage "unknown run option: $1" ;;
+      esac
+      shift
+    done
+    action_run "$pj"
+    ;;
   start)
     shift || true
     f=0 q=0
@@ -1521,9 +1543,9 @@ case "${1:-run}" in
     done
     action_start "$f" "$q"
     ;;
-  arm) action_arm ;;
-  disarm) action_disarm ;;
-  status) action_status ;;
+  arm) shift || true; [ "$#" -eq 0 ] || die_usage "unknown arm option: $1"; action_arm ;;
+  disarm) shift || true; [ "$#" -eq 0 ] || die_usage "unknown disarm option: $1"; action_disarm ;;
+  status) shift || true; [ "$#" -eq 0 ] || die_usage "unknown status option: $1"; action_status ;;
   -h|--help) usage ;;
   *) die_usage "unknown action: $1" ;;
 esac

@@ -167,7 +167,7 @@ run_fixture() {
     "FM_VERSIONS_PROJECTS_DIR=${FIXTURE_PROJECTS_DIR-$home/projects}"
     "FM_VERSIONS_PROJECTS_REG=$home/data/projects.md"
     "FM_VERSIONS_PC02_PROJECTS_ROOT=${FIXTURE_PC02_ROOT-$home/pc02}"
-    "FM_VERSIONS_GH=$fb/gh"
+    "FM_VERSIONS_GH=${FIXTURE_GH-$fb/gh}"
     "FM_VERSIONS_SSH=$fb/ssh"
     "FM_VERSIONS_SKIP_REMOTE=${FIXTURE_SKIP_REMOTE-1}"
     "FM_VERSIONS_INTERVAL=${FIXTURE_INTERVAL-}"
@@ -259,6 +259,21 @@ test_reader_summary_and_sections() {
   assert_contains "$out" 'left-pad' 'dependency finding name'
   assert_contains "$out" 'major' 'dependency finding kind'
   pass "reader renders summary and named sections"
+}
+
+test_empty_sections_render_no_fabricated_rows() {
+  local home="$TMP_ROOT/emptytables/home" section out lines
+  mkdir -p "$home/state"
+  cat > "$home/state/versions-snapshot.json" <<EOF
+{"schema":"fm-versions-snapshot.v1","generated":"2026-11-19T00:00:00Z","generated_epoch":$((NOW - 60)),"tools":[],"runtimes":[],"services":[],"projects":[],"dependencies":[],"dependency_findings":[],"unavailable":[]}
+EOF
+  for section in tools runtimes services projects dependencies unavailable; do
+    out=$(FM_VERSIONS_STATE_DIR="$home/state" FM_VERSIONS_NOW="$NOW" \
+      FM_VERSIONS_CONFIG="$home/absent.json" "$READER" --section "$section")
+    lines=$(printf '%s\n' "$out" | wc -l | tr -d ' ')
+    assert_equals '2' "$lines" "empty $section section renders only its title and header"
+  done
+  pass "an empty section renders no fabricated dash row"
 }
 
 test_unknown_section_is_a_usage_error() {
@@ -376,6 +391,11 @@ EOF
 test_pc02_batch_runs_against_the_remote_root() {
   local home="$TMP_ROOT/pc02/home" fb="$TMP_ROOT/pc02/bin" root="$TMP_ROOT/pc02/remote" snap row proj
   setup_world "$home" "$fb"
+  cat > "$fb/systemctl" <<'EOF'
+#!/usr/bin/env bash
+printf 'active\n'
+EOF
+  chmod +x "$fb/systemctl"
   mkdir -p "$root/shipped" "$root/pybound" "$root/pyvenv/.venv/bin"
   cat > "$root/shipped/package.json" <<'EOF'
 {"name":"shipped","dependencies":{"left-pad":"1.0.0"}}
@@ -420,6 +440,10 @@ EOF
     'a silent remote probe is not called missing'
   assert_equals '1' "$(jq '[.services[] | select(.machine=="PC02" and .name=="docker:forgejo" and .installed=="codeberg.org/forgejo/forgejo:9.0.0")] | length' "$snap")" \
     'the batch reports remote containers'
+  assert_equals '9.0.1' "$(jq -r '.services[] | select(.machine=="PC02" and .name=="forgejo") | .installed' "$snap")" \
+    'the batch reads the remote Forgejo version'
+  assert_equals '12.0.0' "$(jq -r '.services[] | select(.machine=="PC02" and .name=="forgejo-runner") | .installed' "$snap")" \
+    'the batch reads the remote Forgejo runner version'
   assert_equals '1' "$(jq '[.projects[] | select(.machine=="PC02" and .name=="shipped")] | length' "$snap")" \
     'the batch reports remote projects'
   assert_equals '2026-12-02T00:00:00Z' \
@@ -710,12 +734,49 @@ test_setup_failures_name_their_reason() {
   pass "setup failures refuse with a concrete diagnostic"
 }
 
+test_missing_pr_source_and_tool_registry_are_named() {
+  local home="$TMP_ROOT/absent-sources/home" fb="$TMP_ROOT/absent-sources/bin" snap row
+  setup_world "$home" "$fb"
+  rm -f "$home/config/watched-tools.json" "$fb/gh"
+  run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
+    || { fail "collector run failed with absent tool and PR sources"; return 1; }
+  snap=$(snapshot "$home")
+  assert_equals '1' "$(jq '[.unavailable[] | select(.machine=="PC01" and .source=="watched-tools" and (.reason|contains("absent")))] | length' "$snap")" \
+    'an absent watched tool registry is named'
+  row=$(jq -c '.projects[] | select(.name=="proj")' "$snap")
+  assert_contains "$row" 'last merged PR not read' 'a missing gh binary names the unread merged PR'
+
+  FIXTURE_GH='' run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
+    || { fail "collector run failed with the gh off switch"; return 1; }
+  snap=$(snapshot "$home")
+  row=$(jq -c '.projects[] | select(.name=="proj")' "$snap")
+  assert_not_contains "$row" 'last merged PR not read' 'the deliberate gh off switch stays silent'
+  pass "absent tool and PR sources are named without turning off the explicit seam"
+}
+
+test_unknown_options_are_usage_errors() {
+  local home="$TMP_ROOT/runopt/home" fb="$TMP_ROOT/runopt/bin" invocation out status
+  setup_world "$home" "$fb"
+  for invocation in 'run --jsno' 'arm extra' 'status extra' 'disarm extra'; do
+    # shellcheck disable=SC2086  # deliberate split of the fixture invocation
+    out=$(run_fixture "$home" "$fb" "$COLLECT" $invocation 2>&1)
+    status=$?
+    assert_equals '2' "$status" "unknown option on $invocation exits as a usage error"
+    assert_contains "$out" 'unknown' "unknown option on $invocation is named"
+  done
+  assert_absent "$home/state/versions-snapshot.json" 'unknown options run no collection'
+  pass "unknown options are usage errors, not silent full work"
+}
+
 fm_test_run test_fixture_snapshot_shape test_reader_summary_and_sections \
   test_unknown_section_is_a_usage_error test_absent_snapshot_is_stated \
+  test_empty_sections_render_no_fabricated_rows \
   test_stale_snapshot_is_labelled test_reader_freshness_follows_the_interval_seams \
   test_daily_gate_skips_a_current_snapshot \
   test_malformed_config_falls_back test_missing_tool_is_a_reason_not_a_version \
   test_unreadable_sources_are_named test_setup_failures_name_their_reason \
+  test_missing_pr_source_and_tool_registry_are_named \
+  test_unknown_options_are_usage_errors \
   test_forgejo_api_row_uses_the_shared_latest_resolver \
   test_pc02_batch_runs_against_the_remote_root test_pc02_failures_are_named \
   test_pc02_timeout_keeps_the_partial_output \

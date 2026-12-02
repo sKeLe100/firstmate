@@ -105,7 +105,7 @@ table() {
   local rows
   rows=$(jq -r "$filter" "$SNAPSHOT" 2>/dev/null)
   {
-    printf '%s\n' "$rows" | awk -F'\t' -v header="$*" '
+    printf '%s' "$rows" | awk -F'\t' -v header="$*" '
       BEGIN { n = split(header, h, "|"); for (i = 1; i <= n; i++) w[i] = length(h[i]) }
       NF { for (i = 1; i <= NF; i++) if (length($i) > w[i]) w[i] = length($i) }
       { lines[NR] = $0 }
