@@ -1,0 +1,24 @@
+===== S1: handling successor rearm-resurface is bounded =====
+seeded queue: 1796191315	1	check	seed	check: seed wake the model cannot drain
+[cycle1] exit=0 output: check: rearm-resurface|
+PASS: cycle 1 delivered the ordinary bounded resurface
+[cycle2] exit=0 output: check: rearm-resurface|
+PASS: cycle 2 delivered the ordinary bounded resurface
+[cycle3] exit=0 output: check: rearm-resurface|
+PASS: cycle 3 delivered the ordinary bounded resurface
+[cycle4] exit=0 output: check: rearm-resurface stalled - the same queued wake resurfaced 3 times with no drain or acknowledgement; automatic resurfacing is paused until the queue changes, a recovery is acknowledged, or the session restarts. If bin/fm-wake-drain.sh cannot run, report that blocker to the captain once instead of retrying.|
+PASS: cycle 4 escalated once with the distinct stalled reason at the bound (streak=4)
+[cycle5] still live after settle, no wake delivered (streak=5)
+PASS: cycle 5 stayed live and absorbing after the bound (streak=5)
+[cycle6] still live after settle, no wake delivered (streak=6)
+PASS: cycle 6 stayed live and absorbing after the bound (streak=6)
+PASS: bounded successor resurfacing never dropped or rewrote the durable wake
+===== S1b: a new wake restores ordinary delivery after the bound =====
+[after-new-wake] exit=0 output: check: rearm-resurface|
+PASS: a new queue row reset the bound and delivered an ordinary resurface (streak=1)
+===== S2: interrupted handling turn still resurfaces the durable row =====
+drain presented: 1 row(s)
+PASS: watcher close republished the episode as deliverable downtime: pending:downtime:399849.1796191360.WkTcgD
+PASS: the re-arm after an interrupted handling turn still resurfaced the presented outcome
+PASS: the interrupted handling turn kept its durable wake row
+===== SUMMARY rearm: pass=11 fail=0 =====

@@ -1,0 +1,36 @@
+===== S3: a terminal line the annotation printed under a saturated backstop is not re-presented =====
+PASS: S3 first drain presented the child's informational line
+PASS: S3 the signal annotation printed the terminal done line
+PASS: S3 the backstop omitted the done line (byte cap) while the annotation printed it
+PASS: S3 the backstop reported its byte-cap omission
+S3 cursors before reconcile: presentation=83 backstop=83
+S3 reconcile stderr: absorbed inactive terminal outcome already presented by the signal path: child=alpha state=done|
+PASS: S3 reconcile minted no duplicate inactive-outcome wake for the already-printed done PR
+PASS: S3 reconcile recorded the absorb as a signal-path presentation
+PASS: S3 the receipt was retired as presented: 1083136773d31bf66869b47b10b6a934.presented 
+----- S3 oracle: the same fixture against the base commit reproduces the duplicate wake -----
+PASS: S3 oracle fixture: the base drain annotation also printed the done line
+PASS: S3 oracle: the base commit minted the duplicate inactive-outcome wake this change removes
+===== S3b: an earlier SIGNAL annotation of working: (not a note) does not hide the done line =====
+PASS: S3b the signal annotation presented the working line
+PASS: S3b the backstop did not print the non-captain-relevant working line
+S3b cursors after the working annotation: presentation=30 backstop=30
+PASS: S3b the second annotation printed the done line that starts at the advanced cursor
+PASS: S3b the saturated backstop omitted the done line
+S3b cursors before reconcile: presentation=91 backstop=91
+S3b reconcile stderr: absorbed inactive terminal outcome already presented by the signal path: child=alpha state=done|
+PASS: S3b reconcile minted no duplicate wake although an earlier working annotation ran the cursor ahead
+PASS: S3b the receipt was retired as presented
+===== S4: a cursor that advanced over an UNPRINTED terminal line still reaches the captain =====
+PASS: S4 the drain presented the informational line
+PASS: S4 the saturated backstop did NOT print the terminal line
+S4 reconcile stderr: 
+PASS: S4 the unprinted terminal outcome still reached the captain: inactive-outcome:ba0cab270ca6bb8bdb653b7e31fc5e4f	inactive terminal outcome awaiting captain presentation: child=beta state=done|
+PASS: S4 the outcome stayed pending for the captain: ba0cab270ca6bb8bdb653b7e31fc5e4f.pending 
+===== S5: a signal row drained behind the cursor cannot suppress a still-unprinted outcome =====
+PASS: S5 the first drain printed no terminal line
+PASS: S5 the drained signal row printed nothing: the cursor had already passed the terminal line
+PASS: S5 the backstop did not print the terminal line
+PASS: S5 a drain that printed nothing did not suppress the unfinished outcome: inactive-outcome:d50a04e1f7012797d0a43e02bc036f78	inactive terminal outcome awaiting captain presentation: child=gamma state=done|
+PASS: S5 the outcome stayed pending for the captain
+===== SUMMARY reconcile: pass=24 fail=0 =====
