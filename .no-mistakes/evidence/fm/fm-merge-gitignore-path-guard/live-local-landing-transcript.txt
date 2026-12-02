@@ -1,0 +1,64 @@
+=== scenario: refused-ignored-path
+head before: bb5a473998a6c61e8a7c7812f64c86a6c1bb5d98
+exit: 1
+stderr:
+  error: merge refused: tracked paths match the .gitignore rules of head a3df22e1e5ffa017c22f5add47378f099cc49649:
+    - data/leak.md (.gitignore:1: data/)
+head after: bb5a473998a6c61e8a7c7812f64c86a6c1bb5d98
+worktree status: 
+
+ASSERT pass: main did not move
+ASSERT pass: ignored file did not land
+=== scenario: clean-path-lands
+head before: 970adbca2273ea408822d59ee6f8ffb1243b8aae
+exit: 0
+stderr:
+head after: 0d764f8ab8bddc30758b9b58c281e99d0c899341
+worktree status: 
+
+ASSERT pass: clean path landed
+=== scenario: branch-added-rule
+head before: 987a25370ee3ffa54bcfcf15642f6dcda114b989
+exit: 1
+stderr:
+  error: merge refused: tracked paths match the .gitignore rules of head 01224d3f46b909d52aec68d088f4b619631a8be1:
+    - secrets/key (.gitignore:1: secrets/)
+head after: 987a25370ee3ffa54bcfcf15642f6dcda114b989
+worktree status: 
+
+ASSERT pass: main did not move
+=== scenario: deletion-allowed
+head before: 83b315c9b98ce98c859b460e9ded0bb8751ee769
+exit: 0
+stderr:
+head after: 2ebae6272b84fed1f3c7ab3436920b36282401b4
+worktree status: 
+
+ASSERT pass: deletion landed
+=== scenario: gitlink-under-directory-rule
+head before: bcebb8fc733887257abcd2a24b3f6b971d9600cf
+exit: 1
+stderr:
+  error: merge refused: tracked paths match the .gitignore rules of head 58e153c4c6c01b14abefe55552fd580e8eb85f34:
+    - vendor (.gitignore:1: vendor/)
+head after: bcebb8fc733887257abcd2a24b3f6b971d9600cf
+worktree status: 
+
+ASSERT pass: main did not move
+=== scenario: info-exclude-and-nested-ignored-lands
+head before: 39d56127c3836a7d605f5c284fd4ab4cf8644e36
+exit: 0
+stderr:
+head after: 96c555939df2556cba7bd461e6a6f9003e5c82bf
+worktree status: 
+
+ASSERT pass: both landed
+=== scenario: unreadable-path-list-refuses
+head before: a2aa4c16c8f1722588dc9d599f66e67bfa0d92ad
+exit: 1
+stderr:
+  error: merge refused: could not read the complete list of changed paths for head 0d9106a8148374b52961227d5a4a939f891b6b17
+head after: a2aa4c16c8f1722588dc9d599f66e67bfa0d92ad
+worktree status: 
+
+ASSERT pass: main did not move
