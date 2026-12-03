@@ -866,6 +866,81 @@ test_unknown_options_are_usage_errors() {
   pass "unknown options are usage errors, not silent full work"
 }
 
+test_unreadable_latest_source_is_not_reported_current() {
+  local home="$TMP_ROOT/latestfail/home" fb="$TMP_ROOT/latestfail/bin" snap row
+  setup_world "$home" "$fb"
+  cat > "$fb/announcer" <<'EOF'
+#!/usr/bin/env bash
+case "$1" in
+  --help) printf 'usage: announcer\n' ;;
+  *) printf 'announcer 1.0.0\n' ;;
+esac
+EOF
+  chmod +x "$fb/announcer"
+  cat > "$fb/curl" <<'EOF'
+#!/usr/bin/env bash
+url=
+for arg in "$@"; do case "$arg" in https://*) url=$arg ;; esac; done
+case "$url" in
+  *registry.npmjs.org*) printf '%s\n' '{}' ;;
+  *) exit 22 ;;
+esac
+EOF
+  chmod +x "$fb/curl"
+  cat > "$home/config/watched-tools.json" <<'EOF'
+{"tools":[
+  {"name":"fake","command":"fake","version_args":["--version"],"announce_pattern":"update available","published":{"source":"npm","package":"fake-pkg"}},
+  {"name":"announce-clean","command":"fake","version_args":["--version"],"announce_pattern":"update available"},
+  {"name":"announce-invalid","command":"announcer","version_args":["--version"],"announce_pattern":"[unterminated"},
+  {"name":"announce-noversion","command":"announcer","version_args":["--version"],"announce_pattern":"usage","announce_args":["--help"]}
+]}
+EOF
+  run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
+    || { fail "collector run failed with a failed latest source"; return 1; }
+  snap=$(snapshot "$home")
+  row=$(jq -c '.tools[] | select(.name=="fake")' "$snap")
+  assert_contains "$row" '"latest":""' 'a failed published read reports no latest'
+  assert_contains "$row" '"behind":"unknown"' 'a failed published read is not reported current'
+  assert_contains "$row" 'npm latest lookup failed' 'a failed published read names its reason'
+  row=$(jq -c '.tools[] | select(.name=="announce-clean")' "$snap")
+  assert_contains "$row" '"latest":"1.0.0"' 'a clean announcement keeps the installed version as latest'
+  assert_contains "$row" '"behind":"current"' 'a clean announcement reports current'
+  assert_contains "$row" '"reason":""' 'a current row carries no reason'
+  row=$(jq -c '.tools[] | select(.name=="announce-invalid")' "$snap")
+  assert_contains "$row" '"behind":"unknown"' 'an invalid announce pattern is not reported current'
+  assert_contains "$row" 'not a valid regex' 'an invalid announce pattern names its reason'
+  row=$(jq -c '.tools[] | select(.name=="announce-noversion")' "$snap")
+  assert_contains "$row" '"behind":"unknown"' 'an announcement without a version is not reported current'
+  assert_contains "$row" 'reported no version' 'an announcement without a version names its reason'
+  pass "an unreadable latest source stays unknown instead of reporting current"
+}
+
+test_last_merged_pr_is_the_latest_merge() {
+  local home="$TMP_ROOT/mergeorder/home" fb="$TMP_ROOT/mergeorder/bin" snap row
+  setup_world "$home" "$fb"
+  # Real gh lists merged PRs by creation, newest first, and honours --limit.
+  cat > "$fb/gh" <<'EOF'
+#!/usr/bin/env bash
+limit=1 prev=
+for arg in "$@"; do
+  [ "$prev" = --limit ] && limit=$arg
+  prev=$arg
+done
+printf '%s\n' '[{"number":15206,"createdAt":"2026-01-02T16:28:00Z","mergedAt":"2026-01-02T17:14:00Z","author":{"login":"newer-created"},"url":"https://github.com/o/r/pull/15206"},{"number":15205,"createdAt":"2026-01-02T14:31:00Z","mergedAt":"2026-01-02T19:36:00Z","author":{"login":"older-created"},"url":"https://github.com/o/r/pull/15205"}]' \
+  | jq -c ".[0:$limit]"
+EOF
+  chmod +x "$fb/gh"
+  run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "collector run failed"; return 1; }
+  snap=$(snapshot "$home")
+  row=$(jq -c '.projects[] | select(.name=="proj")' "$snap")
+  assert_contains "$row" '"last_merged_pr":"2026-01-02T19:36:00Z"' \
+    'the last merged PR is the latest merge, not the newest-created PR'
+  assert_contains "$row" '"last_merged_pr_author":"older-created"' 'the last merged PR names the later merger'
+  assert_contains "$row" '"last_worked":"2026-01-02T19:36:00Z"' 'the latest merge is the last worked change'
+  assert_contains "$row" '"last_worked_author":"older-created"' 'the last worked author is the later merger'
+  pass "the last merged PR is selected by merge time, not creation order"
+}
+
 fm_test_run test_fixture_snapshot_shape test_reader_summary_and_sections \
   test_unknown_section_is_a_usage_error test_absent_snapshot_is_stated \
   test_empty_sections_render_no_fabricated_rows \
@@ -883,6 +958,8 @@ fm_test_run test_fixture_snapshot_shape test_reader_summary_and_sections \
   test_pc02_timeout_keeps_the_partial_output \
   test_pc02_timeout_keeps_a_complete_last_row \
   test_last_worked_compares_utc_and_names_its_author \
+  test_unreadable_latest_source_is_not_reported_current \
+  test_last_merged_pr_is_the_latest_merge \
   test_pc02_host_precedence_and_skip test_pc02_host_is_never_guessed \
   test_config_projects_dir_and_interval_gate \
   test_start_is_single_flight_and_reclaims_a_dead_owner \

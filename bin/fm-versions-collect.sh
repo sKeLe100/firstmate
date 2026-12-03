@@ -267,29 +267,35 @@ first_real_path() {
 # --- HTTP latest sources ----------------------------------------------------
 
 fetch_latest_npm() {  # <package>
-  local package=$1 url body
+  local package=$1 url body version
   command -v curl >/dev/null 2>&1 || return 1
   url="https://registry.npmjs.org/$(jq -rn --arg p "$package" '$p | @uri')/latest"
   body=$(fm_run_timed "$PROBE_SECS" curl -qfsS --proto '=https' --connect-timeout "$PROBE_SECS" \
     --max-time "$PROBE_SECS" --url "$url" 2>/dev/null </dev/null) || return 1
-  printf '%s' "$body" | jq -r '.version // empty' 2>/dev/null
+  version=$(printf '%s' "$body" | jq -r '.version // empty' 2>/dev/null)
+  [ -n "$version" ] || return 1
+  printf '%s\n' "$version"
 }
 
 fetch_latest_github() {  # <owner/repo>
-  local repo=$1 body
+  local repo=$1 body tag
   command -v curl >/dev/null 2>&1 || return 1
   body=$(fm_run_timed "$PROBE_SECS" curl -qfsS --proto '=https' --connect-timeout "$PROBE_SECS" \
     --max-time "$PROBE_SECS" -H 'Accept: application/json' \
     --url "https://api.github.com/repos/$repo/releases/latest" 2>/dev/null </dev/null) || return 1
-  printf '%s' "$body" | jq -r '.tag_name // empty' 2>/dev/null
+  tag=$(printf '%s' "$body" | jq -r '.tag_name // empty' 2>/dev/null)
+  [ -n "$tag" ] || return 1
+  printf '%s\n' "$tag"
 }
 
 fetch_latest_url() {  # <url>
-  local url=$1 body
+  local url=$1 body version
   command -v curl >/dev/null 2>&1 || return 1
   body=$(fm_run_timed "$PROBE_SECS" curl -qfsS --proto '=https' --connect-timeout "$PROBE_SECS" \
     --max-time "$PROBE_SECS" --url "$url" 2>/dev/null </dev/null) || return 1
-  parse_version "$body"
+  version=$(parse_version "$body")
+  [ -n "$version" ] || return 1
+  printf '%s\n' "$version"
 }
 
 fetch_json_field() {  # <url> <jq-filter>; a configured local service URL, not a public apex
@@ -321,11 +327,13 @@ fetch_latest_forgejo() {  # <owner/repo>
 # from the JSON instead; this is the newest Current or LTS release, documented
 # in docs/configuration.md.
 fetch_latest_node() {
-  local body
+  local body version
   command -v curl >/dev/null 2>&1 || return 1
   body=$(fm_run_timed "$PROBE_SECS" curl -qfsS --proto '=https' --connect-timeout "$PROBE_SECS" \
     --max-time "$PROBE_SECS" --url 'https://nodejs.org/dist/index.json' 2>/dev/null </dev/null) || return 1
-  printf '%s' "$body" | jq -r '[.[] | select(.version | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))][0].version // empty' 2>/dev/null
+  version=$(printf '%s' "$body" | jq -r '[.[] | select(.version | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))][0].version // empty' 2>/dev/null)
+  [ -n "$version" ] || return 1
+  printf '%s\n' "$version"
 }
 
 # latest_for <published> <published_id> <version_url> prints
@@ -471,7 +479,8 @@ probe_entry() {
   local stream=$1 machine=$2 kind=$3 name=$4 command_name=$5 args_joined=$6
   local published=$7 published_id=$8 version_url=$9 announce=${10} announce_args=${11}
   local url=${12} state_command=${13}
-  local path='' out version installed='' latest='' source='' reason='' state='-' status announce_status=-1
+  local path='' out version installed='' latest='' source='' reason='' state='-' status
+  local announce_status=-1 announce_match=-1 matched
   if [ -n "$command_name" ]; then
     path=$(first_real_path "$command_name" | head -n 1)
   fi
@@ -499,22 +508,28 @@ probe_entry() {
       # shellcheck disable=SC2086  # deliberate split; set -f stops a config glob
       out=$(set -f; probe_output "$PROBE_SECS" "$path" $announce_args)
       announce_status=$?
-      latest=$(printf '%s' "$out" | grep -oE -- "$announce" 2>/dev/null | head -n 1)
-      latest=$(parse_last_version "$latest")
-      [ -n "$latest" ] && source=announcement
+      if [ "$announce_status" -eq 0 ]; then
+        matched=$(printf '%s' "$out" | grep -oE -- "$announce" 2>/dev/null)
+        announce_match=$?
+        latest=$(parse_last_version "$(printf '%s\n' "$matched" | head -n 1)")
+        [ -n "$latest" ] && source=announcement
+      fi
     fi
     if [ -n "$latest" ]; then
       reason=
-    elif [ "$announce_status" -eq 0 ]; then
-      # The probe ran cleanly and the pattern (which fires only when an update
-      # exists) did not match, so the installed build is treated as current.
-      latest=$installed
-      source=announcement
-      reason='no update announced'
     elif [ "$announce_status" -eq 124 ]; then
       reason="$path did not answer within ${PROBE_SECS}s"
     elif [ "$announce_status" -gt 0 ]; then
       [ -n "$reason" ] || reason='announcement check failed'
+    elif [ "$announce_match" -eq 2 ]; then
+      [ -n "$reason" ] || reason="announcement pattern is not a valid regex: $announce"
+    elif [ "$announce_match" -eq 0 ]; then
+      [ -n "$reason" ] || reason='announcement matched but reported no version'
+    elif [ "$announce_match" -eq 1 ] && [ -z "$reason" ]; then
+      # The probe ran cleanly and the pattern (which fires only when an update
+      # exists) did not match, so the installed build is treated as current.
+      latest=$installed
+      source=announcement
     elif [ -z "$reason" ]; then
       reason='no update source configured'
     fi
@@ -766,11 +781,12 @@ project_row() {  # <machine> <name> <dir>
       reason=${reason:+$reason; }"$GH_BIN not installed; last merged PR not read"
     else
       pr_json=$(fm_run_timed "$PROBE_SECS" "$GH_BIN" pr list --repo "$slug" --state merged \
-        --limit 1 --json number,mergedAt,author,url 2>/dev/null </dev/null) || pr_json=
+        --limit 30 --json number,mergedAt,author,url 2>/dev/null </dev/null) || pr_json=
       if [ -n "$pr_json" ] && printf '%s' "$pr_json" | jq -e 'type == "array"' >/dev/null 2>&1; then
-        last_pr=$(printf '%s' "$pr_json" | jq -r '.[0].mergedAt // empty' 2>/dev/null)
-        last_pr_author=$(printf '%s' "$pr_json" | jq -r '.[0].author.login // empty' 2>/dev/null)
-        last_pr_url=$(printf '%s' "$pr_json" | jq -r '.[0].url // empty' 2>/dev/null)
+        # gh lists by creation, not merge time, so the newest-created entry is
+        # not the last merged PR; select the latest merge from the window.
+        IFS=$FIELD_SEP read -r last_pr last_pr_author last_pr_url <<< "$(printf '%s' "$pr_json" \
+          | jq -r 'max_by(.mergedAt) | [.mergedAt // "", .author.login // "", .url // ""] | join("\u001f")' 2>/dev/null)"
       else
         [ -n "$reason" ] || reason='last merged PR read failed'
       fi
