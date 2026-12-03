@@ -266,6 +266,7 @@ counted_cleanup_snapshots() { # <log>
   local log=$1
   eval "$(declare -f fm_backend_herdr_projection_journal_snapshot \
     | sed '1s/fm_backend_herdr_projection_journal_snapshot/_real_herdr_journal_snapshot/')"
+  # shellcheck disable=SC2329 # invoked indirectly by the code under test.
   fm_backend_herdr_projection_journal_snapshot() {
     printf '%s\n' "$1" >> "$log"
     _real_herdr_journal_snapshot "$@"
