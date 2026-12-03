@@ -1492,28 +1492,51 @@ SH
   pass "reconciliation state reads set no-forge mode"
 }
 
-# A done status line the watcher's signal path already presents must not also
-# arrive as a check: inactive-outcome wake for the same task and generation.
-# While the signal wake is still queued the signal path owns the presentation.
-test_queued_signal_presentation_suppresses_inactive_outcome_wake() {
-  make_world queued-signal-dup
+# A signal wake that merely sits in the queue proves nothing: a drain may
+# already have annotated that row and a later --ack-through then consumes it
+# without printing anything. Only the drain's recorded print retires the
+# receipt, so the inactive-outcome wake still fires - at most one duplicate.
+test_queued_signal_row_without_a_recorded_print_does_not_suppress() {
+  make_world queued-signal-not-presented
   write_child "$MAIN" child 'done: PR https://example.test/owner/repo/pull/1 checks green'
   printf '%s\t1\tsignal\tchild.status\tsignal:%s/state/child.status\n' \
     "$(date +%s)" "$MAIN" >> "$MAIN/state/.wake-queue"
   printf '1\n' > "$MAIN/state/.wake-queue.seq"
   FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
-  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 0 ] \
-    || fail "a queued signal presentation still minted a duplicate inactive-outcome wake"
-  [ "$(outcome_count "$MAIN" pending)" = 0 ] \
-    || fail "a queued signal presentation left the inactive-outcome receipt pending"
-  [ "$(outcome_count "$MAIN" presented)" = 1 ] \
-    || fail "a queued signal presentation did not retire the receipt as presented"
-  pass "a queued signal presentation suppresses the duplicate inactive-outcome wake"
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 1 ] \
+    || fail "a queued signal row with no recorded print absorbed the inactive-outcome wake"
+  [ "$(outcome_count "$MAIN" pending)" = 1 ] \
+    || fail "a queued signal row with no recorded print left no receipt for the captain"
+  [ "$(outcome_count "$MAIN" presented)" = 0 ] \
+    || fail "a queued signal row with no recorded print retired the receipt as presented"
+  pass "a queued signal row with no recorded print does not suppress the inactive-outcome wake"
 }
 
-# After the signal wake is presented and acknowledged, the drain's own durable
-# presentation cursor proves the terminal line already reached the captain; a
-# later scan must not re-present it as an inactive outcome.
+# An unterminated final line is still the task's last status line, and the drain
+# records its receipt endpoint at the file size rather than one byte past EOF.
+# A printed outcome must therefore retire the receipt instead of re-queueing a
+# duplicate inactive-outcome wake.
+test_unterminated_terminal_line_print_suppresses_inactive_outcome() {
+  make_world unterminated-terminal-line
+  write_child "$MAIN" child 'done: PR https://example.test/owner/repo/pull/1 checks green'
+  printf '%s' "$(cat "$MAIN/state/child.status")" > "$MAIN/state/child.status.tmp"
+  mv -f "$MAIN/state/child.status.tmp" "$MAIN/state/child.status"
+  age "$MAIN/state/child.status"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain.out" 2> "$WORLD/drain.err"
+  grep -F 'child done: PR' "$WORLD/drain.out" >/dev/null \
+    || { cat "$WORLD/drain.out"; fail "fixture: the drain did not print the unterminated terminal line"; }
+  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 0 ] \
+    || fail "a printed unterminated terminal line was queued again as an inactive outcome"
+  [ "$(outcome_count "$MAIN" presented)" = 1 ] \
+    || fail "a printed unterminated terminal line did not retire its inactive-outcome receipt"
+  pass "a printed unterminated terminal line still suppresses the duplicate inactive-outcome wake"
+}
+
+# After the signal wake is presented and acknowledged, the drain's recorded
+# print proves the terminal line already reached the captain; a later scan must
+# not re-present it as an inactive outcome.
 test_presented_signal_line_suppresses_inactive_outcome_wake() {
   local err seq generation
   make_world presented-signal-dup
@@ -1706,8 +1729,9 @@ test_cursor_advance_alone_does_not_suppress_inactive_outcome() {
   pass "a presentation cursor past an unprinted terminal line does not suppress the inactive-outcome wake"
 }
 
-# A queued signal row annotates only the status lines past the presentation
-# cursor, so it cannot carry a terminal line the cursor already passed.
+# A queued signal row is not proof of a print, and one whose annotation cursor
+# already passed the terminal line cannot carry it either. The inactive-outcome
+# wake must still reach the captain.
 test_cursor_passed_queued_signal_does_not_suppress_inactive_outcome() {
   make_world queued-signal-past-cursor
   write_child "$MAIN" child "$(printf 'note: summary of work\ndone: PR https://example.test/owner/repo/pull/1 checks green')"
@@ -1724,6 +1748,8 @@ test_cursor_passed_queued_signal_does_not_suppress_inactive_outcome() {
   FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
   [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 1 ] \
     || fail "a queued signal row behind the presentation cursor suppressed the inactive-outcome wake"
+  [ "$(outcome_count "$MAIN" pending)" = 1 ] \
+    || fail "a queued signal row behind the presentation cursor left no receipt for the captain"
   pass "a queued signal row that cannot carry the terminal line does not suppress the inactive-outcome wake"
 }
 
@@ -1788,7 +1814,8 @@ test_prose_after_unprinted_outcome_does_not_absorb_terminal_outcome() {
 }
 
 test_main_direct_terminal_presentation_receipt
-test_queued_signal_presentation_suppresses_inactive_outcome_wake
+test_queued_signal_row_without_a_recorded_print_does_not_suppress
+test_unterminated_terminal_line_print_suppresses_inactive_outcome
 test_rewritten_status_file_resets_presented_line
 test_presented_signal_line_suppresses_inactive_outcome_wake
 test_saturated_backstop_presented_signal_line_suppresses_inactive_outcome_wake
