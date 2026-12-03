@@ -121,7 +121,7 @@ esac
 EOF
   cat > "$fb/gh" <<'EOF'
 #!/usr/bin/env bash
-printf '%s\n' '[{"number":1,"mergedAt":"2026-01-02T00:00:00Z","author":{"login":"worker1"},"url":"https://github.com/o/r/pull/1"}]'
+printf '%s\n' '[{"number":1,"merged_at":"2026-01-02T00:00:00Z","user":{"login":"worker1"},"html_url":"https://github.com/o/r/pull/1"}]'
 EOF
   cat > "$fb/ssh" <<'EOF'
 #!/usr/bin/env bash
@@ -762,7 +762,7 @@ test_last_worked_compares_utc_and_names_its_author() {
   proj="$home/projects/proj"
   cat > "$fb/gh" <<'EOF'
 #!/usr/bin/env bash
-printf '%s\n' '[{"number":7,"mergedAt":"2026-12-01T23:00:00Z","author":{"login":"worker1"},"url":"https://github.com/o/r/pull/7"}]'
+printf '%s\n' '[{"number":7,"merged_at":"2026-12-01T23:00:00Z","user":{"login":"worker1"},"html_url":"https://github.com/o/r/pull/7"}]'
 EOF
   chmod +x "$fb/gh"
   printf 'c\n' > "$proj/c.txt"
@@ -918,26 +918,49 @@ EOF
 test_last_merged_pr_is_the_latest_merge() {
   local home="$TMP_ROOT/mergeorder/home" fb="$TMP_ROOT/mergeorder/bin" snap row
   setup_world "$home" "$fb"
-  # Real gh lists merged PRs by creation, newest first, and honours --limit.
+  # The pulls endpoint is ordered by update time, which a merge bumps; gh pr
+  # list is ordered by creation. The long-lived #100 is created before 35 newer
+  # PRs but merged after all of them, so a creation-ordered window cannot see
+  # it while an update-ordered one leads with it.
+  jq -n '
+    def two: tostring | if length == 1 then "0" + . else . end;
+    def pr($n; $created; $merged; $who):
+      {number:$n, created_at:$created, updated_at:$merged, merged_at:$merged,
+       html_url:("https://github.com/o/r/pull/\($n)"), user:{login:$who}};
+    [range(0; 35) as $i
+      | pr(200 + $i; "2026-02-01T00:\($i | two):00Z"; "2026-02-02T00:\($i | two):00Z"; "worker-\($i)")] as $newer
+    | {created_order: ($newer | sort_by(.created_at) | reverse)
+                      + [pr(100; "2026-01-01T00:00:00Z"; "2026-03-01T00:00:00Z"; "long-lived")],
+       updated_order: [pr(100; "2026-01-01T00:00:00Z"; "2026-03-01T00:00:00Z"; "long-lived")]
+                      + ($newer | sort_by(.updated_at) | reverse)}
+  ' > "$fb/prs.json"
   cat > "$fb/gh" <<'EOF'
 #!/usr/bin/env bash
-limit=1 prev=
+limit=100 prev=
 for arg in "$@"; do
-  [ "$prev" = --limit ] && limit=$arg
-  prev=$arg
+  case "$arg" in
+    --limit) prev=--limit; continue ;;
+    *per_page=*) limit=${arg##*per_page=} ;;
+  esac
+  [ "$prev" = --limit ] && { limit=$arg; prev=; }
 done
-printf '%s\n' '[{"number":15206,"createdAt":"2026-01-02T16:28:00Z","mergedAt":"2026-01-02T17:14:00Z","author":{"login":"newer-created"},"url":"https://github.com/o/r/pull/15206"},{"number":15205,"createdAt":"2026-01-02T14:31:00Z","mergedAt":"2026-01-02T19:36:00Z","author":{"login":"older-created"},"url":"https://github.com/o/r/pull/15205"}]' \
-  | jq -c ".[0:$limit]"
+case "$1" in
+  api) jq -c ".updated_order[0:$limit]" "$(dirname "$0")/prs.json" ;;
+  pr) jq -c ".created_order[0:$limit] | map({number, mergedAt: .merged_at, author: .user, url: .html_url})" \
+        "$(dirname "$0")/prs.json" ;;
+  *) exit 1 ;;
+esac
 EOF
   chmod +x "$fb/gh"
   run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "collector run failed"; return 1; }
   snap=$(snapshot "$home")
   row=$(jq -c '.projects[] | select(.name=="proj")' "$snap")
-  assert_contains "$row" '"last_merged_pr":"2026-01-02T19:36:00Z"' \
-    'the last merged PR is the latest merge, not the newest-created PR'
-  assert_contains "$row" '"last_merged_pr_author":"older-created"' 'the last merged PR names the later merger'
-  assert_contains "$row" '"last_worked":"2026-01-02T19:36:00Z"' 'the latest merge is the last worked change'
-  assert_contains "$row" '"last_worked_author":"older-created"' 'the last worked author is the later merger'
+  assert_contains "$row" '"last_merged_pr":"2026-03-01T00:00:00Z"' \
+    'the last merged PR is the latest merge, even outside a creation-ordered window'
+  assert_contains "$row" '"last_merged_pr_author":"long-lived"' 'the last merged PR names the later merger'
+  assert_contains "$row" '"last_merged_pr_url":"https://github.com/o/r/pull/100"' 'the last merged PR URL is the later merge'
+  assert_contains "$row" '"last_worked":"2026-03-01T00:00:00Z"' 'the latest merge is the last worked change'
+  assert_contains "$row" '"last_worked_author":"long-lived"' 'the last worked author is the later merger'
   pass "the last merged PR is selected by merge time, not creation order"
 }
 

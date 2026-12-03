@@ -780,13 +780,16 @@ project_row() {  # <machine> <name> <dir>
     if ! command -v "$GH_BIN" >/dev/null 2>&1; then
       reason=${reason:+$reason; }"$GH_BIN not installed; last merged PR not read"
     else
-      pr_json=$(fm_run_timed "$PROBE_SECS" "$GH_BIN" pr list --repo "$slug" --state merged \
-        --limit 30 --json number,mergedAt,author,url 2>/dev/null </dev/null) || pr_json=
+      pr_json=$(fm_run_timed "$PROBE_SECS" "$GH_BIN" api \
+        "repos/$slug/pulls?state=closed&sort=updated&direction=desc&per_page=100" \
+        2>/dev/null </dev/null) || pr_json=
       if [ -n "$pr_json" ] && printf '%s' "$pr_json" | jq -e 'type == "array"' >/dev/null 2>&1; then
-        # gh lists by creation, not merge time, so the newest-created entry is
-        # not the last merged PR; select the latest merge from the window.
-        IFS=$FIELD_SEP read -r last_pr last_pr_author last_pr_url <<< "$(printf '%s' "$pr_json" \
-          | jq -r 'max_by(.mergedAt) | [.mergedAt // "", .author.login // "", .url // ""] | join("\u001f")' 2>/dev/null)"
+        # A merge bumps the pull request's update time, so the window is ordered
+        # by the last merge rather than by creation; take the latest merged one.
+        IFS=$FIELD_SEP read -r merged_in_window last_pr last_pr_author last_pr_url \
+          <<< "$(printf '%s' "$pr_json" | jq -r '[.[] | select(.merged_at != null)] as $merged | (($merged | max_by(.merged_at)) // null) as $last | [($merged | length | tostring), ($last.merged_at // ""), ($last.user.login // ""), ($last.html_url // "")] | join("\u001f")' 2>/dev/null)"
+        [ "$merged_in_window" != 0 ] || [ -n "$reason" ] \
+          || reason='no merged PR among the most recently updated closed pull requests'
       else
         [ -n "$reason" ] || reason='last merged PR read failed'
       fi
