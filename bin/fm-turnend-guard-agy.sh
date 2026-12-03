@@ -29,12 +29,16 @@
 #     other than NO_TOOL_CALL) with {} without parking.
 #   - Verify session-lock ownership via bin/fm-session-lock-lib.sh so a
 #     read-only or foreign session never steals supervision.
-#   - Before parking, hold a `session start: PLAN` turn open (up to two
-#     blocks per plan prompt) when its transcript shows no `ask_question` call
-#     since that prompt yet, so the session-plan questions card is not skipped
-#     and the turn does not park silently. Away mode, a later normal prompt, an
-#     ask_question call, and the per-prompt block ceiling all fall through to
-#     ordinary parking.
+#   - Before parking, hold a `session start: PLAN` turn open when its
+#     transcript shows no `ask_question` call since that prompt yet, so the
+#     session-plan questions card is not skipped and the turn does not park
+#     silently. The startup phase can take several turn-ends (waiting for the
+#     digest or resource snapshot), so the guard is bounded by a startup window
+#     (FM_AGY_SESSION_ASK_WINDOW seconds since the prompt) plus a per-prompt
+#     block ceiling, not by a two-block budget that interim turns would spend
+#     before the recap. Away mode, a later normal prompt, an ask_question call,
+#     an expired window, or the block ceiling all fall through to ordinary
+#     parking.
 #   - At executionNum == the loop ceiling (default 180, overridable via
 #     FM_AGY_TURNEND_LOOP_CEILING) with supervision still needed, return one
 #     loud ceiling notice; past the ceiling, pass through with {}.
@@ -68,8 +72,11 @@ continue_turn() {  # <reason>
   exit 0
 }
 
-# Per-prompt bound for the session-start ask_question guard below.
-SESSION_ASK_MAX_BLOCKS=2
+# Bound for the session-start ask_question guard below. The window covers a
+# slow startup (the real incident spent four turn-ends waiting on the digest and
+# snapshot) while the block ceiling stops a pathological tight loop.
+SESSION_ASK_MAX_BLOCKS=20
+SESSION_ASK_WINDOW=1800
 
 # Resolve the agy transcript from the Stop payload's transcriptPath.
 agy_session_transcript() {  # <payload>
@@ -80,7 +87,7 @@ agy_session_transcript() {  # <payload>
 }
 
 # Classify the latest explicit user prompt in an agy transcript, printing
-# "<state> <prompt-key>":
+# "<state> <prompt-key> <prompt-created-at>":
 #   plan  - it is a `session start: PLAN ...` prompt with no ask_question call
 #           since it, so the session-plan questions card was skipped.
 #   asked - a `session start: PLAN ...` prompt that has an ask_question call
@@ -88,20 +95,21 @@ agy_session_transcript() {  # <payload>
 #   other - the latest prompt is a normal turn, or the transcript is unreadable.
 #   none  - there is no explicit prompt to classify.
 # The key is the transcript row of that prompt, so each new prompt gets its own
-# block budget.
+# block budget; the created_at drives the startup window.
 agy_session_start_ask_state() {  # <transcript>
   jq -R -s -r '
     (split("\n") | map(fromjson? // empty)) as $rows
     | ([$rows | to_entries[] | select(.value.type == "USER_INPUT" and ((.value.source // "") == "USER_EXPLICIT")) | .key] | last) as $i
-    | if $i == null then "none 0"
+    | if $i == null then "none 0 "
       else
         ($rows[$i].content // "") as $c
+        | ($rows[$i].created_at // "") as $ts
         | if ($c | test("^\\s*(<USER_REQUEST>\\s*)?session start: PLAN")) then
             if ([ $rows[($i + 1):][]? | (.tool_calls // [])[]? | select((.name // "") == "ask_question") ] | length) > 0
-            then "asked \($i)" else "plan \($i)" end
-          else "other \($i)" end
+            then "asked \($i) \($ts)" else "plan \($i) \($ts)" end
+          else "other \($i) \($ts)" end
       end
-  ' "$1" 2>/dev/null || printf 'none 0'
+  ' "$1" 2>/dev/null || printf 'none 0 '
 }
 
 # shellcheck source=bin/fm-primary-scope-lib.sh
@@ -139,18 +147,35 @@ fi
 # Away mode owns the watcher and its own triage; never park and never wake.
 [ -e "$STATE/.afk" ] && allow_stop
 
+# The ceiling bounds hook-driven turns. Reaching it while supervision is still
+# needed is told once, loudly, instead of supervision going quiet unannounced.
+if [ -n "$EXEC_NUM" ] && [ "$EXEC_NUM" -ge "$LOOP_CEILING" ]; then
+  [ "$EXEC_NUM" -eq "$LOOP_CEILING" ] || allow_stop
+  fm_supervision_needed "$STATE" "$GRACE" || allow_stop
+  continue_turn "FIRSTMATE SUPERVISION FOLLOW-UP CEILING REACHED - this session has taken $EXEC_NUM consecutive hook-driven turns, so automatic wake delivery stops here to bound the loop. Queued wakes stay durable: run bin/fm-wake-drain.sh, handle them, and run its exact WAKE_ACK_REQUIRED command. Supervision resumes automatically at the next turn end after the captain's next message."
+fi
+
 # Session-start ask_question guard: agy can end the `session start: PLAN`
 # recap turn with NO_TOOL_CALL before it calls ask_question, so the
-# session-plan questions card never opens and the turn parks silently. Detect
-# that exact unfinished turn from the transcript and keep it alive a bounded
-# number of times. An ask_question call since the prompt, a later normal
-# prompt, away mode, or the per-prompt block ceiling all fall through to the
-# ordinary park.
+# session-plan questions card never opens and the turn parks silently. The
+# startup phase can take several interim turn-ends while the digest or
+# resource snapshot finishes, so keep the turn alive across the whole bounded
+# startup window instead of spending a two-block budget on the interims and
+# letting the recap park. An ask_question call since the prompt, a later normal
+# prompt, away mode, an expired window, or the per-prompt block ceiling all
+# fall through to the ordinary park.
 if ASK_TRANSCRIPT=$(agy_session_transcript "$PAYLOAD"); then
   ASK_STATE=none
   ASK_PROMPT_KEY=0
-  IFS=' ' read -r ASK_STATE ASK_PROMPT_KEY <<< "$(agy_session_start_ask_state "$ASK_TRANSCRIPT")" || true
-  if [ "$ASK_STATE" = plan ]; then
+  ASK_PROMPT_TS=
+  IFS=' ' read -r ASK_STATE ASK_PROMPT_KEY ASK_PROMPT_TS <<< "$(agy_session_start_ask_state "$ASK_TRANSCRIPT")" || true
+  ASK_WINDOW_OK=1
+  if [ -n "$ASK_PROMPT_TS" ]; then
+    if ASK_PROMPT_EPOCH=$(date -d "$ASK_PROMPT_TS" +%s 2>/dev/null); then
+      [ $(( $(date +%s) - ASK_PROMPT_EPOCH )) -le "$SESSION_ASK_WINDOW" ] || ASK_WINDOW_OK=0
+    fi
+  fi
+  if [ "$ASK_STATE" = plan ] && [ "$ASK_WINDOW_OK" -eq 1 ]; then
     ASK_SID=$(printf '%s' "$PAYLOAD" | jq -r '.conversationId // empty' 2>/dev/null || true)
     case "$ASK_SID" in
       ''|*[!A-Za-z0-9._-]*) ASK_SID= ;;
@@ -169,18 +194,10 @@ if ASK_TRANSCRIPT=$(agy_session_transcript "$PAYLOAD"); then
       case "$ASK_BLOCKS" in ''|*[!0-9]*) ASK_BLOCKS=0 ;; esac
       if [ "$ASK_BLOCKS" -lt "$SESSION_ASK_MAX_BLOCKS" ] &&
          printf '%s\n%s\n%s\n' "$ASK_SID" "$ASK_PROMPT_KEY" $((ASK_BLOCKS + 1)) > "$ASK_BLOCK_FILE" 2>/dev/null; then
-        continue_turn "firstmate session-plan guard - the latest prompt is a \`session start: PLAN\` turn, but it ended with no \`ask_question\` tool call, so the session-plan questions card never opened and the turn would park silently. Do not stop or park now: call the \`ask_question\` tool immediately with the session-plan questions (the recap is already given; max 8 boxes, recommended option first, plain names). This guard fires at most $SESSION_ASK_MAX_BLOCKS times for this prompt before ordinary parking resumes."
+        continue_turn "firstmate session-plan guard - the latest prompt is a \`session start: PLAN\` turn, but it ended with no \`ask_question\` tool call yet, so the session-plan questions card has not opened. Do not park silently or end the session here. If the session-start digest, resource snapshot, or carryover reads are still running, wait for them to finish first; once they are complete, call the \`ask_question\` tool with the session-plan questions (max 8 boxes, recommended option first, plain names) instead of ending the turn again. This guard is bounded to the startup window before ordinary parking resumes."
       fi
     fi
   fi
-fi
-
-# The ceiling bounds hook-driven turns. Reaching it while supervision is still
-# needed is told once, loudly, instead of supervision going quiet unannounced.
-if [ -n "$EXEC_NUM" ] && [ "$EXEC_NUM" -ge "$LOOP_CEILING" ]; then
-  [ "$EXEC_NUM" -eq "$LOOP_CEILING" ] || allow_stop
-  fm_supervision_needed "$STATE" "$GRACE" || allow_stop
-  continue_turn "FIRSTMATE SUPERVISION FOLLOW-UP CEILING REACHED - this session has taken $EXEC_NUM consecutive hook-driven turns, so automatic wake delivery stops here to bound the loop. Queued wakes stay durable: run bin/fm-wake-drain.sh, handle them, and run its exact WAKE_ACK_REQUIRED command. Supervision resumes automatically at the next turn end after the captain's next message."
 fi
 
 if ! fm_supervision_needed "$STATE" "$GRACE"; then

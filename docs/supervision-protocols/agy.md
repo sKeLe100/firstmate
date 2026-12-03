@@ -15,8 +15,8 @@ When this session owns supervision and away mode is not active:
    When nothing needs supervision, or the park closed beside a verified healthy watcher, the hook returns `{}` and allows normal turn completion.
    When `.executionNum` reaches the loop ceiling (`FM_AGY_TURNEND_LOOP_CEILING`, default 180) while supervision is still needed, the hook returns one `FIRSTMATE SUPERVISION FOLLOW-UP CEILING REACHED` notice; drain and handle queued wakes yourself, and past the ceiling the hook returns `{}`.
    Only normal turn completions with `.terminationReason == "NO_TOOL_CALL"` trigger a park; other termination reasons pass through with `{}`.
-   When the latest prompt is a `session start: PLAN` turn and it has not called `ask_question` yet, the hook instead returns a bounded follow-up telling you to open the session-plan questions card now; call `ask_question` at once rather than ending the turn again.
-   Away mode, a later normal prompt, an `ask_question` call since the prompt, or the per-prompt block ceiling all allow ordinary parking.
+   When the latest prompt is a `session start: PLAN` turn and it has not called `ask_question` yet, the hook instead returns a bounded follow-up telling you to finish any startup reads, then open the session-plan questions card; call `ask_question` once those reads are done rather than ending the turn again.
+   Away mode, a later normal prompt, an `ask_question` call since the prompt, an expired startup window, or the per-prompt block ceiling all allow ordinary parking.
 5. The captain keeps control while the hook is parked.
    A message sent while parked supersedes the older park through `state/.agy-park-owner`, making the older park stand down cleanly with `{}` without emitting duplicate wakes.
 6. On a `turn-end-guard` follow-up, the park could not establish a live cycle.
