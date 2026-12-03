@@ -1,0 +1,5 @@
+The following is a <SYSTEM_MESSAGE> not actually sent by the user. It is provided by the system as important information to pay attention to.
+
+<SYSTEM_MESSAGE>
+Stop hook blocked termination: firstmate session-plan guard - the latest prompt is a `session start: PLAN` turn, but it ended with no `ask_question` tool call, so the session-plan questions card never opened and the turn would park silently. Do not stop or park now: call the `ask_question` tool immediately with the session-plan questions (the recap is already given; max 8 boxes, recommended option first, plain names). This guard fires at most 2 times for this prompt before ordinary parking resumes.
+</SYSTEM_MESSAGE>

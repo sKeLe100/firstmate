@@ -1,0 +1,11 @@
+Before/after on the SAME real agy 1.5.23 Stop payload + real transcript (plan turn, no ask_question).
+The watcher-arm fixture speaks the documented arm contract and records that parking was reached.
+
+BASE f2b7790 (no guard) -> parks:
+firstmate watcher wake - one supervision event needs a handling turn now.
+signal: state/task1.status
+
+Run bin/fm-wake-drain.sh first, handle the wake, then run its exact WAKE_ACK_REQUIRED --ack-through command. Until that post-handling acknowledgement, interruption leaves the wake durable for idempotent re-handling. This Stop hook owns watcher continuity: when the handling turn ends, the next needed cycle parks automatically - do NOT run bin/fm-watch-arm.sh after an ordinary wake.
+
+FIX bd5da27 -> guard continues:
+firstmate session-plan guard - the latest prompt is a `session start: PLAN` turn, but it ended with no `ask_question` tool call, so the session-plan questions card never opened and the turn would park silently. Do not stop or park now: call the `ask_question` tool immediately with the session-plan questions (the recap is already given; max 8 boxes, recommended option first, plain names). This guard fires at most 2 times for this prompt before ordinary parking resumes.

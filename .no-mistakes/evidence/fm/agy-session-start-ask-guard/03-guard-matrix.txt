@@ -1,0 +1,23 @@
+Guard matrix driven by running the real bin/fm-turnend-guard-agy.sh (fix commit bd5da27)
+through the real .agents/hooks.json Stop contract: a real agy 1.5.23 Stop payload on
+stdin, a real agy transcript at its transcriptPath, an isolated primary home, and a
+watcher-arm fixture that speaks the documented arm contract and records that parking
+was reached. "parked" means the guard stood aside and the ordinary park ran.
+
+case                          expected                         observed
+----------------------------  -------------------------------  -----------------------------------------------
+A plan, no ask_question       guard continue                   guard continue, block 7a17dda2...,0,1, no park
+B same input, BASE f2b7790    ordinary parking (the bug)       parked, watcher wake, no block file
+C plan then ask_question      ordinary parking                 parked, watcher wake, no block file
+D prompt only mentions phrase ordinary parking                 parked, watcher wake, no block file
+E later normal prompt         ordinary parking                 parked, watcher wake, no block file
+F stop1, same plan prompt     guard continue                   guard, 7a17dda2...,0,1
+F stop2, same plan prompt     guard continue                   guard, 7a17dda2...,0,2
+F stop3, same plan prompt     ordinary parking (bound)         parked, watcher wake, count stays 2
+F stop4, same plan prompt     ordinary parking                 parked, watcher wake, count stays 2
+G new plan prompt, same conv  fresh budget                     guard, 7a17dda2...,3,1 then ...,3,2
+H plan, no conversationId     ordinary parking, not {}         parked, watcher wake, no block file
+I plan while .afk exists      pass through {}                  {} , no park, no block file
+J transcriptPath unreadable   ordinary parking                 parked, watcher wake, no block file
+
+Per-case payloads and decisions are in 05-case-*.json.
