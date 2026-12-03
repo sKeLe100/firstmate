@@ -1,0 +1,46 @@
+A mistyped config, a mistyped watched-tools entry, no gh binary, and a
+missing project clone root must all be named, not reported as a clean zero.
+
+$ bin/fm-versions-collect.sh run   (bad config JSON, version_args as a string, gh not installed)
+[exit 0]
+
+--- unavailable[]
+PC01  config         config is not a valid JSON object: /var/tmp/nm-daemon-tmp/fm-versions-lab.jYwHxV/broken/home/config/versions-snapshot.json
+PC01  watched-tools  watched tool registry entries could not be read: /var/tmp/nm-daemon-tmp/fm-versions-lab.jYwHxV/broken/home/config/watched-tools.json
+PC02  pc02           no PC02 host configured (set pc02_host in config/versions-snapshot.json)
+
+--- the project row states why its merged PR was not read
+gproj  v1.0.0    /var/tmp/nm-daemon-tmp/fm-versions-lab.jYwHxV/broken/bin/missing-gh not installed; last merged PR not read
+
+--- tools: the unreadable registry leaves no invented row
+[]
+
+--- the sweep still produced the built-in runtime/service rows
+PC01 runtime rows: 10
+
+--- a watched-tools registry and project clone root that do not exist
+
+$ bin/fm-versions-collect.sh run   (FM_VERSIONS_WATCHED_TOOLS and FM_VERSIONS_PROJECTS_DIR absent)
+[exit 0]
+
+--- unavailable[] and how the report renders it
+PC01  config         config is not a valid JSON object: /var/tmp/nm-daemon-tmp/fm-versions-lab.jYwHxV/broken/home/config/versions-snapshot.json
+PC01  watched-tools  watched tool registry is absent: /var/tmp/nm-daemon-tmp/fm-versions-lab.jYwHxV/broken/home/config/absent.json
+PC01  dependencies   project clone root is absent: /var/tmp/nm-daemon-tmp/fm-versions-lab.jYwHxV/broken/home/nope
+PC02  pc02           no PC02 host configured (set pc02_host in config/versions-snapshot.json)
+
+$ bin/fm-versions-snapshot.sh --section unavailable
+Unreadable sources
+MACHINE  SOURCE         REASON
+PC01     config         config is not a valid JSON object: /var/tmp/nm-daemon-tmp/fm-versions-lab.jYwHxV/broken/home/config/versions-snapshot.json
+PC01     watched-tools  watched tool registry is absent: /var/tmp/nm-daemon-tmp/fm-versions-lab.jYwHxV/broken/home/config/absent.json
+PC01     dependencies   project clone root is absent: /var/tmp/nm-daemon-tmp/fm-versions-lab.jYwHxV/broken/home/nope
+PC02     pc02           no PC02 host configured (set pc02_host in config/versions-snapshot.json)
+
+--- the dependencies section is empty because the clone root is absent,
+    and the section says so instead of printing an invented dash row
+[]
+
+--- the registered project whose clone is under the absent root is still
+    named, with the reason its data is missing
+gproj    project is not cloned locally

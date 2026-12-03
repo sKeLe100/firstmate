@@ -1,0 +1,80 @@
+Lab home: $LAB/home  (disposable)
+Run: bin/fm-versions-collect.sh run --json   with the PC02 read served by a
+local ssh stand-in that executes the collector's own remote batch against the
+fixture PC02 tree, so no real host is touched.
+
+$ bin/fm-versions-collect.sh run   (FM_VERSIONS_PC02_HOST=pc02lab)
+[exit 0]
+
+--- snapshot shape and counts
+{
+  "schema": "fm-versions-snapshot.v1",
+  "generated": "2026-12-03T16:26:02Z",
+  "generated_epoch": 1796315166,
+  "counts": {
+    "tools": 3,
+    "runtimes": 21,
+    "services": 10,
+    "projects": 5,
+    "dependencies": 6,
+    "dependency_findings": 8,
+    "unavailable": 0
+  }
+}
+
+--- tools and CLIs (installed vs latest, behind, reason)
+PC01  brokencli                unknown  unknown  /var/tmp/nm-daemon-tmp/fm-versions-lab.jYwHxV/bin/brokencli exited 7; version not read
+PC01  fakecli    1.0.0  9.9.9  major    unknown  
+PC01  ghosttool                unknown  unknown  not installed (not on PATH)
+
+--- runtimes: sample of PC01 and PC02 rows
+PC01  node  2.0.0   9.9.9   major    
+PC01  npm   11.0.0  11.4.0  minor    
+PC01  uv    1.0.0   9.9.9   major    
+PC01  wsl                   unknown  not installed (not on PATH)
+PC02  node  2.0.0   9.9.9   major    
+PC02  npm   11.0.0  11.4.0  minor    
+PC02  wsl                   unknown  not installed
+
+--- hosted services, including docker:<container> rows and PC02
+PC01  docker:forgejo   codeberg.org/forgejo/forgejo:9.0.0           unknown  running  container image tag (registry digest not compared)
+PC01  docker:holyarrs  ghcr.io/lab/holyarrs:1.2.3                   unknown  running  container image tag (registry digest not compared)
+PC01  forgejo          9.0.1                               12.13.3  major    active   
+PC01  forgejo-runner   12.0.0                              12.13.3  minor    active   
+PC01  pocket-id        1.0.0                               9.9.9    major    running  
+PC01  tailscale                                                     unknown  unknown  not installed (not on PATH)
+PC02  docker:forgejo   codeberg.org/forgejo/forgejo:9.0.0           unknown  running  container image tag (registry digest not compared)
+PC02  docker:holyarrs  ghcr.io/lab/holyarrs:1.2.3                   unknown  running  container image tag (registry digest not compared)
+PC02  forgejo          9.0.1                               12.13.3  major    active   
+PC02  forgejo-runner   12.0.0                              12.13.3  minor    active   
+
+--- projects: release, unreleased merges, last worked + author, last merged PR
+PC01  poly    v0.1.0  2026-03-01T00:00:00Z  1  2026-03-02T00:00:00Z  Test                                    
+PC01  proj    v1.0.0  2026-12-03T15:49:52Z  1  2026-01-02T00:00:00Z  worker1  https://github.com/o/r/pull/7  
+PC01  pyproj                                0  2026-01-03T00:00:00Z  Test                                    no release tag
+PC02  alpha   v0.7.0                        0  2026-02-01T00:00:00Z  Test                                    
+PC02  beta                                  0  2026-02-01T00:00:00Z  Test                                    no release tag
+
+--- dependencies: one row per ecosystem, including the polyglot project
+PC01  proj    node    1  1  1  1  
+PC01  pyproj  python  1  2  0  1  
+PC01  poly    node    1  2  0  1  
+PC01  poly    python  1  1  0  1  
+PC02  beta    python  1  1  0  1  
+PC02  alpha   node    1  1  1  1  
+
+--- named findings (security and major gaps only)
+PC01  proj    node    left-pad  1.0.0   2.0.0  major     
+PC01  proj    node    left-pad                 security  high
+PC01  pyproj  python  requests  2.19.0         security  vulnerable
+PC01  poly    node    left-pad                 security  high
+PC01  poly    python  requests  2.19.0         security  vulnerable
+PC02  beta    python  requests  2.19.0         security  vulnerable
+PC02  alpha   node    left-pad  1.0.0   2.0.0  major     
+PC02  alpha   node    left-pad                 security  high
+
+--- unavailable[] on a clean sweep
+[]
+
+--- every row carries its own read_utc (count of rows without one)
+0

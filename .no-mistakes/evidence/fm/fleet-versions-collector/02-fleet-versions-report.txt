@@ -1,0 +1,78 @@
+
+$ bin/fm-versions-snapshot.sh     (the /fleet versions full report)
+Fleet versions - checked 2026-12-03T16:26:02Z (0s ago, fresh)
+
+Tools and CLIs
+MACHINE  NAME       INSTALLED  LATEST  BEHIND   SECURITY  STATE  REASON
+PC01     brokencli  -          -       unknown  unknown   -      /var/tmp/nm-daemon-tmp/fm-versions-lab.jYwHxV/bin/brokencli exited 7; version not read
+PC01     fakecli    1.0.0      9.9.9   major    unknown   -      -
+PC01     ghosttool  -          -       unknown  unknown   -      not installed (not on PATH)
+
+Runtimes and system
+MACHINE  NAME           INSTALLED  LATEST  BEHIND   STATE  REASON
+PC01     docker         27.0.0     9.9.9   ahead    -      -
+PC01     git            2.53.0     -       unknown  -      no update source configured
+PC01     node           2.0.0      9.9.9   major    -      -
+PC01     npm            11.0.0     11.4.0  minor    -      -
+PC01     nvidia-driver  -          -       unknown  -      not installed (not on PATH)
+PC01     pip3           25.1.1     -       unknown  -      no update source configured
+PC01     python3        3.14.4     -       unknown  -      no update source configured
+PC01     ubuntu         26.04      -       unknown  -      no update source configured
+PC01     uv             1.0.0      9.9.9   major    -      -
+PC01     windows        -          -       unknown  -      not installed (not on PATH)
+PC01     wsl            -          -       unknown  -      not installed (not on PATH)
+PC02     docker         27.0.0     9.9.9   ahead    -      -
+PC02     git            2.53.0     -       unknown  -      no update source configured
+PC02     node           2.0.0      9.9.9   major    -      -
+PC02     npm            11.0.0     11.4.0  minor    -      -
+PC02     nvidia-driver  -          -       unknown  -      not installed
+PC02     pip3           25.1.1     -       unknown  -      no update source configured
+PC02     python3        3.14.4     -       unknown  -      no update source configured
+PC02     ubuntu         26.04      -       unknown  -      no update source configured
+PC02     windows        -          -       unknown  -      not installed
+PC02     wsl            -          -       unknown  -      not installed
+
+Hosted services
+MACHINE  NAME             INSTALLED                           LATEST   BEHIND   STATE    REASON                                              URL
+PC01     docker:forgejo   codeberg.org/forgejo/forgejo:9.0.0  -        unknown  running  container image tag (registry digest not compared)  -
+PC01     docker:holyarrs  ghcr.io/lab/holyarrs:1.2.3          -        unknown  running  container image tag (registry digest not compared)  -
+PC01     forgejo          9.0.1                               12.13.3  major    active   -                                                   https://forgejo.lab.local
+PC01     forgejo-runner   12.0.0                              12.13.3  minor    active   -                                                   -
+PC01     pocket-id        1.0.0                               9.9.9    major    running  -                                                   https://pocket-id.lab.local
+PC01     tailscale        -                                   -        unknown  unknown  not installed (not on PATH)                         https://login.tailscale.com
+PC02     docker:forgejo   codeberg.org/forgejo/forgejo:9.0.0  -        unknown  running  container image tag (registry digest not compared)  -
+PC02     docker:holyarrs  ghcr.io/lab/holyarrs:1.2.3          -        unknown  running  container image tag (registry digest not compared)  -
+PC02     forgejo          9.0.1                               12.13.3  major    active   -                                                   -
+PC02     forgejo-runner   12.0.0                              12.13.3  minor    active   -                                                   -
+
+Projects
+MACHINE  PROJECT  RELEASE  UNRELEASED  LAST WORKED           WORKER   LAST MERGED PR
+PC01     poly     v0.1.0   1           2026-03-02T00:00:00Z  Test     -
+PC01     proj     v1.0.0   1           2026-01-02T00:00:00Z  worker1  https://github.com/o/r/pull/7
+PC01     pyproj   -        0           2026-01-03T00:00:00Z  Test     -
+PC02     alpha    v0.7.0   0           2026-02-01T00:00:00Z  Test     -
+PC02     beta     -        0           2026-02-01T00:00:00Z  Test     -
+
+Project dependencies
+MACHINE  PROJECT  ECOSYSTEM  OUTDATED  TOTAL  MAJOR  SECURITY  REASON
+PC01     proj     node       1         1      1      1         -
+PC01     pyproj   python     1         2      0      1         -
+PC01     poly     node       1         2      0      1         -
+PC01     poly     python     1         1      0      1         -
+PC02     beta     python     1         1      0      1         -
+PC02     alpha    node       1         1      1      1         -
+
+Named findings (security and major gaps)
+MACHINE  PROJECT  ECOSYSTEM  PACKAGE   INSTALLED  LATEST  KIND      SEVERITY
+PC01     proj     node       left-pad  1.0.0      2.0.0   major     -
+PC01     proj     node       left-pad  -          -       security  high
+PC01     pyproj   python     requests  2.19.0     -       security  vulnerable
+PC01     poly     node       left-pad  -          -       security  high
+PC01     poly     python     requests  2.19.0     -       security  vulnerable
+PC02     beta     python     requests  2.19.0     -       security  vulnerable
+PC02     alpha    node       left-pad  1.0.0      2.0.0   major     -
+PC02     alpha    node       left-pad  -          -       security  high
+
+Unreadable sources
+MACHINE  SOURCE  REASON
+[exit 0]

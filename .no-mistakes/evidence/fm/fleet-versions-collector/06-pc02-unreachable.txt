@@ -1,0 +1,22 @@
+The PC02 half of the sweep comes from one ssh batch; when that read fails the
+snapshot names it and reports no PC02 rows rather than zeros.
+
+$ bin/fm-versions-collect.sh run   (FM_VERSIONS_PC02_HOST=pc02lab, ssh fails with 255)
+[exit 0]
+
+--- unavailable[]
+PC02  pc02  PC02 read failed (status 255)
+
+--- rows per machine (PC02 must be absent, not zeroed)
+PC01: 27 rows
+
+--- the summary line counts the unreadable source
+
+$ bin/fm-versions-snapshot.sh --summary
+Versions: 7 behind (security unmeasured) | 2 projects with unreleased merges | deps: 1 major, 4 security | 1 unreadable | 0s ago, fresh
+[exit 0]
+
+$ bin/fm-versions-snapshot.sh --section unavailable
+Unreadable sources
+MACHINE  SOURCE  REASON
+PC02     pc02    PC02 read failed (status 255)

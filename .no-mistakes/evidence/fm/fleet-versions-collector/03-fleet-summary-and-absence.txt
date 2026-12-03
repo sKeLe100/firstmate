@@ -1,0 +1,44 @@
+
+$ bin/fm-versions-snapshot.sh --summary    (the one line /fleet holds)
+Versions: 11 behind (security unmeasured) | 2 projects with unreleased merges | deps: 2 major, 6 security | 0 unreadable | 0s ago, fresh
+[exit 0]
+
+--- three days after the collection: the same line, labelled stale
+
+$ FM_VERSIONS_NOW=1796574366 bin/fm-versions-snapshot.sh --summary
+Versions: 11 behind (security unmeasured) | 2 projects with unreleased merges | deps: 2 major, 6 security | 0 unreadable | 3d ago, stale
+[exit 0]
+
+$ FM_VERSIONS_NOW=1796574366 bin/fm-versions-snapshot.sh | head -2
+Fleet versions - checked 2026-12-03T16:26:02Z (3d ago, stale)
+
+
+--- a home that has never collected: /fleet must say so, not show zeros
+
+$ bin/fm-versions-snapshot.sh --summary   (no snapshot yet)
+Versions: no snapshot yet (run bin/fm-versions-collect.sh arm)
+[exit 1]
+
+$ bin/fm-versions-snapshot.sh
+fm-versions-snapshot: no snapshot yet
+[exit 1]
+
+$ bin/fm-versions-collect.sh status
+versions snapshot: absent
+[exit 1]
+
+--- /fleet stays fast: the summary is a cached read of the snapshot, and
+    never runs the sweep (three timed summary reads, then one timed sweep)
+real 0.04
+real 0.03
+real 0.04
+real (one full sweep) 3.95
+
+--- misuse is refused, not silently ignored
+
+$ bin/fm-versions-snapshot.sh --section bogus
+fm-versions-snapshot: unknown section: bogus
+[exit 2]
+
+$ bin/fm-versions-collect.sh run --jsno     (a typo must not collect silently)
+[exit 2]  stdout bytes: 0  first stderr line: fm-versions-collect: unknown run option: --jsno

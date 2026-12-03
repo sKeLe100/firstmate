@@ -1,0 +1,54 @@
+The daily check is armed once, gated on the interval, and single-flight.
+
+$ bin/fm-versions-collect.sh status
+generated=2026-12-03T16:26:06Z behind_tools=11 projects=5 unavailable=0
+[exit 0]
+
+fresh snapshot generated: 2026-12-03T16:26:06Z
+
+$ bin/fm-versions-collect.sh start          (snapshot is fresh: the interval gate must skip it)
+[exit 0]  stdout bytes: 0  stderr bytes: 0
+snapshot generated after start: 2026-12-03T16:26:06Z
+
+--- a live owner holds the run lock, so --force must still not collect
+lock owner pid: 915177
+
+$ bin/fm-versions-collect.sh start --force  (live owner: single-flight wins over --force)
+[exit 0]  stdout bytes: 0  stderr bytes: 0
+lock pid after start --force: 915177
+snapshot generated after start --force: 2026-12-03T16:26:06Z
+
+--- a stale snapshot with --force does collect
+
+$ bin/fm-versions-collect.sh start --force   (snapshot is a day and a half old)
+[exit 0]  detached pid: 915227  stderr: 
+snapshot generated after start --force: 2026-12-05T04:26:10Z
+
+--- arm writes and registers the check shim; the shim then runs the gate
+
+$ bin/fm-versions-collect.sh arm
+armed: state/versions.check.sh
+[exit 0]
+-rw------- 1 sean_ sean_  84 Dec  3 11:26 /var/tmp/nm-daemon-tmp/fm-versions-lab.jYwHxV/home/state/versions.check-trust
+-rwx------ 1 sean_ sean_ 282 Dec  3 11:26 /var/tmp/nm-daemon-tmp/fm-versions-lab.jYwHxV/home/state/versions.check.sh
+
+$ state/versions.check.sh                (what the watcher dispatches)
+[exit 0]
+
+--- a state directory that cannot be written refuses with a diagnostic
+
+$ bin/fm-versions-collect.sh run          (state dir not writable)
+mktemp: failed to create file via template '/var/tmp/nm-daemon-tmp/fm-versions-lab.jYwHxV/ro/state/.versions-snapshot.tmp.XXXXXX': Permission denied
+fm-versions-collect: could not write snapshot /var/tmp/nm-daemon-tmp/fm-versions-lab.jYwHxV/ro/state/versions-snapshot.json
+[exit 1]
+
+--- disarm stops the schedule and removes the snapshot record
+
+$ bin/fm-versions-collect.sh disarm
+disarmed: state/versions.check.sh
+removed: state/versions-snapshot.json
+[exit 0]
+
+$ bin/fm-versions-snapshot.sh --summary   (after disarm)
+Versions: no snapshot yet (run bin/fm-versions-collect.sh arm)
+[exit 1]
