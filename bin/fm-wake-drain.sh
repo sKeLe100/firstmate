@@ -410,8 +410,10 @@ print_status_outcome_backstop_section() {  # <task-and-endpoint-snapshot>
     fi
     output="$output$line
 "
-    STATUS_OUTCOME_BACKSTOP_ACKNOWLEDGED="$STATUS_OUTCOME_BACKSTOP_ACKNOWLEDGED$task$(printf '\t')$event_endpoint
+    if supervisor_visible_presentation; then
+      STATUS_OUTCOME_BACKSTOP_ACKNOWLEDGED="$STATUS_OUTCOME_BACKSTOP_ACKNOWLEDGED$task$(printf '\t')$event_endpoint
 "
+    fi
     used=$((used + bytes))
     shown=$((shown + 1))
   done <<EOF
@@ -878,9 +880,15 @@ print_process_census() {
 }
 
 # Only the main actor's drain, with a reader on its stdout, is a supervisor-visible
-# presentation. A failed write is diagnosed by the helper and never fails the drain.
+# presentation: a capture-only drain's output is discarded, so it must never
+# advance any presentation receipt. A failed write is diagnosed by the helper and
+# never fails the drain.
+supervisor_visible_presentation() {
+  [ "$ACTOR" = main ] && [ "${FM_WAKE_DRAIN_CAPTURE_ONLY:-0}" != 1 ]
+}
+
 record_open_decisions_presented() {  # <rows>
-  [ "$ACTOR" = main ] && [ "${FM_WAKE_DRAIN_CAPTURE_ONLY:-0}" != 1 ] || return 0
+  supervisor_visible_presentation || return 0
   fm_wake_open_decisions_presented_commit "$STATE" "$1" || true
 }
 
@@ -900,7 +908,7 @@ print_status_sections() {
   # budget omitted it. An event that starts behind the cursor was not printed
   # by this annotation, so it is never recorded as shown
   # (docs/pi-supervision-branch.md "Lost-wake outcome backstop").
-  if [ "$ACTOR" = main ] && [ -n "$fully_presented" ]; then
+  if supervisor_visible_presentation && [ -n "$fully_presented" ]; then
     while IFS=$(printf '\t') read -r task endpoint ident; do
       [ -n "$task" ] || continue
       case "
