@@ -398,7 +398,13 @@ fm_pr_ignored_paths_in() {  # <scratch-dir> <project-dir> <head-commit> <list-co
   fi
   while IFS= read -r -d '' entry; do
     case "$entry" in
-      160000*) mkdir -p -- "$scratch/rules/${entry#*$'\t'}" || return 1 ;;
+      160000*)
+        path=${entry#*$'\t'}
+        mkdir -p -- "$scratch/rules/$path" || {
+          printf 'error: merge refused: could not materialize submodule %s to evaluate the .gitignore rules of head %s\n' "$path" "$head" >&2
+          return 1
+        }
+        ;;
     esac
   done < "$scratch/tree"
   git -C "$scratch/rules" -c core.excludesFile=/dev/null -c core.ignoreCase=false \

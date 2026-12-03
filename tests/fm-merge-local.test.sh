@@ -352,6 +352,26 @@ test_ignored_gitlink_refuses() {
   pass 'a submodule under a directory-only rule refuses landing'
 }
 
+# A gitlink whose path cannot be created under the scratch rules directory
+# (here a name past the filesystem's per-component limit) must still refuse,
+# and must say why instead of exiting with no stderr.
+test_unmaterializable_gitlink_refuses_with_a_diagnostic() {
+  local out rc=0 name
+  name=$(printf 'v%.0s' $(seq 1 300))
+  make_case gitignore-gitlink-unmaterializable
+  printf '%s/\n' "$name" > "$WT/.gitignore"
+  git -C "$WT" add .gitignore
+  git -C "$WT" update-index --add --cacheinfo "160000,$BASE,$name"
+  git -C "$WT" config diff.ignoreSubmodules all
+  advance_branch
+  out=$(land 2>&1) || rc=$?
+  [ "$rc" -ne 0 ] || fail "an unmaterializable submodule landed: $out"
+  [ "$(git -C "$PROJ" rev-parse HEAD)" = "$BASE" ] || fail 'refusal moved main'
+  grep -F -- "could not materialize submodule $name" <<< "$out" >/dev/null \
+    || fail "no diagnostic for a failed submodule materialization: $out"
+  pass 'a submodule that cannot be materialized refuses landing with a diagnostic'
+}
+
 seed_tracked_ignored() {
   seed_gitignore "$1"
   mkdir -p "$1/data"
@@ -512,6 +532,7 @@ fm_test_run test_two_tasks_cannot_undo_a_same_tree_landing test_branch_advance_d
   test_diverged_default_refuses test_change_during_approval_check_refuses \
   test_snapshot_cannot_pin_a_replacement_task test_done_recording_preserves_caller_locks \
   test_tracked_gitignored_path_refuses_before_main_moves test_ignored_gitlink_refuses \
+  test_unmaterializable_gitlink_refuses_with_a_diagnostic \
   test_removing_a_tracked_ignored_path_lands test_untouched_tracked_ignored_path_lands \
   test_rules_added_by_the_branch_apply \
   test_local_exclude_entries_do_not_refuse \
