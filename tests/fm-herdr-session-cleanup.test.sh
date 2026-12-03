@@ -260,6 +260,36 @@ reset_fixture; : > "$FIXTURE_DIR/duplicate-token"; assert_preserved "duplicate t
 reset_fixture; printf '%s\n' "└ task · p:$TOKEN p:$TOKEN" > "$FIXTURE_DIR/title"; assert_preserved "duplicate title token"
 reset_fixture; rm -f "$FM_STATE_OVERRIDE/$ID.herdr-presentation"; assert_preserved "zero journal match"
 reset_fixture; write_v1 fm-task; assert_preserved "multiple journal matches"
+# Count the expensive per-journal parse through the real cleanup path, so the
+# oracle is work actually performed, not how the prefilter is implemented.
+counted_cleanup_snapshots() { # <log>
+  local log=$1
+  eval "$(declare -f fm_backend_herdr_projection_journal_snapshot \
+    | sed '1s/fm_backend_herdr_projection_journal_snapshot/_real_herdr_journal_snapshot/')"
+  # shellcheck disable=SC2329 # invoked indirectly by the code under test.
+  fm_backend_herdr_projection_journal_snapshot() {
+    printf '%s\n' "$1" >> "$log"
+    _real_herdr_journal_snapshot "$@"
+  }
+  fm_herdr_session_cleanup
+}
+
+SNAPSHOT_LOG="$TMP_ROOT/snapshots.log"
+reset_fixture; : > "$SNAPSHOT_LOG"
+for i in $(seq 1 200); do
+  write_v1 "other-$i" "Zz$(printf '%020d' "$i")"
+done
+( counted_cleanup_snapshots "$SNAPSHOT_LOG" ) >/dev/null 2>&1
+[ ! -e "$FM_STATE_OVERRIDE/$ID.herdr-presentation" ] || fail "journal index prefilter kept the true match"
+[ "$(wc -l < "$CLOSE_LOG" | tr -d ' ')" = 1 ] || fail "journal index prefilter did not close exactly once"
+snapshots=$(wc -l < "$SNAPSHOT_LOG" | tr -d ' ')
+[ "$snapshots" -ge 1 ] || fail "journal index prefilter never parsed the true match"
+[ "$snapshots" -le 8 ] || fail "journal index parsed $snapshots journals for one candidate among 200 unrelated journals"
+while IFS= read -r parsed; do
+  [ "$parsed" = "$FM_STATE_OVERRIDE/$ID.herdr-presentation" ] \
+    || fail "journal index parsed unrelated journal $parsed"
+done < "$SNAPSHOT_LOG"
+pass "journal index prefilter parses only the true match among many unrelated journals"
 reset_fixture; rm -f "$FM_STATE_OVERRIDE/$ID.herdr-presentation"; write_cross_home_v2; assert_preserved "cross-home journal"
 reset_fixture; write_v2 "$FM_HOME" w9 "$TAB" "$PANE"; assert_preserved "v2 workspace binding mismatch"
 reset_fixture; write_v2 "$FM_HOME" "$WS" w9:t1 "$PANE"; assert_preserved "v2 tab binding mismatch"
@@ -269,7 +299,12 @@ fm_herdr_session_cleanup >/dev/null 2>&1
 [ ! -e "$FM_STATE_OVERRIDE/$ID.herdr-presentation" ] || fail "matching v2 cleanup kept the journal"
 [ "$(wc -l < "$CLOSE_LOG" | tr -d ' ')" = 1 ] || fail "matching v2 cleanup did not close exactly once"
 pass "v2 cleanup requires and accepts the exact journal endpoint binding"
-reset_fixture; : > "$FM_STATE_OVERRIDE/$ID.meta"; assert_preserved "current task metadata"
+reset_fixture; : > "$FM_STATE_OVERRIDE/$ID.meta"
+fm_herdr_session_cleanup >/dev/null 2>&1
+[ -f "$FM_STATE_OVERRIDE/$ID.herdr-presentation" ] || fail "current task metadata retired the journal"
+[ ! -s "$CLOSE_LOG" ] || fail "current task metadata closed the pane"
+[ ! -s "$LOCK_LOG" ] || fail "current task metadata acquired a cleanup lock"
+pass "current task metadata is skipped before any cleanup lock is acquired"
 reset_fixture; printf 'live\n' > "$FIXTURE_DIR/agent"; assert_preserved "registered agent"
 reset_fixture; printf 'unknown\n' > "$FIXTURE_DIR/agent"; assert_preserved "unknown agent"
 reset_fixture; printf '2\n' > "$FIXTURE_DIR/tabs"; printf '2\n' > "$FIXTURE_DIR/panes"; assert_preserved "multiple tabs"
