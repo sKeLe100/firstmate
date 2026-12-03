@@ -1439,6 +1439,63 @@ An offloaded run places its runner `TMPDIR` inside the per-run PC02 mirror, so i
 [`bin/fm-pc02-hygiene.sh`](../bin/fm-pc02-hygiene.sh) exposes those readings plus the stale-root and old-process inventory as a cheap read-only report for firstmate's heartbeat host check: `MemAvailable`, `/tmp` and disk use, the count and size of stale test roots with the first 50 counted paths named (`stale_test_root=`), and test processes older than the idle bound. The capacity readings are the pre-claim floors; the stale-root and old-process counts gate only this report, not the offload's slot claim. It never kills a process or removes a test root, and exits 1 with a named `pressure=` list when a bound is crossed; [docs/pc02-outage-runbook.md](pc02-outage-runbook.md) owns the manual reclamation sequence.
 [`bin/fm-pc02-hygiene-lib.sh`](../bin/fm-pc02-hygiene-lib.sh) owns the readings, floor and stale-root rules, and the offload's header lists every override; `tests/fm-pc02-test-offload.test.sh` and `tests/fm-pc02-hygiene.test.sh` pin them without contacting PC02.
 
+## Validation host routing (config/validation-hosts)
+
+The optional local, gitignored `config/validation-hosts` file lets this home spread no-mistakes validation runs across two daemons: the primary daemon on this host and a second daemon on another SSH-reachable host.
+Without the file only the primary daemon is used and behavior is unchanged.
+The file is a `key=value` file; the primary block names this host and the overflow block names the second daemon:
+
+```text
+primary_name=pc01
+primary_nm_home=/home/<user>/.no-mistakes
+primary_max=4
+overflow_name=pc02
+overflow_ssh=pc02
+overflow_nm_home=/home/<user>/fm-validation/nm-home
+overflow_max=4
+overflow_mirror_root=/mnt/<drive>/fm-validation/clones
+```
+
+The primary is always this host: a `primary_ssh` naming another host is refused, and a remote host belongs in the overflow block.
+The captain's PC02 personal-use switch also stops validation routing, matching the test-offload policy: [`bin/fm-pc02-personal-use.sh`](../bin/fm-pc02-personal-use.sh) owns that switch, and routing asks it for the overflow host's status, passing `overflow_ssh` as `FM_PC02_OFFLOAD_HOST`, so selection treats the overflow host as full while the switch is on.
+A switch read that fails, times out, or answers anything other than `off` also counts as full during selection, so a probe fault never opens the overflow host's slots.
+A routed run-starting command never opens the overflow host for new work while the switch is on: a fresh `axi run` selects another host (or queues on the primary), and an `axi retry` or `rerun` that can only continue on the recorded overflow host is refused with exit 3 instead of running there. `--host` is manual placement and overrides that check, so a forced run still starts on the named host while the switch is on.
+
+`primary_max` and `overflow_max` are that host's no-mistakes `max_concurrent_runs`; run selection never reads it from the daemon, so a host whose configured count disagrees with its daemon can be overfilled.
+[`bin/fm-nm-host.sh`](../bin/fm-nm-host.sh) owns the routing:
+`status` prints `health`, active non-terminal runs, `max` and free slots per host, and marks the overflow host `unavailable=yes` while the PC02 switch is on or unreadable;
+`select` prints the first healthy host with a free slot, primary first, and exits 1 when no host has a free slot;
+`exec` runs a no-mistakes command on the chosen host; and
+`sync` fast-forwards the current branch from origin after a remote run pushed fixes.
+A run parked at an approval gate counts as active and keeps its slot, matching the daemon.
+An unreadable health or slot reading counts as no free slot, so a probe blip can never overfill a host.
+When every configured host is full, `exec` queues the run on the primary host through that daemon's own queue rather than refusing it, preserving the queueing behavior a direct `no-mistakes` call has.
+Selection reads slot counts but reserves nothing: two simultaneous first-time selections can both see the last free slot and choose the same host, and the daemon safely queues the loser. Routing is advisory placement, not admission control.
+
+A command that starts or continues a run (`axi run`, `axi retry`, or the top-level `rerun`) records its host in the task worktree's own git directory once it is ready to run, so later `status`, `respond`, `rerun` and `sync` calls keep talking to the same daemon even when slot counts change.
+A run-starting command keeps that record only while it continues work already on the recorded host: `axi retry` reuses the run's preserved worktree, and the top-level `rerun` on a remote host keeps the same daemon but rebuilds the worktree from the local commit (there it refuses with exit 3 while that branch still has an active run, so a rerun never destroys a live checkout), while a repeated `axi run` reattaches while the branch still has an active run there.
+A `rerun` on the local primary is forwarded to that daemon unchanged and rebuilds nothing locally, leaving its own active run for that daemon to decide.
+Any other `axi run` selects a host again by current slot availability and records the new choice, so a run that has finished never pins later runs to a full host: in the usual run, fail, fix, run loop the second run moves to whichever host has a free slot.
+A `rerun` with no recorded host goes to the local primary, whose daemon owns the selected prior run, rather than being routed to a host that never ran the branch.
+A non-run command with no recorded run goes to the local primary and records nothing, so it never inherits a host a status poll happened to pick.
+A local host whose repository identity or branch cannot be read keeps the recorded host, because the local daemon then decides between reattaching and a new run itself; an unreadable remote reading still refuses with exit 3.
+`--host` forces one host for that invocation; a forced run records its host the same way once it starts, so later calls without `--host` reach the same daemon. `reset` clears the record.
+A non-run command never rewrites the record, so probing another daemon with `exec --host` leaves later `status`, `respond` and `logs` on the daemon running this worktree's run.
+`exec` returns the forwarded no-mistakes (or ssh) exit status unchanged; exit 3 is reserved for a refusal before the command runs, whether preparation failed, a worktree or run-state reading could not be taken, or the routed host is unavailable for new work because the PC02 personal-use switch is on or unreadable.
+For the overflow host, a genuinely new run (no active run for this project on that branch) mirrors the project from its `origin` into a per-origin directory under `overflow_mirror_root` on first use, initializes its no-mistakes gate there (repairing a mirror whose gate is missing), refreshes the mirror from origin, pushes the current commit, and starts in a per-branch worktree beside that host's no-mistakes home. Two projects with the same repository name, and two branches whose names sanitize alike, keep separate mirrors and worktrees because the project and branch identities carry a hash of the full origin URL and branch name.
+A repeated `axi run` while that branch has an active run reattaches to the same worktree untouched, and `axi retry` always reuses it, so a long run's wait-and-reattach loop never rebuilds or resets the checkout the run was started from.
+A worktree-presence or run-state reading that fails or cannot be taken refuses with exit 3 instead of reading as an absent worktree, so a probe fault never resets a live run's checkout.
+Every non-run command (`status`, `respond`, `logs`, `abort`) reuses that worktree untouched too.
+The no-mistakes CLI, daemon socket, gate and run worktrees therefore all stay on the host that runs the validation; the two machines never share a filesystem.
+Because no filesystem is shared, file-valued flags name files on this host: for a remote host `--intent-file`, `--instructions-file` and `--add-finding-file` (and their `=PATH` forms) are rewritten to the matching stdin form (`--intent -`, `--instructions -`, `--add-finding -`) with the local file fed on stdin, and a rewrite that would share the single stdin stream with another rewritten flag or with a stdin flag the caller already passed (`--intent -`, `--instructions -`, `--add-finding -`, and their `=-` forms) is refused with exit 3 before preparation.
+A stdin flag that is not contended keeps the caller's piped input: the router holds it aside and forwards it to the command, while every probe and preparation step reads an empty stdin, so presence, run-state and switch readings never swallow it.
+The mirrored project clone lives on that host's largest external drive that already holds project files.
+The daemon root, its unix socket, its state database, its gate repositories and its run worktrees stay on a POSIX filesystem: WSL drvfs does not support `AF_UNIX` sockets, and git on drvfs reports every tracked file as mode-changed, which makes a run worktree dirty and breaks `--changed` test selection.
+A gate repository cannot move off the daemon root either, because the daemon derives that root from the gate path.
+Workers route a validation by invoking `bin/fm-nm-host.sh exec -- <no-mistakes args>` in place of `no-mistakes`; `config/brief-include.md` can carry that standing instruction for a home.
+Firstmate's own host-side no-mistakes reads do not follow the worktree's recorded host: [`bin/fm-nm-run-lib.sh`](../bin/fm-nm-run-lib.sh) resolves `NM_HOME` from the environment, the [home resolver](#no-mistakes-home-resolver-confignm-home-resolver), or `~/.no-mistakes`, so current-state run attribution and the `config/wedge-defer-validating` deferral, pipeline-spend recording, and teardown's parked-run lookup and `axi abort --run` read the local primary daemon only and never see a run routed to the overflow host.
+Routing those supervisor-side reads through the record is not implemented, so a routed run is driven and reported by its worker, and teardown can remove the local task worktree while that run still holds a slot on the other host.
+
 ## Captain Preferences (data/captain.md / data/captain-shared.md)
 
 Domain-local preferences for one captain's fleet live locally in each home's `data/captain.md`; it is gitignored. In a full startup its `## STANDING ORDERS` blocks print whole ahead of FLEET STATE, and the remainder prints in the context digest after `data/projects.md` and optional `data/secondmates.md`.

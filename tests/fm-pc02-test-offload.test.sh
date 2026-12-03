@@ -12,6 +12,11 @@ set -u
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 SCRIPT="$ROOT/bin/fm-pc02-test-offload.sh"
+# The PC02 host sets FM_PC02_OFFLOAD_DISABLE for its own workers so a test step
+# running there never offloads to itself. That describes the host, not this
+# suite: every case below either expects the normal routing decision or sets the
+# disable switch itself, so an inherited value would short-circuit the suite.
+unset FM_PC02_OFFLOAD_DISABLE
 # shellcheck source=bin/fm-pc02-run-root-lib.sh
 . "$ROOT/bin/fm-pc02-run-root-lib.sh"
 # The nested fm-test-run.sh records its environment before the fixture runs;
