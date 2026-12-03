@@ -96,15 +96,15 @@
 # only after its corresponding inactive-outcome wake is handled.
 # A receipt is intentionally independent of .hb-surfaced-* bookkeeping, but it
 # does consult the drain's own presentation record. When the task's last status
-# line is the outcome's own terminal line (or its configured paused verb) and
-# that exact line was printed - by the drain's outcome backstop, or by a direct
-# signal annotation the drain recorded in that same backstop receipt - the
-# receipt is retired as presented. Nothing short of that recorded print proves
-# it, least of all a signal row still waiting in the queue: a row may already
-# have been annotated and then consumed by an acknowledgement that prints
-# nothing. Either way no second inactive-outcome wake is minted for an outcome
-# already presented, while a routine line appended after the outcome proves
-# nothing about it.
+# line is the outcome's own terminal line and that exact line was printed - by
+# the drain's outcome backstop, or by a direct signal annotation the drain
+# recorded in that same backstop receipt - the receipt is retired as presented.
+# Nothing short of that recorded print proves it, least of all a signal row still
+# waiting in the queue: a row may already have been annotated and then consumed
+# by an acknowledgement that prints nothing. A last line carrying any other verb,
+# paused or not, proves nothing about the earlier outcome, so the wake fires.
+# Either way no second inactive-outcome wake is minted for an outcome already
+# presented.
 #
 # New fm-terminal-outcome.v1 receipts contain schema, fingerprint, task_id,
 # incarnation, state, outcome_key, origin, phase, pr, created_epoch, and
@@ -313,13 +313,11 @@ status_line_end_offset() { # <status-file> <line>
 # A line whose presentation can retire an inactive outcome is the outcome's own
 # terminal line, read from the state already reconciled for this receipt. The
 # reconciler's last status line is not always terminal: a persistent child may
-# append routine prose after its outcome, and a signal annotation or a later
-# captain-facing backstop event then proves nothing about the earlier outcome
-# line.
+# append routine prose - or a pause - after its outcome, and a signal annotation
+# or a later captain-facing backstop event then proves nothing about the earlier
+# outcome line.
 status_line_is_terminal_outcome() { # <state> <line>
-  local state=$1
-  status_is_paused "$2" && return 0
-  [ "$(status_line_verb "$2")" = "$state" ]
+  [ "$(status_line_verb "$2")" = "$1" ]
 }
 
 # A terminal outcome the silent-ledger fallback must not present twice is proven

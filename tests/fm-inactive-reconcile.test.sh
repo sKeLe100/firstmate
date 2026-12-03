@@ -1534,6 +1534,26 @@ test_unterminated_terminal_line_print_suppresses_inactive_outcome() {
   pass "a printed unterminated terminal line still suppresses the duplicate inactive-outcome wake"
 }
 
+# A capture-only drain's output is thrown away by the supervisor daemon, so it
+# must not advance the outcome-backstop receipt the reconciler reads as proof of
+# a print. The later scan must still mint its one inactive-outcome wake.
+test_capture_only_drain_does_not_retire_inactive_outcome_receipt() {
+  make_world capture-only-drain
+  write_child "$MAIN" child 'done: PR https://example.test/owner/repo/pull/1 checks green'
+  FM_WAKE_DRAIN_CAPTURE_ONLY=1 FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/captured.out" 2> "$WORLD/captured.err"
+  grep -F 'child done: PR' "$WORLD/captured.out" >/dev/null \
+    || { cat "$WORLD/captured.out"; fail "fixture: the capture-only drain did not print the child's terminal line"; }
+  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 1 ] \
+    || fail "a capture-only drain retired the receipt and dropped the inactive-outcome wake"
+  [ "$(outcome_count "$MAIN" pending)" = 1 ] \
+    || fail "a capture-only drain left no inactive-outcome receipt for the captain"
+  [ "$(outcome_count "$MAIN" presented)" = 0 ] \
+    || fail "a capture-only drain retired the inactive-outcome receipt as presented"
+  pass "a capture-only drain does not retire the inactive-outcome receipt"
+}
+
 # After the signal wake is presented and acknowledged, the drain's recorded
 # print proves the terminal line already reached the captain; a later scan must
 # not re-present it as an inactive outcome.
@@ -1813,9 +1833,42 @@ test_prose_after_unprinted_outcome_does_not_absorb_terminal_outcome() {
   pass "trailing verbless prose after an unprinted terminal outcome does not absorb it"
 }
 
+# A paused last line is not the run-step outcome's terminal line. An annotation
+# that printed only that pause says nothing about the earlier `done:` line the
+# byte-capped backstop omitted, so the inactive-outcome wake must still fire.
+test_paused_last_line_does_not_absorb_run_step_outcome() {
+  make_world paused-after-run-step-outcome
+  write_child "$MAIN" child 'done: PR https://example.test/owner/repo/pull/1 checks green'
+  saturate_outcome_backstop "$MAIN"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain.out" 2> "$WORLD/drain.err"
+  ! grep -F 'child done:' "$WORLD/drain.out" >/dev/null \
+    || fail "fixture: the first drain printed the child's terminal line: $(cat "$WORLD/drain.out")"
+  printf 'paused: waiting for the captain\n' >> "$MAIN/state/child.status"
+  age "$MAIN/state/child.status"
+  saturate_outcome_backstop "$MAIN" again
+  printf '%s\t1\tsignal\tchild.status\tsignal:%s/state/child.status\n' \
+    "$(date +%s)" "$MAIN" >> "$MAIN/state/.wake-queue"
+  printf '1\n' > "$MAIN/state/.wake-queue.seq"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain2.out" 2> "$WORLD/drain2.err"
+  grep -F 'wake annotation:' "$WORLD/drain2.out" | grep -F 'child.status: paused: waiting for the captain' >/dev/null \
+    || { cat "$WORLD/drain2.out"; fail "fixture: the signal annotation did not print the paused line"; }
+  ! grep -F 'child done:' "$WORLD/drain2.out" >/dev/null \
+    || fail "fixture: the drain printed the child's terminal line: $(cat "$WORLD/drain2.out")"
+  FM_FAKE_CREW_STATE='done' FM_FAKE_CREW_SOURCE='run-step' FM_FAKE_CREW_DETAIL='run finished' \
+    run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 1 ] \
+    || fail "a paused last line absorbed a run-step terminal outcome it never proved presented"
+  [ "$(outcome_count "$MAIN" pending)" = 1 ] \
+    || fail "a paused last line left no receipt for the captain"
+  pass "a paused last line does not absorb the run-step outcome it never proved presented"
+}
+
 test_main_direct_terminal_presentation_receipt
 test_queued_signal_row_without_a_recorded_print_does_not_suppress
 test_unterminated_terminal_line_print_suppresses_inactive_outcome
+test_capture_only_drain_does_not_retire_inactive_outcome_receipt
 test_rewritten_status_file_resets_presented_line
 test_presented_signal_line_suppresses_inactive_outcome_wake
 test_saturated_backstop_presented_signal_line_suppresses_inactive_outcome_wake
@@ -1825,6 +1878,7 @@ test_cursor_advance_alone_does_not_suppress_inactive_outcome
 test_cursor_passed_queued_signal_does_not_suppress_inactive_outcome
 test_non_terminal_last_line_does_not_absorb_terminal_outcome
 test_prose_after_unprinted_outcome_does_not_absorb_terminal_outcome
+test_paused_last_line_does_not_absorb_run_step_outcome
 test_busy_agent_withholds_terminal_outcome
 test_relaunched_idle_agent_withholds_terminal_outcome
 test_idle_finished_agent_keeps_terminal_outcome
