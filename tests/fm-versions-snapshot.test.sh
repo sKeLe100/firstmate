@@ -756,6 +756,24 @@ test_start_is_single_flight_and_reclaims_a_dead_owner() {
   pass "start is single-flight and reclaims a dead owner"
 }
 
+test_start_lock_failure_refuses_with_a_diagnostic() {
+  local home="$TMP_ROOT/lockfail/home" fb="$TMP_ROOT/lockfail/bin" lock out err status
+  setup_world "$home" "$fb"
+  lock="$home/state/.versions-snapshot.lock.d"
+  mkdir -p "$lock"
+  : > "$lock/pid"
+  chmod 0500 "$home/state"
+  out=$(FIXTURE_INTERVAL=0 run_fixture "$home" "$fb" "$COLLECT" start --quiet 2>"$home/lock.err")
+  status=$?
+  chmod 0755 "$home/state"
+  err=$(cat "$home/lock.err")
+  assert_equals '1' "$status" 'a start that cannot take the lock fails'
+  assert_equals '' "$out" 'a start that cannot take the lock prints nothing on stdout'
+  assert_contains "$err" 'could not create run lock' 'a failed lock names the lock'
+  assert_absent "$home/state/versions-snapshot.json" 'no collection starts without the lock'
+  pass "a start that cannot take the lock refuses with a diagnostic"
+}
+
 test_disarm_removes_the_snapshot_record() {
   local home="$TMP_ROOT/disarm/home" fb="$TMP_ROOT/disarm/bin" out
   setup_world "$home" "$fb"
@@ -1086,4 +1104,5 @@ fm_test_run test_fixture_snapshot_shape test_reader_summary_and_sections \
   test_pc02_host_precedence_and_skip test_pc02_host_is_never_guessed \
   test_config_projects_dir_and_interval_gate \
   test_start_is_single_flight_and_reclaims_a_dead_owner \
+  test_start_lock_failure_refuses_with_a_diagnostic \
   test_disarm_removes_the_snapshot_record

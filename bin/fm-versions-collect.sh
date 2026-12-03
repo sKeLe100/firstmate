@@ -1445,7 +1445,8 @@ take_run_lock() {
     printf '%s\n' "$$" > "$LOCKDIR/pid" 2>/dev/null
     return 0
   fi
-  return 2
+  lock_owner_alive && return 2
+  return 3
 }
 release_run_lock() { rm -rf -- "$LOCKDIR" 2>/dev/null || true; }
 
@@ -1464,6 +1465,7 @@ action_start() {  # <force> <quiet>
   case $? in
     0) ;;
     2) return 0 ;;
+    3) printf 'fm-versions-collect: could not create run lock %s; not collecting\n' "$LOCKDIR" >&2; return 1 ;;
     *) printf 'fm-versions-collect: could not create state directory %s\n' "$STATE" >&2; return 1 ;;
   esac
   # Detach three ways so the watcher's short per-check bound can never cut a
