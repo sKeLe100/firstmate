@@ -46,9 +46,10 @@
 #              docs/configuration.md's "Watched tool updates" owns it). Installed
 #              is the first real PATH copy's --version; latest comes from the
 #              entry's published/version_url source or its own announcement. An
-#              entry with none of those uses one built-in release source from a
-#              fixed table of verified tool identities (see default_latest_source),
-#              so a namesake binary is never compared with an unrelated feed.
+#              entry with none of those uses the built-in release source selected
+#              by the registry entry's name from a fixed list of verified tool
+#              names (see default_latest_source); any other name stays
+#              installed-only.
 #   runtimes   config/versions-snapshot.json "runtimes", plus built-in node, npm,
 #              python3, pip3, git, docker, wsl, ubuntu, windows, and nvidia
 #              driver probes.
@@ -568,9 +569,10 @@ probe_entry() {
 
 # default_latest_source <tool>: one built-in public release source for a watched
 # tool whose registry entry names none, so installed-vs-latest is reported for
-# the fleet's own tooling without editing the private registry. Only packages
-# whose published identity was verified against the installed CLI are listed;
-# an unlisted tool stays installed-only rather than compared with a namesake.
+# the fleet's own tooling without editing the private registry. The fallback is
+# selected by the watched-tools entry's name from a fixed list of tool names
+# whose CLI was verified to report the matching package; any other name stays
+# installed-only rather than compared with a namesake.
 default_latest_source() {
   case "$1" in
     gh) printf 'github\tcli/cli\n' ;;
@@ -1051,10 +1053,9 @@ collect_dependencies() {
     budget_left || { unavailable_row PC01 dependencies 'time budget ran out before every dependency audit'; break; }
     if [ -f "$dir/package.json" ]; then
       audit_node_deps PC01 "$name" "$dir"
-    elif [ -f "$dir/.venv/bin/pip" ] || [ -f "$dir/venv/bin/pip" ]; then
+    fi
+    if [ -f "$dir/requirements.txt" ] || [ -f "$dir/pyproject.toml" ]; then
       audit_python_deps PC01 "$name" "$dir"
-    else
-      dep_row PC01 "$name" python 0 0 0 0 'Python virtualenv not found; pip outdated/audit not run'
     fi
   done < "$PROJECTS_REG"
 }
@@ -1157,40 +1158,42 @@ dep_scan() {
   local dir=$1 name=$2 pip='' py='' entry out audit npm_bin='' total=0 outdated=0 major=0 security=0 reason=''
   if [ -f "$dir/package.json" ]; then
     if ! have_json; then
-      printf 'D\t%s\tnode\t0\t0\t0\t0\tjq not installed on PC02\n' "$name"; return
-    fi
-    npm_bin=$(real_path npm 2>/dev/null) || npm_bin=
-    total=$(jq -r '((.dependencies // {}) + (.devDependencies // {})) | length' "$dir/package.json" 2>/dev/null)
-    case "$total" in ''|*[!0-9]*) total=0 ;; esac
-    if [ -z "$npm_bin" ]; then
-      printf 'D\t%s\tnode\t0\t%s\t0\t0\tnpm not installed on PC02\n' "$name" "$total"
-      return
-    fi
-    if [ ! -f "$dir/package-lock.json" ] && [ ! -f "$dir/npm-shrinkwrap.json" ]; then
-      printf 'D\t%s\tnode\t0\t%s\t0\t0\tno package-lock.json; npm cannot compare against a resolved tree\n' "$name" "$total"
-      return
-    fi
-    out=$( ( cd "$dir" && probe_json 25 "$npm_bin" outdated --json ) ) || true
-    if [ -z "$out" ] || ! printf '%s' "$out" | jq -e 'type == "object"' >/dev/null 2>&1; then
-      printf 'D\t%s\tnode\t0\t%s\t0\t0\tnpm outdated read failed\n' "$name" "$total"
-      return
-    fi
-    outdated=$(printf '%s' "$out" | jq 'length' 2>/dev/null)
-    case "$outdated" in ''|*[!0-9]*) outdated=0 ;; esac
-    major=$(printf '%s' "$out" | jq '[to_entries[] | select((.value.current // "") != "" and (.value.latest // "") != "" and ((.value.current | split(".")[0]) != (.value.latest | split(".")[0])))] | length' 2>/dev/null)
-    case "$major" in ''|*[!0-9]*) major=0 ;; esac
-    printf '%s' "$out" | jq -r --arg n "$name" 'to_entries[] | select((.value.current // "") != "" and (.value.latest // "") != "" and ((.value.current | split(".")[0]) != (.value.latest | split(".")[0]))) | "F\t\($n)\tnode\t\(.key)\t\(.value.current)\t\(.value.latest)\tmajor\t-"'
-    audit=$( ( cd "$dir" && probe_json 25 "$npm_bin" audit --json ) ) || true
-    if printf '%s' "$audit" | jq -e '.vulnerabilities | type == "object"' >/dev/null 2>&1; then
-      security=$(printf '%s' "$audit" | jq '[.vulnerabilities | to_entries[] | select(.value.severity == "high" or .value.severity == "critical")] | length' 2>/dev/null)
-      case "$security" in ''|*[!0-9]*) security=0 ;; esac
-      printf '%s' "$audit" | jq -r --arg n "$name" '.vulnerabilities | to_entries[] | select(.value.severity == "high" or .value.severity == "critical") | "F\t\($n)\tnode\t\(.key)\t-\t-\tsecurity\t\(.value.severity)"'
+      printf 'D\t%s\tnode\t0\t0\t0\t0\tjq not installed on PC02\n' "$name"
     else
-      reason='npm audit returned no report'
+      npm_bin=$(real_path npm 2>/dev/null) || npm_bin=
+      total=$(jq -r '((.dependencies // {}) + (.devDependencies // {})) | length' "$dir/package.json" 2>/dev/null)
+      case "$total" in ''|*[!0-9]*) total=0 ;; esac
+      if [ -z "$npm_bin" ]; then
+        printf 'D\t%s\tnode\t0\t%s\t0\t0\tnpm not installed on PC02\n' "$name" "$total"
+      elif [ ! -f "$dir/package-lock.json" ] && [ ! -f "$dir/npm-shrinkwrap.json" ]; then
+        printf 'D\t%s\tnode\t0\t%s\t0\t0\tno package-lock.json; npm cannot compare against a resolved tree\n' "$name" "$total"
+      else
+        out=$( ( cd "$dir" && probe_json 25 "$npm_bin" outdated --json ) ) || true
+        if [ -z "$out" ] || ! printf '%s' "$out" | jq -e 'type == "object"' >/dev/null 2>&1; then
+          printf 'D\t%s\tnode\t0\t%s\t0\t0\tnpm outdated read failed\n' "$name" "$total"
+        else
+          outdated=$(printf '%s' "$out" | jq 'length' 2>/dev/null)
+          case "$outdated" in ''|*[!0-9]*) outdated=0 ;; esac
+          major=$(printf '%s' "$out" | jq '[to_entries[] | select((.value.current // "") != "" and (.value.latest // "") != "" and ((.value.current | split(".")[0]) != (.value.latest | split(".")[0])))] | length' 2>/dev/null)
+          case "$major" in ''|*[!0-9]*) major=0 ;; esac
+          printf '%s' "$out" | jq -r --arg n "$name" 'to_entries[] | select((.value.current // "") != "" and (.value.latest // "") != "" and ((.value.current | split(".")[0]) != (.value.latest | split(".")[0]))) | "F\t\($n)\tnode\t\(.key)\t\(.value.current)\t\(.value.latest)\tmajor\t-"'
+          audit=$( ( cd "$dir" && probe_json 25 "$npm_bin" audit --json ) ) || true
+          if printf '%s' "$audit" | jq -e '.vulnerabilities | type == "object"' >/dev/null 2>&1; then
+            security=$(printf '%s' "$audit" | jq '[.vulnerabilities | to_entries[] | select(.value.severity == "high" or .value.severity == "critical")] | length' 2>/dev/null)
+            case "$security" in ''|*[!0-9]*) security=0 ;; esac
+            printf '%s' "$audit" | jq -r --arg n "$name" '.vulnerabilities | to_entries[] | select(.value.severity == "high" or .value.severity == "critical") | "F\t\($n)\tnode\t\(.key)\t-\t-\tsecurity\t\(.value.severity)"'
+          else
+            reason='npm audit returned no report'
+          fi
+          printf 'D\t%s\tnode\t%s\t%s\t%s\t%s\t%s\n' "$name" "$outdated" "$total" "$major" "$security" "${reason:--}"
+        fi
+      fi
     fi
-    printf 'D\t%s\tnode\t%s\t%s\t%s\t%s\t%s\n' "$name" "$outdated" "$total" "$major" "$security" "${reason:--}"
+  fi
+  if [ ! -f "$dir/requirements.txt" ] && [ ! -f "$dir/pyproject.toml" ]; then
     return
   fi
+  pip='' reason='' total=0 outdated=0 major=0 security=0
   for entry in "$dir/.venv/bin/pip" "$dir/venv/bin/pip"; do
     [ -x "$entry" ] && { pip=$entry; break; }
   done

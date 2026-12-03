@@ -388,6 +388,34 @@ EOF
   pass "a Forgejo API row resolves its latest through the shared resolver"
 }
 
+test_polyglot_project_audits_both_ecosystems() {
+  local home="$TMP_ROOT/polyglot/home" fb="$TMP_ROOT/polyglot/bin" snap poly row
+  setup_world "$home" "$fb"
+  poly="$home/projects/poly"
+  mkdir -p "$poly/.venv/bin"
+  cat > "$poly/package.json" <<'EOF'
+{"name":"poly","dependencies":{"left-pad":"1.0.0"}}
+EOF
+  printf '{"lockfileVersion":3}\n' > "$poly/package-lock.json"
+  printf '[project]\nname = "poly"\n' > "$poly/pyproject.toml"
+  cp "$home/projects/pyproj/.venv/bin/pip" "$poly/.venv/bin/pip"
+  cp "$home/projects/pyproj/.venv/bin/python" "$poly/.venv/bin/python"
+  chmod +x "$poly/.venv/bin/pip" "$poly/.venv/bin/python"
+  printf -- '- poly [no-mistakes] - polyglot project\n' >> "$home/data/projects.md"
+  run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
+    || { fail "collector run failed on a polyglot project"; return 1; }
+  snap=$(snapshot "$home")
+  assert_equals '1' "$(jq '[.dependencies[] | select(.project=="poly" and .ecosystem=="node")] | length' "$snap")" \
+    'a polyglot project gets a node dependency row'
+  assert_equals '1' "$(jq '[.dependencies[] | select(.project=="poly" and .ecosystem=="python")] | length' "$snap")" \
+    'a polyglot project gets a python dependency row'
+  row=$(jq -c '.dependencies[] | select(.project=="poly" and .ecosystem=="node")' "$snap")
+  assert_contains "$row" '"outdated":1' 'the node audit still reports its outdated count'
+  row=$(jq -c '.dependencies[] | select(.project=="poly" and .ecosystem=="python")' "$snap")
+  assert_contains "$row" '"security":1' 'the python audit still reports its security finding'
+  pass "a polyglot project is audited for both Node and Python"
+}
+
 test_pc02_batch_runs_against_the_remote_root() {
   local home="$TMP_ROOT/pc02/home" fb="$TMP_ROOT/pc02/bin" root="$TMP_ROOT/pc02/remote" snap row proj
   setup_world "$home" "$fb"
@@ -396,7 +424,7 @@ test_pc02_batch_runs_against_the_remote_root() {
 printf 'active\n'
 EOF
   chmod +x "$fb/systemctl"
-  mkdir -p "$root/shipped" "$root/pybound" "$root/pyvenv/.venv/bin"
+  mkdir -p "$root/shipped" "$root/pybound" "$root/pyvenv/.venv/bin" "$root/poly/.venv/bin"
   cat > "$root/shipped/package.json" <<'EOF'
 {"name":"shipped","dependencies":{"left-pad":"1.0.0"}}
 EOF
@@ -414,7 +442,15 @@ esac
 EOF
   printf '#!/usr/bin/env bash\nexit 0\n' > "$root/pyvenv/.venv/bin/python"
   chmod +x "$root/pyvenv/.venv/bin/pip" "$root/pyvenv/.venv/bin/python"
-  for proj in shipped pybound pyvenv; do
+  cat > "$root/poly/package.json" <<'EOF'
+{"name":"poly","dependencies":{"left-pad":"1.0.0"}}
+EOF
+  printf '{"lockfileVersion":3}\n' > "$root/poly/package-lock.json"
+  printf '[project]\nname = "poly"\n' > "$root/poly/pyproject.toml"
+  cp "$root/pyvenv/.venv/bin/pip" "$root/poly/.venv/bin/pip"
+  cp "$root/pyvenv/.venv/bin/python" "$root/poly/.venv/bin/python"
+  chmod +x "$root/poly/.venv/bin/pip" "$root/poly/.venv/bin/python"
+  for proj in shipped pybound pyvenv poly; do
     git -C "$root/$proj" init -q
   done
   printf 'a\n' > "$root/shipped/a.txt"
@@ -465,7 +501,12 @@ EOF
   assert_contains "$row" '"reason":"Python virtualenv not found; pip outdated/audit not run"' \
     'an unaudited PC02 python project names its reason'
 
-  assert_equals '3' "$(jq '[.dependency_findings[] | select(.machine=="PC02")] | length' "$snap")" \
+  assert_equals '1' "$(jq '[.dependencies[] | select(.machine=="PC02" and .project=="poly" and .ecosystem=="node")] | length' "$snap")" \
+    'a PC02 polyglot project keeps its node audit'
+  assert_equals '1' "$(jq '[.dependencies[] | select(.machine=="PC02" and .project=="poly" and .ecosystem=="python")] | length' "$snap")" \
+    'a PC02 polyglot project keeps its python audit'
+
+  assert_equals '6' "$(jq '[.dependency_findings[] | select(.machine=="PC02")] | length' "$snap")" \
     'PC02 named findings'
   assert_equals '1' "$(jq '[.dependency_findings[] | select(.machine=="PC02" and .project=="pyvenv" and .kind=="security")] | length' "$snap")" \
     'PC02 python security finding'
@@ -1241,6 +1282,7 @@ EOF
 }
 
 fm_test_run test_fixture_snapshot_shape test_reader_summary_and_sections \
+  test_polyglot_project_audits_both_ecosystems \
   test_unknown_section_is_a_usage_error test_absent_snapshot_is_stated \
   test_empty_sections_render_no_fabricated_rows \
   test_stale_snapshot_is_labelled test_reader_freshness_follows_the_interval_seams \
