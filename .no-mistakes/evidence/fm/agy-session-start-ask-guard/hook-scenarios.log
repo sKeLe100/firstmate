@@ -1,0 +1,107 @@
+### REAL agy 1.5.23 transcript, latest prompt 'session start: PLAN', no ask_question yet -> FIXED hook
+$ hook <<< {"sessionId":"s-1","conversationId":"real-conv","executionNum":1,"terminationReason":"NO_TOOL_CALL","transcriptPath":"/tmp/fm-lab.eeeCU5/logs/real-before-ask.jsonl"}
+{"decision":"continue","reason":"firstmate session-plan guard - the latest prompt is a `session start: PLAN` turn, but it ended with no `ask_question` tool call yet, so the session-plan questions card has not opened. Do not park silently or end the session here. If the session-start digest, resource snapshot, or carryover reads are still running, wait for them to finish first; once they are complete, call the `ask_question` tool with the session-plan questions (max 8 boxes, recommended option first, plain names) instead of ending the turn again. This guard is bounded to the startup window before ordinary parking resumes."}
+(exit 0)
+
+### same real transcript -> PRE-CHANGE hook (reports the silent park)
+$ hook <<< {"sessionId":"s-1","conversationId":"real-conv","executionNum":1,"terminationReason":"NO_TOOL_CALL","transcriptPath":"/tmp/fm-lab.eeeCU5/logs/real-before-ask.jsonl"}
+{}
+(exit 0)
+
+### same real conversation once the ask_question call is in the transcript -> FIXED hook
+$ hook <<< {"sessionId":"s-1","conversationId":"real-conv","executionNum":1,"terminationReason":"NO_TOOL_CALL","transcriptPath":"/tmp/fm-lab.eeeCU5/logs/real-full.jsonl"}
+{}
+(exit 0)
+
+### startup interim turn-end 1 (no ask_question yet)
+$ hook <<< {"sessionId":"s-1","conversationId":"interims","executionNum":1,"terminationReason":"NO_TOOL_CALL","transcriptPath":"/tmp/fm-lab.eeeCU5/logs/interim1.jsonl"}
+{"decision":"continue","reason":"firstmate session-plan guard - the latest prompt is a `session start: PLAN` turn, but it ended with no `ask_question` tool call yet, so the session-plan questions card has not opened. Do not park silently or end the session here. If the session-start digest, resource snapshot, or carryover reads are still running, wait for them to finish first; once they are complete, call the `ask_question` tool with the session-plan questions (max 8 boxes, recommended option first, plain names) instead of ending the turn again. This guard is bounded to the startup window before ordinary parking resumes."}
+(exit 0)
+
+### startup interim turn-end 2 (no ask_question yet)
+$ hook <<< {"sessionId":"s-1","conversationId":"interims","executionNum":2,"terminationReason":"NO_TOOL_CALL","transcriptPath":"/tmp/fm-lab.eeeCU5/logs/interim2.jsonl"}
+{"decision":"continue","reason":"firstmate session-plan guard - the latest prompt is a `session start: PLAN` turn, but it ended with no `ask_question` tool call yet, so the session-plan questions card has not opened. Do not park silently or end the session here. If the session-start digest, resource snapshot, or carryover reads are still running, wait for them to finish first; once they are complete, call the `ask_question` tool with the session-plan questions (max 8 boxes, recommended option first, plain names) instead of ending the turn again. This guard is bounded to the startup window before ordinary parking resumes."}
+(exit 0)
+
+### recap turn-end after two interims (the reported incident shape)
+$ hook <<< {"sessionId":"s-1","conversationId":"interims","executionNum":3,"terminationReason":"NO_TOOL_CALL","transcriptPath":"/tmp/fm-lab.eeeCU5/logs/recap.jsonl"}
+{"decision":"continue","reason":"firstmate session-plan guard - the latest prompt is a `session start: PLAN` turn, but it ended with no `ask_question` tool call yet, so the session-plan questions card has not opened. Do not park silently or end the session here. If the session-start digest, resource snapshot, or carryover reads are still running, wait for them to finish first; once they are complete, call the `ask_question` tool with the session-plan questions (max 8 boxes, recommended option first, plain names) instead of ending the turn again. This guard is bounded to the startup window before ordinary parking resumes."}
+(exit 0)
+
+### PLAN turn that already called ask_question
+$ hook <<< {"sessionId":"s-1","conversationId":"asked","executionNum":1,"terminationReason":"NO_TOOL_CALL","transcriptPath":"/tmp/fm-lab.eeeCU5/logs/asked.jsonl"}
+{}
+(exit 0)
+
+### ordinary prompt that only mentions the phrase mid-sentence
+$ hook <<< {"sessionId":"s-1","conversationId":"mention","executionNum":1,"terminationReason":"NO_TOOL_CALL","transcriptPath":"/tmp/fm-lab.eeeCU5/logs/mention.jsonl"}
+{}
+(exit 0)
+
+### PLAN prompt older than the 1800s startup window
+$ hook <<< {"sessionId":"s-1","conversationId":"expired","executionNum":1,"terminationReason":"NO_TOOL_CALL","transcriptPath":"/tmp/fm-lab.eeeCU5/logs/expired.jsonl"}
+{}
+(exit 0)
+
+### later normal prompt in the same conversation
+$ hook <<< {"sessionId":"s-1","conversationId":"normal-after","executionNum":1,"terminationReason":"NO_TOOL_CALL","transcriptPath":"/tmp/fm-lab.eeeCU5/logs/normal-after.jsonl"}
+{}
+(exit 0)
+
+### away mode (.afk) during the same PLAN turn
+$ hook <<< {"sessionId":"s-1","conversationId":"real-conv","executionNum":1,"terminationReason":"NO_TOOL_CALL","transcriptPath":"/tmp/fm-lab.eeeCU5/logs/real-before-ask.jsonl"}
+{}
+(exit 0)
+
+### PLAN turn with no conversationId while supervision is needed (must park, not silently pass)
+$ hook <<< {"executionNum":1,"terminationReason":"NO_TOOL_CALL","transcriptPath":"/tmp/fm-lab.eeeCU5/logs/real-before-ask.jsonl"}
+
+(exit 124)
+
+### Stop payload with no transcriptPath at all
+$ hook <<< {"sessionId":"s-1","conversationId":"nofield","executionNum":1,"terminationReason":"NO_TOOL_CALL"}
+{}
+(exit 0)
+
+### block ceiling for one prompt (20 guard blocks, then ordinary parking)
+block  1: firstmate session-plan guard - the latest prompt is a `sessi
+block  2: firstmate session-plan guard - the latest prompt is a `sessi
+block  3: firstmate session-plan guard - the latest prompt is a `sessi
+block  4: firstmate session-plan guard - the latest prompt is a `sessi
+block  5: firstmate session-plan guard - the latest prompt is a `sessi
+block  6: firstmate session-plan guard - the latest prompt is a `sessi
+block  7: firstmate session-plan guard - the latest prompt is a `sessi
+block  8: firstmate session-plan guard - the latest prompt is a `sessi
+block  9: firstmate session-plan guard - the latest prompt is a `sessi
+block 10: firstmate session-plan guard - the latest prompt is a `sessi
+block 11: firstmate session-plan guard - the latest prompt is a `sessi
+block 12: firstmate session-plan guard - the latest prompt is a `sessi
+block 13: firstmate session-plan guard - the latest prompt is a `sessi
+block 14: firstmate session-plan guard - the latest prompt is a `sessi
+block 15: firstmate session-plan guard - the latest prompt is a `sessi
+block 16: firstmate session-plan guard - the latest prompt is a `sessi
+block 17: firstmate session-plan guard - the latest prompt is a `sessi
+block 18: firstmate session-plan guard - the latest prompt is a `sessi
+block 19: firstmate session-plan guard - the latest prompt is a `sessi
+block 20: firstmate session-plan guard - the latest prompt is a `sessi
+block 21: {}
+
+### a new PLAN prompt in the same conversation gets a fresh budget
+new prompt: continue - firstmate session-plan guard - the latest prompt is a `sessi
+
+### no conversationId, supervision needed, park bounded with FM_AGY_PARK_TIMEOUT=5
+$ payload: {"executionNum":1,"terminationReason":"NO_TOOL_CALL","transcriptPath":"<real agy transcript before ask_question>"}
+{"decision":"continue","reason":"firstmate watcher wake - one supervision event needs a handling turn now.\ncheck: rearm-resurface\n\nRun bin/fm-wake-drain.sh first, handle the wake, then run its exact WAKE_ACK_REQUIRED --ack-through command. Until that post-handling acknowledgement, interruption leaves the wake durable for idempotent re-handling. This Stop hook owns watcher continuity: when the handling turn ends, the next needed cycle parks automatically - do NOT run bin/fm-watch-arm.sh after an ordinary wake."}
+
+### BSD/macOS date portability of the startup window (date shim rejects -d, supports -j -u -f)
+expired window:
+{}
+
+fresh window:
+{"decision":"continue","reason":"firstmate session-plan guard - the latest prompt is a `session start: PLAN` turn, but i
+
+
+### a NEW session start: PLAN prompt after an earlier ask_question call in the same conversation
+$ payload transcript rows: plan(0) -> ask_question(1) -> answer(2) -> plan(3) -> recap(4)
+{"decision":"continue","reason":"firstmate session-plan guard - the latest prompt is a `session start: PLAN` turn, but it ended with no `ask_question` tool call yet, so the session-plan questions card has not opened. Do not park silently or end the session here. If the session-start digest, resource snapshot, or carryover reads are still running, wait for them to finish first; once they are complete, call the `ask_question` tool with the session-plan questions (max 8 boxes, recommended option first, plain names) instead of ending the turn again. This guard is bounded to the startup window before ordinary parking resumes."}
+
