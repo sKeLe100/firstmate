@@ -1554,6 +1554,33 @@ test_capture_only_drain_does_not_retire_inactive_outcome_receipt() {
   pass "a capture-only drain does not retire the inactive-outcome receipt"
 }
 
+# The annotation print is a receipt writer too. A capture-only drain whose
+# saturated backstop omits the terminal line still prints it as an annotation,
+# but that output is discarded, so the next scan must mint its one
+# inactive-outcome wake rather than absorbing it.
+test_capture_only_annotation_does_not_retire_inactive_outcome_receipt() {
+  make_world capture-only-annotation
+  write_child "$MAIN" child 'done: PR https://example.test/owner/repo/pull/1 checks green'
+  saturate_outcome_backstop "$MAIN"
+  printf '%s\t1\tsignal\tchild.status\tsignal:%s/state/child.status\n' \
+    "$(date +%s)" "$MAIN" >> "$MAIN/state/.wake-queue"
+  printf '1\n' > "$MAIN/state/.wake-queue.seq"
+  FM_WAKE_DRAIN_CAPTURE_ONLY=1 FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/captured.out" 2> "$WORLD/captured.err"
+  grep -F 'wake annotation:' "$WORLD/captured.out" | grep -F 'child.status: done: PR' >/dev/null \
+    || { cat "$WORLD/captured.out"; fail "fixture: the capture-only annotation did not print the child's terminal line"; }
+  ! grep -F 'child done: PR' "$WORLD/captured.out" >/dev/null \
+    || fail "fixture: the outcome backstop printed the child's terminal line: $(cat "$WORLD/captured.out")"
+  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 1 ] \
+    || fail "a capture-only annotation retired the receipt and dropped the inactive-outcome wake"
+  [ "$(outcome_count "$MAIN" pending)" = 1 ] \
+    || fail "a capture-only annotation left no inactive-outcome receipt for the captain"
+  [ "$(outcome_count "$MAIN" presented)" = 0 ] \
+    || fail "a capture-only annotation retired the inactive-outcome receipt as presented"
+  pass "a capture-only annotation does not retire the inactive-outcome receipt"
+}
+
 # After the signal wake is presented and acknowledged, the drain's recorded
 # print proves the terminal line already reached the captain; a later scan must
 # not re-present it as an inactive outcome.
@@ -1800,6 +1827,26 @@ test_non_terminal_last_line_does_not_absorb_terminal_outcome() {
   pass "a non-terminal last status line does not absorb an unpresented terminal outcome"
 }
 
+# A persistent child may keep appending routine prose after the outcome the
+# backstop already printed. The receipt must be matched against that earlier
+# terminal line's end, not the current file size, so no duplicate wake is minted.
+test_printed_outcome_followed_by_verbless_prose_absorbs() {
+  make_world printed-outcome-then-prose
+  write_child "$MAIN" child 'done: PR https://example.test/owner/repo/pull/1 checks green'
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain.out" 2> "$WORLD/drain.err"
+  grep -F 'child done: PR' "$WORLD/drain.out" >/dev/null \
+    || { cat "$WORLD/drain.out"; fail "fixture: the drain did not print the child's terminal line"; }
+  printf 'cleanup finished and workspace tidy\n' >> "$MAIN/state/child.status"
+  age "$MAIN/state/child.status"
+  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 0 ] \
+    || fail "prose appended after a printed terminal outcome minted a duplicate inactive-outcome wake"
+  [ "$(outcome_count "$MAIN" presented)" = 1 ] \
+    || fail "prose appended after a printed terminal outcome did not retire its receipt"
+  pass "prose appended after a printed terminal outcome still absorbs the duplicate wake"
+}
+
 # A verbless routine-prose line is not a status event, so last_status_line still
 # reports the earlier terminal outcome. The signal annotation prints that prose
 # line, but recording the physically-last line as presented must not let the
@@ -1869,6 +1916,7 @@ test_main_direct_terminal_presentation_receipt
 test_queued_signal_row_without_a_recorded_print_does_not_suppress
 test_unterminated_terminal_line_print_suppresses_inactive_outcome
 test_capture_only_drain_does_not_retire_inactive_outcome_receipt
+test_capture_only_annotation_does_not_retire_inactive_outcome_receipt
 test_rewritten_status_file_resets_presented_line
 test_presented_signal_line_suppresses_inactive_outcome_wake
 test_saturated_backstop_presented_signal_line_suppresses_inactive_outcome_wake
@@ -1877,6 +1925,7 @@ test_drained_signal_behind_cursor_does_not_suppress_inactive_outcome
 test_cursor_advance_alone_does_not_suppress_inactive_outcome
 test_cursor_passed_queued_signal_does_not_suppress_inactive_outcome
 test_non_terminal_last_line_does_not_absorb_terminal_outcome
+test_printed_outcome_followed_by_verbless_prose_absorbs
 test_prose_after_unprinted_outcome_does_not_absorb_terminal_outcome
 test_paused_last_line_does_not_absorb_run_step_outcome
 test_busy_agent_withholds_terminal_outcome
