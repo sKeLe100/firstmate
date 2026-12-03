@@ -351,12 +351,14 @@ fm_pr_head_valid() {
 # The single shared gitignored-path merge guard.
 # Args: <project-dir> <head-commit> <list-command...>, where the command prints the
 # NUL-delimited paths present in the incoming head that the merge would change.
-# The rules are the root .gitignore committed in <head-commit>, evaluated in an empty
-# scratch repository so no working tree, info/exclude, or global excludes file counts;
-# a path whose deciding pattern is a "!" negation is not ignored.
+# The rules are the root .gitignore committed in <head-commit>, evaluated case-sensitively
+# in an empty scratch repository so no working tree, info/exclude, or global excludes file
+# counts; a gitlink is materialized as a directory so a directory-only rule can match it,
+# and a path whose deciding pattern is a "!" negation is not ignored.
 # Refuses, naming the offending paths, and also refuses when the checkout, the head,
-# the path list, or the rules cannot be read. Only a head with no root .gitignore returns 0
-# without running the list command.
+# the path list, or the rules cannot be read, the scratch repository cannot be created,
+# or a gitlink cannot be materialized. Only a head with no regular-file root .gitignore
+# returns 0 without running the list command.
 fm_pr_ignored_paths() {  # <project-dir> <head-commit> <list-command...>
   local project=${1-} head=${2-} scratch entry status=0
   shift 2

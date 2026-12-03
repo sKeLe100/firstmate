@@ -61,9 +61,9 @@
 # fetched from that checkout's origin when the head is absent, so the project
 # checkout is never written. A missing project= or git checkout, an unreadable
 # head, or a failed or truncated changed-file read refuses; deletions are
-# allowed, and only a head with no root .gitignore skips the file read. On
-# GitHub the check runs before any --update-branch write and again on the
-# updated head. bin/fm-pr-lib.sh fm_pr_ignored_paths owns the matching.
+# allowed, and only a head with no regular-file root .gitignore skips the file
+# read. On GitHub the check runs before any --update-branch write and again on
+# the updated head. bin/fm-pr-lib.sh fm_pr_ignored_paths owns the matching.
 # The verified head is then passed to gh as
 # --match-head-commit, so a push that lands between that read and the merge
 # fails the merge instead of landing commits nothing verified.
