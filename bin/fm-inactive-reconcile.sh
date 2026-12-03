@@ -99,9 +99,10 @@
 # line is the outcome's own terminal line (or its configured paused verb) and
 # that exact line was printed - by the drain's outcome backstop, or by a direct
 # signal annotation the drain recorded in that same backstop receipt - the
-# receipt is retired as presented. A signal wake still queued for that status
-# file retires it too, because that annotation will print the still-unprinted
-# line. Either way no second inactive-outcome wake is minted for an outcome
+# receipt is retired as presented. Nothing short of that recorded print proves
+# it, least of all a signal row still waiting in the queue: a row may already
+# have been annotated and then consumed by an acknowledgement that prints
+# nothing. Either way no second inactive-outcome wake is minted for an outcome
 # already presented, while a routine line appended after the outcome proves
 # nothing about it.
 #
@@ -290,59 +291,51 @@ queue_key_exists() { # <key>
   printf '%s\n' "$queued" | grep -Fx -- "$key" >/dev/null 2>&1
 }
 
-# The byte span <line> last occupies in <file>: its start and the offset just
-# past its newline. Both presentation cursors are byte offsets, so a line is
-# covered only when its whole span is at or behind them.
-status_line_span() { # <status-file> <line>
-  local file=$1 line=$2 span start after
-  span=$(WANT="$line" LC_ALL=C awk '
+# The byte offset just past <line> as <file> last holds it. The outcome backstop
+# receipt is a byte offset, so a line is covered only when that offset is at or
+# behind it. An unterminated final line ends at the file size, exactly where the
+# drain records its receipt, never one byte past EOF.
+status_line_end_offset() { # <status-file> <line>
+  local file=$1 line=$2 past size
+  past=$(WANT="$line" LC_ALL=C awk '
     BEGIN { pos = 0 }
-    { if ($0 == ENVIRON["WANT"]) { at = pos + 0; past = pos + length($0) + 1; seen = 1 } pos += length($0) + 1 }
-    END { if (!seen) exit 1; print at "\t" past }
+    { if ($0 == ENVIRON["WANT"]) { past = pos + length($0) + 1; seen = 1 } pos += length($0) + 1 }
+    END { if (!seen) exit 1; print past }
   ' "$file" 2>/dev/null) || return 1
-  start=${span%%$'\t'*}
-  after=${span#*$'\t'}
-  case "$start$after" in ''|*[!0-9]*) return 1 ;; esac
-  printf '%s\t%s\n' "$start" "$after"
+  case "$past" in ''|*[!0-9]*) return 1 ;; esac
+  size=$(_fm_status_file_size "$file" 2>/dev/null) || return 1
+  size=${size//[[:space:]]/}
+  case "$size" in ''|*[!0-9]*) return 1 ;; esac
+  [ "$past" -le "$size" ] || past=$size
+  printf '%s\n' "$past"
 }
 
 # A line whose presentation can retire an inactive outcome is the outcome's own
-# terminal line. The reconciler's last status line is not always terminal: a
-# persistent child may append routine prose after its outcome, and a signal
-# annotation or a later captain-facing backstop event then proves nothing about
-# the earlier outcome line.
-status_line_is_terminal_outcome() { # <line>
-  local verb
-  status_is_paused "$1" && return 0
-  verb=$(status_line_verb "$1")
-  case "$verb" in
-    done|failed) return 0 ;;
-  esac
-  return 1
+# terminal line, read from the state already reconciled for this receipt. The
+# reconciler's last status line is not always terminal: a persistent child may
+# append routine prose after its outcome, and a signal annotation or a later
+# captain-facing backstop event then proves nothing about the earlier outcome
+# line.
+status_line_is_terminal_outcome() { # <state> <line>
+  local state=$1
+  status_is_paused "$2" && return 0
+  [ "$(status_line_verb "$2")" = "$state" ]
 }
 
 # A terminal outcome the silent-ledger fallback must not present twice is proven
 # presented only by evidence that the terminal line itself reached the captain:
-# the drain's outcome backstop recorded printing that exact event, or a signal
-# wake for the status file is still queued and will annotate a line that is
-# still unprinted. The contiguous presentation cursor alone is not proof: it
-# advances through a span that only an informational line made printable, and a
-# queued signal row annotates only the lines past it.
-signal_path_presents_terminal() { # <task> <terminal-line>
-  local task=$1 line=$2 queued path cursor start after span backstop
-  status_line_is_terminal_outcome "$line" || return 1
+# the drain's outcome backstop receipt - which the drain also advances when a
+# direct signal annotation printed that exact event - covers the line's offset.
+# Neither the contiguous presentation cursor (it advances through a span that
+# only an informational line made printable) nor a queued row is proof.
+terminal_line_presented() { # <state> <task> <terminal-line>
+  local state=$1 task=$2 line=$3 path after backstop
+  status_line_is_terminal_outcome "$state" "$line" || return 1
   path="$STATE/$task.status"
-  span=$(status_line_span "$path" "$line") || return 1
-  start=${span%%$'\t'*}
-  after=${span#*$'\t'}
+  after=$(status_line_end_offset "$path" "$line") || return 1
   backstop=$(status_outcome_backstop_cursor_offset "$path" 2>/dev/null) || return 1
   case "$backstop" in ''|*[!0-9]*) return 1 ;; esac
-  [ "$backstop" -lt "$after" ] || return 0
-  cursor=$(status_presentation_cursor_offset "$path" 2>/dev/null) || return 1
-  case "$cursor" in ''|*[!0-9]*) return 1 ;; esac
-  [ "$start" -ge "$cursor" ] || return 1
-  queued=$(fm_wake_queued_keys signal 2>/dev/null || true)
-  printf '%s\n' "$queued" | grep -Fx -- "$task.status" >/dev/null 2>&1
+  [ "$backstop" -ge "$after" ]
 }
 
 publish_actionable() { # <key> <payload>
@@ -768,9 +761,9 @@ reconcile_direct_child_locked() { # <id> <meta> <secondmate-id-or-empty> <timeou
   record_phase_set "$RECORD_PENDING" presentation || return 1
   payload="inactive terminal outcome awaiting captain presentation: child=$id state=$state"
   [ -z "$pr" ] || payload="$payload pr=$pr"
-  if signal_path_presents_terminal "$id" "$last"; then
+  if terminal_line_presented "$state" "$id" "$last"; then
     acknowledge "$fingerprint" || return 1
-    printf 'absorbed inactive terminal outcome already presented by the signal path: child=%s state=%s\n' "$id" "$state" >&2
+    printf 'absorbed inactive terminal outcome the drain already presented: child=%s state=%s\n' "$id" "$state" >&2
     return 0
   fi
   queue_presentation "$RECORD_PENDING" "$fingerprint" "$payload" || true
