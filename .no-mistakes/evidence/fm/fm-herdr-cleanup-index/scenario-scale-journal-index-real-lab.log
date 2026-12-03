@@ -1,0 +1,49 @@
+== provision real lab fm-lab-fm-lab-cleanup-i-1870554-17662
+== seed 900 unrelated journals
+== BEFORE-FIX cleanup against the same fixture
+before-fix: rc=0 elapsed=153.52s candidate-journal=retired candidate-pane=gone
+== AFTER-FIX cleanup against the same 900-journal fixture
+after-fix:  rc=0 elapsed=0.89s candidate-journal=retired candidate-pane=gone anchor-pane=present unrelated-journals-kept=900
+-- after-fix herdr calls:
+workspace list
+session list --json
+api snapshot
+pane get w3:p1
+agent get w3:p1
+pane process-info --pane w3:p1
+workspace list
+workspace get w3
+tab list --workspace w3
+pane list --workspace w3
+pane get w3:p1
+agent get w3:p1
+pane process-info --pane w3:p1
+workspace list
+tab list --workspace w1
+workspace list
+tab list --workspace w1
+pane get w3:p1
+pane get w3:p1
+agent get w3:p1
+tab list --workspace w3
+pane list --workspace w3
+workspace list
+pane process-info --pane w3:p1
+terminal title clear
+pane get w3:p1
+workspace list
+tab list --workspace w1
+pane get w3:p1
+-- after-fix output:
+== SessionStart digest (120s bound) on a home with 900 unrelated journals
+-- after-fix session-start
+new session-start: rc=0 elapsed=4.40s truncated-banner=0
+   after after-fix session-start: candidate-journal=retired candidate-pane=gone
+-- before-fix session-start (base-commit cleanup script, must demonstrate the hang)
+old session-start: rc=0 elapsed=120.03s truncated-banner=1
+●  STARTUP TRUNCATED - SESSION START HIT ITS 120s RUNTIME BOUND
+●  It stopped during the "bootstrap" stage, so everything above is COMPLETE
+●  only up to that point.
+   after before-fix session-start: candidate-journal=present
+== final fleet-session tripwire evidence
+{"client":"0.9.5","protocol":22}

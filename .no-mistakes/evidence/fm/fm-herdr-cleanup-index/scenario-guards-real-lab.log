@@ -1,0 +1,26 @@
+== GUARD 1: unrelated journal merely mentions the token (prefilter false positive)
+fixture: unrelated journal does contain the token text (grep prefilter sees it)
+guard1: rc=0 elapsed=1.12s candidate-journal=retired candidate-pane=gone mention-journal=preserved
+guard1 output:
+
+== GUARD 2: two live workspaces carry the same token (ambiguous title)
+guard2: rc=0 elapsed=0.24s candidate-journal=preserved candidate-pane=present duplicate-pane=present
+guard2 output:
+warning: herdr session-start projection cleanup: restored-idle-shell preserved because its locked candidate snapshot was ambiguous
+
+== GUARD 3: current task metadata -> skipped before any pane mutation
+guard3: rc=0 elapsed=0.10s candidate-journal=preserved candidate-pane=present
+guard3 herdr calls (1):
+workspace list
+guard3 mutation calls=0 snapshot calls=0
+guard3 output:
+
+== GUARD 4: a symlinked journal is never treated as a second match
+guard4: rc=0 elapsed=0.88s candidate-journal=retired candidate-pane=gone symlink=kept
+guard4 output:
+
+== GUARD 5: a token that begins with '-' is still a fixed-string prefilter match
+fixture token: -AbCdEfGhIjKlMnOpQrStU (22 chars)
+guard5: rc=0 elapsed=0.88s candidate-journal=retired candidate-pane=gone
+guard5 output:
+{"client":"0.9.5","protocol":22}
