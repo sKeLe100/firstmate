@@ -1,0 +1,26 @@
+# Focused repository suites for the changed merge paths
+
+`tests/fm-merge-local.test.sh` (real bin/fm-merge-local.sh over disposable git fixtures) — gitignored-path cases:
+  ok - a force-tracked path under an ignored top-level entry refuses landing before main moves
+  ok - a submodule under a directory-only rule refuses landing
+  ok - a submodule that cannot be materialized refuses landing with a diagnostic
+  ok - removing a tracked ignored file lands
+  ok - an untouched tracked ignored file does not refuse landing
+  ok - rules committed in the landing head apply
+  ok - info/exclude entries do not refuse landing
+  ok - only the root .gitignore refuses landing
+  ok - the head rules are evaluated case-sensitively on every host
+  ok - a missing root .gitignore skips scratch creation and a failed scratch creation refuses with a diagnostic
+  ok - a failed rules, path-list or head-tree read refuses landing
+  ok - a non-ignored path still lands on a project that ignores a top-level entry
+  ok - a project with no .gitignore is unaffected by the path guard
+  exit status: EXIT=0
+
+`tests/fm-pr-merge.test.sh` (real bin/fm-pr-merge.sh with forge fixtures) — gitignored-path cases:
+  ok - fm-pr-merge applies the head's .gitignore to every GitHub file page and fails closed
+  ok - fm-pr-merge checks gitignored paths before the branch update and again on the updated head
+  ok - fm-pr-merge fetches an absent head from origin and refuses one it cannot read
+  ok - fm-pr-merge applies the gitignored-path guard to GitLab diffs
+  ok - fm-pr-merge applies the gitignored-path guard to every Forgejo file page
+  exit status: EXIT=0
+  total passing assertions: 147, failures: 0

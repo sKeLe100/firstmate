@@ -1,0 +1,48 @@
+# Live GitLab merge-request merge: gitignored-path guard
+
+Product: bin/fm-pr-merge.sh from the run worktree, driven through the real glab glab 1.127.0 (2e352a17e) against a
+localhost GitLab API emulator (python3 http.server on 127.0.0.1:18080, plain HTTP through GITLAB_API_HOST + GLAB_API_PROTOCOL=http),
+with the project checkout /tmp/fm-lab-gitignore/gl-project and merge request https://localhost/group/subgroup/project/-/merge_requests/7.
+The head commit is the checkout's HEAD, whose root .gitignore ignores data/; the emulator accepts the merge only if it is POSTed.
+
+## G1: a merge request whose diffs add data/leak.md (ignored by the head .gitignore)
+rc=1
+requests:
+  GET /api/v4/projects/group%2Fsubgroup%2Fproject/merge_requests/7?include_diverged_commits_count=true&include_rebase_in_progress=true&render_html=true
+  GET /api/v4/projects/group%2Fsubgroup%2Fproject/merge_requests/7/diffs?per_page=100
+merge POSTs: 0
+```
+  WARNING: queued wakes pending - drain them with bin/fm-wake-drain.sh before anything else.
+  armed: state/task-gl1.check.sh
+  verified: https://localhost/group/subgroup/project/-/merge_requests/7 is open and mergeable, with a successful pipeline at head 6e11ecdcae123fcc69d5a5fe8e8c766baef750ee
+  error: merge refused: tracked paths match the .gitignore rules of head 6e11ecdcae123fcc69d5a5fe8e8c766baef750ee:
+    - data/leak.md (.gitignore:1: data/)
+```
+
+## G2: GitLab reports changes_count=1000+, so the diff list is truncated
+rc=1
+requests:
+  GET /api/v4/projects/group%2Fsubgroup%2Fproject/merge_requests/7?include_diverged_commits_count=true&include_rebase_in_progress=true&render_html=true
+merge POSTs: 0
+```
+  WARNING: queued wakes pending - drain them with bin/fm-wake-drain.sh before anything else.
+  armed: state/task-gl2.check.sh
+  verified: https://localhost/group/subgroup/project/-/merge_requests/7 is open and mergeable, with a successful pipeline at head 6e11ecdcae123fcc69d5a5fe8e8c766baef750ee
+  error: merge refused: GitLab reports changes_count=1000+ for merge request 7; an overflowed diff list omits files above its diff_max_files cap
+  error: merge refused: could not read the complete list of changed paths for head 6e11ecdcae123fcc69d5a5fe8e8c766baef750ee
+```
+
+## G4: the diff page cannot be read (emulator answers HTTP 500)
+rc=1
+requests:
+  GET /api/v4/projects/group%2Fsubgroup%2Fproject/merge_requests/7?include_diverged_commits_count=true&include_rebase_in_progress=true&render_html=true
+  GET /api/v4/projects/group%2Fsubgroup%2Fproject/merge_requests/7/diffs?per_page=100
+merge POSTs: 0
+```
+  WARNING: queued wakes pending - drain them with bin/fm-wake-drain.sh before anything else.
+  armed: state/task-gl4.check.sh
+  verified: https://localhost/group/subgroup/project/-/merge_requests/7 is open and mergeable, with a successful pipeline at head 6e11ecdcae123fcc69d5a5fe8e8c766baef750ee
+  glab: lab diffs failure (HTTP 500)
+  error: merge refused: could not read the diffs of merge request 7 from GitLab
+  error: merge refused: could not read the complete list of changed paths for head 6e11ecdcae123fcc69d5a5fe8e8c766baef750ee
+```

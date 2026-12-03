@@ -1,0 +1,29 @@
+# Live local-only landing: gitignored-path guard
+
+Product: bin/fm-merge-local.sh from the run worktree, invoked the way a captain approval invokes it
+(FM_ROOT_OVERRIDE=<worktree>, disposable FM_HOME/state, one real git project checkout plus its ship worktree per case,
+recorded local_done_head, mode=local-only). Each case prints the product's own stderr and then the observable result:
+exit status, whether main moved, whether the checkout stayed clean.
+
+Cases: leak = head force-adds data/leak.md under a committed root .gitignore 'data/';
+deletion = head deletes the tracked data/old.md; clean = head adds notes.md only;
+head-rule = main has no .gitignore and the head commits 'secrets/' and force-adds secrets/key;
+not-root-rules = the only rules matching the change are a nested vendor/lib/.gitignore and the project's .git/info/exclude;
+scratch-unavailable = TMPDIR points at a missing directory, so the guard cannot evaluate the rules.
+
+  | error: merge refused: tracked paths match the .gitignore rules of head 52c9acf2074e106bee77a2f4668af3b7c1851c63:
+  |   - data/leak.md (.gitignore:1: data/)
+CASE leak                   rc=1 main=09d4168 want=refused OK
+  leak-path-named=1 approved-absent=yes
+  | merged fm/local-task into local main (ebf99d5cc369b61367c74a275ffa820b5a107827 -> 3dc7f3c) in /tmp/fm-lab-local/deletion/project
+CASE deletion               rc=0 main=3dc7f3c want=landed OK
+  data/old.md-present=no
+CASE clean                  rc=0 main=51ec3dd want=landed OK
+  notes.md-present=yes
+  | error: merge refused: tracked paths match the .gitignore rules of head d4519dacba0928e3310181d1a5b8fb00a14839a9:
+  |   - secrets/key (.gitignore:1: secrets/)
+CASE head-rule              rc=1 main=00cca2f want=refused OK
+CASE not-root-rules         rc=0 main=997edae want=landed OK
+  | mktemp: failed to create directory via template ‘/tmp/fm-lab-local/scratch-unavailable/no-such-tmp/fm-gitignore.XXXXXX’: No such file or directory
+  | error: merge refused: could not create a scratch repository to evaluate the .gitignore rules of head 7fd1b83c93ee55f610ea8912f3d1349cbca876d9
+CASE scratch-unavailable    rc=1 main=dc63b2b want=refused OK

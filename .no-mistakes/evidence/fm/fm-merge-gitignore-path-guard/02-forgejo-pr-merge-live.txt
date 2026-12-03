@@ -1,0 +1,65 @@
+# Live Forgejo pull-request merges: gitignored-path guard
+
+Product: bin/fm-pr-merge.sh from the run worktree {run-worktree}, disposable FM_HOME at /tmp/fm-lab-gitignore/home,
+against a real Forgejo 7.0.16+gitea-1.21.11 instance in Docker
+(repo fmadmin/fixture-repo, PRs created through the real API, real tea Version: 0.12.0	golang: 1.25.7	go-sdk: v0.23.2).
+The project checkout is /tmp/fm-lab-gitignore/repo; every PR head carries the same root .gitignore ('data/').
+
+## Forge state after the runs
+PR 1 head=leak state=open merged=false
+PR 2 head=clean-only state=closed merged=true
+PR 3 head=drop-old state=closed merged=true
+PR 4 head=head-rule state=open merged=false
+
+PR 1 files: [{"filename":"data/leak.md","status":"added"}]
+PR 2 files: [{"filename":"notes.md","status":"added"}]
+PR 3 files: [{"filename":"data/old.md","status":"deleted"}]
+PR 4 files: [{"filename":".gitignore","status":"changed"},{"filename":"secrets/key","status":"added"}]
+Main after PR 2 and PR 3 landed (both merges real, confirmed by the forge):
+```
+dc86e23 Merge pull request 'drop-old' (#3) from drop-old into main
+27dd5ab Merge pull request 'clean-only' (#2) from clean-only into main
+1b6928d drop data/old.md
+```
+
+## bin/fm-pr-merge.sh transcript: pr1
+```
+  armed: state/task-pr1.check.sh
+  verified: https://localhost/fmadmin/fixture-repo/pulls/1 is open and mergeable, with a successful combined status at head 4816eec3e41418a6fb437f3acaa835b2b502cc84
+  error: merge refused: tracked paths match the .gitignore rules of head 4816eec3e41418a6fb437f3acaa835b2b502cc84:
+    - data/leak.md (.gitignore:1: data/)
+```
+
+## bin/fm-pr-merge.sh transcript: pr2
+```
+  armed: state/task-pr2.check.sh
+  verified: https://localhost/fmadmin/fixture-repo/pulls/2 is open and mergeable, with a successful combined status at head e1acf63ca0dbbbc3de75af3f35a8625123c7767d
+```
+
+## bin/fm-pr-merge.sh transcript: pr3
+```
+  WARNING: queued wakes pending - drain them with bin/fm-wake-drain.sh before anything else.
+  armed: state/task-pr3.check.sh
+  verified: https://localhost/fmadmin/fixture-repo/pulls/3 is open and mergeable, with a successful combined status at head 1b6928d109d83b6315ca0468af7ad62c162c7027
+```
+
+## bin/fm-pr-merge.sh transcript: pr4
+```
+  WARNING: queued wakes pending - drain them with bin/fm-wake-drain.sh before anything else.
+  armed: state/task-pr4.check.sh
+  verified: https://localhost/fmadmin/fixture-repo/pulls/4 is open and mergeable, with a successful combined status at head 24f50e7d5eac8c510cf8c2c4f22c89d7ab9a73ad
+  error: merge refused: tracked paths match the .gitignore rules of head 24f50e7d5eac8c510cf8c2c4f22c89d7ab9a73ad:
+    - secrets/key (.gitignore:1: secrets/)
+```
+
+## bin/fm-pr-merge.sh transcript: pr5
+```
+  WARNING: queued wakes pending - drain them with bin/fm-wake-drain.sh before anything else.
+  armed: state/task-pr5.check.sh
+  verified: https://localhost/fmadmin/fixture-repo/pulls/1 is open and mergeable, with a successful combined status at head 4816eec3e41418a6fb437f3acaa835b2b502cc84
+  error: merge refused: could not read the .gitignore rules of head 4816eec3e41418a6fb437f3acaa835b2b502cc84 in /tmp/fm-lab-gitignore/stale-project
+```
+
+## Provenance of PR 5's head read
+project= was /tmp/fm-lab-gitignore/stale-project, which has no commit for the PR head and whose origin is /tmp/fm-lab-gitignore/no-such-origin.git,
+so the guard's fetch from origin fails closed and it refuses rather than merging an unverified head.
