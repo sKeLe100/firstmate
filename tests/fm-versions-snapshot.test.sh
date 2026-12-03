@@ -593,6 +593,69 @@ EOF
   pass "an unreachable or unsafe PC02 is named, never guessed"
 }
 
+test_pc02_dependency_cap_and_budget_are_named_once() {
+  local home="$TMP_ROOT/pc02deps/home" fb="$TMP_ROOT/pc02deps/bin" root="$TMP_ROOT/pc02deps/remote"
+  local budget_root="$TMP_ROOT/pc02deps/remote-budget" clock="$TMP_ROOT/pc02deps/clock" snap i
+  setup_world "$home" "$fb"
+  mkdir -p "$root" "$budget_root" "$clock"
+  for i in $(seq 1 12); do
+    mkdir -p "$root/p$i"
+    printf '{"name":"p%s","dependencies":{"left-pad":"1.0.0"}}\n' "$i" > "$root/p$i/package.json"
+    printf '{"lockfileVersion":3}\n' > "$root/p$i/package-lock.json"
+    git -C "$root/p$i" init -q
+  done
+  FIXTURE_SKIP_REMOTE=0 FIXTURE_PC02_HOST=pc02 FIXTURE_PC02_ROOT="$root" \
+    run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
+    || { fail "collector run failed on a full PC02 dependency scan"; return 1; }
+  snap=$(snapshot "$home")
+  assert_equals '10' "$(jq '[.dependencies[] | select(.machine=="PC02")] | length' "$snap")" \
+    'the PC02 dependency cap stops at ten audits'
+  assert_equals '1' "$(jq '[.unavailable[] | select(.machine=="PC02" and (.reason|contains("capped at 10 projects")))] | length' "$snap")" \
+    'the PC02 dependency cap is named once'
+
+  for i in 1 2 3; do
+    mkdir -p "$budget_root/q$i"
+    printf '{"name":"q%s","dependencies":{"left-pad":"1.0.0"}}\n' "$i" > "$budget_root/q$i/package.json"
+    printf '{"lockfileVersion":3}\n' > "$budget_root/q$i/package-lock.json"
+    git -C "$budget_root/q$i" init -q
+  done
+  # The batch reads its start epoch once, then the clock in the loop; jumping
+  # past the bound after the first read exercises the budget accounting.
+  cat > "$clock/date" <<EOF
+#!/usr/bin/env bash
+n=0
+[ -f "$clock/count" ] && n=\$(cat "$clock/count")
+n=\$((n + 1))
+printf '%s' "\$n" > "$clock/count"
+[ "\$n" -le 1 ] && { printf '0\n'; exit 0; }
+printf '1000\n'
+EOF
+  chmod +x "$clock/date"
+  cat > "$fb/ssh" <<EOF
+#!/usr/bin/env bash
+while [ "\$#" -gt 0 ]; do
+  case "\$1" in
+    -o) shift 2 ;;
+    --) shift; break ;;
+    *) shift ;;
+  esac
+done
+[ "\$#" -gt 0 ] || exit 255
+shift
+PATH="$clock:\$PATH" exec "\$@"
+EOF
+  chmod +x "$fb/ssh"
+  FIXTURE_SKIP_REMOTE=0 FIXTURE_PC02_HOST=pc02 FIXTURE_PC02_ROOT="$budget_root" \
+    run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
+    || { fail "collector run failed on a PC02 time budget"; return 1; }
+  snap=$(snapshot "$home")
+  assert_equals '1' "$(jq '[.unavailable[] | select(.machine=="PC02" and (.reason|contains("time budget ran out")))] | length' "$snap")" \
+    'the PC02 dependency time budget is named once'
+  assert_equals '0' "$(jq '[.dependencies[] | select(.machine=="PC02")] | length' "$snap")" \
+    'no PC02 audit runs past the time budget'
+  pass "the PC02 dependency cap and time budget are accounted once"
+}
+
 test_pc02_host_precedence_and_skip() {
   local home="$TMP_ROOT/pc02host/home" fb="$TMP_ROOT/pc02host/bin" snap
   setup_world "$home" "$fb"
@@ -924,28 +987,34 @@ test_last_merged_pr_is_the_latest_merge() {
   # it while an update-ordered one leads with it.
   jq -n '
     def two: tostring | if length == 1 then "0" + . else . end;
-    def pr($n; $created; $merged; $who):
-      {number:$n, created_at:$created, updated_at:$merged, merged_at:$merged,
+    def pr($n; $created; $merged; $updated; $who):
+      {number:$n, created_at:$created, updated_at:$updated, merged_at:$merged,
        html_url:("https://github.com/o/r/pull/\($n)"), user:{login:$who}};
-    [range(0; 35) as $i
-      | pr(200 + $i; "2026-02-01T00:\($i | two):00Z"; "2026-02-02T00:\($i | two):00Z"; "worker-\($i)")] as $newer
+    [range(0; 120) as $i
+      | pr(300 + $i;
+           "2026-01-15T00:00:\($i % 60 | two)Z";
+           "2026-02-0\(1 + ($i / 60 | floor))T00:\($i % 60 | two):00Z";
+           "2026-03-02T00:\($i % 60 | two):00Z";
+           "worker-\($i)")] as $newer
     | {created_order: ($newer | sort_by(.created_at) | reverse)
-                      + [pr(100; "2026-01-01T00:00:00Z"; "2026-03-01T00:00:00Z"; "long-lived")],
-       updated_order: [pr(100; "2026-01-01T00:00:00Z"; "2026-03-01T00:00:00Z"; "long-lived")]
-                      + ($newer | sort_by(.updated_at) | reverse)}
+                      + [pr(100; "2026-01-01T00:00:00Z"; "2026-03-01T00:00:00Z"; "2026-03-01T00:00:00Z"; "long-lived")],
+       updated_order: ($newer | sort_by(.updated_at) | reverse)
+                      + [pr(100; "2026-01-01T00:00:00Z"; "2026-03-01T00:00:00Z"; "2026-03-01T00:00:00Z"; "long-lived")]}
   ' > "$fb/prs.json"
   cat > "$fb/gh" <<'EOF'
 #!/usr/bin/env bash
-limit=100 prev=
+limit=100 page=1 prev=
 for arg in "$@"; do
   case "$arg" in
     --limit) prev=--limit; continue ;;
-    *per_page=*) limit=${arg##*per_page=} ;;
   esac
+  case "$arg" in *per_page=*) limit=${arg##*per_page=}; limit=${limit%%&*} ;; esac
+  case "$arg" in *'&page='*) page=${arg##*&page=}; page=${page%%&*} ;; esac
   [ "$prev" = --limit ] && { limit=$arg; prev=; }
 done
+from=$(( (page - 1) * limit ))
 case "$1" in
-  api) jq -c ".updated_order[0:$limit]" "$(dirname "$0")/prs.json" ;;
+  api) jq -c ".updated_order[$from:($from + $limit)]" "$(dirname "$0")/prs.json" ;;
   pr) jq -c ".created_order[0:$limit] | map({number, mergedAt: .merged_at, author: .user, url: .html_url})" \
         "$(dirname "$0")/prs.json" ;;
   *) exit 1 ;;
@@ -956,12 +1025,12 @@ EOF
   snap=$(snapshot "$home")
   row=$(jq -c '.projects[] | select(.name=="proj")' "$snap")
   assert_contains "$row" '"last_merged_pr":"2026-03-01T00:00:00Z"' \
-    'the last merged PR is the latest merge, even outside a creation-ordered window'
+    'the last merged PR is the latest merge, even beyond the first page'
   assert_contains "$row" '"last_merged_pr_author":"long-lived"' 'the last merged PR names the later merger'
   assert_contains "$row" '"last_merged_pr_url":"https://github.com/o/r/pull/100"' 'the last merged PR URL is the later merge'
   assert_contains "$row" '"last_worked":"2026-03-01T00:00:00Z"' 'the latest merge is the last worked change'
   assert_contains "$row" '"last_worked_author":"long-lived"' 'the last worked author is the later merger'
-  pass "the last merged PR is selected by merge time, not creation order"
+  pass "the last merged PR is selected by merge time across the bounded pages"
 }
 
 test_failed_pr_read_appends_to_the_project_reason() {
@@ -1007,6 +1076,7 @@ fm_test_run test_fixture_snapshot_shape test_reader_summary_and_sections \
   test_pc02_stdin_hungry_probe_keeps_the_batch \
   test_pc01_stdin_hungry_probe_keeps_runtime_rows \
   test_pc02_failures_are_named \
+  test_pc02_dependency_cap_and_budget_are_named_once \
   test_pc02_timeout_keeps_the_partial_output \
   test_pc02_timeout_keeps_a_complete_last_row \
   test_last_worked_compares_utc_and_names_its_author \

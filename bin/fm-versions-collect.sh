@@ -760,7 +760,7 @@ project_row() {  # <machine> <name> <dir>
   local machine=$1 name=$2 dir=$3
   local release='' release_date='' unreleased=0 last_change='' last_author=''
   local last_pr='' last_pr_author='' last_pr_url='' last_worked='' last_worked_author='' reason='' slug
-  local pr_json merged_in_window
+  local pr_pages merged_in_window page page_json
   if [ ! -d "$dir/.git" ] && ! git -C "$dir" rev-parse --git-dir >/dev/null 2>&1; then
     reason='project is not cloned locally'
     project_emit "$machine" "$name" '' '' 0 '' '' '' '' '' '' '' "$reason"
@@ -781,14 +781,23 @@ project_row() {  # <machine> <name> <dir>
     if ! command -v "$GH_BIN" >/dev/null 2>&1; then
       reason=${reason:+$reason; }"$GH_BIN not installed; last merged PR not read"
     else
-      pr_json=$(fm_run_timed "$PROBE_SECS" "$GH_BIN" api \
-        "repos/$slug/pulls?state=closed&sort=updated&direction=desc&per_page=100" \
-        2>/dev/null </dev/null) || pr_json=
-      if [ -n "$pr_json" ] && printf '%s' "$pr_json" | jq -e 'type == "array"' >/dev/null 2>&1; then
-        # A merge bumps the pull request's update time, so the window is ordered
-        # by the last merge rather than by creation; take the latest merged one.
+      pr_pages=''
+      for page in 1 2 3; do
+        page_json=$(fm_run_timed "$PROBE_SECS" "$GH_BIN" api \
+          "repos/$slug/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=$page" \
+          2>/dev/null </dev/null) || page_json=
+        if ! printf '%s' "$page_json" | jq -e 'type == "array"' >/dev/null 2>&1; then
+          pr_pages=
+          break
+        fi
+        pr_pages=${pr_pages:+$pr_pages$'\n'}$page_json
+      done
+      if [ -n "$pr_pages" ]; then
+        # A merge bumps the pull request's update time, so these bounded pages
+        # are ordered by the last merge rather than by creation; take the latest
+        # merged one across all of them.
         IFS=$FIELD_SEP read -r merged_in_window last_pr last_pr_author last_pr_url \
-          <<< "$(printf '%s' "$pr_json" | jq -r '[.[] | select(.merged_at != null)] as $merged | (($merged | max_by(.merged_at)) // null) as $last | [($merged | length | tostring), ($last.merged_at // ""), ($last.user.login // ""), ($last.html_url // "")] | join("\u001f")' 2>/dev/null)"
+          <<< "$(printf '%s' "$pr_pages" | jq -sr 'add | [.[] | select(.merged_at != null)] as $merged | (($merged | max_by(.merged_at)) // null) as $last | [($merged | length | tostring), ($last.merged_at // ""), ($last.user.login // ""), ($last.html_url // "")] | join("\u001f")' 2>/dev/null)"
         [ "$merged_in_window" != 0 ] \
           || reason=${reason:+$reason; }'no merged PR among the most recently updated closed pull requests'
       else
