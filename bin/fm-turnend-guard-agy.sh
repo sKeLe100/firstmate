@@ -33,11 +33,11 @@
 #     transcript shows no `ask_question` call since that prompt yet, so the
 #     session-plan questions card is not skipped and the turn does not park
 #     silently. The startup phase can take several turn-ends (waiting for the
-#     digest or resource snapshot), so the guard is bounded by a startup window
-#     (FM_AGY_SESSION_ASK_WINDOW seconds since the prompt) plus a per-prompt
-#     block ceiling, not by a two-block budget that interim turns would spend
-#     before the recap. Away mode, a later normal prompt, an ask_question call,
-#     an expired window, or the block ceiling all fall through to ordinary
+#     digest or resource snapshot), so the guard is bounded by a fixed
+#     1800-second startup window since the prompt plus a per-prompt block
+#     ceiling, not by a two-block budget that interim turns would spend before
+#     the recap. Away mode, a later normal prompt, an ask_question call, an
+#     expired window, or the block ceiling all fall through to ordinary
 #     parking.
 #   - At executionNum == the loop ceiling (default 180, overridable via
 #     FM_AGY_TURNEND_LOOP_CEILING) with supervision still needed, return one
@@ -84,6 +84,18 @@ agy_session_transcript() {  # <payload>
   tpath=$(printf '%s' "$1" | jq -r '.transcriptPath // empty' 2>/dev/null || true)
   [ -n "$tpath" ] && [ -f "$tpath" ] || return 1
   printf '%s' "$tpath"
+}
+
+# Epoch seconds for an ISO-8601 transcript timestamp, on GNU date and on
+# BSD/macOS date. The offset-bearing form is tried with its colon removed
+# ("+00:00" -> "+0000") because BSD %z rejects a colon. An unparseable value
+# returns 1 so the caller keeps its window open.
+agy_session_ask_epoch_of() {  # <iso-8601>
+  local raw=$1 stamp epoch
+  stamp=$(printf '%s\n' "$raw" | sed -E 's/\.[0-9]+([+-][0-9]{2}:[0-9]{2}|Z)$/\1/; s/Z$/+0000/; s/([+-][0-9]{2}):([0-9]{2})$/\1\2/' 2>/dev/null) || return 1
+  epoch=$(date -u -d "$stamp" +%s 2>/dev/null) && [ -n "$epoch" ] && { printf '%s\n' "$epoch"; return 0; }
+  epoch=$(date -j -u -f '%Y-%m-%dT%H:%M:%S%z' "$stamp" +%s 2>/dev/null) && [ -n "$epoch" ] && { printf '%s\n' "$epoch"; return 0; }
+  return 1
 }
 
 # Classify the latest explicit user prompt in an agy transcript, printing
@@ -171,7 +183,7 @@ if ASK_TRANSCRIPT=$(agy_session_transcript "$PAYLOAD"); then
   IFS=' ' read -r ASK_STATE ASK_PROMPT_KEY ASK_PROMPT_TS <<< "$(agy_session_start_ask_state "$ASK_TRANSCRIPT")" || true
   ASK_WINDOW_OK=1
   if [ -n "$ASK_PROMPT_TS" ]; then
-    if ASK_PROMPT_EPOCH=$(date -d "$ASK_PROMPT_TS" +%s 2>/dev/null); then
+    if ASK_PROMPT_EPOCH=$(agy_session_ask_epoch_of "$ASK_PROMPT_TS"); then
       [ $(( $(date +%s) - ASK_PROMPT_EPOCH )) -le "$SESSION_ASK_WINDOW" ] || ASK_WINDOW_OK=0
     fi
   fi

@@ -175,23 +175,26 @@ The shape the guard consumes is:
 
 The transcript is JSON Lines, one record per step.
 Observed 2026-12-03 on `agy 1.5.23` (`agy --version`), Linux x64, in the transcript file at that path: a `session start: PLAN ...` prompt is a `USER_INPUT` record whose `source` is `USER_EXPLICIT` and whose `content` starts with the optional `<USER_REQUEST>` wrapper followed by the prompt text, and model output is a `PLANNER_RESPONSE` record whose `source` is `MODEL`.
+On the same `agy 1.5.23` build the `USER_EXPLICIT` `USER_INPUT` record also carries `created_at` in ISO 8601 UTC with a `Z` suffix - `2026-12-03T14:08:49Z` on the live prompt whose body recorded the local time `2026-12-03T09:08:49-05:00` - and `PLANNER_RESPONSE` records carry the same field.
 An `ask_question` call appears as `tool_calls[].name == "ask_question"` on a model record after that prompt.
 The unfinished shape - the plan prompt with no later `ask_question` call - is:
 
 ```jsonl
-{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","content":"<USER_REQUEST>\nsession start: PLAN the session cleanly.\n</USER_REQUEST>"}
+{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","created_at":"2026-12-03T13:03:44Z","content":"<USER_REQUEST>\nsession start: PLAN the session cleanly.\n</USER_REQUEST>"}
 {"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","content":"Captain, here is the recap.","tool_calls":[]}
 ```
 
 The finished shape - the same prompt followed by an `ask_question` call - is:
 
 ```jsonl
-{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","content":"<USER_REQUEST>\nsession start: PLAN the session cleanly.\n</USER_REQUEST>"}
+{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","created_at":"2026-12-03T13:03:44Z","content":"<USER_REQUEST>\nsession start: PLAN the session cleanly.\n</USER_REQUEST>"}
 {"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","content":"","tool_calls":[{"name":"ask_question","args":{}}]}
 {"step_index":2,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","content":"recap","tool_calls":[]}
 ```
 
-`bin/fm-turnend-guard-agy.sh` resolves the transcript from the payload's `transcriptPath`, keys its block budget by `conversationId` and the prompt's transcript row, and reads only the transcript fields above; `tests/fm-agy-primary.test.sh` builds its fixtures from this shape.
+`bin/fm-turnend-guard-agy.sh` resolves the transcript from the payload's `transcriptPath`, keys its block budget by `conversationId` and the prompt's transcript row, and reads only the transcript fields above.
+It parses that prompt's `created_at` as the start of a fixed 1800-second startup window, on GNU and BSD `date` alike; when the field is absent or unparseable the window check is skipped and only the per-prompt block ceiling bounds the guard.
+`tests/fm-agy-primary.test.sh` builds its fixtures from this shape.
 
 ## Sandbox: host-level scripts need bypass
 

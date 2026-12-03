@@ -202,44 +202,45 @@ make_healthy_watcher() {
 # Write a minimal agy transcript.jsonl fixture for the Stop-hook payload's
 # transcriptPath. The shape is recorded live in docs/verification/agy.md:
 # explicit user prompts are USER_INPUT/USER_EXPLICIT with a <USER_REQUEST>
-# wrapper, and model tool calls hang off a PLANNER_RESPONSE record's
-# tool_calls array.
+# wrapper and an ISO 8601 UTC created_at, and model tool calls hang off a
+# PLANNER_RESPONSE record's tool_calls array.
 write_agy_transcript() {  # <path> <kind>
-  local path=$1 kind=$2
+  local path=$1 kind=$2 now
+  now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   mkdir -p "$(dirname "$path")"
   case "$kind" in
     plan-no-ask)
-      cat > "$path" <<'JSONL'
-{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","content":"<USER_REQUEST>\nsession start: PLAN the session cleanly.\n</USER_REQUEST>"}
+      cat > "$path" <<JSONL
+{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","created_at":"$now","content":"<USER_REQUEST>\nsession start: PLAN the session cleanly.\n</USER_REQUEST>"}
 {"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","content":"Captain, here is the recap.","tool_calls":[]}
 JSONL
       ;;
     plan-asked)
-      cat > "$path" <<'JSONL'
-{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","content":"<USER_REQUEST>\nsession start: PLAN the session cleanly.\n</USER_REQUEST>"}
+      cat > "$path" <<JSONL
+{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","created_at":"$now","content":"<USER_REQUEST>\nsession start: PLAN the session cleanly.\n</USER_REQUEST>"}
 {"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","content":"","tool_calls":[{"name":"ask_question","args":{"questions":"[]"}}]}
 {"step_index":2,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","content":"recap","tool_calls":[]}
 JSONL
       ;;
     normal-after-plan)
-      cat > "$path" <<'JSONL'
-{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","content":"<USER_REQUEST>\nsession start: PLAN the session cleanly.\n</USER_REQUEST>"}
+      cat > "$path" <<JSONL
+{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","created_at":"$now","content":"<USER_REQUEST>\nsession start: PLAN the session cleanly.\n</USER_REQUEST>"}
 {"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","content":"","tool_calls":[{"name":"ask_question","args":{}}]}
-{"step_index":2,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","content":"<USER_REQUEST>\nfocus on the PR queue\n</USER_REQUEST>"}
+{"step_index":2,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","created_at":"$now","content":"<USER_REQUEST>\nfocus on the PR queue\n</USER_REQUEST>"}
 {"step_index":3,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","content":"done","tool_calls":[]}
 JSONL
       ;;
     plan-no-ask-again)
-      cat > "$path" <<'JSONL'
-{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","content":"<USER_REQUEST>\nsession start: PLAN the session cleanly.\n</USER_REQUEST>"}
+      cat > "$path" <<JSONL
+{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","created_at":"$now","content":"<USER_REQUEST>\nsession start: PLAN the session cleanly.\n</USER_REQUEST>"}
 {"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","content":"Captain, here is the recap.","tool_calls":[]}
-{"step_index":2,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","content":"<USER_REQUEST>\nsession start: PLAN the resumed session.\n</USER_REQUEST>"}
+{"step_index":2,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","created_at":"$now","content":"<USER_REQUEST>\nsession start: PLAN the resumed session.\n</USER_REQUEST>"}
 {"step_index":3,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","content":"Captain, here is the resume recap.","tool_calls":[]}
 JSONL
       ;;
     plan-mention)
-      cat > "$path" <<'JSONL'
-{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","content":"<USER_REQUEST>\nwhy didn't session start: PLAN open the card yesterday?\n</USER_REQUEST>"}
+      cat > "$path" <<JSONL
+{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","created_at":"$now","content":"<USER_REQUEST>\nwhy didn't session start: PLAN open the card yesterday?\n</USER_REQUEST>"}
 {"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","content":"It did not run the card.","tool_calls":[]}
 JSONL
       ;;
