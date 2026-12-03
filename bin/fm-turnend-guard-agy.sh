@@ -29,16 +29,16 @@
 #     other than NO_TOOL_CALL) with {} without parking.
 #   - Verify session-lock ownership via bin/fm-session-lock-lib.sh so a
 #     read-only or foreign session never steals supervision.
-#   - Before parking, hold a `session start: PLAN` turn open when its
-#     transcript shows no `ask_question` call since that prompt yet, so the
-#     session-plan questions card is not skipped and the turn does not park
-#     silently. The startup phase can take several turn-ends (waiting for the
-#     digest or resource snapshot), so the guard is bounded by a fixed
-#     1800-second startup window since the prompt plus a per-prompt block
-#     ceiling, not by a two-block budget that interim turns would spend before
-#     the recap. Away mode, a later normal prompt, an ask_question call, an
-#     expired window, or the block ceiling all fall through to ordinary
-#     parking.
+#   - Whether or not a task needs supervision, hold a `session start: PLAN`
+#     turn open when its transcript shows no `ask_question` call since that
+#     prompt yet, so the session-plan questions card is not skipped and the
+#     turn does not park silently. The startup phase can take several
+#     turn-ends (waiting for the digest or resource snapshot), so the guard is
+#     bounded by a fixed 1800-second startup window since the prompt plus a
+#     per-prompt block ceiling, not by a two-block budget that interim turns
+#     would spend before the recap. Away mode, a later normal prompt, an
+#     ask_question call, an expired window, or the block ceiling all fall
+#     through to ordinary parking.
 #   - At executionNum == the loop ceiling (default 180, overridable via
 #     FM_AGY_TURNEND_LOOP_CEILING) with supervision still needed, return one
 #     loud ceiling notice; past the ceiling, pass through with {}.
