@@ -217,6 +217,9 @@ test_fixture_snapshot_shape() {
     'built-in service row keeps its version'
   assert_equals '1' "$(jq '[.services[] | select(.name=="docker:forgejo" and .installed=="codeberg.org/forgejo/forgejo:9.0.0")] | length' "$snap")" \
     'container row is keyed docker:<name>'
+  row=$(jq -c '.services[] | select(.name=="docker:forgejo" and .machine=="PC01")' "$snap")
+  assert_contains "$row" 'registry digest not compared' \
+    'a container row states that its image tag is not compared with a digest'
   assert_equals '9.9.9' "$(jq -r '.services[] | select(.name=="forgejo" and .machine=="PC01") | .latest' "$snap")" \
     'built-in service row keeps its latest version'
   row=$(jq -c '.services[] | select(.name=="forgejo-runner" and .machine=="PC01")' "$snap")
@@ -780,6 +783,12 @@ test_start_is_single_flight_and_reclaims_a_dead_owner() {
   assert_equals '' "$out" 'a live owner keeps start silent'
   assert_equals "$$" "$(cat "$lock/pid")" 'a live owner keeps the lock'
   assert_absent "$home/state/versions-snapshot.json" 'no collection while a live owner holds the lock'
+
+  out=$(run_fixture "$home" "$fb" "$COLLECT" start --force)
+  assert_equals '0' "$?" 'a live owner keeps start --force successful'
+  assert_equals '' "$out" 'a live owner keeps start --force silent'
+  assert_equals "$$" "$(cat "$lock/pid")" '--force does not break the lock'
+  assert_absent "$home/state/versions-snapshot.json" 'no collection while --force meets a live owner'
 
   rm -rf "$lock"
   mkdir -p "$lock"
