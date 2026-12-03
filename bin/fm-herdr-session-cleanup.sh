@@ -65,6 +65,11 @@ fm_herdr_cleanup_home_identity() {
 fm_herdr_cleanup_journal_matches() { # <title> <session> <home-real>
   local title=$1 session=$2 home_real=$3 token candidates_list journal id expected journal_home
   [ -d "$STATE" ] && [ ! -L "$STATE" ] || return 1
+  # The token prefilter is a session-start cost invariant, not a shortcut: only
+  # journals that mention the candidate token are parsed, so shell-side journal
+  # parsing no longer runs once per journal in the home. The title grammar stays
+  # owned by fm_herdr_cleanup_title_token, and
+  # tests/fm-herdr-session-cleanup.test.sh pins the parsed-journal bound.
   token=$(fm_herdr_cleanup_title_token "$title") || return 1
   candidates_list=$(find "$STATE" -maxdepth 1 -type f \
     -name "*$FM_BACKEND_HERDR_PRESENTATION_JOURNAL_SUFFIX" \
@@ -218,6 +223,8 @@ fm_herdr_cleanup_one() { # <session> <workspace> <title> <home-real>
   bound_tab=$FM_HERDR_CLEANUP_BOUND_TAB
   bound_pane=$FM_HERDR_CLEANUP_BOUND_PANE
   [ "$FM_HERDR_CLEANUP_TOKEN" = "$token" ] || return 0
+  # The metadata absence rechecked inside the locks below is also checked here,
+  # first, so session start never takes a cleanup lock for a current task.
   if [ -e "$STATE/$id.meta" ] || [ -L "$STATE/$id.meta" ]; then
     return 0
   fi
