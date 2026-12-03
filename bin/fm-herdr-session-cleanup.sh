@@ -63,10 +63,19 @@ fm_herdr_cleanup_home_identity() {
 }
 
 fm_herdr_cleanup_journal_matches() { # <title> <session> <home-real>
-  local title=$1 session=$2 home_real=$3 journal id expected journal_home
+  local title=$1 session=$2 home_real=$3 token candidates_list journal id expected journal_home
   [ -d "$STATE" ] && [ ! -L "$STATE" ] || return 1
-  for journal in "$STATE"/*"$FM_BACKEND_HERDR_PRESENTATION_JOURNAL_SUFFIX"; do
-    [ -f "$journal" ] && [ ! -L "$journal" ] || continue
+  token=${title##*' · p:'}
+  if [ -n "$token" ] && [ "$token" != "$title" ]; then
+    candidates_list=$(find "$STATE" -maxdepth 1 -type f \
+      -name "*$FM_BACKEND_HERDR_PRESENTATION_JOURNAL_SUFFIX" \
+      -exec grep -Fl -- "$token" {} + 2>/dev/null || true)
+  else
+    candidates_list=$(find "$STATE" -maxdepth 1 -type f \
+      -name "*$FM_BACKEND_HERDR_PRESENTATION_JOURNAL_SUFFIX" 2>/dev/null || true)
+  fi
+  while IFS= read -r journal; do
+    [ -n "$journal" ] && [ -f "$journal" ] && [ ! -L "$journal" ] || continue
     id=$(basename "$journal" "$FM_BACKEND_HERDR_PRESENTATION_JOURNAL_SUFFIX")
     fm_task_id_creation_valid "$id" || continue
     fm_backend_herdr_projection_journal_snapshot "$journal" "$id" || continue
@@ -80,7 +89,7 @@ fm_herdr_cleanup_journal_matches() { # <title> <session> <home-real>
       "$id" "$FM_BACKEND_HERDR_JOURNAL_PROJECTION_ID")
     [ "$expected" = "$title" ] || continue
     printf '%s\t%s\t%s\n' "$journal" "$id" "$FM_BACKEND_HERDR_JOURNAL_PROJECTION_ID"
-  done
+  done <<< "$candidates_list"
 }
 
 fm_herdr_cleanup_unique_match() { # <title> <session> <home-real>
@@ -214,6 +223,9 @@ fm_herdr_cleanup_one() { # <session> <workspace> <title> <home-real>
   bound_tab=$FM_HERDR_CLEANUP_BOUND_TAB
   bound_pane=$FM_HERDR_CLEANUP_BOUND_PANE
   [ "$FM_HERDR_CLEANUP_TOKEN" = "$token" ] || return 0
+  if [ -e "$STATE/$id.meta" ] || [ -L "$STATE/$id.meta" ]; then
+    return 0
+  fi
   task_lock="$STATE/.spawn-$id.lock"
   if ! fm_lock_try_acquire "$task_lock"; then
     fm_herdr_cleanup_warn "$id skipped because its task lock is busy"
