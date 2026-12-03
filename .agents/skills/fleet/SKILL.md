@@ -50,6 +50,6 @@ Read the columns as follows:
   Dependency findings carry their audit severity instead, such as `high`, `critical`, or `vulnerable`; a Node project's `security` of 0 means no high or critical advisory, while `pip-audit` counts every vulnerable package.
 - Projects show the current release/tag, merged-but-unreleased commit count, the last worked date and the author of that change (the commit author, or the merged PR's author when the PR is later), and the last merged PR URL.
   An empty release with reason `no release tag` is a project that does not tag releases, not a failed read.
-- Dependencies give a per-project outdated/total count plus named rows only for security issues and major-version gaps; only Node and Python projects are audited, and a project without one of those manifests has no dependency row.
+- Dependencies give one outdated/total count per project and ecosystem plus named rows only for security issues and major-version gaps; only Node and Python projects are audited, and a project without one of those manifests has no dependency row.
 - PC02 rows arrive from the same collector's remote read; a `PC02` entry in `unavailable` names why, and its absence is never a zero.
 - Convert read times to US Eastern when speaking to the captain, and never present a stale table as current.

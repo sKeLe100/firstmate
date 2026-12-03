@@ -3162,7 +3162,7 @@ Arm the check once per home with `bin/fm-tool-update-check.sh arm`.
 
 `bin/fm-versions-collect.sh` writes one daily machine-readable inventory of how far behind the fleet's tools, runtimes, hosted services, projects, and project dependencies are, and what each project last changed, released, and merged.
 It reports only: it never installs, updates, restarts, or edits anything.
-`bin/fm-versions-snapshot.sh` renders the cached snapshot for `/fleet`; `--summary` is the one-line `/fleet` header, the default is the full report, `--section` names one table, and `--json` prints the raw snapshot.
+`bin/fm-versions-snapshot.sh` renders the cached snapshot for `/fleet`; `--summary` is the one-line `/fleet` header, the default is the full report, `--section` names one section, and `--json` prints the raw snapshot.
 `bin/fm-versions-collect.sh`'s header owns the probe mechanics and fixture seams; this section owns the two schemas.
 
 **What is collected, and from which native tool**
