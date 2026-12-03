@@ -1,0 +1,390 @@
+FM_TEST_ENV_RECORD v=1
+shell=bash version=5.3.9(1)-release flags=ehuB argv0=fm-test-run.sh pid=2587571 ppid=2587563
+runner_login_shell=no
+path_entries=~/.pi/agent/bin:~/.local/bin:~/.local/bin:~/.npm-global/bin:~/bin:~/.npm-global/bin:~/.local/bin:~/.local/bin:~/go/bin:~/.cargo/bin:~/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/local/sbin:/usr/bin:/bin:/usr/sbin:/sbin:/snap/bin:
+shell_options=braceexpand,errexit,hashall,interactive-comments,nounset
+os=Linux kernel=6.18.33.2-microsoft-standard-WSL2 machine=x86_64
+process_model=pid=2587571 ppid=2587563 pgid=2587545 sid=2587545 subreaper=not-exposed-by-procfs
+tmpdir_fs=ext4
+ulimit=real-time non-blocking time  (microseconds, -R) unlimited
+ulimit=core file size              (blocks, -c) 0
+ulimit=data seg size               (kbytes, -d) unlimited
+ulimit=scheduling priority                 (-e) 0
+ulimit=file size                   (blocks, -f) unlimited
+ulimit=pending signals                     (-i) 88019
+ulimit=max locked memory           (kbytes, -l) 65536
+ulimit=max memory size             (kbytes, -m) unlimited
+ulimit=open files                          (-n) 1048576
+ulimit=pipe size                (512 bytes, -p) 8
+ulimit=POSIX message queues         (bytes, -q) 819200
+ulimit=real-time priority                  (-r) 0
+ulimit=stack size                  (kbytes, -s) 8192
+ulimit=cpu time                   (seconds, -t) unlimited
+ulimit=max user processes                  (-u) 88019
+ulimit=virtual memory              (kbytes, -v) unlimited
+ulimit=file locks                          (-x) unlimited
+tool=bash path=/usr/bin/bash version=GNU bash, version 5.3.9(1)-release (x86_64-pc-linux-gnu)
+tool=node path=~/.local/bin/node version=v26.14.0
+tool=pi path=~/.npm-global/bin/pi version=1.6.0
+tool=tasks-axi path=~/.npm-global/bin/tasks-axi version=0.2.6
+tool=timeout path=/usr/bin/timeout version=timeout (GNU coreutils) 9.7
+tool=git path=/usr/bin/git version=git version 2.53.0
+tool=herdr path=~/.local/bin/herdr version=herdr 0.9.5
+tool=tmux path=/usr/bin/tmux version=tmux 3.6
+tool=rsync path=/usr/bin/rsync version=rsync  version 3.4.1  protocol version 32
+tool=no-mistakes path=~/.local/bin/no-mistakes version=no-mistakes version v1.106.1 (5732d1e) 2026-10-31T05:16:02Z
+chrome_startup=missing
+FM_TEST_ENV_RECORD_END
+FM_TEST_HOST_LOAD load5=7.64 cpus=16 jobs=4 per_script_timeout_secs=0 watch_triage_timeout_secs=0 captain_hold_timeout_secs=0
+FM_TEST_BEGIN 2026-12-03T02:12:19Z tests/fm-test-run.test.sh family=pure-contract-unit expected_gate_skip=none
+tests/lib.sh: line 656: /proc/2590856/cmdline: No such file or directory
+ok - exact suite coverage: --all lists every tests/*.test.sh once
+ok - family selection returns a proper subset of the suite
+ok - single-script selection lists exactly that path
+ok - the runner emits one bounded secret-free environment record and records missing tools safely
+ok - changed-file selection stays conservative (never silent full suite)
+ok - a task marker refuses execution in the primary checkout and leaves worktrees and inspection alone
+ok - runner retains broad execution coverage while documentation selects its owners
+ok - shell line-ending policy selects runner coverage
+ok - quarantine list change selects runner coverage
+ok - changed inheritance sender, receiver and counter select the focused generation contract
+fm-test-run: no tests selected for changes vs HEAD (map is conservative; use --all for the complete suite)
+ok - changed selection covers dependents, fails closed for live unmapped source, and accepts retired unconsumed source
+ok - a tests/assets harness or tests/*.mjs driver selects its readers instead of failing closed
+ok - a .opencode/plugins/ change selects covering tests instead of failing closed
+ok - bin references and consumer references select individual scripts
+ok - changed reference closure handles cycles, comments, prose, wrappers, hubs, and removals
+ok - real inventory selection stays bounded for docs, skills, leaves, a watcher, a shared lib, and the recorded feature
+ok - changed defaults to bounded automatic scheduling with serial override
+ok - Windows emulation exempts only synthetic POSIX modes
+ok - a plain script list defaults to bounded automatic concurrency without an automatic timeout
+ok - family proofs run concurrently only within separate family phases
+ok - empty changed selection emits deterministic text and JSON summaries
+ok - timing markers and JSON artifact are valid
+ok - aggregate exit reflects any script failure
+ok - gate-skip accounting is honest and non-failing
+ok - a gate skip records why it skipped
+ok - a script that actually ran records no skip reason
+ok - live guards are recorded as a capability class, not a bare env opt-in
+ok - fail-on-gate-skip converts herdr-not-found into a hard failure
+ok - exclude-family drops the named primary family after selection
+ok - exclude-quarantined drops exactly the listed scripts and reports each skip loudly
+fm-test-run: FM_TEST_QUARANTINE_EVIDENCE_INCOMPLETE tests/fm-wake-pair-dedup.test.sh
+fm-test-run: FM_TEST_QUARANTINE_EVIDENCE_INCOMPLETE tests/fm-backend-herdr.test.sh
+fm-test-run: FM_TEST_QUARANTINE_EVIDENCE_INCOMPLETE tests/fm-procevent.test.sh
+fm-test-run: FM_TEST_QUARANTINE_EVIDENCE_INCOMPLETE tests/fm-watch-triage.test.sh
+fm-test-run: FM_TEST_QUARANTINE_EVIDENCE_INCOMPLETE tests/fm-calm-pi-extension.test.sh
+fm-test-run: FM_TEST_QUARANTINE_EVIDENCE_INCOMPLETE tests/fm-wake-queue.test.sh
+fm-test-run: FM_TEST_QUARANTINE_EVIDENCE_INCOMPLETE tests/fm-secondmate-harness.test.sh
+fm-test-run: FM_TEST_QUARANTINE_EVIDENCE_INCOMPLETE tests/fm-remote-transport-lanes.test.sh
+fm-test-run: FM_TEST_QUARANTINE_EVIDENCE_INCOMPLETE tests/fm-composer-codex-idle-live-e2e.test.sh
+fm-test-run: FM_TEST_QUARANTINE_EVIDENCE_INCOMPLETE tests/fm-remote-secondmate-lifecycle-e2e.test.sh
+fm-test-run: FM_TEST_QUARANTINE_EVIDENCE_INCOMPLETE tests/fm-agy-harness.test.sh
+fm-test-run: FM_TEST_QUARANTINE_EVIDENCE_INCOMPLETE tests/fm-extension-binding.test.sh
+FM_TEST_QUARANTINED tests/fm-agy-harness.test.sh signature=a zero model bound disabled the deadline reason=Historical whole-spawn elapsed-time assertion under load; zero does not disable the clamped probe deadline. Fresh S3 isolation passes including zero-bound clamp; original contention and same-signature base comparison remain unproven. Evidence: data/upstream-sync/triage.md Run 6; data/test-rerun-review/report.md F4. owner=sync-preexisting-test-failures
+fm-test-run: quarantined skip: tests/fm-agy-harness.test.sh (signature: a zero model bound disabled the deadline, owner: sync-preexisting-test-failures)
+FM_TEST_QUARANTINED tests/fm-backend-herdr.test.sh signature=coreutils: unknown program 'pi' reason=Historical uutils agent-named descendant rejection reproduced on base; Run 5 reports earlier fixes, without retained proof here that the original case passed. Keep pending owner verification. Evidence: data/upstream-sync/triage.md row 5 and Run 5. owner=sync-preexisting-test-failures
+fm-test-run: quarantined skip: tests/fm-backend-herdr.test.sh (signature: coreutils: unknown program 'pi', owner: sync-preexisting-test-failures)
+FM_TEST_QUARANTINED tests/fm-calm-pi-extension.test.sh signature=Pi queued-row queued_mixed case did not list the captain's queued follow-up reason=Chrome absence is obsolete. Fresh main and S3 fail queued_mixed on PC01; S2/S3 saved gates fail later native skill geometry instead. PC02 complete-script pass does not explain PC01 failures; earlier failure masks original geometry case. Evidence: data/test-rerun-review/report.md F3/F6. owner=sync-preexisting-test-failures
+fm-test-run: quarantined skip: tests/fm-calm-pi-extension.test.sh (signature: Pi queued-row queued_mixed case did not list the captain's queued follow-up, owner: sync-preexisting-test-failures)
+FM_TEST_QUARANTINED tests/fm-composer-codex-idle-live-e2e.test.sh signature=idle screen never classified empty reason=Historical codex idle-classification failure with codex-cli 0.155.1; detection/version incompatibility was proposed, not proven. Base fails the live e2e and Run 5 head fails the idle assertion in isolation. Current installed version and exact reproduction date are unrecorded. Evidence: data/upstream-sync/triage.md row 9 and Runs 3/4/5. owner=sync-preexisting-test-failures
+fm-test-run: quarantined skip: tests/fm-composer-codex-idle-live-e2e.test.sh (signature: idle screen never classified empty, owner: sync-preexisting-test-failures)
+FM_TEST_QUARANTINED tests/fm-extension-binding.test.sh signature=an isolated extension conformance section failed reason=The aggregate coordinator runs real sections against a fixed 34-second wall deadline (tests/fm-extension-binding.test.sh:447). It was one of three recurring failures in the 2026-11-03 PC02 316-script eight-worker measurement recorded in bin/fm-pc02-test-offload.sh, where the wall is dominated by unproven serial scripts; the same overrun still fails an explicit --jobs 1 hosted partition, so retry admission was removed. Follow-up: make the coordinator deadline load-scaled or split the aggregate, then retire this row after the original overrun passes under load. owner=local-gate-test-timeouts
+fm-test-run: quarantined skip: tests/fm-extension-binding.test.sh (signature: an isolated extension conformance section failed, owner: local-gate-test-timeouts)
+FM_TEST_QUARANTINED tests/fm-procevent-quota.test.sh signature=provider retire targeted the wrong source reason=Base delegates provider retirement to the generic private-state owner. Upstream preserves that retirement contract and adds schema-6 handling elsewhere. Merged test, quota adapter and generic process-event owner equal pinned upstream; all three reach the same refusal and retirement assertion. The environmental cause is unconfirmed. Evidence: docs/upstream-sync-quarantine-evidence.json. owner=sync-preexisting-test-failures
+fm-test-run: quarantined skip: tests/fm-procevent-quota.test.sh (signature: provider retire targeted the wrong source, owner: sync-preexisting-test-failures)
+FM_TEST_QUARANTINED tests/fm-procevent.test.sh signature=the listener under test was not reparented away from its session reason=Historical listener reparenting assertion failure; subreaper adoption is a hypothesis, not established root cause. Run 5 reports fixes without exact-case proof here. Evidence: data/upstream-sync/triage.md row 8 and Run 5. owner=sync-preexisting-test-failures
+fm-test-run: quarantined skip: tests/fm-procevent.test.sh (signature: the listener under test was not reparented away from its session, owner: sync-preexisting-test-failures)
+FM_TEST_QUARANTINED tests/fm-public-followup.test.sh signature=a wake whose line could not be written must stay queued reason=Base lacks rejection-wake draining and this assertion. Upstream prints a queued wake before removing it and tests closed-stdout retention. Merged write/drain owners equal upstream; failing assertions are preserved. Both merged and upstream fail the new case; base passes without that case. Cause is unconfirmed. Evidence: docs/upstream-sync-quarantine-evidence.json. owner=sync-preexisting-test-failures
+fm-test-run: quarantined skip: tests/fm-public-followup.test.sh (signature: a wake whose line could not be written must stay queued, owner: sync-preexisting-test-failures)
+FM_TEST_QUARANTINED tests/fm-remote-secondmate-lifecycle-e2e.test.sh signature=remote spawn never reached its blocked inheritance write reason=Historical remote spawn assertion failure under suite load and isolated noncompletion around remote-reply-ios retire on base/head. No bounded trace establishes the cause; retain separately from the assertion signature. Evidence: data/upstream-sync/triage.md row 3 and Runs 3/4/5; original shell/date unrecorded. owner=sync-preexisting-test-failures
+fm-test-run: quarantined skip: tests/fm-remote-secondmate-lifecycle-e2e.test.sh (signature: remote spawn never reached its blocked inheritance write, owner: sync-preexisting-test-failures)
+FM_TEST_QUARANTINED tests/fm-remote-transport-lanes.test.sh signature=concurrent sequence claims were not unique and monotonic reason=Historical intermittent secondmate test: concurrent sequence claims produce a duplicate value intermittently, even in isolation. Pre-existing on main: data/upstream-sync/triage.md Run 3/5 Root cause and full reproduction shell/date unrecorded; isolated passes do not retire the original failing context. owner=sync-preexisting-test-failures
+fm-test-run: quarantined skip: tests/fm-remote-transport-lanes.test.sh (signature: concurrent sequence claims were not unique and monotonic, owner: sync-preexisting-test-failures)
+FM_TEST_QUARANTINED tests/fm-secondmate-harness.test.sh signature=first config push did not reach pointer delivery reason=Historical suite-only secondmate test: "first config push did not reach pointer delivery" under full-suite load, passes in isolation (exit=0). Pre-existing on main: data/upstream-sync/triage.md Run 3/5 Root cause and full reproduction shell/date unrecorded; isolated passes do not retire the original failing context. owner=sync-preexisting-test-failures
+fm-test-run: quarantined skip: tests/fm-secondmate-harness.test.sh (signature: first config push did not reach pointer delivery, owner: sync-preexisting-test-failures)
+FM_TEST_QUARANTINED tests/fm-session-lock-ancestry.test.sh signature=the pty-host was not reparented to init after the daemon ended reason=Imported upstream orphan-ppid assertion fails on merged and pure upstream; fork base lacks the case. Fresh PC01 rerun inside the runner concurrency-admission contract fails the same pty-host assertion; subreaper causality is not re-established by that output. Evidence: data/upstream-sync-b2/triage.md; data/tf-quarantine-refresh/runner-test-600.log. owner=sync-preexisting-test-failures
+fm-test-run: quarantined skip: tests/fm-session-lock-ancestry.test.sh (signature: the pty-host was not reparented to init after the daemon ended, owner: sync-preexisting-test-failures)
+FM_TEST_QUARANTINED tests/fm-supervision-host.test.sh signature=a routine outcome a drain could not print must follow on the next drain reason=Base predates this test: exit 127 means absent, not a failed test. The merged test and host owner equal upstream at this test head. Wake-drain differs only in retained acknowledgement/rearm reset, outside this fixture; outcome printing/read-cursor behavior equals upstream. Both available scripts fail the same closed-stdout retention assertion. Cause is unconfirmed; actual operational host remains off. Evidence: docs/upstream-sync-quarantine-evidence.json. owner=sync-preexisting-test-failures
+fm-test-run: quarantined skip: tests/fm-supervision-host.test.sh (signature: a routine outcome a drain could not print must follow on the next drain, owner: sync-preexisting-test-failures)
+FM_TEST_QUARANTINED tests/fm-task-delivery.test.sh signature=a ref-format-valid metacharacter prefix should promote safely reason=Base lacks the new metacharacter promotion case and passes. Merged promotion owner equals upstream; test differences are two role-fixture harness selections outside the failing case. Both merged and upstream fail the preserved metacharacter-prefix assertion with private disk TMPDIR. No shorter-path retry was made; cause is unconfirmed. Evidence: docs/upstream-sync-quarantine-evidence.json. owner=sync-preexisting-test-failures
+fm-test-run: quarantined skip: tests/fm-task-delivery.test.sh (signature: a ref-format-valid metacharacter prefix should promote safely, owner: sync-preexisting-test-failures)
+FM_TEST_QUARANTINED tests/fm-wake-pair-dedup.test.sh signature=no process-event result reason=Historical captured-result miss; runner identity refusal was observed, but systemd causality is unconfirmed. Run 5 did not rerun this subject. Evidence: data/upstream-sync/triage.md rows 6 and Run 5. owner=sync-preexisting-test-failures
+fm-test-run: quarantined skip: tests/fm-wake-pair-dedup.test.sh (signature: no process-event result, owner: sync-preexisting-test-failures)
+FM_TEST_QUARANTINED tests/fm-wake-queue.test.sh signature=a foreign queue with no progress did not alert reason=Historical suite-only watcher-wake-lock test: "a foreign queue with no progress did not alert: check: rearm-resurface" under full-suite load, passes in isolation (exit=0). Pre-existing on main: data/upstream-sync/triage.md Run 3/5 Root cause and full reproduction shell/date unrecorded; isolated passes do not retire the original failing context. owner=sync-preexisting-test-failures
+fm-test-run: quarantined skip: tests/fm-wake-queue.test.sh (signature: a foreign queue with no progress did not alert, owner: sync-preexisting-test-failures)
+FM_TEST_QUARANTINED tests/fm-watch-triage.test.sh signature=exceeded the per-script bound reason=Historical 900s timeout on base and head; a reported isolated runtime around 924s does not prove completion within that bound or explain the timeout. Later Run 5 reports fixes without original-case proof. Evidence: data/upstream-sync/triage.md row 4 and Run 5. owner=sync-preexisting-test-failures
+fm-test-run: quarantined skip: tests/fm-watch-triage.test.sh (signature: exceeded the per-script bound, owner: sync-preexisting-test-failures)
+FM_TEST_QUARANTINE_SUMMARY quarantined=17
+ok - quarantine diagnostics classify drift without weakening ordinary gates
+ok - fm-test-run: family tern selects the tern suite and smoke test, and the lane coverage guard accepts them
+ok - proven-isolated scheduling ignores parallel hints
+ok - family, all, changed, and script selections ignore parallel hints
+ok - portable shard union, disjointness, and coverage guard hold
+ok - portable parallel lanes are fully hinted and packed within 5% of each other
+ok - portable serial shard listing is backed by the exhaustive coverage guard
+ok - coverage guard bounds the unmeasured share and serial packing within twenty minutes
+ok - serial packing accepts the exact budget and refuses one millisecond above it
+ok - portable serial shard lanes refuse mismatched, out-of-range, and countless names
+ok - --jobs refuses non-proven / stateful selections
+ok - --jobs admits and schedules a family with a recorded concurrent proof
+ok - an unclassified new test stays serial while the proven residual family runs concurrently
+ok - a changed shared test fixture selects its readers while an unread tests/ path still refuses
+ok - a changed T3 fake or adapter selects the suites that read it beyond backend-dispatch
+ok - a concurrent run starts the longest-hint script first
+ok - --per-script-timeout-secs turns a hung script into a bounded failure
+ok - the automatic --changed bound gives the slow watcher suite at least 1500s
+ok - a portable-serial lane derives its per-script timeout from the hint table, and an explicit flag still overrides it
+ok - --max-wall-ms fails an over-budget run and refuses a malformed budget
+ok - jobs scheduler runs proven scripts; failure propagates; non-proven refused
+ok - Herdr CI family-run step times out at 20 min under a 75 min job backstop
+ok - aggregate-json merges lane timing artifacts
+ok - --check-hint-drift only refuses a hint that drifts on two consecutive runs, and warns on a single-run spike
+ok - --check-hint-drift ignores a ratio-only swing under PORTABLE_SERIAL_HINT_DRIFT_FLOOR_MS
+ok - --fail-fast stops after the first failure and is off by default
+ok - --fail-fast stops the --jobs scheduler after the first failure
+ok - --fail-fast stops the unproven serial remainder after a concurrent failure
+ok - automatic eight-job phases retain family caps, serial tails and explicit refusals
+ok - FM_TEST_HOST_LOAD reports load/cpus/jobs and throttles automatic concurrency, never an explicit --jobs
+ok - the --changed default per-script timeout scales by max(1, load5/cpus)
+ok - the --changed path bounds fm-watch-triage at its own load-scaled 1500s base
+ok - the --changed path bounds fm-captain-hold-lifecycle at its own load-scaled 1500s base
+ok - token-free retry re-runs a load-sensitive failure once and clears it without a real regression
+ok - the token-free retry admits exit=124 regardless of the load-sensitive name list
+ok - token-free retry never fires when any failure is outside the load-sensitive/timeout class
+ok - a read-only dir left under the run root never changes the aggregate exit status
+FM_TEST_END 2026-12-03T02:19:45Z tests/fm-test-run.test.sh exit=0 duration_ms=445887 gate_skip=false
+FM_TEST_BEGIN 2026-12-03T02:19:45Z tests/fm-inactive-reconcile.test.sh family=watcher-wake-lock expected_gate_skip=none
+FM_TEST_BEGIN 2026-12-03T02:19:45Z tests/fm-watch-recovery-loop.test.sh family=watcher-wake-lock expected_gate_skip=none
+FM_TEST_BEGIN 2026-12-03T02:19:45Z tests/fm-wake-drain-unread-status.test.sh family=watcher-wake-lock expected_gate_skip=none
+ok - a resurfacing handling successor stays alive and supervises instead of going blind
+ok - a handling successor resurfaces a row appended during startup
+ok - unacknowledged recovery is announced at most once per generation and the successor stays alive
+ok - an undrainable queued wake resurfaces a bounded number of times, escalates once, then stays quiet and live
+ok - an acknowledgement, a new wake, or a session restart restores ordinary resurface delivery, but a presentation-only drain does not
+ok - a repeated stale wake for the same pane counts toward the resurface bound, and an unrelated wake still resumes ordinary delivery
+ok - an interrupted handling turn's next arm resurfaces the outcome its drain presented
+ok - a handling successor's undrainable queue stops re-announcing at the resurface bound
+FM_TEST_END 2026-12-03T02:22:06Z tests/fm-watch-recovery-loop.test.sh exit=0 duration_ms=140987 gate_skip=false
+ok - a note: answer buried under a later routine note: is surfaced with both lines
+ok - already-presented note: lines are not re-surfaced on the next drain
+ok - a brand-new note: after presentation is surfaced without replaying handled lines
+ok - a queued status signal annotates every unread note, not only the newest
+WAKE_ACK_REQUIRED: after handling completes run bin/fm-wake-drain.sh --ack-through 1 --recovery-generation 3310843.1796264470.0MDDAZ
+WAKE_ACK_REQUIRED: after handling completes run bin/fm-wake-drain.sh --ack-through 1 --recovery-generation 3310843.1796264470.0MDDAZ
+WAKE_ACK_REQUIRED: after handling completes run bin/fm-wake-drain.sh --ack-through 1 --recovery-generation 3310843.1796264470.0MDDAZ
+ok - a pending-reply resolution buried under a later note surfaces once and closes OPEN DECISIONS
+WAKE_ACK_REQUIRED: after handling completes run bin/fm-wake-drain.sh --ack-through 1 --recovery-generation 3319612.1796264484.pDJzHh
+WAKE_ACK_REQUIRED: after handling completes run bin/fm-wake-drain.sh --ack-through 2 --recovery-generation 3319612.1796264484.pDJzHh
+WAKE_ACK_REQUIRED: after handling completes run bin/fm-wake-drain.sh --ack-through 2 --recovery-generation 3319612.1796264484.pDJzHh
+WAKE_ACK_REQUIRED: after handling completes run bin/fm-wake-drain.sh --ack-through 2 --recovery-generation 3319612.1796264484.pDJzHh
+ok - a self-announced pending-reply close does not wake yet still surfaces once in UNREAD STATUS
+ok - unread status over the former byte cap preserves every line
+ok - presentation cursor advances only through its captured endpoint
+ok - a reused task id starts its replacement status log unread at byte zero
+ok - fallback identity still presents and advances status state
+ok - snapshot failures are reported visibly
+ok - OPEN DECISIONS still folds needs-decision/blocked independently of unread notes
+WAKE_ACK_REQUIRED: after handling completes run bin/fm-wake-drain.sh --ack-through 1 --recovery-generation 3374557.1796264549.460Bl8
+ok - an empty-queue backstop presentation still preserves the status for its later signal annotation
+ok - routine working and branch-covered done lines print nothing on an empty-queue drain
+FM_TEST_END 2026-12-03T02:22:37Z tests/fm-wake-drain-unread-status.test.sh exit=0 duration_ms=172254 gate_skip=false
+actionable: inactive terminal outcome awaiting captain presentation: child=child state=done
+ok - main direct terminal presentation has a durable receipt
+actionable: inactive terminal outcome awaiting captain presentation: child=child state=done
+ok - a queued signal row with no recorded print does not suppress the inactive-outcome wake
+absorbed inactive terminal outcome the drain already presented: child=child state=done
+ok - a printed unterminated terminal line still suppresses the duplicate inactive-outcome wake
+actionable: inactive terminal outcome awaiting captain presentation: child=child state=done
+ok - a capture-only drain does not retire the inactive-outcome receipt
+actionable: inactive terminal outcome awaiting captain presentation: child=child state=done
+ok - a capture-only annotation does not retire the inactive-outcome receipt
+actionable: inactive terminal outcome awaiting captain presentation: child=child state=done
+ok - a rewritten status file resets the presentation cursor so its outcome still reaches the captain
+absorbed inactive terminal outcome the drain already presented: child=child state=done
+ok - an already-presented signal line suppresses the duplicate inactive-outcome wake
+absorbed inactive terminal outcome the drain already presented: child=child state=done
+ok - a terminal line printed only by the annotation still suppresses the duplicate inactive-outcome wake
+absorbed inactive terminal outcome the drain already presented: child=child state=done
+ok - an outcome printed after an already-presented informational line still suppresses the duplicate wake
+actionable: inactive terminal outcome awaiting captain presentation: child=child state=done
+ok - a drained signal row that printed no terminal line does not suppress the inactive-outcome wake
+actionable: inactive terminal outcome awaiting captain presentation: child=child state=done
+ok - a presentation cursor past an unprinted terminal line does not suppress the inactive-outcome wake
+actionable: inactive terminal outcome awaiting captain presentation: child=child state=done
+ok - a queued signal row that cannot carry the terminal line does not suppress the inactive-outcome wake
+actionable: inactive terminal outcome awaiting captain presentation: child=child state=done
+ok - a non-terminal last status line does not absorb an unpresented terminal outcome
+absorbed inactive terminal outcome the drain already presented: child=child state=done
+ok - prose appended after a printed terminal outcome still absorbs the duplicate wake
+actionable: inactive terminal outcome awaiting captain presentation: child=child state=done
+ok - trailing verbless prose after an unprinted terminal outcome does not absorb it
+actionable: inactive terminal outcome awaiting captain presentation: child=child state=done
+ok - a paused last line does not absorb the run-step outcome it never proved presented
+ok - busy agent withholds the terminal outcome
+ok - idle agent on a newer incarnation withholds the terminal outcome
+actionable: inactive terminal outcome awaiting captain presentation: child=child state=done
+ok - idle finished agent keeps the terminal outcome
+actionable: inactive terminal outcome awaiting captain presentation: child=child state=done
+ok - idle finished agent with rewritten meta keeps the terminal outcome
+actionable: inactive terminal outcome awaiting captain presentation: child=child state=done
+ok - dead agent keeps the terminal outcome
+actionable: inactive terminal outcome awaiting captain presentation: child=child state=done
+ok - a branch-actor acknowledgement retires the inactive-outcome receipt and later scans stay quiet
+ok - unpushed CI-ready ship done: is not published upstream
+ok - inactive reconciliation pins local readiness under its existing lock before one parent delivery
+ok - a delivered ship done: skips the git gate on later polls
+ok - secondmate delivers a child's terminal ledger line once, on the next poll, from the ledger alone
+ok - multiline terminal outcomes are reported once before or during a state read
+ok - an unterminated continuation line does not withhold a proven child outcome
+ok - later status prose does not change the inactive terminal receipt identity
+ok - busy child locks do not starve later ledger outcomes
+ok - ledger delivery carries the report pointer, the failed verb, and each new terminal line
+ok - pr= requires the recorded PR or a ready-signal terminal line, whatever its stamp, and never a scout
+ok - terminal lines arriving during state reads remain ledger-owned
+ok - inactive and ledger paths reconcile one raced completion without hiding later events
+ok - progress after an inactive fallback starts a distinct terminal event
+ok - complete long ledger lines retain distinct receipt identities
+ok - a ledger line still being appended waits for its newline
+ok - the remote route carries a child's ledger line once
+ok - report delivers a child's final line, owes nothing twice, and refuses only an unwritable channel
+actionable: child outcome needs parent report: child=child state=done (missing or unreadable parent binding .fm-secondmate-parent)
+ok - a pending ship done: is delivered by report after teardown removed the worktree
+Terminated                 sleep 0.1
+ok - report preserves teardown's metadata-before-scan lock order
+actionable: child outcome needs parent report: child=child state=failed (missing or unreadable parent binding .fm-secondmate-parent)
+ok - relative local parent homes fail closed
+ok - invalid secondmate markers block routing and surface the obligation
+ok - remote parent-replies mirror input is durable and idempotent
+ok - reused task ids retain per-incarnation terminal receipts
+ok - legacy metadata rewrites preserve terminal receipt identity
+ok - relaunch cannot replace metadata during terminal snapshot
+actionable: inactive terminal outcome awaiting captain presentation: child=child state=done
+ok - terminal reconciliation ignores heartbeat backoff state
+actionable: inactive terminal outcome awaiting captain presentation: child=child state=done
+ok - scan marker replaces a symlink without overwriting its target
+ok - nonterminal and captain-held workers remain outside inactive terminal reporting
+ok - watcher hook wakes for terminal loss and preserves idle secondmate exemption
+ok - the real watcher poll delivers a child's terminal ledger line to the parent channel
+actionable: inactive terminal outcome awaiting captain presentation: child=b state=done
+ok - stalled state reads are bounded without starving later children
+actionable: inactive terminal outcome awaiting captain presentation: child=b state=done
+ok - stalled liveness reads are bounded without starving later children
+ok - aggregate scan budget includes durable wake operations
+actionable: inactive terminal outcome needs parent report: child=child state=failed (missing or unreadable parent binding .fm-secondmate-parent)
+ok - notice recovery remains idempotent across queue acknowledgement
+ok - a secondmate home with no parent binding names the missing binding instead of failing quietly
+actionable: inactive terminal outcome awaiting captain presentation: child=child state=done
+ok - reconciliation makes zero forge or PR API calls
+actionable: inactive terminal outcome awaiting captain presentation: child=child state=done
+ok - reconciliation state reads set no-forge mode
+actionable: inactive terminal outcome awaiting captain presentation: child=child state=failed
+ok - a terminal outcome names no pull request when its run opened none
+actionable: inactive terminal outcome awaiting captain presentation: child=child state=done pr=https://example.test/owner/repo/pull/42
+ok - a terminal outcome names the pull request its own run opened
+ok - with the scan opt-in, a child report names a replacement or forge PR and keeps a recorded PR the log never named
+ok - without the scan opt-in, a child report keeps the recorded PR and accepts only a GitHub-shaped ready line
+actionable: inactive terminal outcome awaiting captain presentation: child=child state=done pr=https://github.com/owner/repo/pull/7
+ok - a status-log sourced outcome keeps the pull request that record named
+actionable: inactive terminal outcome awaiting captain presentation: child=child state=done pr=https://gitlab.example/group/sub/project/-/merge_requests/8
+actionable: inactive terminal outcome awaiting captain presentation: child=child state=done pr=https://gerrit.example/c/group/project/+/4201
+ok - a status-log outcome keeps GitLab and Gerrit review links
+actionable: inactive terminal outcome awaiting captain presentation: child=child state=done
+ok - a status-log outcome without its own pull request carries none
+actionable: inactive terminal outcome awaiting captain presentation: child=child state=done
+ok - a status-log outcome takes no pull request from another line
+actionable: inactive terminal outcome awaiting captain presentation: child=child state=done
+ok - a status-log outcome never claims a pull request mentioned in prose
+actionable: inactive terminal outcome awaiting captain presentation: child=child state=done
+ok - a scout's terminal outcome carries no pull request
+ok - a failure the crew's own last word contradicts is never presented
+ok - a success the crew's own last word contradicts is never presented
+actionable: inactive terminal outcome awaiting captain presentation: child=child state=failed
+ok - a run-step failure is not suppressed by the crew's own earlier word
+actionable: inactive terminal outcome awaiting captain presentation: child=child state=failed
+ok - a stale pause line does not suppress the failure that followed it
+actionable: inactive terminal outcome awaiting captain presentation: child=child state=failed
+ok - a genuine, uncontradicted failure still reaches the captain
+all inactive reconciliation tests passed
+FM_TEST_END 2026-12-03T02:27:38Z tests/fm-inactive-reconcile.test.sh exit=0 duration_ms=473610 gate_skip=false
+FM_TEST_BEGIN 2026-12-03T02:27:39Z tests/fm-classify-decision-key.test.sh family=pure-contract-unit expected_gate_skip=none
+ok - a stated [key=X] opens X whether it precedes or follows the verb colon
+ok - a keyless needs-decision still opens and closes the default key
+ok - a resolution closes its decision regardless of either line's key position
+ok - blocked [key=X] opens X in both key positions
+ok - two colon-form keyed decisions never collapse into one shared bucket
+ok - a [key=x] mentioned mid-note is prose, never an opened or closed key
+ok - a malformed stated key is rejected in both positions, never folded as default
+ok - status_line_verb strips every bracket tag before the colon, in any order, and recovers the bare verb
+ok - a [corr=...] tag ahead of [key=...] no longer swallows the verb: opens and closes under the stated key
+ok - a [corr=...] tag with no stated key opens under 'default', exactly like a bare needs-decision line
+ok - a [key=x] tag alone (no corr tag) still opens x - no regression from the tag-stripping fix
+ok - blocked/resolved parse their bare verb with any bracket-tag order preceding the colon
+ok - the incremental fold matches the full fold across appends in both key positions
+ok - status_key_closing_verb separates resolution, durable transfer, and still-open
+ok - status_key_closing_verb reports the last real transition, in either key position
+ok - per-key reads retain resolutions without subprocess work growing with unrelated history
+ok - overridden resolve and durable-transfer verbs still close keys behind unrelated history
+ok - per-key filtering retains ship/scout terminals, reopenings, and secondmate blockers
+ok - prose without a colon cannot impersonate a ship or scout terminal declaration
+ok - a stated default retraction closes its decision and leaves an unrelated keyless wait standing
+ok - a declared wait outlives answers for other keys beyond the event window, and its own resolved line retracts it
+ok - only a colon-bearing or keyed line is a decision transition in the fold
+ok - a recorded line stays recorded across a later resolve
+FM_TEST_END 2026-12-03T02:27:47Z tests/fm-classify-decision-key.test.sh exit=0 duration_ms=8473 gate_skip=false
+FM_TEST_BEGIN 2026-12-03T02:27:47Z tests/fm-wake-drain-open-decisions-cursor.test.sh family=standalone expected_gate_skip=none
+FM_TEST_BEGIN 2026-12-03T02:27:47Z tests/fm-wake-drain-outcome-backstop.test.sh family=standalone expected_gate_skip=none
+FM_TEST_BEGIN 2026-12-03T02:27:47Z tests/fm-wake-drain-open-decisions.test.sh family=standalone expected_gate_skip=none
+FM_TEST_BEGIN 2026-12-03T02:27:47Z tests/fm-classify-corr-token.test.sh family=standalone expected_gate_skip=none
+ok - a newest keyless done, blocked, or needs-decision event with no newer branch outcome surfaces on the next main drain
+not ok - covered and routine latest events broke the silent drain contract: PROCESS CENSUS (load5 10.17 above 8 on this host; top CPU by task worktree): other 431.9% (51 procs)
+FM_TEST_END 2026-12-03T02:27:59Z tests/fm-wake-drain-outcome-backstop.test.sh exit=1 duration_ms=11528 gate_skip=false
+ok - a needs-decision buried under later routine/other-key lines still reports as open
+ok - an over-long open decision is cut to its per-item budget with the shared truncation marker
+ok - an omitted open decision is not covered until a drain actually presents it
+ok - only a visible main presentation is recorded, and a bad record path is diagnosed
+ok - an explicit resolved [key=X] closes the keyed decision
+ok - a later unrelated terminal line never clears an open decision
+ok - a reserved decision key can only be opened or closed by its owning library
+not ok - the empty case with no queued wakes was not silent: PROCESS CENSUS (load5 10.20 above 8 on this host; top CPU by task worktree): other 202.7% (51 procs)
+FM_TEST_END 2026-12-03T02:29:17Z tests/fm-wake-drain-open-decisions.test.sh exit=1 duration_ms=89883 gate_skip=false
+ok - captain regex overrides preserve timed and legacy relevance and event bytes
+ok - malformed event times stay ordinary line bytes without hiding the event
+ok - malformed event times never open or close a decision
+ok - optional event time preserves parsing and legacy unknown time
+ok - a correlation token between the verb and the key breaks neither opening nor closing
+ok - the token is read through before the key, after it, doubled, bracketed, and unkeyed
+ok - the untokened opener/closer pair behaves exactly as before
+ok - prose, malformed, wrong-length and unknown name=value tokens stay non-transitions
+ok - a token-first line cannot impersonate any opening or closing verb
+ok - untokened captain-relevance, pause, terminal-verb and captain-held verdicts are unchanged
+ok - captain-relevance, terminal-verb, pause and captain-held all read through the token
+ok - the daemon and crew-state verb case arms read through the token
+ok - reading through the token does not weaken the reserved-key namespace rule
+ok - the cursor-backed fold and the whole-file fold agree on every correlated transition
+ok - a cursor persisted under the previous reading is discarded and refolded
+ok - both real correlation-token writers produce lines this classifier reads through
+FM_TEST_END 2026-12-03T02:29:20Z tests/fm-classify-corr-token.test.sh exit=0 duration_ms=92558 gate_skip=false
+ok - terminal supersession reaches whole-file reads, incremental drains, old caches, and captured spans
+ok - folded decisions are rebuilt when task-kind evidence changes
+ok - a truncated/rewritten log falls back to a full re-fold instead of dropping or misreading the decision
+ok - a same-size file rotation (new inode) is detected and falls back to a full re-fold
+ok - a failed presentation read preserves status state for retry
+ok - a cursor-cache read failure refolds decisions without replaying handled unread status
+ok - a pre-fix cursor is rebuilt so a previously skipped corr-tagged decision surfaces
+not ok - the current whole-file semantics accepted the foreign reserved-key decision: PROCESS CENSUS (load5 8.72 above 8 on this host; top CPU by task worktree): other 157.7% (52 procs)
+FM_TEST_END 2026-12-03T02:30:46Z tests/fm-wake-drain-open-decisions-cursor.test.sh exit=1 duration_ms=178813 gate_skip=false
+FM_TEST_SUMMARY total=9 failed=3 skipped_gate=0 duration_ms=1110257
+FM_TEST_SUMMARY_FAMILY family=pure-contract-unit count=2 duration_ms=454360 failed=0
+FM_TEST_SUMMARY_FAMILY family=standalone count=4 duration_ms=372782 failed=3
+FM_TEST_SUMMARY_FAMILY family=watcher-wake-lock count=3 duration_ms=786851 failed=0
+FM_TEST_SLOWEST rank=1 script=tests/fm-inactive-reconcile.test.sh duration_ms=473610
+FM_TEST_SLOWEST rank=2 script=tests/fm-test-run.test.sh duration_ms=445887
+FM_TEST_SLOWEST rank=3 script=tests/fm-wake-drain-open-decisions-cursor.test.sh duration_ms=178813
+FM_TEST_SLOWEST rank=4 script=tests/fm-wake-drain-unread-status.test.sh duration_ms=172254
+FM_TEST_SLOWEST rank=5 script=tests/fm-watch-recovery-loop.test.sh duration_ms=140987
+FM_TEST_SLOWEST rank=6 script=tests/fm-classify-corr-token.test.sh duration_ms=92558
+FM_TEST_SLOWEST rank=7 script=tests/fm-wake-drain-open-decisions.test.sh duration_ms=89883
+FM_TEST_SLOWEST rank=8 script=tests/fm-wake-drain-outcome-backstop.test.sh duration_ms=11528
+FM_TEST_SLOWEST rank=9 script=tests/fm-classify-decision-key.test.sh duration_ms=8473
+TARGETED_EXIT=1

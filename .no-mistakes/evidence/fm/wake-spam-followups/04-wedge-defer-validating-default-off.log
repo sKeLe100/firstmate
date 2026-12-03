@@ -1,0 +1,5 @@
+1..2
+ok - a green run awaiting the PR merge is absorbed as a bounded wait instead of wedge-escalated
+ok - with config/wedge-defer-validating absent a green run awaiting its PR merge keeps the unchanged stale surface and wedge ladder
+FM_TEST_COMPLETE
+WEDGE_EXIT=0

@@ -1,0 +1,69 @@
+=== ROOT={run-worktree}
+=== 2026-12-03T02:28:34Z
+### S1 printed outcome is not re-presented: lab /var/tmp/nm-daemon-tmp/fm-lab.snm8RB
+--- S1 drain output (outcome backstop)
+1:STATUS OUTCOME BACKSTOP (newest captain-facing task event has no covering branch outcome):
+2:child done: PR https://example.test/owner/repo/pull/1 checks green
+PASS: S1 the drain printed the child's done outcome
+--- S1 reconcile stderr
+absorbed inactive terminal outcome the drain already presented: child=child state=done
+PASS: S1 no duplicate inactive-outcome wake was queued
+PASS: S1 the receipt was retired as presented
+PASS: S1 no pending receipt remains
+--- S1 wake queue
+--- S1 receipts
+0a1d4655a579512a60b052a4fb616865.presented
+### S2 annotation print alone retires the outcome: lab /var/tmp/nm-daemon-tmp/fm-lab.KQRkI2
+--- S2 saturated backstop / annotation output
+2:wake annotation: latest wake-EVENT observed at drain, not current state: child.status: done: PR https://example.test/owner/repo/pull/1 checks green
+22:STATUS OUTCOME BACKSTOP: 3 more omitted (byte cap)
+PASS: S2 the backstop omitted the child outcome
+PASS: S2 the signal annotation printed the outcome line
+PASS: S2 the drain required a durable acknowledgement
+--- S2 reconcile stderr
+absorbed inactive terminal outcome the drain already presented: child=child state=done
+PASS: S2 no duplicate inactive-outcome wake after the annotation print
+PASS: S2 the annotation-recorded receipt is presented
+### S3 capture-only drain never retires the receipt: lab /var/tmp/nm-daemon-tmp/fm-lab.cNzBK7
+--- S3 capture-only drain (discarded by the supervisor daemon)
+2:child done: PR https://example.test/owner/repo/pull/1 checks green
+PASS: S3 the capture-only drain output held the outcome
+--- S3 reconcile stderr
+--- S3 wake queue
+1796264944	1	check	inactive-outcome:8ffe67c69df5e6e8cd627652c787b9cf	inactive terminal outcome awaiting captain presentation: child=child state=done
+PASS: S3 exactly one inactive-outcome wake was minted for the captain
+PASS: S3 the receipt stayed pending
+PASS: S3 nothing was marked presented
+### S4 an unprinted outcome is still surfaced: lab /var/tmp/nm-daemon-tmp/fm-lab.HvKsWs
+--- S4 first drain (UNREAD STATUS prints the note, saturated backstop omits the outcome)
+3:child note: summary of work
+23:STATUS OUTCOME BACKSTOP: 3 more omitted (byte cap)
+PASS: S4 the drain presented the informational note
+PASS: S4 the drain did not print the terminal outcome
+--- S4 reconcile stderr
+--- S4 wake queue
+1796264944	1	check	other	check: unrelated
+1796264959	2	check	inactive-outcome:aa50e1de7ca943f5ab6efbee301083a8	inactive terminal outcome awaiting captain presentation: child=child state=done
+PASS: S4 the unprinted outcome still produced one inactive-outcome wake
+PASS: S4 the receipt stayed pending for the captain
+
+=== S5 rewritten status file is a new presentation identity
+### S5 rewritten identity still wakes: lab /var/tmp/nm-daemon-tmp/fm-lab.7MiAud
+PASS: S5 the signal presentation printed the outcome
+--- S5 reconcile stderr
+--- S5 wake queue
+1796264965	2	check	inactive-outcome:ac8ed823ca0ee5348b91a5e47e46a5b6	inactive terminal outcome awaiting captain presentation: child=child state=done
+PASS: S5 a rewritten status file is not suppressed by the old print
+PASS: S5 the rewritten outcome leaves a pending receipt
+
+=== S6 prose after a printed outcome does not re-wake
+### S6 prose after printed outcome: lab /var/tmp/nm-daemon-tmp/fm-lab.4Y8Fb3
+PASS: S6 the drain printed the child outcome
+--- S6 reconcile stderr
+absorbed inactive terminal outcome the drain already presented: child=child state=done
+PASS: S6 verbless prose after a printed outcome minted no duplicate wake
+PASS: S6 the printed outcome's receipt is presented
+
+LAB RESULT: all scenario assertions passed
+=== 2026-12-03T02:29:31Z
+LAB_EXIT=0

@@ -1,0 +1,25 @@
+Configured test command failure triage (test phase, worktree aeaccb48)
+================================================================
+
+1) Hosted CI run 47011921721, job 'Compute portable-serial-2of19' (the only failing shard):
+   FM_TEST_END 2026-12-03T01:54:46Z tests/fm-supervision-host-2.test.sh exit=124 duration_ms=1501407 gate_skip=false
+   not ok - tests/fm-supervision-host-2.test.sh exceeded the per-script bound of 1500s and was terminated
+   FM_TEST_SUMMARY total=10 failed=1 skipped_gate=3 duration_ms=1620044
+   Other scripts in the same shard completed normally (live-gate 44922ms, capacity-auto 44449ms, ...).
+   The suite printed 30 of 36 cases before the bound.
+
+2) Same suite on the base commit (7f261a95) on the same CI workflow, main run 46891734743,
+   job 'Behavior portable serial 2' (head_sha 7f261a954defb2a718b9e50c12e934f40f7af720 = the base commit):
+   tests/fm-supervision-host-2.test.sh exit=0 duration_ms=574336
+   FM_TEST_SUMMARY total=16 failed=0 skipped_gate=4 duration_ms=666334
+
+3) The suite file and its fixtures are unchanged between base and head:
+   git diff --stat 7f261a9 aeaccb48 -- tests/fm-supervision-host-2.test.sh tests/fm-supervision-host-lib.sh  -> empty
+
+4) Local A/B of four identical host-2 cases (base tree vs head tree, same host, sequential, same load):
+   base: BASE_ELAPSED=117.53  (4/4 ok)
+   head: HEAD_ELAPSED=115.59  (4/4 ok)
+
+Conclusion: the changed product code does not slow this suite (head 115.6s vs base 117.5s for the same four
+cases). The hosted shard's 1501s timeout on an unchanged, mostly sleep/poll-driven suite is hosted-runner
+variance against a 974s hint and a fixed 1500s --changed bound, not a regression from this change.
