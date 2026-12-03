@@ -174,7 +174,7 @@ The shape the guard consumes is:
 ```
 
 The transcript is JSON Lines, one record per step.
-Verified live in the file above: a `session start: PLAN ...` prompt is a `USER_INPUT` record whose `source` is `USER_EXPLICIT` and whose `content` starts with the optional `<USER_REQUEST>` wrapper followed by the prompt text, and model output is a `PLANNER_RESPONSE` record whose `source` is `MODEL`.
+Observed 2026-12-03 on `agy 1.5.23` (`agy --version`), Linux x64, in the transcript file at that path: a `session start: PLAN ...` prompt is a `USER_INPUT` record whose `source` is `USER_EXPLICIT` and whose `content` starts with the optional `<USER_REQUEST>` wrapper followed by the prompt text, and model output is a `PLANNER_RESPONSE` record whose `source` is `MODEL`.
 An `ask_question` call appears as `tool_calls[].name == "ask_question"` on a model record after that prompt.
 The unfinished shape - the plan prompt with no later `ask_question` call - is:
 
@@ -191,7 +191,7 @@ The finished shape - the same prompt followed by an `ask_question` call - is:
 {"step_index":2,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","content":"recap","tool_calls":[]}
 ```
 
-`bin/fm-turnend-guard-agy.sh` reads only `conversationId` and `transcriptPath` from the payload and only those transcript fields, and `tests/fm-agy-primary.test.sh` builds its fixtures from this shape.
+`bin/fm-turnend-guard-agy.sh` resolves the transcript from the payload's `transcriptPath`, keys its block budget by `conversationId` and the prompt's transcript row, and reads only the transcript fields above; `tests/fm-agy-primary.test.sh` builds its fixtures from this shape.
 
 ## Sandbox: host-level scripts need bypass
 
