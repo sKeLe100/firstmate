@@ -760,7 +760,7 @@ project_row() {  # <machine> <name> <dir>
   local machine=$1 name=$2 dir=$3
   local release='' release_date='' unreleased=0 last_change='' last_author=''
   local last_pr='' last_pr_author='' last_pr_url='' last_worked='' last_worked_author='' reason='' slug
-  local pr_pages merged_in_window page page_json
+  local pr_pages merged_in_window page page_json per_page=100
   if [ ! -d "$dir/.git" ] && ! git -C "$dir" rev-parse --git-dir >/dev/null 2>&1; then
     reason='project is not cloned locally'
     project_emit "$machine" "$name" '' '' 0 '' '' '' '' '' '' '' "$reason"
@@ -783,14 +783,19 @@ project_row() {  # <machine> <name> <dir>
     else
       pr_pages=''
       for page in 1 2 3; do
+        if [ "$page" -gt 1 ] && ! budget_left; then
+          reason=${reason:+$reason; }'merged PR read stopped at the sweep budget'
+          break
+        fi
         page_json=$(fm_run_timed "$PROBE_SECS" "$GH_BIN" api \
-          "repos/$slug/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=$page" \
+          "repos/$slug/pulls?state=closed&sort=updated&direction=desc&per_page=$per_page&page=$page" \
           2>/dev/null </dev/null) || page_json=
         if ! printf '%s' "$page_json" | jq -e 'type == "array"' >/dev/null 2>&1; then
           pr_pages=
           break
         fi
         pr_pages=${pr_pages:+$pr_pages$'\n'}$page_json
+        printf '%s' "$page_json" | jq -e "length >= $per_page" >/dev/null 2>&1 || break
       done
       if [ -n "$pr_pages" ]; then
         # A merge bumps the pull request's update time, so these bounded pages

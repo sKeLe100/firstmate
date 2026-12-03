@@ -1051,6 +1051,54 @@ EOF
   pass "the last merged PR is selected by merge time across the bounded pages"
 }
 
+test_merged_pr_paging_stops_early() {
+  local home="$TMP_ROOT/prpaging/home" fb="$TMP_ROOT/prpaging/bin" snap row real_date
+  setup_world "$home" "$fb"
+  real_date=$(command -v date)
+
+  cat > "$fb/gh" <<'EOF'
+#!/usr/bin/env bash
+printf 'call\n' >> "$(dirname "$0")/calls"
+printf '%s\n' '[{"number":5,"merged_at":"2026-05-01T00:00:00Z","user":{"login":"short-page"},"html_url":"https://github.com/o/r/pull/5"}]'
+EOF
+  chmod +x "$fb/gh"
+  : > "$fb/calls"
+  run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
+    || { fail "collector run failed on a short merged-PR page"; return 1; }
+  snap=$(snapshot "$home")
+  assert_equals '1' "$(wc -l < "$fb/calls" | tr -d ' ')" 'a short page ends the merged-PR read'
+  row=$(jq -c '.projects[] | select(.name=="proj")' "$snap")
+  assert_contains "$row" '"last_merged_pr":"2026-05-01T00:00:00Z"' 'a short page still reports its merged PR'
+
+  jq -n '[range(0;100) as $i | {number:(500+$i), merged_at:"2026-04-01T00:00:00Z", user:{login:"pager"}, html_url:("https://github.com/o/r/pull/\(500+$i)")}]' \
+    > "$fb/page1.json"
+  cat > "$fb/gh" <<'EOF'
+#!/usr/bin/env bash
+printf 'call\n' >> "$(dirname "$0")/calls"
+: > "$(dirname "$0")/budget-hit"
+cat "$(dirname "$0")/page1.json"
+EOF
+  chmod +x "$fb/gh"
+  : > "$fb/calls"
+  rm -f "$fb/budget-hit"
+  cat > "$fb/date" <<EOF
+#!/usr/bin/env bash
+case "\$*" in
+  '+%s') if [ -f "$fb/budget-hit" ]; then printf '999999\\n'; else printf '1000\\n'; fi ;;
+  *) exec "$real_date" "\$@" ;;
+esac
+EOF
+  chmod +x "$fb/date"
+  run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
+    || { fail "collector run failed on an exhausted sweep budget"; return 1; }
+  snap=$(snapshot "$home")
+  assert_equals '1' "$(wc -l < "$fb/calls" | tr -d ' ')" 'an exhausted budget stops further merged-PR pages'
+  row=$(jq -c '.projects[] | select(.name=="proj")' "$snap")
+  assert_contains "$row" '"last_merged_pr":"2026-04-01T00:00:00Z"' 'the first page keeps its merged PR when paging stops'
+  assert_contains "$row" 'merged PR read stopped at the sweep budget' 'a budget-stopped PR read names why'
+  pass "the merged-PR read stops at a short page or the sweep budget"
+}
+
 test_failed_pr_read_appends_to_the_project_reason() {
   local home="$TMP_ROOT/prreason/home" fb="$TMP_ROOT/prreason/bin" snap row proj
   setup_world "$home" "$fb"
@@ -1100,6 +1148,7 @@ fm_test_run test_fixture_snapshot_shape test_reader_summary_and_sections \
   test_last_worked_compares_utc_and_names_its_author \
   test_unreadable_latest_source_is_not_reported_current \
   test_last_merged_pr_is_the_latest_merge \
+  test_merged_pr_paging_stops_early \
   test_failed_pr_read_appends_to_the_project_reason \
   test_pc02_host_precedence_and_skip test_pc02_host_is_never_guessed \
   test_config_projects_dir_and_interval_gate \
