@@ -85,7 +85,9 @@
 #          state is refused with exit 3 (a run forced with --host is manual
 #          placement and overrides that refusal). A worktree-presence or
 #          run-state reading that cannot be taken also refuses with exit 3
-#          instead of reading as an absent worktree.
+#          instead of reading as an absent worktree, except on the local
+#          primary, where it keeps the recorded host so the local daemon
+#          decides between reattaching and a new run itself.
 # sync     Fast-forwards the current branch from origin after a remote run
 #          pushed fixes (the pipeline push target), refusing a non-fast-forward.
 # reset    Clears the sticky host choice for this worktree.
