@@ -1456,7 +1456,7 @@ overflow_max=4
 overflow_mirror_root=/mnt/<drive>/fm-validation/clones
 ```
 
-The primary is always this host; a non-empty `primary_ssh` is refused, and a remote host belongs in the overflow block.
+The primary is always this host: a `primary_ssh` naming another host is refused, and a remote host belongs in the overflow block.
 The captain's PC02 personal-use switch also stops validation routing, matching the test-offload policy: [`bin/fm-pc02-personal-use.sh`](../bin/fm-pc02-personal-use.sh) owns that switch, and routing asks it for the overflow host's status, passing `overflow_ssh` as `FM_PC02_OFFLOAD_HOST`, so selection treats the overflow host as full while the switch is on.
 A switch read that fails, times out, or answers anything other than `off` also counts as full during selection, so a probe fault never opens the overflow host's slots.
 A routed run-starting command never opens the overflow host for new work while the switch is on: a fresh `axi run` selects another host (or queues on the primary), and an `axi retry` or `rerun` that can only continue on the recorded overflow host is refused with exit 3 instead of running there. `--host` is manual placement and overrides that check, so a forced run still starts on the named host while the switch is on.
@@ -1493,6 +1493,8 @@ The mirrored project clone lives on that host's largest external drive that alre
 The daemon root, its unix socket, its state database, its gate repositories and its run worktrees stay on a POSIX filesystem: WSL drvfs does not support `AF_UNIX` sockets, and git on drvfs reports every tracked file as mode-changed, which makes a run worktree dirty and breaks `--changed` test selection.
 A gate repository cannot move off the daemon root either, because the daemon derives that root from the gate path.
 Workers route a validation by invoking `bin/fm-nm-host.sh exec -- <no-mistakes args>` in place of `no-mistakes`; `config/brief-include.md` can carry that standing instruction for a home.
+Firstmate's own host-side no-mistakes reads do not follow the worktree's recorded host: [`bin/fm-nm-run-lib.sh`](../bin/fm-nm-run-lib.sh) resolves `NM_HOME` from the environment, the [home resolver](#no-mistakes-home-resolver-confignm-home-resolver), or `~/.no-mistakes`, so current-state run attribution and the `config/wedge-defer-validating` deferral, pipeline-spend recording, and teardown's parked-run lookup and `axi abort --run` read the local primary daemon only and never see a run routed to the overflow host.
+Routing those supervisor-side reads through the record is not implemented, so a routed run is driven and reported by its worker, and teardown can remove the local task worktree while that run still holds a slot on the other host.
 
 ## Captain Preferences (data/captain.md / data/captain-shared.md)
 
