@@ -65,15 +65,10 @@ fm_herdr_cleanup_home_identity() {
 fm_herdr_cleanup_journal_matches() { # <title> <session> <home-real>
   local title=$1 session=$2 home_real=$3 token candidates_list journal id expected journal_home
   [ -d "$STATE" ] && [ ! -L "$STATE" ] || return 1
-  token=${title##*' · p:'}
-  if [ -n "$token" ] && [ "$token" != "$title" ]; then
-    candidates_list=$(find "$STATE" -maxdepth 1 -type f \
-      -name "*$FM_BACKEND_HERDR_PRESENTATION_JOURNAL_SUFFIX" \
-      -exec grep -Fl -- "$token" {} + 2>/dev/null || true)
-  else
-    candidates_list=$(find "$STATE" -maxdepth 1 -type f \
-      -name "*$FM_BACKEND_HERDR_PRESENTATION_JOURNAL_SUFFIX" 2>/dev/null || true)
-  fi
+  token=$(fm_herdr_cleanup_title_token "$title") || return 1
+  candidates_list=$(find "$STATE" -maxdepth 1 -type f \
+    -name "*$FM_BACKEND_HERDR_PRESENTATION_JOURNAL_SUFFIX" \
+    -exec grep -Fl -- "$token" {} + 2>/dev/null || true)
   while IFS= read -r journal; do
     [ -n "$journal" ] && [ -f "$journal" ] && [ ! -L "$journal" ] || continue
     id=$(basename "$journal" "$FM_BACKEND_HERDR_PRESENTATION_JOURNAL_SUFFIX")
