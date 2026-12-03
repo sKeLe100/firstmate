@@ -861,6 +861,118 @@ EOF
   pass "last worked compares UTC instants and names its author"
 }
 
+test_iso_utc_uses_the_native_date_form() {
+  local home="$TMP_ROOT/bsddate/home" fb="$TMP_ROOT/bsddate/bin" snap proj real_date
+  setup_world "$home" "$fb"
+  real_date=$(command -v date)
+  cat > "$fb/date" <<EOF
+#!/usr/bin/env bash
+# BSD/macOS date: -j -f parses an instant, -r reads an epoch, and -d is not an option.
+case " \$* " in
+  *' -j '*)
+    fmt= input= out=
+    while [ "\$#" -gt 0 ]; do
+      case "\$1" in
+        -j|-u) shift ;;
+        -f) fmt=\$2; shift 2 ;;
+        +*) out=\$1; shift ;;
+        *) input=\$1; shift ;;
+      esac
+    done
+    exec "$real_date" -u -d "\$input" "\$out" ;;
+  *' -r '*)
+    epoch= out=
+    while [ "\$#" -gt 0 ]; do
+      case "\$1" in
+        -u) shift ;;
+        -r) epoch=\$2; shift 2 ;;
+        +*) out=\$1; shift ;;
+        *) shift ;;
+      esac
+    done
+    exec "$real_date" -u -d "@\$epoch" "\$out" ;;
+  *' -d '*) printf 'date: illegal option -- d\n' >&2; exit 1 ;;
+esac
+exec "$real_date" "\$@"
+EOF
+  chmod +x "$fb/date"
+  proj="$home/projects/proj"
+  cat > "$fb/gh" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' '[{"number":7,"merged_at":"2026-12-01T23:00:00Z","user":{"login":"worker1"},"html_url":"https://github.com/o/r/pull/7"}]'
+EOF
+  chmod +x "$fb/gh"
+  printf 'c\n' > "$proj/c.txt"
+  git -C "$proj" add c.txt
+  GIT_AUTHOR_DATE="2026-12-01T19:00:00-05:00" GIT_COMMITTER_DATE="2026-12-01T19:00:00-05:00" \
+    $GIT_AUTHOR -C "$proj" commit -q -m evening
+  run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
+    || { fail "collector run failed without GNU date"; return 1; }
+  snap=$(snapshot "$home")
+  assert_equals '2026-11-19T21:20:00Z' "$(jq -r .generated "$snap")" \
+    'the native epoch form keeps the pinned read time'
+  assert_equals '2026-12-02T00:00:00Z' "$(jq -r '.projects[] | select(.name=="proj") | .last_worked' "$snap")" \
+    'the native ISO form normalizes an offset commit before the merge comparison'
+  assert_equals 'Test' "$(jq -r '.projects[] | select(.name=="proj") | .last_worked_author' "$snap")" \
+    'the commit author is the last worked change with the native date form'
+  pass "the UTC helpers use the native date form when GNU date is absent"
+}
+
+test_probe_status_follows_the_watched_tools_contract() {
+  local home="$TMP_ROOT/probestatus/home" fb="$TMP_ROOT/probestatus/bin" snap row
+  setup_world "$home" "$fb"
+  cat > "$fb/selfupdate" <<'EOF'
+#!/usr/bin/env bash
+case "$1" in
+  check) printf 'update available: v2.0.0\n'; exit 1 ;;
+  *) printf 'selfupdate 1.0.0\n' ;;
+esac
+EOF
+  cat > "$fb/brokenver" <<'EOF'
+#!/usr/bin/env bash
+printf 'error 5.0.0: cannot start\n' >&2
+exit 3
+EOF
+  chmod +x "$fb/selfupdate" "$fb/brokenver"
+  cat > "$home/config/watched-tools.json" <<'EOF'
+{"tools":[
+  {"name":"selfupdate","command":"selfupdate","version_args":["--version"],"announce_pattern":"update available: v[0-9.]+","announce_args":["check"]},
+  {"name":"brokenver","command":"brokenver"}
+]}
+EOF
+  run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
+    || { fail "collector run failed on nonzero probe exits"; return 1; }
+  snap=$(snapshot "$home")
+  row=$(jq -c '.tools[] | select(.name=="selfupdate")' "$snap")
+  assert_contains "$row" '"installed":"1.0.0"' 'the version probe still reports its version'
+  assert_contains "$row" '"latest":"2.0.0"' 'a nonzero announce exit still reports its announcement'
+  assert_contains "$row" '"behind":"major"' 'the announced version is compared with the installed one'
+  assert_contains "$row" '"source":"announcement"' 'the announcement is named as the latest source'
+  assert_contains "$row" '"reason":""' 'a reported announcement carries no failure reason'
+  row=$(jq -c '.tools[] | select(.name=="brokenver")' "$snap")
+  assert_contains "$row" '"installed":""' 'a failed version probe installs nothing'
+  assert_contains "$row" 'exited 3' 'a failed version probe names its exit status'
+  assert_contains "$row" '"behind":"unknown"' 'a failed version probe is not compared'
+  pass "probe exit statuses follow the watched-tools contract"
+}
+
+test_builtin_latest_source_fallback() {
+  local home="$TMP_ROOT/builtinlatest/home" fb="$TMP_ROOT/builtinlatest/bin" snap row
+  setup_world "$home" "$fb"
+  cat > "$home/config/watched-tools.json" <<'EOF'
+{"tools":[{"name":"gh","command":"fake"}]}
+EOF
+  run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
+    || { fail "collector run failed on a built-in latest source"; return 1; }
+  snap=$(snapshot "$home")
+  row=$(jq -c '.tools[] | select(.name=="gh")' "$snap")
+  assert_contains "$row" '"installed":"1.0.0"' 'the installed version comes from the command'
+  assert_contains "$row" '"latest":"9.9.9"' 'an entry with no source uses the built-in release source'
+  assert_contains "$row" '"source":"github:cli/cli"' 'the built-in source names its verified package'
+  assert_contains "$row" '"behind":"major"' 'the built-in source is compared with the installed version'
+  pass "a verified tool name falls back to its built-in latest source"
+}
+
 test_unreadable_sources_are_named() {
   local home="$TMP_ROOT/unreadable/home" fb="$TMP_ROOT/unreadable/bin" snap
   setup_world "$home" "$fb"
@@ -1146,6 +1258,9 @@ fm_test_run test_fixture_snapshot_shape test_reader_summary_and_sections \
   test_pc02_timeout_keeps_the_partial_output \
   test_pc02_timeout_keeps_a_complete_last_row \
   test_last_worked_compares_utc_and_names_its_author \
+  test_iso_utc_uses_the_native_date_form \
+  test_probe_status_follows_the_watched_tools_contract \
+  test_builtin_latest_source_fallback \
   test_unreadable_latest_source_is_not_reported_current \
   test_last_merged_pr_is_the_latest_merge \
   test_merged_pr_paging_stops_early \

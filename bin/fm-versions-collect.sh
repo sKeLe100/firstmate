@@ -45,7 +45,10 @@
 #   tools      config/watched-tools.json (same schema as fm-tool-update-check;
 #              docs/configuration.md's "Watched tool updates" owns it). Installed
 #              is the first real PATH copy's --version; latest comes from the
-#              entry's published/version_url source or its own announcement.
+#              entry's published/version_url source or its own announcement. An
+#              entry with none of those uses one built-in release source from a
+#              fixed table of verified tool identities (see default_latest_source),
+#              so a namesake binary is never compared with an unrelated feed.
 #   runtimes   config/versions-snapshot.json "runtimes", plus built-in node, npm,
 #              python3, pip3, git, docker, wsl, ubuntu, windows, and nvidia
 #              driver probes.
@@ -166,13 +169,23 @@ now_epoch() {
     *) printf '%s\n' "$FM_VERSIONS_NOW" ;;
   esac
 }
-now_iso() { date -u -d "@$(now_epoch)" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u +%Y-%m-%dT%H:%M:%SZ; }
+now_iso() {
+  local epoch
+  epoch=$(now_epoch)
+  date -u -r "$epoch" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null \
+    || date -u -d "@$epoch" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null \
+    || date -u +%Y-%m-%dT%H:%M:%SZ
+}
 
 # iso_utc <timestamp>: the same instant in UTC, so values recorded with
 # different offsets order correctly as text.
 iso_utc() {
   case "${1:-}" in '') return 0 ;; esac
-  date -u -d "$1" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || printf '%s\n' "$1"
+  local stamp
+  stamp=$(printf '%s\n' "$1" | sed -E 's/\.[0-9]+([+-][0-9]{2}:[0-9]{2}|Z)$/\1/; s/Z$/+0000/; s/([+-][0-9]{2}):([0-9]{2})$/\1\2/')
+  date -j -u -f '%Y-%m-%dT%H:%M:%S%z' "$stamp" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null \
+    || date -u -d "$stamp" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null \
+    || printf '%s\n' "$1"
 }
 
 TMP=
@@ -481,7 +494,7 @@ probe_entry() {
   local published=$7 published_id=$8 version_url=$9 announce=${10} announce_args=${11}
   local url=${12} state_command=${13}
   local path='' out version installed='' latest='' source='' reason='' state='-' status
-  local announce_status=-1 announce_match=-1 matched
+  local announce_status=-1 announce_match=-1 matched announce_out
   if [ -n "$command_name" ]; then
     path=$(first_real_path "$command_name" | head -n 1)
   fi
@@ -496,6 +509,8 @@ probe_entry() {
     version=$(parse_version "$out")
     if [ "$status" -eq 124 ]; then
       reason="$path did not answer within ${PROBE_SECS}s"
+    elif [ "$status" -ne 0 ]; then
+      reason="$path exited $status; version not read"
     elif [ -z "$version" ]; then
       reason="$path did not report a version"
     else
@@ -506,11 +521,16 @@ probe_entry() {
   if [ -n "$installed" ]; then
     IFS=$FIELD_SEP read -r latest source reason <<< "$(latest_for "$published" "$published_id" "$version_url")"
     if [ -z "$latest" ] && [ -n "$announce" ] && [ -n "$announce_args" ] && [ -n "$path" ]; then
-      # shellcheck disable=SC2086  # deliberate split; set -f stops a config glob
-      out=$(set -f; probe_output "$PROBE_SECS" "$path" $announce_args)
-      announce_status=$?
-      if [ "$announce_status" -eq 0 ]; then
-        matched=$(printf '%s' "$out" | grep -oE -- "$announce" 2>/dev/null)
+      if [ "$announce_args" = "$args_joined" ]; then
+        announce_out=$out
+        announce_status=$status
+      else
+        # shellcheck disable=SC2086  # deliberate split; set -f stops a config glob
+        announce_out=$(set -f; probe_output "$PROBE_SECS" "$path" $announce_args)
+        announce_status=$?
+      fi
+      if [ "$announce_status" -ne 124 ]; then
+        matched=$(printf '%s' "$announce_out" | grep -oE -- "$announce" 2>/dev/null)
         announce_match=$?
         latest=$(parse_last_version "$(printf '%s\n' "$matched" | head -n 1)")
         [ -n "$latest" ] && source=announcement
@@ -520,8 +540,6 @@ probe_entry() {
       reason=
     elif [ "$announce_status" -eq 124 ]; then
       reason="$path did not answer within ${PROBE_SECS}s"
-    elif [ "$announce_status" -gt 0 ]; then
-      [ -n "$reason" ] || reason='announcement check failed'
     elif [ "$announce_match" -eq 2 ]; then
       [ -n "$reason" ] || reason="announcement pattern is not a valid regex: $announce"
     elif [ "$announce_match" -eq 0 ]; then
