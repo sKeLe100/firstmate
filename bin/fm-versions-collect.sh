@@ -95,6 +95,7 @@
 #   FM_VERSIONS_MAX_PROJECTS    PC01 dependency-audit project cap (default 25)
 #   FM_VERSIONS_GH              gh executable override (empty disables PR reads)
 #   FM_VERSIONS_SSH             ssh executable override
+#   FM_RESOURCE_FORGEJO_INI     Forgejo app.ini read for the service URL
 set -u
 export LC_ALL=C
 export GIT_TERMINAL_PROMPT=0
@@ -686,7 +687,7 @@ collect_docker_containers() {
 
 collect_builtin_services() {
   local name command_name args_joined published published_id version_url url state_command
-  local ver latest reason state
+  local ver latest reason source state
   while IFS=$FIELD_SEP read -r name command_name args_joined published published_id version_url url state_command; do
     [ -n "$name" ] || continue
     [ "$name" = forgejo ] && [ -z "$url" ] && url=$(forgejo_discovered_url)
@@ -759,7 +760,7 @@ project_row() {  # <machine> <name> <dir>
   local machine=$1 name=$2 dir=$3
   local release='' release_date='' unreleased=0 last_change='' last_author=''
   local last_pr='' last_pr_author='' last_pr_url='' last_worked='' last_worked_author='' reason='' slug
-  local pr_json
+  local pr_json merged_in_window
   if [ ! -d "$dir/.git" ] && ! git -C "$dir" rev-parse --git-dir >/dev/null 2>&1; then
     reason='project is not cloned locally'
     project_emit "$machine" "$name" '' '' 0 '' '' '' '' '' '' '' "$reason"
@@ -788,10 +789,10 @@ project_row() {  # <machine> <name> <dir>
         # by the last merge rather than by creation; take the latest merged one.
         IFS=$FIELD_SEP read -r merged_in_window last_pr last_pr_author last_pr_url \
           <<< "$(printf '%s' "$pr_json" | jq -r '[.[] | select(.merged_at != null)] as $merged | (($merged | max_by(.merged_at)) // null) as $last | [($merged | length | tostring), ($last.merged_at // ""), ($last.user.login // ""), ($last.html_url // "")] | join("\u001f")' 2>/dev/null)"
-        [ "$merged_in_window" != 0 ] || [ -n "$reason" ] \
-          || reason='no merged PR among the most recently updated closed pull requests'
+        [ "$merged_in_window" != 0 ] \
+          || reason=${reason:+$reason; }'no merged PR among the most recently updated closed pull requests'
       else
-        [ -n "$reason" ] || reason='last merged PR read failed'
+        reason=${reason:+$reason; }'last merged PR read failed'
       fi
     fi
   fi

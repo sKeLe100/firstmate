@@ -964,6 +964,35 @@ EOF
   pass "the last merged PR is selected by merge time, not creation order"
 }
 
+test_failed_pr_read_appends_to_the_project_reason() {
+  local home="$TMP_ROOT/prreason/home" fb="$TMP_ROOT/prreason/bin" snap row proj
+  setup_world "$home" "$fb"
+  proj="$home/projects/proj"
+  git -C "$proj" tag -d v1.0.0 >/dev/null
+  cat > "$fb/gh" <<'EOF'
+#!/usr/bin/env bash
+printf 'gh: HTTP 502\n' >&2
+exit 4
+EOF
+  chmod +x "$fb/gh"
+  run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "collector run failed"; return 1; }
+  snap=$(snapshot "$home")
+  row=$(jq -c '.projects[] | select(.name=="proj")' "$snap")
+  assert_contains "$row" 'no release tag' 'a project without a tag keeps its release reason'
+  assert_contains "$row" 'last merged PR read failed' 'a failed merged-PR read is appended to the reason'
+  cat > "$fb/gh" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' '[]'
+EOF
+  chmod +x "$fb/gh"
+  run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "collector run failed"; return 1; }
+  snap=$(snapshot "$home")
+  row=$(jq -c '.projects[] | select(.name=="proj")' "$snap")
+  assert_contains "$row" 'no release tag' 'a project without a tag keeps its release reason'
+  assert_contains "$row" 'no merged PR among' 'an empty merged-PR window is appended to the reason'
+  pass "merged-PR diagnostics append to a project's existing reason"
+}
+
 fm_test_run test_fixture_snapshot_shape test_reader_summary_and_sections \
   test_unknown_section_is_a_usage_error test_absent_snapshot_is_stated \
   test_empty_sections_render_no_fabricated_rows \
@@ -983,6 +1012,7 @@ fm_test_run test_fixture_snapshot_shape test_reader_summary_and_sections \
   test_last_worked_compares_utc_and_names_its_author \
   test_unreadable_latest_source_is_not_reported_current \
   test_last_merged_pr_is_the_latest_merge \
+  test_failed_pr_read_appends_to_the_project_reason \
   test_pc02_host_precedence_and_skip test_pc02_host_is_never_guessed \
   test_config_projects_dir_and_interval_gate \
   test_start_is_single_flight_and_reclaims_a_dead_owner \
