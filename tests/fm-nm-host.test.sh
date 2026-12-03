@@ -454,15 +454,25 @@ detached_head_is_refused_remotely() {
 }
 
 
-# install_fake_ssh <dir> [fail|ownerfail|probefail]: a fake ssh that drops
+# install_fake_ssh <dir> [fail|ownerfail|probefail|drain]: a fake ssh that drops
 # options and the host and runs the remote command locally, so the remote path
 # is exercised without a second host. "fail" makes every call fail;
 # "ownerfail" fails only the personal-use owner's status probe, which is the one
 # command that reads the switch's flag file; "probefail" fails only a
-# worktree-presence probe.
+# worktree-presence probe; "drain" models a real ssh client, which reads its own
+# stdin and forwards it to whatever it runs, so a remote command that ignores
+# stdin still consumes it. The commands that really read stdin - the forwarded
+# no-mistakes command, the state-database program fed on stdin, and git's
+# transport - are exempt, because there ssh's forwarding is the interface.
 install_fake_ssh() {
-  local dir=$1 fail=${2:-} fakebin
+  local dir=$1 fail=${2:-} fakebin drain=""
   fakebin=$(fm_fakebin "$dir")
+  if [ "$fail" = drain ]; then
+    drain='case "$*" in
+  *exec*no-mistakes*|*python3*|*git-receive-pack*|*git-upload-pack*|*git-upload-archive*) : ;;
+  *) cat >/dev/null ;;
+esac'
+  fi
   cat > "$fakebin/ssh" <<SH
 #!/usr/bin/env bash
 case "$fail" in
@@ -490,6 +500,7 @@ while [ "\$#" -gt 0 ]; do
     *) shift; break ;;
   esac
 done
+$drain
 exec bash -c "\$*"
 SH
   chmod +x "$fakebin/ssh"
@@ -1048,6 +1059,35 @@ remote_file_flag_uses_stdin() {
   pass "a remote run rewrites --intent-file to stdin and feeds the local file"
 }
 
+# A real ssh client forwards its stdin to whatever it runs, so a presence or
+# run-state probe swallows a caller's pipe before the forwarded command sees it.
+# Oracle: bin/fm-timeout-lib.sh's contract that a pipe on standard input reaches
+# the bounded command, and the header's stdin-flag support. A router that lets
+# the probes inherit stdin delivers an empty --instructions or --intent.
+piped_stdin_reaches_the_forwarded_command() {
+  local cfg="$TMP_ROOT/r30" fakebin sshbin repo err=""
+  setup_remote_world "$cfg"
+  write_remote_config "$cfg"
+  fakebin=$(install_fake_nm_stdin "$cfg/stdinfake" "$cfg/nm.log")
+  sshbin=$(install_fake_ssh "$cfg/ssh" drain)
+  repo="$cfg/repo"
+  ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec --host pc02 -- axi run </dev/null ) >/dev/null 2>&1 || fail "the setup run failed"
+  err=$( printf 'fix X\n' | ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec -- axi respond --action fix --instructions - ) 2>&1 >/dev/null ) \
+    || fail "a remote command with a piped stdin flag failed: $err"
+  grep -q 'ARGS=axi respond --action fix --instructions - STDIN=fix X' "$cfg/nm.log" \
+    || fail "a probe consumed the caller's piped instructions: $(cat "$cfg/nm.log")"
+  add_current_repo "$cfg"
+  add_remote_run "$cfg" repo main running
+  err=$( printf 'intent Y\n' | ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec -- axi run --intent - ) 2>&1 >/dev/null ) \
+    || fail "a remote run with a piped intent failed: $err"
+  grep -q 'ARGS=axi run --intent - STDIN=intent Y' "$cfg/nm.log" \
+    || fail "a probe consumed the caller's piped intent: $(cat "$cfg/nm.log")"
+  pass "a caller's piped stdin reaches the forwarded command past the probes"
+}
+
 # Two file flags cannot share one stdin stream: refuse before preparation so a
 # refusal never builds a worktree only to fail.
 remote_two_file_flags_refused() {
@@ -1296,6 +1336,7 @@ fm_test_run \
   recorded_rerun_rebuilds_overflow_worktree \
   rerun_refuses_while_branch_active \
   remote_file_flag_uses_stdin \
+  piped_stdin_reaches_the_forwarded_command \
   remote_two_file_flags_refused \
   remote_file_flag_collides_with_caller_stdin \
   sync_refusals \

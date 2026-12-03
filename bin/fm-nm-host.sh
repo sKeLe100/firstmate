@@ -71,7 +71,9 @@
 #          that would share it with another rewritten flag or with a stdin flag
 #          the caller already passed (--intent -, --instructions -,
 #          --add-finding -, and their =- forms) is refused with exit 3 before
-#          any preparation.
+#          any preparation. A stdin flag that is not contended keeps the
+#          caller's piped input: it is held aside for the forwarded command, and
+#          every probe and preparation step reads an empty stdin instead.
 #          A routed run-starting command never opens the overflow host for new
 #          work while the captain's PC02 personal-use switch is on: a fresh run
 #          selects another host, and a retry or rerun that needs that host's run
@@ -695,7 +697,8 @@ rewrite_remote_file_args() {  # <no-mistakes args...>
 
 # Run the command in the prepared remote worktree and return its own status.
 # When a file flag was rewritten to stdin, feed that local file to the remote
-# command through the ssh stdin stream.
+# command through the ssh stdin stream; otherwise feed the caller's own stdin
+# held on fd 9, so probing never consumed it first.
 run_remote() {  # <args...>
   local quoted
   quoted=$(printf '%q ' "$@")
@@ -705,12 +708,15 @@ run_remote() {  # <args...>
       < "$REMOTE_STDIN_FILE"
   else
     remote_ssh "$REMOTE_RUN_SECS" "$REMOTE_SSH" \
-      "cd $(printf '%q' "$REMOTE_WT") && exec env NM_HOME=$(printf '%q' "$REMOTE_HOME") no-mistakes $quoted"
+      "cd $(printf '%q' "$REMOTE_WT") && exec env NM_HOME=$(printf '%q' "$REMOTE_HOME") no-mistakes $quoted" \
+      <&9
   fi
 }
 
 cmd_exec() {
   local forced="" host="" wt run=0 kind="" recorded="" reattach=0 i attached
+  if [ -e /dev/fd/0 ]; then exec 9<&0; else exec 9</dev/null; fi
+  exec 0</dev/null
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --host) [ "$#" -ge 2 ] || die_usage "--host requires a name"; forced=$2; shift 2 ;;
@@ -774,7 +780,7 @@ cmd_exec() {
   i=$(host_index_by_name "$host") || die_usage "unknown host: $host (run reset if the host was removed)"
   if ! host_is_remote "$i"; then
     if [ "$run" = 1 ]; then write_sticky "$wt" "$host" || true; fi
-    NM_HOME="${HOST_HOMES[$i]}" no-mistakes "$@"
+    NM_HOME="${HOST_HOMES[$i]}" no-mistakes "$@" <&9
     return
   fi
   # A remote command cannot read file flags that name paths on this host:
