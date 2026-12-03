@@ -29,12 +29,12 @@
 #     other than NO_TOOL_CALL) with {} without parking.
 #   - Verify session-lock ownership via bin/fm-session-lock-lib.sh so a
 #     read-only or foreign session never steals supervision.
-#   - Before parking, hold a `session start: PLAN` turn open (up to
-#     FM_AGY_SESSION_ASK_MAX_BLOCKS, default 2) when its transcript shows no
-#     `ask_question` call since that prompt yet, so the session-plan questions
-#     card is not skipped and the turn does not park silently. Away mode, a
-#     later normal prompt, an ask_question call, and the per-session block
-#     ceiling all fall through to ordinary parking.
+#   - Before parking, hold a `session start: PLAN` turn open (up to two
+#     blocks per plan prompt) when its transcript shows no `ask_question` call
+#     since that prompt yet, so the session-plan questions card is not skipped
+#     and the turn does not park silently. Away mode, a later normal prompt, an
+#     ask_question call, and the per-prompt block ceiling all fall through to
+#     ordinary parking.
 #   - At executionNum == the loop ceiling (default 180, overridable via
 #     FM_AGY_TURNEND_LOOP_CEILING) with supervision still needed, return one
 #     loud ceiling notice; past the ceiling, pass through with {}.
@@ -68,43 +68,40 @@ continue_turn() {  # <reason>
   exit 0
 }
 
-# Per-session bound for the session-start ask_question guard below.
-SESSION_ASK_MAX_BLOCKS=${FM_AGY_SESSION_ASK_MAX_BLOCKS:-2}
-case "$SESSION_ASK_MAX_BLOCKS" in ''|*[!0-9]*|0) SESSION_ASK_MAX_BLOCKS=2 ;; esac
+# Per-prompt bound for the session-start ask_question guard below.
+SESSION_ASK_MAX_BLOCKS=2
 
-# Resolve the agy transcript from the Stop payload's transcriptPath (or its
-# snake_case twin), falling back to the conversation's own brain transcript.
+# Resolve the agy transcript from the Stop payload's transcriptPath.
 agy_session_transcript() {  # <payload>
-  local tpath sid gdir
-  tpath=$(printf '%s' "$1" | jq -r '.transcriptPath // .transcript_path // empty' 2>/dev/null || true)
-  if [ -n "$tpath" ] && [ -f "$tpath" ]; then printf '%s' "$tpath"; return 0; fi
-  sid=$(printf '%s' "$1" | jq -r '.conversationId // .sessionId // .session_id // empty' 2>/dev/null || true)
-  case "$sid" in ''|*[!A-Za-z0-9._-]*) return 1 ;; esac
-  gdir="${AGY_GEMINI_DIR:-${ANTIGRAVITY_GEMINI_DIR:-$HOME/.gemini}}"
-  tpath="$gdir/antigravity-cli/brain/$sid/.system_generated/logs/transcript.jsonl"
-  [ -f "$tpath" ] || return 1
+  local tpath
+  tpath=$(printf '%s' "$1" | jq -r '.transcriptPath // empty' 2>/dev/null || true)
+  [ -n "$tpath" ] && [ -f "$tpath" ] || return 1
   printf '%s' "$tpath"
 }
 
-# Classify the latest explicit user prompt in an agy transcript:
+# Classify the latest explicit user prompt in an agy transcript, printing
+# "<state> <prompt-key>":
 #   plan  - it is a `session start: PLAN ...` prompt with no ask_question call
 #           since it, so the session-plan questions card was skipped.
 #   asked - a `session start: PLAN ...` prompt that has an ask_question call
 #           after it, so ordinary parking is safe.
 #   other - the latest prompt is a normal turn, or the transcript is unreadable.
+#   none  - there is no explicit prompt to classify.
+# The key is the transcript row of that prompt, so each new prompt gets its own
+# block budget.
 agy_session_start_ask_state() {  # <transcript>
   jq -R -s -r '
     (split("\n") | map(fromjson? // empty)) as $rows
     | ([$rows | to_entries[] | select(.value.type == "USER_INPUT" and ((.value.source // "") == "USER_EXPLICIT")) | .key] | last) as $i
-    | if $i == null then "none"
+    | if $i == null then "none 0"
       else
         ($rows[$i].content // "") as $c
-        | if ($c | test("session start: PLAN")) then
+        | if ($c | test("^\\s*(<USER_REQUEST>\\s*)?session start: PLAN")) then
             if ([ $rows[($i + 1):][]? | (.tool_calls // [])[]? | select((.name // "") == "ask_question") ] | length) > 0
-            then "asked" else "plan" end
-          else "other" end
+            then "asked \($i)" else "plan \($i)" end
+          else "other \($i)" end
       end
-  ' "$1" 2>/dev/null || printf 'none'
+  ' "$1" 2>/dev/null || printf 'none 0'
 }
 
 # shellcheck source=bin/fm-primary-scope-lib.sh
@@ -147,25 +144,33 @@ fi
 # session-plan questions card never opens and the turn parks silently. Detect
 # that exact unfinished turn from the transcript and keep it alive a bounded
 # number of times. An ask_question call since the prompt, a later normal
-# prompt, away mode, or the per-session block ceiling all fall through to the
+# prompt, away mode, or the per-prompt block ceiling all fall through to the
 # ordinary park.
 if ASK_TRANSCRIPT=$(agy_session_transcript "$PAYLOAD"); then
-  if [ "$(agy_session_start_ask_state "$ASK_TRANSCRIPT")" = plan ]; then
-    ASK_SID=$(printf '%s' "$PAYLOAD" | jq -r '.conversationId // .sessionId // .session_id // empty' 2>/dev/null || true)
+  ASK_STATE=none
+  ASK_PROMPT_KEY=0
+  IFS=' ' read -r ASK_STATE ASK_PROMPT_KEY <<< "$(agy_session_start_ask_state "$ASK_TRANSCRIPT")" || true
+  if [ "$ASK_STATE" = plan ]; then
+    ASK_SID=$(printf '%s' "$PAYLOAD" | jq -r '.conversationId // empty' 2>/dev/null || true)
     case "$ASK_SID" in
-      ''|*[!A-Za-z0-9._-]*) allow_stop ;;
+      ''|*[!A-Za-z0-9._-]*) ASK_SID= ;;
     esac
-    ASK_BLOCK_FILE="$STATE/.agy-session-start-ask.blocks"
-    ASK_BLOCKS=0
-    if [ -f "$ASK_BLOCK_FILE" ]; then
-      ASK_BLOCK_SID=$(sed -n '1p' "$ASK_BLOCK_FILE" 2>/dev/null || true)
-      ASK_BLOCKS=$(sed -n '2p' "$ASK_BLOCK_FILE" 2>/dev/null || true)
-      [ "$ASK_BLOCK_SID" = "$ASK_SID" ] || ASK_BLOCKS=0
-    fi
-    case "$ASK_BLOCKS" in ''|*[!0-9]*) ASK_BLOCKS=0 ;; esac
-    if [ "$ASK_BLOCKS" -lt "$SESSION_ASK_MAX_BLOCKS" ] &&
-       printf '%s\n%s\n' "$ASK_SID" $((ASK_BLOCKS + 1)) > "$ASK_BLOCK_FILE" 2>/dev/null; then
-      continue_turn "firstmate session-plan guard - the latest prompt is a \`session start: PLAN\` turn, but it ended with no \`ask_question\` tool call, so the session-plan questions card never opened and the turn would park silently. Do not stop or park now: call the \`ask_question\` tool immediately with the session-plan questions (the recap is already given; max 8 boxes, recommended option first, plain names). This guard fires at most $SESSION_ASK_MAX_BLOCKS times for this prompt before ordinary parking resumes."
+    if [ -n "$ASK_SID" ]; then
+      ASK_BLOCK_FILE="$STATE/.agy-session-start-ask.blocks"
+      ASK_BLOCKS=0
+      if [ -f "$ASK_BLOCK_FILE" ]; then
+        ASK_BLOCK_SID=$(sed -n '1p' "$ASK_BLOCK_FILE" 2>/dev/null || true)
+        ASK_BLOCK_KEY=$(sed -n '2p' "$ASK_BLOCK_FILE" 2>/dev/null || true)
+        ASK_BLOCKS=$(sed -n '3p' "$ASK_BLOCK_FILE" 2>/dev/null || true)
+        if [ "$ASK_BLOCK_SID" != "$ASK_SID" ] || [ "$ASK_BLOCK_KEY" != "$ASK_PROMPT_KEY" ]; then
+          ASK_BLOCKS=0
+        fi
+      fi
+      case "$ASK_BLOCKS" in ''|*[!0-9]*) ASK_BLOCKS=0 ;; esac
+      if [ "$ASK_BLOCKS" -lt "$SESSION_ASK_MAX_BLOCKS" ] &&
+         printf '%s\n%s\n%s\n' "$ASK_SID" "$ASK_PROMPT_KEY" $((ASK_BLOCKS + 1)) > "$ASK_BLOCK_FILE" 2>/dev/null; then
+        continue_turn "firstmate session-plan guard - the latest prompt is a \`session start: PLAN\` turn, but it ended with no \`ask_question\` tool call, so the session-plan questions card never opened and the turn would park silently. Do not stop or park now: call the \`ask_question\` tool immediately with the session-plan questions (the recap is already given; max 8 boxes, recommended option first, plain names). This guard fires at most $SESSION_ASK_MAX_BLOCKS times for this prompt before ordinary parking resumes."
+      fi
     fi
   fi
 fi

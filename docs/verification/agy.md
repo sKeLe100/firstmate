@@ -164,6 +164,35 @@ In primary and secondmate homes, watcher commands are classified by the shared a
 Supervision continuity uses synchronous Stop-hook parking via `bin/fm-turnend-guard-agy.sh`, running `bin/fm-watch-arm.sh` (or the supervision host) which waits under the 28800s hook timeout until woken by an incoming event (bounded only when the optional `FM_AGY_PARK_TIMEOUT` is set) and falls back to bounded repair nagging via `bin/fm-turnend-guard.sh --agy`.
 Session lock verification recognizes `agy` process ancestry via `bin/fm-session-lock-lib.sh`.
 
+## Stop payload and transcript schema for the session-start ask guard
+
+A Stop payload carries the conversation in `conversationId` and the absolute log path in `transcriptPath`, which points at `~/.gemini/antigravity-cli/brain/<conversationId>/.system_generated/logs/transcript.jsonl`; a silent turn ends with `terminationReason: "NO_TOOL_CALL"`.
+The shape the guard consumes is:
+
+```json
+{"conversationId":"519528dc-499c-480f-8e03-7a19d99ccb65","transcriptPath":"/home/sean/.gemini/antigravity-cli/brain/519528dc-499c-480f-8e03-7a19d99ccb65/.system_generated/logs/transcript.jsonl","executionNum":1,"terminationReason":"NO_TOOL_CALL"}
+```
+
+The transcript is JSON Lines, one record per step.
+Verified live in the file above: a `session start: PLAN ...` prompt is a `USER_INPUT` record whose `source` is `USER_EXPLICIT` and whose `content` starts with the optional `<USER_REQUEST>` wrapper followed by the prompt text, and model output is a `PLANNER_RESPONSE` record whose `source` is `MODEL`.
+An `ask_question` call appears as `tool_calls[].name == "ask_question"` on a model record after that prompt.
+The unfinished shape - the plan prompt with no later `ask_question` call - is:
+
+```jsonl
+{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","content":"<USER_REQUEST>\nsession start: PLAN the session cleanly.\n</USER_REQUEST>"}
+{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","content":"Captain, here is the recap.","tool_calls":[]}
+```
+
+The finished shape - the same prompt followed by an `ask_question` call - is:
+
+```jsonl
+{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","content":"<USER_REQUEST>\nsession start: PLAN the session cleanly.\n</USER_REQUEST>"}
+{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","content":"","tool_calls":[{"name":"ask_question","args":{}}]}
+{"step_index":2,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","content":"recap","tool_calls":[]}
+```
+
+`bin/fm-turnend-guard-agy.sh` reads only `conversationId` and `transcriptPath` from the payload and only those transcript fields, and `tests/fm-agy-primary.test.sh` builds its fixtures from this shape.
+
 ## Sandbox: host-level scripts need bypass
 
 Observed 2026-11-26 on `agy 1.5.18` (`agy --version`, binary `/home/sean/.local/bin/agy`), Linux x64 through the Herdr backend in a `~/.treehouse` task worktree.

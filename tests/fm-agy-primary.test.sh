@@ -200,9 +200,10 @@ make_healthy_watcher() {
 }
 
 # Write a minimal agy transcript.jsonl fixture for the Stop-hook payload's
-# transcriptPath. The shapes mirror a real agy brain transcript: explicit user
-# prompts are USER_INPUT/USER_EXPLICIT and model tool calls hang off a
-# PLANNER_RESPONSE record's tool_calls array.
+# transcriptPath. The shape is recorded live in docs/verification/agy.md:
+# explicit user prompts are USER_INPUT/USER_EXPLICIT with a <USER_REQUEST>
+# wrapper, and model tool calls hang off a PLANNER_RESPONSE record's
+# tool_calls array.
 write_agy_transcript() {  # <path> <kind>
   local path=$1 kind=$2
   mkdir -p "$(dirname "$path")"
@@ -226,6 +227,20 @@ JSONL
 {"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","content":"","tool_calls":[{"name":"ask_question","args":{}}]}
 {"step_index":2,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","content":"<USER_REQUEST>\nfocus on the PR queue\n</USER_REQUEST>"}
 {"step_index":3,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","content":"done","tool_calls":[]}
+JSONL
+      ;;
+    plan-no-ask-again)
+      cat > "$path" <<'JSONL'
+{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","content":"<USER_REQUEST>\nsession start: PLAN the session cleanly.\n</USER_REQUEST>"}
+{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","content":"Captain, here is the recap.","tool_calls":[]}
+{"step_index":2,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","content":"<USER_REQUEST>\nsession start: PLAN the resumed session.\n</USER_REQUEST>"}
+{"step_index":3,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","content":"Captain, here is the resume recap.","tool_calls":[]}
+JSONL
+      ;;
+    plan-mention)
+      cat > "$path" <<'JSONL'
+{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","content":"<USER_REQUEST>\nwhy didn't session start: PLAN open the card yesterday?\n</USER_REQUEST>"}
+{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","content":"It did not run the card.","tool_calls":[]}
 JSONL
       ;;
   esac
@@ -595,7 +610,7 @@ test_turnend_guard_agy_bounded_repair_nag() {
 }
 
 test_turnend_guard_agy_session_start_ask_guard() {
-  local dir payload out decision reason blocks
+  local dir payload out decision reason
   dir=$(make_primary_dir "$TMP_ROOT/stop-session-ask")
   : > "$dir/state/task1.meta"
   write_arm_fixture "$dir" actionable
@@ -608,8 +623,6 @@ test_turnend_guard_agy_session_start_ask_guard() {
   assert_contains "$reason" "session-plan guard" "the guard reason must name the session-plan guard"
   assert_contains "$reason" "ask_question" "the guard reason must tell the agent to call ask_question"
   [ ! -e "$dir/state/arm-ran" ] || fail "the session-plan guard must not park on the watcher"
-  blocks=$(sed -n '2p' "$dir/state/.agy-session-start-ask.blocks" 2>/dev/null)
-  assert_equals "1" "$blocks" "the first guard block must record one bounded block"
 
   # A later normal prompt is not a session start: PLAN turn and parks normally.
   write_agy_transcript "$dir/transcript.jsonl" normal-after-plan
@@ -620,6 +633,23 @@ test_turnend_guard_agy_session_start_ask_guard() {
   assert_contains "$reason" "signal: state/task1.status" "a normal turn must deliver the watcher wake, not the ask guard"
   [ -e "$dir/state/arm-ran" ] || fail "a normal turn must park on the watcher"
   pass "fm-turnend-guard-agy: session start: PLAN without ask_question continues; a later normal turn parks normally"
+}
+
+test_turnend_guard_agy_session_start_ask_guard_prompt_mention() {
+  local dir payload out decision reason
+  dir=$(make_primary_dir "$TMP_ROOT/stop-session-mention")
+  : > "$dir/state/task1.meta"
+  write_arm_fixture "$dir" actionable
+  write_agy_transcript "$dir/transcript.jsonl" plan-mention
+  payload=$(agy_stop_payload "$dir/transcript.jsonl")
+  out=$(run_agy_stop "$dir" "$payload")
+  decision=$(printf '%s' "$out" | jq -r '.decision // empty' 2>/dev/null)
+  reason=$(printf '%s' "$out" | jq -r '.reason // empty' 2>/dev/null)
+  assert_equals "continue" "$decision" "a prompt that only mentions session start: PLAN must park normally"
+  assert_contains "$reason" "signal: state/task1.status" "an ordinary prompt must deliver the watcher wake, not the ask guard"
+  [ -e "$dir/state/arm-ran" ] || fail "a prompt mentioning the plan phrase must park on the watcher"
+  [ ! -e "$dir/state/.agy-session-start-ask.blocks" ] || fail "a prompt mentioning the plan phrase must not consume a guard block"
+  pass "fm-turnend-guard-agy: a prompt that only mentions session start: PLAN parks normally"
 }
 
 test_turnend_guard_agy_session_start_ask_guard_after_asked() {
@@ -654,6 +684,22 @@ test_turnend_guard_agy_session_start_ask_guard_afk() {
   pass "fm-turnend-guard-agy: away mode bypasses the session-plan ask guard"
 }
 
+test_turnend_guard_agy_session_start_ask_guard_missing_sid() {
+  local dir payload out decision reason
+  dir=$(make_primary_dir "$TMP_ROOT/stop-session-nosid")
+  : > "$dir/state/task1.meta"
+  write_arm_fixture "$dir" actionable
+  write_agy_transcript "$dir/transcript.jsonl" plan-no-ask
+  payload=$(printf '{"executionNum":1,"terminationReason":"NO_TOOL_CALL","transcriptPath":"%s"}' "$dir/transcript.jsonl")
+  out=$(run_agy_stop "$dir" "$payload")
+  decision=$(printf '%s' "$out" | jq -r '.decision // empty' 2>/dev/null)
+  reason=$(printf '%s' "$out" | jq -r '.reason // empty' 2>/dev/null)
+  assert_equals "continue" "$decision" "a plan turn without a conversation id must still park normally"
+  assert_contains "$reason" "signal: state/task1.status" "a plan turn without a conversation id must deliver the watcher wake"
+  [ -e "$dir/state/arm-ran" ] || fail "an unusable conversation id must fall through to parking"
+  pass "fm-turnend-guard-agy: an unusable conversation id falls through to ordinary parking"
+}
+
 test_turnend_guard_agy_session_start_ask_guard_bound() {
   local dir payload out decision reason i
   dir=$(make_primary_dir "$TMP_ROOT/stop-session-bound")
@@ -674,7 +720,15 @@ test_turnend_guard_agy_session_start_ask_guard_bound() {
   assert_equals "continue" "$decision" "past the block bound the turn parks normally and may wake"
   assert_contains "$reason" "signal: state/task1.status" "past the bound the normal watcher wake must be delivered"
   [ -e "$dir/state/arm-ran" ] || fail "past the block bound the guard must allow parking"
-  pass "fm-turnend-guard-agy: the session-plan ask guard blocks at most twice then parks normally"
+
+  # A new plan prompt in the same conversation gets a fresh block budget.
+  write_agy_transcript "$dir/transcript.jsonl" plan-no-ask-again
+  out=$(run_agy_stop "$dir" "$payload")
+  decision=$(printf '%s' "$out" | jq -r '.decision // empty' 2>/dev/null)
+  reason=$(printf '%s' "$out" | jq -r '.reason // empty' 2>/dev/null)
+  assert_equals "continue" "$decision" "a new plan prompt in the same conversation must return decision=continue"
+  assert_contains "$reason" "session-plan guard" "a new plan prompt must get a fresh guard budget"
+  pass "fm-turnend-guard-agy: the session-plan ask guard blocks at most twice per prompt then resets for a new prompt"
 }
 
 # --- 4. PreToolUse seatbelts (--agy mode) ------------------------------------
@@ -823,8 +877,10 @@ fm_test_run \
   test_turnend_guard_agy_supersession \
   test_turnend_guard_agy_bounded_repair_nag \
   test_turnend_guard_agy_session_start_ask_guard \
+  test_turnend_guard_agy_session_start_ask_guard_prompt_mention \
   test_turnend_guard_agy_session_start_ask_guard_after_asked \
   test_turnend_guard_agy_session_start_ask_guard_afk \
+  test_turnend_guard_agy_session_start_ask_guard_missing_sid \
   test_turnend_guard_agy_session_start_ask_guard_bound \
   test_arm_pretool_check_agy \
   test_cd_pretool_check_agy \

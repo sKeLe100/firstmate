@@ -572,7 +572,7 @@ It polls the child every `FM_AGY_PARK_POLL` seconds (default 2) and waits on it 
 
 Before parking, the hook stands down with `{}` in crewmate or scout linked worktrees, passes through non-normal termination reasons, and verifies session-lock ownership so a foreign session never steals supervision.
 It also holds a `session start: PLAN` turn open instead of parking when the session transcript's latest explicit prompt is that plan and no `ask_question` call has happened since, because agy can end the recap turn with `NO_TOOL_CALL` before opening the session-plan questions card.
-That guard returns `{"decision":"continue","reason":"..."}` telling the agent to call `ask_question` now, bounded to `FM_AGY_SESSION_ASK_MAX_BLOCKS` (default 2) blocks per conversation under `state/.agy-session-start-ask.blocks`; away mode, a later normal prompt, an `ask_question` call since the prompt, or the block ceiling all fall through to ordinary parking.
+That guard returns `{"decision":"continue","reason":"..."}` telling the agent to call `ask_question` now, bounded to two blocks per plan prompt under `state/.agy-session-start-ask.blocks`; away mode, a later normal prompt, an `ask_question` call since the prompt, or the per-prompt block ceiling all fall through to ordinary parking.
 When `executionNum` reaches the loop ceiling (`FM_AGY_TURNEND_LOOP_CEILING`, default 180) while supervision is still needed, it returns one ceiling notice instead of parking; past the ceiling it emits `{}`.
 Each invocation publishes a unique claim in `state/.agy-park-owner` and yields cleanly with `{}` if a newer Stop hook supersedes this park while waiting.
 
