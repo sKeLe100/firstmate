@@ -1447,13 +1447,13 @@ The file is a `key=value` file; the primary block names this host and the overfl
 
 ```text
 primary_name=pc01
-primary_nm_home=/home/sean/.no-mistakes
+primary_nm_home=/home/<user>/.no-mistakes
 primary_max=4
 overflow_name=pc02
 overflow_ssh=pc02
-overflow_nm_home=/home/sean_/fm-validation/nm-home
+overflow_nm_home=/home/<user>/fm-validation/nm-home
 overflow_max=4
-overflow_mirror_root=/mnt/e/fm-validation/clones
+overflow_mirror_root=/mnt/<drive>/fm-validation/clones
 ```
 
 The primary is always this host; a non-empty `primary_ssh` is refused, and a remote host belongs in the overflow block.
@@ -1473,8 +1473,9 @@ When every configured host is full, `exec` queues the run on the primary host th
 Selection reads slot counts but reserves nothing: two simultaneous first-time selections can both see the last free slot and choose the same host, and the daemon safely queues the loser. Routing is advisory placement, not admission control.
 
 A command that starts or continues a run (`axi run`, `axi retry`, or the top-level `rerun`) records its host in the task worktree's own git directory once it is ready to run, so later `status`, `respond`, `rerun` and `sync` calls keep talking to the same daemon even when slot counts change.
-A run-starting command keeps that record only while it continues work already on the recorded host: `axi retry` and `rerun` reissue the run whose state and preserved worktree were left there, and a repeated `axi run` reattaches while the branch still has an active run there.
+A run-starting command keeps that record only while it continues work already on the recorded host: `axi retry` reuses the run's preserved worktree, and the top-level `rerun` keeps the same daemon but rebuilds the worktree from the local commit (it refuses with exit 3 while that branch still has an active run there, so a rerun never destroys a live checkout), while a repeated `axi run` reattaches while the branch still has an active run there.
 Any other `axi run` selects a host again by current slot availability and records the new choice, so a run that has finished never pins later runs to a full host: in the usual run, fail, fix, run loop the second run moves to whichever host has a free slot.
+A `rerun` with no recorded host goes to the local primary, whose daemon owns the selected prior run, rather than being routed to a host that never ran the branch.
 A non-run command with no recorded run goes to the local primary and records nothing, so it never inherits a host a status poll happened to pick.
 A local host whose repository identity or branch cannot be read keeps the recorded host, because the local daemon then decides between reattaching and a new run itself; an unreadable remote reading still refuses with exit 3.
 `--host` forces one host for that invocation; a forced run records its host the same way once it starts, so later calls without `--host` reach the same daemon. `reset` clears the record.
@@ -1485,6 +1486,7 @@ A repeated `axi run` while that branch has an active run reattaches to the same 
 A worktree-presence or run-state reading that fails or cannot be taken refuses with exit 3 instead of reading as an absent worktree, so a probe fault never resets a live run's checkout.
 Every non-run command (`status`, `respond`, `logs`, `abort`) reuses that worktree untouched too.
 The no-mistakes CLI, daemon socket, gate and run worktrees therefore all stay on the host that runs the validation; the two machines never share a filesystem.
+Because no filesystem is shared, file-valued flags name files on this host: for a remote host `--intent-file`, `--instructions-file` and `--add-finding-file` (and their `=PATH` forms) are rewritten to the matching stdin form (`--intent -`, `--instructions -`, `--add-finding -`) with the local file fed on stdin, and asking for more than one of them is refused with exit 3 before preparation.
 The mirrored project clone lives on that host's largest external drive that already holds project files.
 The daemon root, its unix socket, its state database, its gate repositories and its run worktrees stay on a POSIX filesystem: WSL drvfs does not support `AF_UNIX` sockets, and git on drvfs reports every tracked file as mode-changed, which makes a run worktree dirty and breaks `--changed` test selection.
 A gate repository cannot move off the daemon root either, because the daemon derives that root from the gate path.

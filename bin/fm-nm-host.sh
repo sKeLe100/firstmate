@@ -37,12 +37,15 @@
 #          in the worktree once the command is ready to run, so later
 #          status/respond/logs/sync calls keep talking to the same daemon even
 #          when slot counts change. A run-starting command keeps the record only
-#          while it continues work already on the recorded host: `axi retry` and
-#          the top-level `rerun` reissue the run whose state and preserved
-#          worktree are left there, and a repeated `axi run` reattaches while
-#          the branch has an active run there. Any other `axi run` selects a
-#          host again by current slot availability and records the new choice,
-#          so a finished run never pins later runs to a full host. A non-run
+#          while it continues work already on the recorded host: `axi retry`
+#          reuses that run's preserved worktree, and the top-level `rerun` keeps
+#          the same daemon but rebuilds the worktree from the local commit (it
+#          refuses while the branch has an active run there), while a repeated
+#          `axi run` reattaches while the branch has an active run there. Any
+#          other `axi run` selects a host again by current slot availability and
+#          records the new choice, so a finished run never pins later runs to a
+#          full host; a `rerun` with no recorded host goes to the primary, whose
+#          daemon owns the selected prior run. A non-run
 #          exec records nothing: it follows the recorded host, or the local
 #          primary when there is none. --host forces a host for that invocation,
 #          and a forced run is recorded like a selected one, so later calls
@@ -58,6 +61,12 @@
 #          reattaches to the existing worktree untouched, and `axi retry` always
 #          reuses it; every non-run command reuses it too, so polling and
 #          answering never rebuild or reset the checkout a run was started from.
+#          File-valued flags name files on this host, so a remote command cannot
+#          read them as paths: --intent-file, --instructions-file and
+#          --add-finding-file (and their =PATH forms) are rewritten to the
+#          corresponding stdin form (--intent -, etc.) and the local file is fed
+#          on stdin. One stdin stream cannot serve two such flags, so asking for
+#          more than one is refused with exit 3 before any preparation.
 #          A routed run-starting command never opens the overflow host for new
 #          work while the captain's PC02 personal-use switch is on: a fresh run
 #          selects another host, and a retry or rerun that needs that host's run
@@ -75,13 +84,13 @@
 # block is the second daemon:
 #
 #   primary_name=pc01
-#   primary_nm_home=/home/sean/.no-mistakes
+#   primary_nm_home=/home/<user>/.no-mistakes
 #   primary_max=4
 #   overflow_name=pc02
 #   overflow_ssh=pc02
-#   overflow_nm_home=/home/sean_/fm-validation/nm-home
+#   overflow_nm_home=/home/<user>/fm-validation/nm-home
 #   overflow_max=4
-#   overflow_mirror_root=/mnt/e/fm-validation/clones
+#   overflow_mirror_root=/mnt/<drive>/fm-validation/clones
 #
 # The captain's PC02 personal-use switch stops validation routing too, not only
 # test offload: bin/fm-pc02-personal-use.sh owns that switch, and its status for
@@ -108,9 +117,10 @@
 #
 # Exit codes: 0 status has a healthy host; 1 select found no free slot;
 # 2 usage or config error; 3 remote preparation failure, an unavailable routed
-# host for new work (the PC02 personal-use switch is on or unreadable), or a
+# host for new work (the PC02 personal-use switch is on or unreadable), a
 # worktree/run-state reading that could not be taken or shows the worktree
-# absent, for a command that needs it. exec otherwise returns the forwarded
+# absent, for a command that needs it, or more than one file-valued flag routed
+# to a remote host (stdin is a single stream). exec otherwise returns the forwarded
 # no-mistakes (or ssh) status unchanged, so a command's own 1 or higher code is
 # not remapped.
 set -u
@@ -620,12 +630,61 @@ host_run_attached() {  # <index> <worktree>
   esac
 }
 
+# File-valued flags name files on this host; a remote command cannot read those
+# paths. Rewrite --intent-file/--instructions-file/--add-finding-file (and their
+# =PATH forms) into the matching stdin flag and record the one local file to
+# feed on stdin. A single stdin stream cannot serve two consumers, so more than
+# one such flag is refused; this runs before any preparation so a refusal never
+# builds a worktree first.
+REMOTE_STDIN_FILE=""
+REWRITTEN_ARGS=()
+rewrite_remote_file_args() {  # <no-mistakes args...>
+  local -a out=()
+  local arg flag path
+  REMOTE_STDIN_FILE=""
+  while [ "$#" -gt 0 ]; do
+    arg=$1; shift
+    case "$arg" in
+      --intent-file|--instructions-file|--add-finding-file)
+        flag=${arg%-file}
+        [ "$#" -gt 0 ] || { warn "$arg needs a path"; return 3; }
+        path=$1; shift
+        ;;
+      --intent-file=*|--instructions-file=*|--add-finding-file=*)
+        flag=${arg%%-file=*}
+        path=${arg#*=}
+        ;;
+      *)
+        out+=("$arg")
+        continue
+        ;;
+    esac
+    if [ -n "$REMOTE_STDIN_FILE" ]; then
+      warn "only one of --intent-file, --instructions-file and --add-finding-file can be routed to a remote host (stdin is one stream)"
+      return 3
+    fi
+    [ -f "$path" ] || { warn "$arg file does not exist on this host: $path"; return 3; }
+    REMOTE_STDIN_FILE=$path
+    out+=("$flag" -)
+  done
+  REWRITTEN_ARGS=("${out[@]}")
+  return 0
+}
+
 # Run the command in the prepared remote worktree and return its own status.
+# When a file flag was rewritten to stdin, feed that local file to the remote
+# command through the ssh stdin stream.
 run_remote() {  # <args...>
   local quoted
   quoted=$(printf '%q ' "$@")
-  remote_ssh "$REMOTE_RUN_SECS" "$REMOTE_SSH" \
-    "cd $(printf '%q' "$REMOTE_WT") && exec env NM_HOME=$(printf '%q' "$REMOTE_HOME") no-mistakes $quoted"
+  if [ -n "${REMOTE_STDIN_FILE:-}" ]; then
+    remote_ssh "$REMOTE_RUN_SECS" "$REMOTE_SSH" \
+      "cd $(printf '%q' "$REMOTE_WT") && exec env NM_HOME=$(printf '%q' "$REMOTE_HOME") no-mistakes $quoted" \
+      < "$REMOTE_STDIN_FILE"
+  else
+    remote_ssh "$REMOTE_RUN_SECS" "$REMOTE_SSH" \
+      "cd $(printf '%q' "$REMOTE_WT") && exec env NM_HOME=$(printf '%q' "$REMOTE_HOME") no-mistakes $quoted"
+  fi
 }
 
 cmd_exec() {
@@ -647,19 +706,41 @@ cmd_exec() {
     recorded=$(read_sticky "$wt" 2>/dev/null) || recorded=""
     host=$recorded
   fi
-  if [ "$kind" = run ] && [ -n "$host" ]; then
+  if { [ "$kind" = run ] || [ "$kind" = rerun ]; } && [ -n "$host" ]; then
     i=$(host_index_by_name "$host") || die_usage "unknown host: $host (run reset if the host was removed)"
     attached=0
     host_run_attached "$i" "$wt" || attached=$?
     case "$attached" in
-      0) reattach=1 ;;
-      1) [ -n "$forced" ] || host="" ;;
-      3) host_is_remote "$i" && return 3 ;;
+      0)
+        if [ "$kind" = rerun ]; then
+          warn "refusing to rerun on $host while this branch has an active run there (rerun would rebuild its worktree); use axi run to reattach or wait for it to finish"
+          return 3
+        fi
+        reattach=1
+        ;;
+      1)
+        # No active run on the recorded host. A plain run re-selects by slots;
+        # a rerun keeps the recorded host because its selected prior run lives
+        # there and the worktree is rebuilt from the local commit.
+        if [ "$kind" = run ]; then
+          [ -n "$forced" ] || host=""
+        fi
+        ;;
+      3)
+        if host_is_remote "$i"; then return 3; fi
+        ;;
     esac
   fi
   if [ -z "$host" ]; then
     if [ "$run" = 1 ]; then
-      host=$(select_run_host)
+      if [ "$kind" = rerun ]; then
+        # Rerun selects a prior run of this branch; with no record it belongs to
+        # the primary, whose daemon owns that selection, not a host that never
+        # ran the branch.
+        host=${HOST_NAMES[0]}
+      else
+        host=$(select_run_host)
+      fi
     else
       # A non-run command with no routed run belongs to the local primary.
       host=${HOST_NAMES[0]}
@@ -671,6 +752,10 @@ cmd_exec() {
     NM_HOME="${HOST_HOMES[$i]}" no-mistakes "$@"
     return
   fi
+  # A remote command cannot read file flags that name paths on this host:
+  # rewrite them to stdin form (and refuse more than one) before preparing.
+  rewrite_remote_file_args "$@" || return 3
+  set -- "${REWRITTEN_ARGS[@]}"
   if [ -z "$forced" ] && [ "$run" = 1 ] && [ "$reattach" != 1 ] && host_unavailable "$i"; then
     warn "${HOST_NAMES[$i]} is unavailable (PC02 personal use is on, or its switch reading failed); not starting new work there"
     return 3

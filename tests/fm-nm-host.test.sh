@@ -93,6 +93,24 @@ SH
   printf '%s\n' "$fakebin"
 }
 
+# install_fake_nm_stdin <dir> <log>: like install_fake_nm but also records the
+# standard input it received, so a test can prove a file flag was rewritten to
+# the stdin form and its content fed through ssh rather than forwarded as a path.
+install_fake_nm_stdin() {
+  local dir=$1 log=$2 fakebin
+  fakebin=$(fm_fakebin "$dir")
+  cat > "$fakebin/no-mistakes" <<SH
+#!/usr/bin/env bash
+if [ "\${1:-}" = daemon ]; then exit 0; fi
+stdin=""
+if [ ! -t 0 ]; then stdin=\$(cat); fi
+printf 'NM_HOME=%s ARGS=%s STDIN=%s\n' "\${NM_HOME:-}" "\$*" "\$stdin" >> "$log"
+exit 0
+SH
+  chmod +x "$fakebin/no-mistakes"
+  printf '%s\n' "$fakebin"
+}
+
 run_status() {  # <config-dir> <fakebin> [host]
   local cfg=$1 fakebin=$2
   shift 2
@@ -920,22 +938,116 @@ remote_retry_without_worktree_is_refused() {
   pass "axi retry without a prepared worktree is refused"
 }
 
-# The top-level `rerun` is the real rerun command; `axi` has no rerun. It must
-# route like a run (push the current commit and prepare the worktree).
-top_level_rerun_is_a_run() {
-  local cfg="$TMP_ROOT/r13" fakebin sshbin repo
+# The top-level `rerun` is the real rerun command; `axi` has no rerun. With no
+# recorded host it must go to the primary, whose daemon owns the selected prior
+# run, never to an overflow host that never ran the branch.
+unrecorded_rerun_routes_to_primary() {
+  local cfg="$TMP_ROOT/r13" fakebin sshbin repo primary_home
   setup_remote_world "$cfg"
-  # Primary full, so only the overflow host can take the rerun.
+  # Primary full, so selection would pick the overflow if rerun routed like run.
   write_remote_config "$cfg" running
+  primary_home=$(sed -n 's/^primary_nm_home=//p' "$cfg/validation-hosts")
   fakebin=$(install_fake_nm "$cfg")
   sshbin=$(install_fake_ssh "$cfg/ssh")
   repo="$cfg/repo"
   ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
       "$HOST" exec -- rerun ) >/dev/null 2>&1 || fail "top-level rerun failed"
-  [ -d "$(remote_mirror "$cfg")/.git" ] || fail "rerun did not prepare the overflow mirror"
-  [ -d "$(remote_worktree "$cfg")" ] || fail "rerun did not prepare the overflow worktree"
-  grep -q 'ARGS=rerun' "$cfg/nm.log" || fail "rerun did not reach the remote no-mistakes"
-  pass "a top-level rerun is routed as a run and prepares the remote worktree"
+  grep -q "NM_HOME=$primary_home ARGS=rerun" "$cfg/nm.log" \
+    || fail "an unrecorded rerun did not go to the primary: $(cat "$cfg/nm.log" 2>/dev/null)"
+  if remote_mirrors "$cfg" >/dev/null 2>&1; then
+    fail "an unrecorded rerun prepared an overflow mirror"
+  fi
+  pass "an unrecorded top-level rerun goes to the primary, not a new host"
+}
+
+# A rerun on a host that already ran the branch keeps that daemon and rebuilds
+# its worktree from the local commit once the branch has no active run there.
+recorded_rerun_rebuilds_overflow_worktree() {
+  local cfg="$TMP_ROOT/r25" fakebin sshbin repo marker rc=0
+  setup_remote_world "$cfg"
+  write_remote_config "$cfg"
+  fakebin=$(install_fake_nm "$cfg")
+  sshbin=$(install_fake_ssh "$cfg/ssh")
+  repo="$cfg/repo"
+  ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec --host pc02 -- axi run ) >/dev/null 2>&1 || fail "setup run failed"
+  add_current_repo "$cfg"
+  marker=$(remote_worktree "$cfg")/marker
+  : > "$marker"
+  ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec -- rerun ) >/dev/null 2>&1 || rc=$?
+  [ "$rc" = 0 ] || fail "a recorded rerun with no active run exited $rc"
+  [ -e "$marker" ] && fail "a recorded rerun did not rebuild the overflow worktree"
+  grep -q 'ARGS=rerun' "$cfg/nm.log" || fail "a recorded rerun did not reach the remote no-mistakes"
+  pass "a recorded rerun keeps the daemon and rebuilds the overflow worktree"
+}
+
+# A rerun must never destroy a live checkout: while the branch has an active
+# run on the recorded host, rerun refuses instead of rebuilding the worktree.
+rerun_refuses_while_branch_active() {
+  local cfg="$TMP_ROOT/r26" fakebin sshbin repo marker rc=0
+  setup_remote_world "$cfg"
+  write_remote_config "$cfg"
+  fakebin=$(install_fake_nm "$cfg")
+  sshbin=$(install_fake_ssh "$cfg/ssh")
+  repo="$cfg/repo"
+  ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec --host pc02 -- axi run ) >/dev/null 2>&1 || fail "setup run failed"
+  add_current_repo "$cfg"
+  add_remote_run "$cfg" repo main running
+  marker=$(remote_worktree "$cfg")/marker
+  : > "$marker"
+  ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec -- rerun ) >/dev/null 2>&1
+  rc=$?
+  [ "$rc" = 3 ] || fail "a rerun on an active branch exited $rc instead of 3 (0 would mean it rebuilt)"
+  [ -e "$marker" ] || fail "a refused rerun still rebuilt the active worktree"
+  grep -q 'ARGS=rerun' "$cfg/nm.log" && fail "a refused rerun still reached no-mistakes"
+  pass "a rerun refuses while the branch has an active run on its host"
+}
+
+# File-valued flags name files on this host. A remote command runs in its own
+# worktree root, so a local relative path does not exist there; the router must
+# rewrite the flag to stdin and feed the local file through ssh.
+remote_file_flag_uses_stdin() {
+  local cfg="$TMP_ROOT/r27" fakebin sshbin repo
+  setup_remote_world "$cfg"
+  write_remote_config "$cfg"
+  printf 'intent-from-local-host\n' > "$cfg/repo/remote-intent.txt"
+  fakebin=$(install_fake_nm_stdin "$cfg/stdinfake" "$cfg/nm.log")
+  sshbin=$(install_fake_ssh "$cfg/ssh")
+  repo="$cfg/repo"
+  ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec --host pc02 -- axi run --intent-file=remote-intent.txt ) >/dev/null 2>&1 \
+    || fail "a remote run with --intent-file failed"
+  grep -q 'ARGS=axi run --intent -' "$cfg/nm.log" \
+    || fail "intent-file was not rewritten to stdin: $(cat "$cfg/nm.log" 2>/dev/null)"
+  grep -q 'STDIN=intent-from-local-host' "$cfg/nm.log" \
+    || fail "intent content did not reach the remote no-mistakes on stdin"
+  pass "a remote run rewrites --intent-file to stdin and feeds the local file"
+}
+
+# Two file flags cannot share one stdin stream: refuse before preparation so a
+# refusal never builds a worktree only to fail.
+remote_two_file_flags_refused() {
+  local cfg="$TMP_ROOT/r28" fakebin sshbin repo rc=0 err
+  setup_remote_world "$cfg"
+  write_remote_config "$cfg"
+  fakebin=$(install_fake_nm "$cfg")
+  sshbin=$(install_fake_ssh "$cfg/ssh")
+  repo="$cfg/repo"
+  : > "$repo/a.txt"
+  : > "$repo/b.txt"
+  err=$( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec --host pc02 -- axi run --intent-file a.txt --instructions-file b.txt 2>&1 )
+  rc=$?
+  [ "$rc" = 3 ] || fail "two remote file flags exited $rc instead of 3"
+  printf '%s\n' "$err" | grep -qi 'only one' \
+    || fail "the two-file refusal did not explain the single stdin stream: $err"
+  if remote_mirrors "$cfg" >/dev/null 2>&1; then
+    fail "a refused two-file remote command still prepared a mirror"
+  fi
+  pass "two file flags routed to a remote host are refused before preparation"
 }
 
 # A live run in another mirrored project on the same branch name must not make
@@ -1123,6 +1235,10 @@ fm_test_run \
   branch_worktrees_are_distinct \
   remote_retry_reuses_worktree \
   remote_retry_without_worktree_is_refused \
-  top_level_rerun_is_a_run \
+  unrecorded_rerun_routes_to_primary \
+  recorded_rerun_rebuilds_overflow_worktree \
+  rerun_refuses_while_branch_active \
+  remote_file_flag_uses_stdin \
+  remote_two_file_flags_refused \
   sync_refusals \
   sync_fast_forwards_from_origin
