@@ -1,0 +1,11 @@
+router under test: {run-worktree}/bin/fm-nm-host.sh
+worktree:          {run-worktree}
+mode:              env
+
+   (router under test for counterfactual: 78330332 -> /var/tmp/nm-mirror-tmp/nm-host-live.GwkFcX/prefix-78330332/bin/fm-nm-host.sh)
+     nm.log| NM_HOME=/var/tmp/nm-mirror-tmp/nm-host-live.GwkFcX/cf7/overflow-nm-home ARGS=init ENV[FM_PC02_OFFLOAD_DISABLE=1][FM_PC02_HOSTNAME=pc02-worker] STDIN=
+     nm.log| NM_HOME=/var/tmp/nm-mirror-tmp/nm-host-live.GwkFcX/cf7/overflow-nm-home ARGS=axi run ENV[FM_PC02_OFFLOAD_DISABLE=1][FM_PC02_HOSTNAME=pc02-worker] STDIN=
+PASS  the earlier revision hands the host's worker settings to the validation (regression reproduced)
+
+----
+PASS=1 FAIL=0

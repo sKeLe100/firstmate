@@ -1,0 +1,41 @@
+=== S2: primary 4/4, exec a run-starting command; expect routing to pc02 ===
+$ cd /tmp/fm-nm-lab.AgDGPu/proj && fm-nm-host.sh exec -- axi run --help
+The calling agent drives AXI approval gates but does not become the pipeline
+agent. The daemon requires a supported native agent binary, the `agent: cursor`
+or `agent: devin` ACP alias, or an explicit `acp:<target>` through `acpx`, and
+fails before the first step when none can run.
+
+Commit post-pipeline follow-up work on top of the existing branch so every pipeline fix commit remains present. Never abort-and-restart, reset, or replace the branch in a way that drops prior gate-fix commits.
+
+Usage:
+  no-mistakes axi run [flags]
+
+Flags:
+      --base-branch string             integration branch to open the PR against for this run only (overrides pr.base_branch)
+      --closes stringArray             issue this PR closes when merged; repeat for multiple issues (42, owner/repo#42, or a nested GitLab project path)
+      --effort string                  Pi reasoning effort to pin: minimal, low, medium, high, xhigh, max (overrides agent_config.pi.effort)
+  -h, --help                           help for run
+      --intent string                  what the user set out to accomplish; '-' reads stdin to EOF (exclusive with --intent-file)
+      --intent-file string             read intent from this file, relative to the current directory (exclusive with --intent)
+      --launch-nonce string            opaque nonce for a daemon-bound pre-drive launch receipt
+      --model string                   exact Pi provider/model ID to pin for a new run (overrides agent_config.pi.model)
+      --no-publish-intent              keep the generated Intent section out of the PR body for this run (tighten-only; full intent still reaches every step prompt except PR drafting)
+      --skip string                    comma-separated pipeline steps to skip
+      --validation-generation string   opaque generation bound to --launch-nonce proof mode
+      --verification-plan string       capture a nonempty UTF-8 verification plan as separate run evidence (new runs only)
+      --wait duration                  maximum time to block driving this run before returning so the caller can reattach (default 8m0s)
+  -y, --yes axi answer                 auto-resolve eligible gates (fix findings, then accept) until a decision point or outcome; protected-path and Test unvalidated-work refusals require an explicit response, and an open review question requires axi answer
+exec exit=0
+--- sticky record ---
+pc02
+--- mirror clones under the configured external-drive root ---
+/tmp/fm-nm-lab.AgDGPu/mnt-e/fm-validation/clones/origin-55670e65423b
+--- mirror HEAD/commit and gate remote ---
+87ad22d init
+no-mistakes	/tmp/fm-nm-lab.AgDGPu/nm-overflow/repos/105406f4fcd9.git (fetch)
+no-mistakes	/tmp/fm-nm-lab.AgDGPu/nm-overflow/repos/105406f4fcd9.git (push)
+origin	/tmp/fm-nm-lab.AgDGPu/origin.git (fetch)
+origin	/tmp/fm-nm-lab.AgDGPu/origin.git (push)
+--- per-branch remote worktree beside the overflow daemon home ---
+--- overflow daemon repo registrations ---
+('105406f4fcd9', '/tmp/fm-nm-lab.AgDGPu/mnt-e/fm-validation/clones/origin-55670e65423b', '/tmp/fm-nm-lab.AgDGPu/origin.git')

@@ -1,0 +1,24 @@
+=== S7: a non-run command follows the recorded host; a forced non-run leaves the record unchanged ===
+recorded before: pc02
+$ cd /tmp/fm-nm-lab.AgDGPu/proj && fm-nm-host.sh exec -- axi status
+status exec exit=0
+--- stdout head ---
+current_branch: feature/pc02-validation
+runs_on_current_branch: 0
+runs: 0 runs yet in this repository
+help[1]: "Run no-mistakes axi run --intent \"the user's goal\" --yes to validate the current branch"
+--- stderr ---
+Warning: Permanently added '[127.0.0.1]:23482' (ED25519) to the list of known hosts.
+recorded after plain non-run: pc02
+
+$ cd /tmp/fm-nm-lab.AgDGPu/proj && fm-nm-host.sh exec --host pc01 -- axi status
+forced pc01 exec exit=0
+--- stdout head ---
+current_branch: feature/pc02-validation
+runs_on_current_branch: 0
+count: 4 of 4 total
+runs[4]{id,branch,status,head,pr}:
+  primary-run-3,feature/full,running,"00000000",""
+  primary-run-2,feature/full,running,"00000000",""
+--- stderr ---
+recorded after forced pc01 non-run: pc02

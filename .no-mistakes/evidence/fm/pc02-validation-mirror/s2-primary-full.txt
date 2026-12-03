@@ -1,0 +1,7 @@
+--- status (primary full) ---
+pc01 health=ok active=4 max=4 free=0
+pc02 health=ok active=0 max=4 free=4
+exit=0
+--- select ---
+pc02
+exit=0

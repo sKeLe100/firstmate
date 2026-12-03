@@ -1,0 +1,106 @@
+router under test: {run-worktree}/bin/fm-nm-host.sh
+worktree:          {run-worktree}
+mode:              current
+
+== S1  PC01 holds all 4 slots -> a new validation run routes to PC02's mirror
+   - pc01 active=4 max=4, pc02 empty; run: exec -- axi run
+PASS  the validation run started (exit 0)
+PASS  the run reached PC02's daemon home
+PASS  PC02 mirror clone created: /var/tmp/nm-mirror-tmp/nm-host-live.3vnWUo/s1/cfg/mirror-root/origin-604bf3842407
+PASS  per-branch worktree created on PC02: /var/tmp/nm-mirror-tmp/nm-host-live.3vnWUo/s1/worktrees/origin-604bf3842407/main-88d050b19080
+PASS  the worktree runs the commit the worker pushed
+PASS  the worktree is on the worker's branch (main)
+PASS  the worktree recorded PC02 for later commands
+
+== S2  slot accounting: primary first when free, primary queue when every host is full
+   - pc01 empty, pc02 empty; run: exec -- axi run
+PASS  with a free slot the run stays on PC01
+PASS  no PC02 mirror was prepared for a local run
+PASS  status exited 0 with a healthy host
+PASS  status reports pc01 0/4 used, 4 free
+   - pc01 4/4 and pc02 1/1 full; run: exec -- axi run
+PASS  an all-full fleet still starts the run instead of refusing
+PASS  the router says it queues on pc01: fm-nm-host.sh: all validation hosts are full; queueing on pc01
+PASS  the queued run went to PC01's own queue
+PASS  the full PC02 was not used
+PASS  select exits nonzero when every host is full
+
+== S3  the captain's PC02 personal-use switch stops automatic overflow work
+PASS  switch off: select picks PC02 while PC01 is full
+PASS  switch on: status marks PC02 unavailable=yes
+PASS  switch on: select finds no free slot
+PASS  switch on: a fresh run is still accepted (queued on PC01)
+PASS  switch on: the fresh run queued on PC01
+PASS  switch on: no new work started on PC02
+PASS  switch on: no PC02 mirror was prepared
+PASS  setup: forced PC02 run prepared /var/tmp/nm-mirror-tmp/nm-host-live.3vnWUo/s3/worktrees/origin-ed2820f15180/main-88d050b19080
+PASS  switch on: axi retry that needs PC02 is refused with exit 3
+PASS  switch on: the retry refusal names PC02 as unavailable
+PASS  switch on: rerun that needs PC02 is refused with exit 3
+PASS  switch on: neither refused command reached a daemon
+PASS  switch on: the fresh run re-routed to PC01 instead of opening PC02
+PASS  switch on: the PC02 worktree was left untouched
+   - switch reading unreadable (owner probe fails): fail closed
+PASS  an unreadable switch read counts PC02 unavailable
+   - documented manual placement: --host still overrides the switch
+PASS  a forced --host pc02 run still runs (documented manual placement)
+
+== S4  the recorded host follows non-run commands, and a fresh run re-selects
+   - recorded pc02; run: exec -- axi status
+PASS  status followed the record to PC02
+PASS  status reused the prepared PC02 worktree (not reset)
+   - forced non-run on pc01; run: exec --host pc01 -- axi status
+PASS  a forced non-run command leaves the pc02 record
+PASS  the next status still reached PC02 (record unchanged)
+   - branch has an active PC02 run; run: exec -- axi run --wait 5m
+PASS  a repeated run reattached on PC02
+PASS  the reattach left the active PC02 worktree and its corrections intact
+PASS  no duplicate run was started on PC01
+   - PC02 run finished, a PC01 slot freed; run: exec -- axi run
+PASS  a fresh run re-selected the slot that freed on PC01
+PASS  the re-selection was recorded for later commands
+PASS  the next status reached the newly recorded PC01
+
+== S5  a caller's piped --instructions - survives the router's own remote probes
+   - recorded pc02; run: printf 'fix X\n' | exec -- axi respond --action fix --instructions -
+PASS  PC02's no-mistakes received the piped instructions
+PASS  the recorded PC02 worktree was used
+
+== S6  file flags are rewritten to stdin, and a contended stdin is refused up front
+   - run: exec -- axi respond --action fix --instructions-file /var/tmp/nm-mirror-tmp/nm-host-live.3vnWUo/s6/notes.txt
+PASS  the file flag became stdin and the file content arrived on PC02
+   - run: exec -- axi respond --intent-file a --instructions-file b  (two stdin consumers)
+PASS  two file flags are refused with exit 3
+PASS  the refusal explains the single stdin stream
+PASS  the refused command never reached a daemon
+PASS  file-first: a caller stdin flag plus a file flag is refused with exit 3
+PASS  file-first: the refusal names stdin
+PASS  stdin-first: a caller stdin flag plus a file flag is refused with exit 3
+PASS  stdin-first: the refusal names stdin
+PASS  no contended command reached a daemon
+
+== S7  a run sent to PC02 does not inherit PC02's own test-offload worker settings
+   - caller env has FM_PC02_OFFLOAD_DISABLE=1 FM_PC02_HOSTNAME=pc02-worker; run: exec -- axi run
+PASS  PC02's no-mistakes ran without the worker's disable switch and host identity
+
+== S8  documented exits: a forwarded status is passed through, no healthy host exits 1
+   - no-mistakes exits 7; run: exec --host pc01 -- axi run
+PASS  exec returned the forwarded no-mistakes status 7 unchanged
+   - all daemons failing; run: status
+PASS  status exits 1 when no configured host daemon is healthy
+PASS  status reports every host down
+PASS  select exits nonzero while every daemon is down
+   - real no-mistakes CLI on a disposable daemon home; run: status and select
+       real-cli| pc01 health=ok active=? max=4 free=?
+PASS  the real CLI's disposable daemon reads as an unknown slot count (fail closed)
+PASS  the real CLI's unknown slot count is not selected (select exits 1)
+PASS  no daemon was started for the disposable home
+
+== S9  a local rerun is forwarded to the local daemon instead of being refused
+   - recorded pc01 with the branch's run active; run: exec -- rerun
+PASS  the local rerun was forwarded (exit 0)
+PASS  PC01's daemon received the rerun
+PASS  the local rerun was not rerouted to PC02
+
+----
+PASS=64 FAIL=0

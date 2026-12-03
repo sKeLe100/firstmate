@@ -1,0 +1,11 @@
+=== rerun after clearing the record, output captured without a pipe ===
+$ cd /tmp/fm-nm-lab.AgDGPu/proj3 && fm-nm-host.sh exec -- axi run --help
+exec exit=0
+--- stderr ---
+fm-nm-host.sh: all validation hosts are full; queueing on pc01
+--- first 3 stdout lines ---
+Triggers a pipeline run for the current branch and drives it. Without
+--yes it blocks until the first approval gate, CI-ready point, or final outcome and
+prints it. With --yes it auto-resolves eligible gates (fixing actionable
+--- sticky record ---
+pc01

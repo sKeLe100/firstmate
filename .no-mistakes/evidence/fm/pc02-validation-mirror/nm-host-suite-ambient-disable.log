@@ -1,0 +1,48 @@
+1..46
+ok - a terminal handed_off run does not hold a slot
+ok - select prefers the primary host when it has a free slot
+ok - select overflows to the secondary host when the primary is full
+ok - select exits nonzero when every host is full
+ok - select refuses when no host daemon is healthy
+ok - an unreadable slot reading counts as full
+ok - status exits 1 when no configured host daemon is healthy
+ok - a non-numeric max is a usage error
+ok - exec forwards the command with the selected host's NM_HOME
+ok - exec queues on the primary when every host is full
+ok - exec returns the forwarded no-mistakes status unchanged
+ok - the sticky host survives a slot change until reset
+ok - a fresh run re-selects the overflow host once the recorded run has finished
+ok - a repeated axi run reattaches on the recorded primary instead of overflowing
+ok - a local rerun forwards to the recorded daemon while the branch is active
+ok - an unsupported primary_ssh and an unknown key are usage errors
+ok - an unknown --host is a usage error
+ok - a forced local run records its host for later commands
+ok - remote exec prepares a worktree for a run and reuses it for status
+ok - a detached HEAD is refused on the remote path
+ok - the PC02 personal-use switch blocks overflow routing until it clears
+ok - a recorded overflow host never takes a fresh run while PC02 personal use is on
+ok - the PC02 personal-use switch refuses a retry or rerun that needs the overflow host
+ok - an unreadable personal-use reading blocks overflow routing
+ok - a failed remote preparation exits 3 and does not record the host
+ok - a remote non-run command without a prepared worktree is refused
+ok - preparation recovers after the mirror clone is re-created
+ok - a repeated axi run reattaches to the active worktree without rebuilding it
+ok - a forced non-run command leaves the recorded host unchanged
+ok - a live run in another project on the same branch does not reattach this project
+ok - an unreadable worktree presence probe refuses instead of rebuilding
+ok - a mirror identity the daemon does not record refuses instead of rebuilding
+ok - projects sharing a repository name keep separate mirrors with their own origins
+ok - branches whose names sanitize alike keep separate worktrees
+ok - axi retry reuses the existing worktree instead of rebuilding it
+ok - axi retry without a prepared worktree is refused
+ok - an unrecorded top-level rerun goes to the primary, not a new host
+ok - a recorded rerun keeps the daemon and rebuilds the overflow worktree
+ok - a rerun refuses while the branch has an active run on its host
+ok - a remote run rewrites --intent-file to stdin and feeds the local file
+ok - a remote run strips the overflow host's PC02 test-offload settings
+ok - a caller's piped stdin reaches the forwarded command past the probes
+ok - two file flags routed to a remote host are refused before preparation
+ok - a rewritten file flag refuses to share stdin with a stdin flag the caller passed
+ok - sync refuses without a recorded host, on a local host, and without an origin branch
+ok - sync fast-forwards the routed branch from origin
+FM_TEST_COMPLETE

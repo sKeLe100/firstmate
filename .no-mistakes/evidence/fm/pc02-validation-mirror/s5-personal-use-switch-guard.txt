@@ -1,0 +1,31 @@
+=== S5: PC02 personal-use switch on, primary 4/4, overflow free ===
+$ fm-pc02-personal-use.sh on   (host nmoverflow)
+Warning: Permanently added '[127.0.0.1]:23482' (ED25519) to the list of known hosts.
+on
+switch-on exit=0
+--- remote flag file ---
+-rw-r--r-- 1 sean_ sean_ 0 Dec  2 20:46 /tmp/fm-nm-lab.AgDGPu/home/.fm-pc02-personal-use
+--- status ---
+pc01 health=ok active=4 max=4 free=0
+pc02 health=ok active=0 max=4 free=4 unavailable=yes
+status exit=0
+--- select (pc02 free but unavailable) ---
+fm-nm-host.sh: no validation host has a free slot
+select exit=1
+--- a fresh run must queue on pc01, never start on pc02 ---
+$ cd /tmp/fm-nm-lab.AgDGPu/proj4 && fm-nm-host.sh exec -- axi run --help
+exec exit=0
+fm-nm-host.sh: all validation hosts are full; queueing on pc01
+sticky=pc01
+--- proj4 mirror must not exist on pc02 ---
+origin-55670e65423b
+--- adversarial: a recorded pc02 worktree retry is refused while the switch is on ---
+$ cd /tmp/fm-nm-lab.AgDGPu/proj && fm-nm-host.sh exec -- axi retry
+retry exit=3
+fm-nm-host.sh: pc02 is unavailable (PC02 personal use is on, or its switch reading failed); not starting new work there
+--- switch off through its owner ---
+Warning: Permanently added '[127.0.0.1]:23482' (ED25519) to the list of known hosts.
+off
+switch-off exit=0
+pc01 health=ok active=4 max=4 free=0
+pc02 health=ok active=0 max=4 free=4

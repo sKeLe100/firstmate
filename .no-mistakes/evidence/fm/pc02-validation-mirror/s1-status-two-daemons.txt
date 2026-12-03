@@ -1,0 +1,19 @@
+=== S1: status against two real disposable no-mistakes daemons (pc01 local 4 slots, pc02 over real ssh 4 slots) ===
+config:
+  primary_name=pc01
+  primary_ssh=
+  primary_nm_home=/tmp/fm-nm-lab.AgDGPu/nm-primary
+  primary_max=4
+  overflow_name=pc02
+  overflow_ssh=nmoverflow
+  overflow_nm_home=/tmp/fm-nm-lab.AgDGPu/nm-overflow
+  overflow_max=4
+  overflow_mirror_root=/tmp/fm-nm-lab.AgDGPu/mnt-e/fm-validation/clones
+$ FM_HOME=/tmp/fm-nm-lab.AgDGPu bin/fm-nm-host.sh status
+pc01 health=ok active=4 max=4 free=0
+pc02 health=ok active=0 max=4 free=4
+exit=0
+
+daemon pids:
+  nm-primary:   ● daemon running (pid 2206955)
+  nm-overflow:   ● daemon running (pid 2207093)

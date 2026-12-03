@@ -1,0 +1,12 @@
+router under test: {run-worktree}/bin/fm-nm-host.sh
+worktree:          {run-worktree}
+mode:              stdin
+
+   (router under test for counterfactual: 42175378 -> /var/tmp/nm-mirror-tmp/nm-host-live.IKDVNO/prefix-42175378/bin/fm-nm-host.sh)
+     nm.log| NM_HOME=/var/tmp/nm-mirror-tmp/nm-host-live.IKDVNO/cf5/overflow-nm-home ARGS=init ENV[FM_PC02_OFFLOAD_DISABLE=unset][FM_PC02_HOSTNAME=unset] STDIN=
+     nm.log| NM_HOME=/var/tmp/nm-mirror-tmp/nm-host-live.IKDVNO/cf5/overflow-nm-home ARGS=axi run ENV[FM_PC02_OFFLOAD_DISABLE=unset][FM_PC02_HOSTNAME=unset] STDIN=
+     nm.log| NM_HOME=/var/tmp/nm-mirror-tmp/nm-host-live.IKDVNO/cf5/overflow-nm-home ARGS=axi respond --action fix --instructions - ENV[FM_PC02_OFFLOAD_DISABLE=unset][FM_PC02_HOSTNAME=unset] STDIN=
+PASS  the earlier revision loses the piped instructions to its own probes (regression reproduced)
+
+----
+PASS=1 FAIL=0
