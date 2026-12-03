@@ -111,6 +111,24 @@ SH
   printf '%s\n' "$fakebin"
 }
 
+# install_fake_nm_env <dir>: like install_fake_nm, but also records whether the
+# overflow host's own PC02 test-offload settings reached the invocation, so a
+# test can prove the router strips them before a validation runs there.
+install_fake_nm_env() {
+  local dir=$1 fakebin log
+  fakebin=$(fm_fakebin "$dir")
+  log="$dir/nm.log"
+  cat > "$fakebin/no-mistakes" <<SH
+#!/usr/bin/env bash
+if [ "\${1:-}" = daemon ]; then exit 0; fi
+printf 'NM_HOME=%s ARGS=%s PC02_ENV[FM_PC02_OFFLOAD_DISABLE=%s][FM_PC02_HOSTNAME=%s]\n' \\
+  "\${NM_HOME:-}" "\$*" "\${FM_PC02_OFFLOAD_DISABLE-unset}" "\${FM_PC02_HOSTNAME-unset}" >> "$log"
+exit 0
+SH
+  chmod +x "$fakebin/no-mistakes"
+  printf '%s\n' "$fakebin"
+}
+
 run_status() {  # <config-dir> <fakebin> [host]
   local cfg=$1 fakebin=$2
   shift 2
@@ -1088,6 +1106,27 @@ piped_stdin_reaches_the_forwarded_command() {
   pass "a caller's piped stdin reaches the forwarded command past the probes"
 }
 
+# A validation started on the overflow host must not inherit that host's own
+# PC02 test-offload settings: FM_PC02_OFFLOAD_DISABLE and FM_PC02_HOSTNAME
+# describe the host's test worker, so a validation's test step that saw them
+# would run the same change's suites in a different mode than on PC01. Oracle:
+# bin/fm-pc02-test-offload.sh's documented env overrides.
+remote_run_strips_pc02_offload_environment() {
+  local cfg="$TMP_ROOT/r31" fakebin sshbin repo
+  setup_remote_world "$cfg"
+  write_remote_config "$cfg" running
+  fakebin=$(install_fake_nm_env "$cfg")
+  sshbin=$(install_fake_ssh "$cfg/ssh")
+  repo="$cfg/repo"
+  ( cd "$repo" && FM_PC02_OFFLOAD_DISABLE=1 FM_PC02_HOSTNAME=pc02-worker \
+      PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec --host pc02 -- axi run ) >/dev/null 2>&1 \
+    || fail "the remote run failed"
+  grep -qF 'ARGS=axi run PC02_ENV[FM_PC02_OFFLOAD_DISABLE=unset][FM_PC02_HOSTNAME=unset]' "$cfg/nm.log" \
+    || fail "the forwarded command inherited the host's PC02 test-offload settings: $(cat "$cfg/nm.log")"
+  pass "a remote run strips the overflow host's PC02 test-offload settings"
+}
+
 # Two file flags cannot share one stdin stream: refuse before preparation so a
 # refusal never builds a worktree only to fail.
 remote_two_file_flags_refused() {
@@ -1336,6 +1375,7 @@ fm_test_run \
   recorded_rerun_rebuilds_overflow_worktree \
   rerun_refuses_while_branch_active \
   remote_file_flag_uses_stdin \
+  remote_run_strips_pc02_offload_environment \
   piped_stdin_reaches_the_forwarded_command \
   remote_two_file_flags_refused \
   remote_file_flag_collides_with_caller_stdin \

@@ -74,6 +74,11 @@
 #          any preparation. A stdin flag that is not contended keeps the
 #          caller's piped input: it is held aside for the forwarded command, and
 #          every probe and preparation step reads an empty stdin instead.
+#          The forwarded command runs without the overflow host's own PC02
+#          test-offload settings (FM_PC02_OFFLOAD_DISABLE, FM_PC02_HOSTNAME):
+#          those describe the host's test worker, not this validation, and a
+#          validation's test step must not inherit its worker's disable switch
+#          or host identity.
 #          A routed run-starting command never opens the overflow host for new
 #          work while the captain's PC02 personal-use switch is on: a fresh run
 #          selects another host, and a retry or rerun that needs that host's run
@@ -700,16 +705,16 @@ rewrite_remote_file_args() {  # <no-mistakes args...>
 # command through the ssh stdin stream; otherwise feed the caller's own stdin
 # held on fd 9, so probing never consumed it first.
 run_remote() {  # <args...>
-  local quoted
+  local quoted cmd
   quoted=$(printf '%q ' "$@")
+  # The overflow host's own PC02 test-offload worker exports the disable switch
+  # and host identity that describe its worker, not this validation, so the
+  # forwarded command's test step must not inherit them.
+  cmd="cd $(printf '%q' "$REMOTE_WT") && exec env -u FM_PC02_OFFLOAD_DISABLE -u FM_PC02_HOSTNAME NM_HOME=$(printf '%q' "$REMOTE_HOME") no-mistakes $quoted"
   if [ -n "${REMOTE_STDIN_FILE:-}" ]; then
-    remote_ssh "$REMOTE_RUN_SECS" "$REMOTE_SSH" \
-      "cd $(printf '%q' "$REMOTE_WT") && exec env NM_HOME=$(printf '%q' "$REMOTE_HOME") no-mistakes $quoted" \
-      < "$REMOTE_STDIN_FILE"
+    remote_ssh "$REMOTE_RUN_SECS" "$REMOTE_SSH" "$cmd" < "$REMOTE_STDIN_FILE"
   else
-    remote_ssh "$REMOTE_RUN_SECS" "$REMOTE_SSH" \
-      "cd $(printf '%q' "$REMOTE_WT") && exec env NM_HOME=$(printf '%q' "$REMOTE_HOME") no-mistakes $quoted" \
-      <&9
+    remote_ssh "$REMOTE_RUN_SECS" "$REMOTE_SSH" "$cmd" <&9
   fi
 }
 
