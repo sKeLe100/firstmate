@@ -12,7 +12,8 @@
 # state/.open-decisions-presented records the OPEN DECISIONS entries that the last
 # main-actor presentation wrote to stdout; the watcher and self-announce coverage
 # gates read it. FM_WAKE_DRAIN_CAPTURE_ONLY=1 marks a drain whose output no
-# supervisor reads, which leaves that record unchanged.
+# supervisor reads, which leaves that record and the outcome-backstop receipt
+# unchanged.
 #
 # Keep sequence-bound row consumption independent from generation-bound episode
 # retirement; docs/watcher-continuity.md owns the recovery contract.
