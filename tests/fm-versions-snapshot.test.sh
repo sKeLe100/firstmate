@@ -911,6 +911,24 @@ EOF
   pass "last worked compares UTC instants and names its author"
 }
 
+test_release_date_is_emitted_in_utc() {
+  local home="$TMP_ROOT/releasedate/home" fb="$TMP_ROOT/releasedate/bin" snap proj
+  setup_world "$home" "$fb"
+  proj="$home/projects/proj"
+  printf 'd\n' > "$proj/d.txt"
+  git -C "$proj" add d.txt
+  GIT_AUTHOR_DATE="2026-12-03T10:49:52-05:00" GIT_COMMITTER_DATE="2026-12-03T10:49:52-05:00" \
+    $GIT_AUTHOR -C "$proj" commit -q -m release
+  git -C "$proj" tag v1.2.0
+  run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "collector run failed"; return 1; }
+  snap=$(snapshot "$home")
+  assert_equals 'v1.2.0' "$(jq -r '.projects[] | select(.name=="proj") | .current_release' "$snap")" \
+    'the nearest tag is the current release'
+  assert_equals '2026-12-03T15:49:52Z' "$(jq -r '.projects[] | select(.name=="proj") | .release_date' "$snap")" \
+    'a release date recorded with an offset is emitted in UTC'
+  pass "the release date is emitted in UTC"
+}
+
 test_iso_utc_uses_the_native_date_form() {
   local home="$TMP_ROOT/bsddate/home" fb="$TMP_ROOT/bsddate/bin" snap proj real_date
   setup_world "$home" "$fb"
@@ -1309,6 +1327,7 @@ fm_test_run test_fixture_snapshot_shape test_reader_summary_and_sections \
   test_pc02_timeout_keeps_the_partial_output \
   test_pc02_timeout_keeps_a_complete_last_row \
   test_last_worked_compares_utc_and_names_its_author \
+  test_release_date_is_emitted_in_utc \
   test_iso_utc_uses_the_native_date_form \
   test_probe_status_follows_the_watched_tools_contract \
   test_builtin_latest_source_fallback \

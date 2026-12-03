@@ -830,6 +830,7 @@ project_row() {  # <machine> <name> <dir>
       fi
     fi
   fi
+  release_date=$(iso_utc "$release_date")
   last_change=$(iso_utc "$last_change")
   last_pr=$(iso_utc "$last_pr")
   if [ -n "$last_pr" ] && { [ -z "$last_change" ] || [[ "$last_pr" > "$last_change" ]]; }; then

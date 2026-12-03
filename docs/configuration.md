@@ -3240,7 +3240,7 @@ Every section is a flat array; every row carries `read_utc`, and every row that 
   `security` is `unknown` on every tools, runtimes, and services row: the collector reads no advisories for them, so the summary says `security unmeasured` rather than claiming a measured zero.
   A Docker container row is named `docker:<container>` so it keeps its own row beside the service probe of the same name.
 - `projects[]`: `machine, name, current_release, release_date, merged_unreleased, last_change, last_change_author, last_merged_pr, last_merged_pr_author, last_merged_pr_url, last_worked, last_worked_author, reason, read_utc`.
-  `last_worked` is the later of `last_change` and `last_merged_pr`, both normalized to UTC, and `last_worked_author` is that change's author (the commit author or the merged PR's author).
+  Every project timestamp (`release_date`, `last_change`, `last_merged_pr`, `last_worked`) is emitted in UTC, and `last_worked` is the later of `last_change` and `last_merged_pr`, while `last_worked_author` is that change's author (the commit author or the merged PR's author).
 - `dependencies[]`: `machine, project, ecosystem, outdated, total, major, security, reason, read_utc`.
 - `dependency_findings[]`: `machine, project, ecosystem, name, installed, latest, kind (major|security), severity, read_utc`.
   This array intentionally holds only security issues and major-version gaps, never every outdated package.
