@@ -342,6 +342,27 @@ local_reattach_keeps_recorded_primary() {
   pass "a repeated axi run reattaches on the recorded primary instead of overflowing"
 }
 
+# The local primary rebuilds nothing for a rerun, so a rerun there is forwarded
+# to that daemon unchanged even while the branch has an active run: the refusal
+# protects only the remote rebuild path, and the local daemon owns its own run.
+local_rerun_forwards_while_branch_active() {
+  local cfg="$TMP_ROOT/r22" fakebin rc=0
+  scoped_world "$cfg"
+  fakebin=$(install_fake_nm "$cfg")
+  ( cd "$scoped_repo" && PATH="$fakebin:$PATH" FM_CONFIG_OVERRIDE="$cfg" "$HOST" exec -- axi run ) \
+    || fail "the first run failed"
+  add_scoped_run "$scoped_primary" "$scoped_branch" running
+  ( cd "$scoped_repo" && PATH="$fakebin:$PATH" FM_CONFIG_OVERRIDE="$cfg" "$HOST" exec -- rerun ) \
+    >/dev/null 2>&1 || rc=$?
+  [ "$rc" = 0 ] || fail "a local rerun with an active run exited $rc instead of forwarding"
+  grep -q "NM_HOME=$scoped_primary ARGS=rerun" "$cfg/nm.log" \
+    || fail "a local rerun did not reach the recorded primary's daemon: $(cat "$cfg/nm.log")"
+  if grep -q "NM_HOME=$scoped_overflow ARGS=rerun" "$cfg/nm.log"; then
+    fail "a local rerun was routed to the other host: $(cat "$cfg/nm.log")"
+  fi
+  pass "a local rerun forwards to the recorded daemon while the branch is active"
+}
+
 sticky_survives_slot_change_until_reset() {
   local cfg="$TMP_ROOT/c10" fakebin repo primary_home overflow_home
   make_config "$cfg/validation-hosts" 1 -- --
@@ -1050,6 +1071,41 @@ remote_two_file_flags_refused() {
   pass "two file flags routed to a remote host are refused before preparation"
 }
 
+# A stdin flag the caller already passed holds the single stream a rewritten
+# file flag would need, so the rewrite must refuse instead of silently feeding
+# its own file and dropping the caller's piped input. Both argument orders are
+# covered because the collision is only visible once both are seen.
+remote_file_flag_collides_with_caller_stdin() {
+  local cfg="$TMP_ROOT/r29" fakebin sshbin repo order rc=0 err before after
+  setup_remote_world "$cfg"
+  write_remote_config "$cfg"
+  fakebin=$(install_fake_nm "$cfg")
+  sshbin=$(install_fake_ssh "$cfg/ssh")
+  repo="$cfg/repo"
+  : > "$repo/f.json"
+  # A prepared run makes the record remote, so an unrefused collision would
+  # reach the overflow daemon and silently replace the caller's stdin.
+  ( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+      "$HOST" exec --host pc02 -- axi run ) >/dev/null 2>&1 || fail "the setup run failed"
+  before=$(wc -l < "$cfg/nm.log")
+  for order in file-first stdin-first; do
+    case "$order" in
+      file-first) set -- axi respond --action fix --add-finding-file f.json --instructions - ;;
+      stdin-first) set -- axi respond --action fix --instructions - --add-finding-file f.json ;;
+    esac
+    rc=0
+    err=$( cd "$repo" && PATH="$fakebin:$sshbin:$PATH" FM_CONFIG_OVERRIDE="$cfg" \
+        "$HOST" exec -- "$@" 2>&1 ) || rc=$?
+    [ "$rc" = 3 ] || fail "a $order stdin collision exited $rc instead of 3: $err"
+    printf '%s\n' "$err" | grep -qi 'stdin' \
+      || fail "the $order refusal did not name the contended stdin stream: $err"
+    after=$(wc -l < "$cfg/nm.log")
+    [ "$after" = "$before" ] \
+      || fail "a $order stdin collision still reached the remote no-mistakes: $(cat "$cfg/nm.log")"
+  done
+  pass "a rewritten file flag refuses to share stdin with a stdin flag the caller passed"
+}
+
 # A live run in another mirrored project on the same branch name must not make
 # this project's leftover worktree look attached: reattaching would validate
 # stale code instead of the pushed commit.
@@ -1214,6 +1270,7 @@ fm_test_run \
   sticky_survives_slot_change_until_reset \
   finished_primary_run_reselects_overflow \
   local_reattach_keeps_recorded_primary \
+  local_rerun_forwards_while_branch_active \
   config_refusals \
   unknown_host_is_usage_error \
   forced_run_records_host \
@@ -1240,5 +1297,6 @@ fm_test_run \
   rerun_refuses_while_branch_active \
   remote_file_flag_uses_stdin \
   remote_two_file_flags_refused \
+  remote_file_flag_collides_with_caller_stdin \
   sync_refusals \
   sync_fast_forwards_from_origin

@@ -38,10 +38,12 @@
 #          status/respond/logs/sync calls keep talking to the same daemon even
 #          when slot counts change. A run-starting command keeps the record only
 #          while it continues work already on the recorded host: `axi retry`
-#          reuses that run's preserved worktree, and the top-level `rerun` keeps
-#          the same daemon but rebuilds the worktree from the local commit (it
-#          refuses while the branch has an active run there), while a repeated
-#          `axi run` reattaches while the branch has an active run there. Any
+#          reuses that run's preserved worktree, and the top-level `rerun` on a
+#          remote host keeps the same daemon but rebuilds the worktree from the
+#          local commit (it refuses while the branch has an active run there),
+#          while a repeated `axi run` reattaches while the branch has an active
+#          run there. A local `rerun` is forwarded to the local primary daemon
+#          unchanged, leaving its own active run for that daemon to decide. Any
 #          other `axi run` selects a host again by current slot availability and
 #          records the new choice, so a finished run never pins later runs to a
 #          full host; a `rerun` with no recorded host goes to the primary, whose
@@ -65,8 +67,11 @@
 #          read them as paths: --intent-file, --instructions-file and
 #          --add-finding-file (and their =PATH forms) are rewritten to the
 #          corresponding stdin form (--intent -, etc.) and the local file is fed
-#          on stdin. One stdin stream cannot serve two such flags, so asking for
-#          more than one is refused with exit 3 before any preparation.
+#          on stdin. One stdin stream cannot serve two consumers, so a rewrite
+#          that would share it with another rewritten flag or with a stdin flag
+#          the caller already passed (--intent -, --instructions -,
+#          --add-finding -, and their =- forms) is refused with exit 3 before
+#          any preparation.
 #          A routed run-starting command never opens the overflow host for new
 #          work while the captain's PC02 personal-use switch is on: a fresh run
 #          selects another host, and a retry or rerun that needs that host's run
@@ -119,7 +124,7 @@
 # 2 usage or config error; 3 remote preparation failure, an unavailable routed
 # host for new work (the PC02 personal-use switch is on or unreadable), a
 # worktree/run-state reading that could not be taken or shows the worktree
-# absent, for a command that needs it, or more than one file-valued flag routed
+# absent, for a command that needs it, or a stdin-contended file flag routed
 # to a remote host (stdin is a single stream). exec otherwise returns the forwarded
 # no-mistakes (or ssh) status unchanged, so a command's own 1 or higher code is
 # not remapped.
@@ -633,14 +638,16 @@ host_run_attached() {  # <index> <worktree>
 # File-valued flags name files on this host; a remote command cannot read those
 # paths. Rewrite --intent-file/--instructions-file/--add-finding-file (and their
 # =PATH forms) into the matching stdin flag and record the one local file to
-# feed on stdin. A single stdin stream cannot serve two consumers, so more than
-# one such flag is refused; this runs before any preparation so a refusal never
-# builds a worktree first.
+# feed on stdin. A single stdin stream cannot serve two consumers, so a rewrite
+# that would collide with another rewritten flag or with a stdin flag the caller
+# already passed (--intent -, --instructions -, --add-finding -, and their =-
+# forms) is refused; this runs before any preparation so a refusal never builds
+# a worktree first.
 REMOTE_STDIN_FILE=""
 REWRITTEN_ARGS=()
 rewrite_remote_file_args() {  # <no-mistakes args...>
   local -a out=()
-  local arg flag path
+  local arg flag path files=0 stdin_taken=""
   REMOTE_STDIN_FILE=""
   while [ "$#" -gt 0 ]; do
     arg=$1; shift
@@ -654,19 +661,34 @@ rewrite_remote_file_args() {  # <no-mistakes args...>
         flag=${arg%%-file=*}
         path=${arg#*=}
         ;;
+      --intent|--instructions|--add-finding)
+        out+=("$arg")
+        if [ "${1:-}" = - ]; then
+          out+=(-)
+          stdin_taken=1
+          shift
+        fi
+        continue
+        ;;
+      --intent=-|--instructions=-|--add-finding=-)
+        out+=("$arg")
+        stdin_taken=1
+        continue
+        ;;
       *)
         out+=("$arg")
         continue
         ;;
     esac
-    if [ -n "$REMOTE_STDIN_FILE" ]; then
-      warn "only one of --intent-file, --instructions-file and --add-finding-file can be routed to a remote host (stdin is one stream)"
-      return 3
-    fi
     [ -f "$path" ] || { warn "$arg file does not exist on this host: $path"; return 3; }
     REMOTE_STDIN_FILE=$path
+    files=$((files + 1))
     out+=("$flag" -)
   done
+  if [ "$files" -gt 1 ] || { [ "$files" -eq 1 ] && [ -n "$stdin_taken" ]; }; then
+    warn "only one of --intent, --instructions and --add-finding can read stdin for a remote host, counting their -file form (stdin is one stream)"
+    return 3
+  fi
   REWRITTEN_ARGS=("${out[@]}")
   return 0
 }
@@ -713,10 +735,13 @@ cmd_exec() {
     case "$attached" in
       0)
         if [ "$kind" = rerun ]; then
-          warn "refusing to rerun on $host while this branch has an active run there (rerun would rebuild its worktree); use axi run to reattach or wait for it to finish"
-          return 3
+          if host_is_remote "$i"; then
+            warn "refusing to rerun on $host while this branch has an active run there (rerun would rebuild its worktree); use axi run to reattach or wait for it to finish"
+            return 3
+          fi
+        else
+          reattach=1
         fi
-        reattach=1
         ;;
       1)
         # No active run on the recorded host. A plain run re-selects by slots;
