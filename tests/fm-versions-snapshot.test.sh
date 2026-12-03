@@ -1194,10 +1194,10 @@ test_last_merged_pr_is_the_latest_merge() {
            "2026-02-0\(1 + ($i / 60 | floor))T00:\($i % 60 | two):00Z";
            "2026-03-02T00:\($i % 60 | two):00Z";
            "worker-\($i)")] as $newer
-    | {created_order: ($newer | sort_by(.created_at) | reverse)
-                      + [pr(100; "2026-01-01T00:00:00Z"; "2026-03-01T00:00:00Z"; "2026-03-01T00:00:00Z"; "long-lived")],
-       updated_order: ($newer | sort_by(.updated_at) | reverse)
-                      + [pr(100; "2026-01-01T00:00:00Z"; "2026-03-01T00:00:00Z"; "2026-03-01T00:00:00Z"; "long-lived")]}
+    | {created_order: (($newer | sort_by(.created_at) | reverse)
+                       + [pr(100; "2026-01-01T00:00:00Z"; "2026-03-01T00:00:00Z"; "2026-03-01T00:00:00Z"; "long-lived")]),
+       updated_order: (($newer | sort_by(.updated_at) | reverse)
+                       + [pr(100; "2026-01-01T00:00:00Z"; "2026-03-01T00:00:00Z"; "2026-03-01T00:00:00Z"; "long-lived")])}
   ' > "$fb/prs.json"
   cat > "$fb/gh" <<'EOF'
 #!/usr/bin/env bash
