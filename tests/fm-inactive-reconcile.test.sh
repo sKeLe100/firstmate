@@ -1645,6 +1645,39 @@ test_saturated_backstop_presented_signal_line_suppresses_inactive_outcome_wake()
   pass "a terminal line printed only by the annotation still suppresses the duplicate inactive-outcome wake"
 }
 
+# The annotation receipt searches only the snapshot's final 64 KiB, the same
+# bound the latest-event read uses. A terminal line outside that window yields
+# no receipt, so the reconciler presents the outcome again rather than claiming
+# a print it could not see.
+test_annotation_receipt_ignores_terminal_line_outside_snapshot_bound() {
+  local err seq generation
+  make_world annotation-bound
+  write_child "$MAIN" child 'done: PR https://example.test/owner/repo/pull/1 checks green'
+  awk 'BEGIN { filler = sprintf("%800s", ""); gsub(/ /, "x", filler); for (i = 1; i <= 100; i++) print "routine progress " filler }' \
+    >> "$MAIN/state/child.status"
+  age "$MAIN/state/child.status"
+  printf '%s\t1\tsignal\tchild.status\tsignal:%s/state/child.status\n' \
+    "$(date +%s)" "$MAIN" >> "$MAIN/state/.wake-queue"
+  printf '1\n' > "$MAIN/state/.wake-queue.seq"
+  err="$WORLD/drain.err"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" > "$WORLD/drain.out" 2> "$err"
+  grep -F 'wake annotation:' "$WORLD/drain.out" | grep -F 'child.status: done: PR' >/dev/null \
+    || { cat "$WORLD/drain.out"; fail "fixture: the signal annotation did not print the terminal line"; }
+  seq=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through \([0-9][0-9]*\) --recovery-generation .*/\1/p' "$err")
+  generation=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--recovery-generation \([A-Za-z0-9._-][A-Za-z0-9._-]*\)$/\1/p' "$err")
+  [ -n "$seq" ] && [ -n "$generation" ] \
+    || { cat "$err"; fail "signal presentation did not require durable acknowledgement"; }
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    --ack-through "$seq" --recovery-generation "$generation" \
+    || fail "signal acknowledgement failed"
+  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 1 ] \
+    || fail "a terminal line outside the receipt bound was treated as presented"
+  [ "$(outcome_count "$MAIN" pending)" = 1 ] \
+    || fail "a terminal line outside the receipt bound left no receipt for the captain"
+  pass "a terminal line outside the receipt bound still reaches the captain"
+}
+
 # The contiguous cursor commonly runs ahead of the backstop receipt: presenting
 # an informational note through UNREAD STATUS moves it, and a note never goes
 # through the backstop. A later direct annotation still prints the terminal line
@@ -2088,6 +2121,7 @@ test_capture_only_annotation_does_not_retire_inactive_outcome_receipt
 test_rewritten_status_file_resets_presented_line
 test_presented_signal_line_suppresses_inactive_outcome_wake
 test_saturated_backstop_presented_signal_line_suppresses_inactive_outcome_wake
+test_annotation_receipt_ignores_terminal_line_outside_snapshot_bound
 test_note_presented_then_annotated_outcome_suppresses_inactive_outcome_wake
 test_drained_signal_behind_cursor_does_not_suppress_inactive_outcome
 test_cursor_advance_alone_does_not_suppress_inactive_outcome

@@ -929,7 +929,7 @@ $fully_presented
         && status_is_captain_relevant "$FM_STATUS_SNAPSHOT_EVENT_LINE"; then
         continue
       fi
-      span=$(status_line_span "$STATE/$task.status" "$task_last") || continue
+      span=$(status_line_span "$STATE/$task.status" "$task_last" "$endpoint") || continue
       task_last_start=${span%%$'\t'*}
       task_last_endpoint=${span#*$'\t'}
       [ "$task_last_start" -ge "$offset" ] || continue
