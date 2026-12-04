@@ -2189,6 +2189,8 @@ status_commit_presentation_snapshot() {  # <state> <snapshot>
     [ "$cur_ident" = "$ident" ] && [ "$endpoint" -le "$size" ] \
       || { rm -f "$tmp"; return 1; }
     backstop=$(status_outcome_backstop_cursor_offset "$f") || { rm -f "$tmp"; return 1; }
+    # Preserve the generation that owns the existing receipt. Only a line this
+    # drain newly printed belongs to the current spawn generation.
     task_gen=$(status_outcome_backstop_generation "$f") || { rm -f "$tmp"; return 1; }
     while IFS=$(printf '\t') read -r acknowledged_task acknowledged_endpoint; do
       if [ "$acknowledged_task" = "$task" ]; then
