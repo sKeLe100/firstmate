@@ -1616,6 +1616,8 @@ test_saturated_backstop_presented_signal_line_suppresses_inactive_outcome_wake()
   local err seq generation
   make_world saturated-backstop-presented
   write_child "$MAIN" child 'done: PR https://example.test/owner/repo/pull/1 checks green'
+  printf 'cleanup finished and workspace tidy\n' >> "$MAIN/state/child.status"
+  age "$MAIN/state/child.status"
   saturate_outcome_backstop "$MAIN"
   printf '%s\t1\tsignal\tchild.status\tsignal:%s/state/child.status\n' \
     "$(date +%s)" "$MAIN" >> "$MAIN/state/.wake-queue"

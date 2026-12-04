@@ -330,7 +330,7 @@ When that event is terminal or otherwise captain-facing and remains uncovered, t
 It does so even if the original queue row was already acknowledged.
 Routine events stay silent, and valid open decisions remain owned by `OPEN DECISIONS`.
 
-The one-shot backstop receipt records the endpoint of the latest line a supervisor-visible pass printed: the backstop's own latest captain-facing line, or a direct signal annotation's copy of the task's last recognized status event when that event is also the newest non-blank line, starts at or after the annotation cursor, and advances the existing receipt; the drain records that annotation even when the backstop's byte budget omitted the line.
+The one-shot backstop receipt records the endpoint of the latest line a supervisor-visible pass printed: the backstop's own latest captain-facing line, or a direct signal annotation's copy of the task's last recognized status event when that event starts at or after the annotation cursor, ends within the printed snapshot, and either is the newest non-blank line or is followed only by lines that are not captain-relevant; the annotation advances the receipt only when that endpoint is past it, and the drain records it even when the backstop's byte budget omitted the line.
 The receipt is bound to that task's spawn generation, so a relaunch does not let an older incarnation's presented line retire the new incarnation's outcome.
 A drain whose output no supervisor reads, such as the away daemon's capture-only drain, records no receipt, so a later visible pass still presents the event.
 The annotation cursor stays separate, so a delayed signal still presents its status context, while the receipt keeps a later backstop pass from presenting that event again.

@@ -295,25 +295,6 @@ queue_key_exists() { # <key>
   printf '%s\n' "$queued" | grep -Fx -- "$key" >/dev/null 2>&1
 }
 
-# The byte offset just past <line> as <file> last holds it. The outcome backstop
-# receipt is a byte offset, so a line is the one that was printed only when that
-# offset is exactly its endpoint. An unterminated final line ends at the file
-# size, exactly where the drain records its receipt, never one byte past EOF.
-status_line_end_offset() { # <status-file> <line>
-  local file=$1 line=$2 past size
-  past=$(WANT="$line" LC_ALL=C awk '
-    BEGIN { pos = 0 }
-    { if ($0 == ENVIRON["WANT"]) { past = pos + length($0) + 1; seen = 1 } pos += length($0) + 1 }
-    END { if (!seen) exit 1; print past }
-  ' "$file" 2>/dev/null) || return 1
-  case "$past" in ''|*[!0-9]*) return 1 ;; esac
-  size=$(_fm_status_file_size "$file" 2>/dev/null) || return 1
-  size=${size//[[:space:]]/}
-  case "$size" in ''|*[!0-9]*) return 1 ;; esac
-  [ "$past" -le "$size" ] || past=$size
-  printf '%s\n' "$past"
-}
-
 # A line whose presentation can retire an inactive outcome is the outcome's own
 # terminal line, read from the state already reconciled for this receipt. The
 # reconciler's last status line is not always terminal: a persistent child may
@@ -337,7 +318,7 @@ status_line_is_terminal_outcome() { # <state> <line>
 # (it advances through a span that only an informational line made printable) nor
 # a queued row is proof.
 terminal_line_presented() { # <state> <task> <terminal-line> <outcome-pr>
-  local state=$1 task=$2 line=$3 expected_pr=${4:-} path after backstop line_pr
+  local state=$1 task=$2 line=$3 expected_pr=${4:-} path span after backstop line_pr
   status_line_is_terminal_outcome "$state" "$line" || return 1
   if [ -n "$expected_pr" ]; then
     line_pr=$(fm_dod_ready_note_url "$(status_line_note "$line")") || return 1
@@ -345,7 +326,8 @@ terminal_line_presented() { # <state> <task> <terminal-line> <outcome-pr>
     [ "$(clean_field "$FM_PR_URL")" = "$expected_pr" ] || return 1
   fi
   path="$STATE/$task.status"
-  after=$(status_line_end_offset "$path" "$line") || return 1
+  span=$(status_line_span "$path" "$line") || return 1
+  after=${span#*$'\t'}
   backstop=$(status_outcome_backstop_cursor_offset "$path" 2>/dev/null) || return 1
   case "$backstop" in ''|*[!0-9]*) return 1 ;; esac
   [ "$backstop" -eq "$after" ] || return 1
