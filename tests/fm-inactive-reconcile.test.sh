@@ -1880,6 +1880,37 @@ test_prose_after_unprinted_outcome_does_not_absorb_terminal_outcome() {
   pass "trailing verbless prose after an unprinted terminal outcome does not absorb it"
 }
 
+# The backstop presents the newest captain-facing physical line, which can be
+# routine prose appended after an unprinted terminal outcome. That prose's
+# endpoint is not the outcome's endpoint, so it must not retire the outcome.
+test_backstop_prose_after_unprinted_outcome_does_not_absorb_terminal_outcome() {
+  make_world captain-prose-after-unprinted-outcome
+  write_child "$MAIN" child "$(printf 'note: summary of work\ndone: PR https://example.test/owner/repo/pull/1 checks green')"
+  saturate_outcome_backstop "$MAIN"
+  printf '%s\t1\tcheck\tother\tcheck: unrelated\n' "$(date +%s)" >> "$MAIN/state/.wake-queue"
+  printf '1\n' > "$MAIN/state/.wake-queue.seq"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain.out" 2> "$WORLD/drain.err"
+  ! grep -F 'child done:' "$WORLD/drain.out" >/dev/null \
+    || fail "fixture: the first drain printed the child's terminal line: $(cat "$WORLD/drain.out")"
+  grep -F 'more omitted (byte cap)' "$WORLD/drain.out" >/dev/null \
+    || fail "fixture: the outcome backstop was not saturated: $(cat "$WORLD/drain.out")"
+  printf 'cleanup finished; checks green pending handoff\n' >> "$MAIN/state/child.status"
+  age "$MAIN/state/child.status"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain2.out" 2> "$WORLD/drain2.err"
+  grep -F 'child cleanup finished; checks green pending handoff' "$WORLD/drain2.out" >/dev/null \
+    || { cat "$WORLD/drain2.out"; fail "fixture: the backstop did not print the captain-facing prose line"; }
+  ! grep -F 'child done:' "$WORLD/drain2.out" >/dev/null \
+    || fail "fixture: the second drain printed the child's terminal line: $(cat "$WORLD/drain2.out")"
+  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 1 ] \
+    || fail "captain-facing prose after an unprinted terminal outcome absorbed the outcome it never proved presented"
+  [ "$(outcome_count "$MAIN" pending)" = 1 ] \
+    || fail "captain-facing prose after an unprinted terminal outcome left no receipt for the captain"
+  pass "captain-facing prose after an unprinted terminal outcome does not absorb it"
+}
+
 # A paused last line is not the run-step outcome's terminal line. An annotation
 # that printed only that pause says nothing about the earlier `done:` line the
 # byte-capped backstop omitted, so the inactive-outcome wake must still fire.
@@ -1927,6 +1958,7 @@ test_cursor_passed_queued_signal_does_not_suppress_inactive_outcome
 test_non_terminal_last_line_does_not_absorb_terminal_outcome
 test_printed_outcome_followed_by_verbless_prose_absorbs
 test_prose_after_unprinted_outcome_does_not_absorb_terminal_outcome
+test_backstop_prose_after_unprinted_outcome_does_not_absorb_terminal_outcome
 test_paused_last_line_does_not_absorb_run_step_outcome
 test_busy_agent_withholds_terminal_outcome
 test_relaunched_idle_agent_withholds_terminal_outcome
