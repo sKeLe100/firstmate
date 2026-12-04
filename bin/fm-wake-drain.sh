@@ -12,7 +12,8 @@
 # state/.open-decisions-presented records the OPEN DECISIONS entries that the last
 # main-actor presentation wrote to stdout; the watcher and self-announce coverage
 # gates read it. FM_WAKE_DRAIN_CAPTURE_ONLY=1 marks a drain whose output no
-# supervisor reads, which leaves that record unchanged.
+# supervisor reads, which leaves that record and the outcome-backstop receipt
+# unchanged.
 #
 # Keep sequence-bound row consumption independent from generation-bound episode
 # retirement; docs/watcher-continuity.md owns the recovery contract.
@@ -410,8 +411,10 @@ print_status_outcome_backstop_section() {  # <task-and-endpoint-snapshot>
     fi
     output="$output$line
 "
-    STATUS_OUTCOME_BACKSTOP_ACKNOWLEDGED="$STATUS_OUTCOME_BACKSTOP_ACKNOWLEDGED$task$(printf '\t')$event_endpoint
+    if supervisor_visible_presentation; then
+      STATUS_OUTCOME_BACKSTOP_ACKNOWLEDGED="$STATUS_OUTCOME_BACKSTOP_ACKNOWLEDGED$task$(printf '\t')$event_endpoint
 "
+    fi
     used=$((used + bytes))
     shown=$((shown + 1))
   done <<EOF
@@ -878,20 +881,65 @@ print_process_census() {
 }
 
 # Only the main actor's drain, with a reader on its stdout, is a supervisor-visible
-# presentation. A failed write is diagnosed by the helper and never fails the drain.
+# presentation: a capture-only drain's output is discarded, so it must never
+# advance any presentation receipt. A failed write is diagnosed by the helper and
+# never fails the drain.
+supervisor_visible_presentation() {
+  [ "$ACTOR" = main ] && [ "${FM_WAKE_DRAIN_CAPTURE_ONLY:-0}" != 1 ]
+}
+
 record_open_decisions_presented() {  # <rows>
-  [ "$ACTOR" = main ] && [ "${FM_WAKE_DRAIN_CAPTURE_ONLY:-0}" != 1 ] || return 0
+  supervisor_visible_presentation || return 0
   fm_wake_open_decisions_presented_commit "$STATE" "$1" || true
 }
 
 print_status_sections() {
-  local snapshot=${1:-} fully_presented=${2:-} acknowledged prepared
+  local snapshot=${1:-} fully_presented=${2:-} acknowledged prepared backstop_acks='' task endpoint offset receipt ident task_last span task_last_start task_last_endpoint
   if [ -z "$snapshot" ]; then snapshot=$(status_presentation_snapshot "$STATE") || return 1; fi
   if [ -z "$snapshot" ]; then
     record_open_decisions_presented ''
     return 0
   fi
   acknowledged=$(status_acknowledge_presented_snapshot "$STATE" "$snapshot" "$fully_presented") || return 1
+  # A direct signal annotation is a presentation too: it prints the lines at or
+  # after the annotation cursor. Record that latest event in the outcome
+  # backstop receipt so a later backstop pass - and bin/fm-inactive-reconcile.sh,
+  # which reads that receipt as proof a terminal line reached main - does not
+  # present a line main already saw, including when the backstop's own byte
+  # budget omitted it. An event that starts behind the cursor was not printed
+  # by this annotation, so it is never recorded as shown
+  # (docs/pi-supervision-branch.md "Lost-wake outcome backstop").
+  if supervisor_visible_presentation && [ -n "$fully_presented" ]; then
+    while IFS=$(printf '\t') read -r task endpoint ident; do
+      [ -n "$task" ] || continue
+      case "
+$fully_presented
+" in *$'\n'"$task"$'\n'*) ;; *) continue ;; esac
+      offset=$(status_presentation_cursor_offset "$STATE/$task.status") || continue
+      receipt=$(status_outcome_backstop_cursor_offset "$STATE/$task.status") || continue
+      status_snapshot_latest_event "$STATE/$task.status" "$endpoint" "$ident" || continue
+      task_last=$(last_status_line "$STATE/$task.status") || continue
+      [ -n "$task_last" ] || continue
+      # The annotation prints every unread line, but the receipt may only advance
+      # to a line that is the task's last recognized status event. Routine prose
+      # appended after that event is not captain-relevant and is never printed by
+      # the backstop, so the event's own endpoint is still the right receipt. A
+      # newer captain-relevant line stays the backstop's to record.
+      if [ "$FM_STATUS_SNAPSHOT_EVENT_LINE" != "$task_last" ] \
+        && status_is_captain_relevant "$FM_STATUS_SNAPSHOT_EVENT_LINE"; then
+        continue
+      fi
+      span=$(status_line_span "$STATE/$task.status" "$task_last" "$endpoint") || continue
+      task_last_start=${span%%$'\t'*}
+      task_last_endpoint=${span#*$'\t'}
+      [ "$task_last_start" -ge "$offset" ] || continue
+      [ "$task_last_endpoint" -le "$endpoint" ] || continue
+      [ "$task_last_endpoint" -gt "$receipt" ] || continue
+      backstop_acks="$backstop_acks$task"$'\t'"$task_last_endpoint"$'\n'
+    done <<EOF
+$snapshot
+EOF
+  fi
   prepared=$(mktemp "$STATE/.status-presentation.prepared.XXXXXX") || return 1
   if ! {
     print_unread_status_section "$snapshot" \
@@ -911,6 +959,7 @@ print_status_sections() {
     return 1
   fi
   record_open_decisions_presented "$OPEN_DECISIONS_PRESENTED_ROWS"
+  STATUS_OUTCOME_BACKSTOP_ACKNOWLEDGED="$STATUS_OUTCOME_BACKSTOP_ACKNOWLEDGED$backstop_acks"
   if ! status_commit_presentation_snapshot "$STATE" "$acknowledged"; then
     rm -f -- "$prepared"
     return 1

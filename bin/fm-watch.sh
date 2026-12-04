@@ -4628,7 +4628,17 @@ resurface_after_downtime() {
     fi
     [ "$FM_RECOVERY_MARKER_ACTION" = recover ] || return 0
     [ "$FM_RECOVERY_MARKER_QUEUED" = 1 ] || return 0
-    wake "check: rearm-resurface"
+    # A handling successor closes on the recovery like any other arm, so the
+    # resurface bound (docs/watcher-continuity.md "Resurface bound") applies
+    # here too: without it an unchanged, undrained queue re-announced from every
+    # successor cycle and re-presented outcomes main had already seen.
+    fm_rearm_resurface_decide
+    if [ -z "$FM_REARM_RESURFACE_REASON" ]; then
+      WATCHER_RECOVERY_PENDING=0
+      triage_log "absorbed rearm-resurface: queued wake unchanged and still undrained after the resurface bound"
+      return 0
+    fi
+    wake "$FM_REARM_RESURFACE_REASON"
   fi
   if [ "$WATCHER_RECOVERY_PENDING" -ne 1 ]; then
     if ! fm_recovery_marker_arm_check "$WATCHER_DOWNTIME_MARKER"; then

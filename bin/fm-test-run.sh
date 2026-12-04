@@ -976,7 +976,7 @@ tests/fm-agy-primary-live-e2e.test.sh 460
 tests/fm-agy-primary.test.sh 45000
 tests/fm-agy-signals-live-e2e.test.sh 454
 tests/fm-approval-failover.test.sh 5410
-tests/fm-ask-user-authority.test.sh 796
+tests/fm-ask-user-authority.test.sh 1268
 tests/fm-autonomous-pc02-lane.test.sh 916
 tests/fm-autonomous-thresholds.test.sh 1993
 tests/fm-backend-cmux-smoke.test.sh 57
@@ -988,7 +988,7 @@ tests/fm-backend-orca.test.sh 39111
 tests/fm-backend-paseo-smoke.test.sh 51
 tests/fm-backend-paseo.test.sh 9155
 tests/fm-backend-t3code-live-e2e.test.sh 411
-tests/fm-backend-t3code-pr-tools-live-e2e.test.sh 775
+tests/fm-backend-t3code-pr-tools-live-e2e.test.sh 976
 tests/fm-backend-tern-smoke.test.sh 60
 tests/fm-backend-tern.test.sh 23168
 tests/fm-backend-tmux-smoke.test.sh 1392
@@ -1099,12 +1099,12 @@ tests/fm-home-summary-refresh.test.sh 57341
 tests/fm-host-memory.test.sh 959
 tests/fm-host-mirror-live-e2e.test.sh 313
 tests/fm-host-mirror.test.sh 20129
-tests/fm-inactive-reconcile.test.sh 84622
+tests/fm-inactive-reconcile.test.sh 140618
 tests/fm-inbox.test.sh 9106
 tests/fm-install-herdr.test.sh 1000
 tests/fm-jev-mem-guard.test.sh 410
 tests/fm-kimi-harness.test.sh 95093
-tests/fm-kimi-trust-prompt-live-e2e.test.sh 771
+tests/fm-kimi-trust-prompt-live-e2e.test.sh 977
 tests/fm-lane-capacity-integration.test.sh 60393
 tests/fm-lane-vitals.test.sh 5077
 tests/fm-launch-prompt-signals-live-e2e.test.sh 207
@@ -1171,7 +1171,7 @@ tests/fm-procevent-when.test.sh 30175
 tests/fm-procevent.test.sh 292297
 tests/fm-project-capacity.test.sh 98481
 tests/fm-project-mode.test.sh 968
-tests/fm-project-origin.test.sh 919
+tests/fm-project-origin.test.sh 1136
 tests/fm-public-followup.test.sh 381564
 tests/fm-questionnaire-refill-source.test.sh 534
 tests/fm-queue-snapshot.test.sh 33266
@@ -1242,7 +1242,7 @@ tests/fm-spawn-orca-worktree.test.sh 77580
 tests/fm-spawn-pc02-lane-guard.test.sh 18053
 tests/fm-spawn-pool-base-freshen.test.sh 173224
 tests/fm-spawn-worktree-settle.test.sh 16005
-tests/fm-stalled-waits.test.sh 26585
+tests/fm-stalled-waits.test.sh 41952
 tests/fm-startup-growth-check.test.sh 9794
 tests/fm-startup-memory-budget.test.sh 19499
 tests/fm-startup-network.test.sh 114459

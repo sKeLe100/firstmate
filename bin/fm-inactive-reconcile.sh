@@ -94,7 +94,21 @@
 # path share the same receipt store.
 # In a main home, a presentation-stage record is acknowledged by fm-wake-drain
 # only after its corresponding inactive-outcome wake is handled.
-# A receipt is intentionally independent of .hb-surfaced-* bookkeeping.
+# A receipt is intentionally independent of .hb-surfaced-* bookkeeping, but it
+# does consult the drain's own presentation record. When the task's last status
+# line is the outcome's own terminal line and that exact line was printed - by
+# the drain's outcome backstop, or by a direct signal annotation the drain
+# recorded in that same backstop receipt - the receipt is retired as presented
+# only if the line names the outcome's own pull request when the outcome has one
+# and the receipt row carries the task's current spawn generation. A line from an
+# older incarnation, or one naming another run's pull request, proves nothing
+# about this outcome.
+# Nothing short of that recorded print proves it, least of all a signal row still
+# waiting in the queue: a row may already have been annotated and then consumed
+# by an acknowledgement that prints nothing. A last line carrying any other verb,
+# paused or not, proves nothing about the earlier outcome, so the wake fires.
+# Either way no second inactive-outcome wake is minted for an outcome already
+# presented.
 #
 # New fm-terminal-outcome.v1 receipts contain schema, fingerprint, task_id,
 # incarnation, state, outcome_key, origin, phase, pr, created_epoch, and
@@ -279,6 +293,45 @@ queue_key_exists() { # <key>
   local key=$1 queued
   queued=$(fm_wake_queued_keys check 2>/dev/null || true)
   printf '%s\n' "$queued" | grep -Fx -- "$key" >/dev/null 2>&1
+}
+
+# A line whose presentation can retire an inactive outcome is the outcome's own
+# terminal line, read from the state already reconciled for this receipt. The
+# reconciler's last status line is not always terminal: a persistent child may
+# append routine prose - or a pause - after its outcome, and a signal annotation
+# or a later captain-facing backstop event then proves nothing about the earlier
+# outcome line.
+status_line_is_terminal_outcome() { # <state> <line>
+  [ "$(status_line_verb "$2")" = "$1" ]
+}
+
+# A terminal outcome the silent-ledger fallback must not present twice is proven
+# presented only by evidence that the terminal line itself reached the captain:
+# the drain's outcome backstop receipt - which the drain also advances when a
+# direct signal annotation printed that exact event - is exactly the line's own
+# endpoint, and when the outcome names a pull request the terminal line must name
+# the same one. status_outcome_backstop_generation_matches additionally requires
+# the receipt row to carry the task's current spawn generation, so a relaunch's
+# new outcome is never retired by an older incarnation's line. A receipt for a
+# later line, even captain-facing prose appended after the outcome, proves
+# nothing about the earlier outcome. Neither the contiguous presentation cursor
+# (it advances through a span that only an informational line made printable) nor
+# a queued row is proof.
+terminal_line_presented() { # <state> <task> <terminal-line> <outcome-pr>
+  local state=$1 task=$2 line=$3 expected_pr=${4:-} path span after backstop line_pr
+  status_line_is_terminal_outcome "$state" "$line" || return 1
+  if [ -n "$expected_pr" ]; then
+    line_pr=$(fm_dod_ready_note_url "$(status_line_note "$line")") || return 1
+    fm_pr_url_parse "$line_pr" || return 1
+    [ "$(clean_field "$FM_PR_URL")" = "$expected_pr" ] || return 1
+  fi
+  path="$STATE/$task.status"
+  span=$(status_line_span "$path" "$line") || return 1
+  after=${span#*$'\t'}
+  backstop=$(status_outcome_backstop_cursor_offset "$path" 2>/dev/null) || return 1
+  case "$backstop" in ''|*[!0-9]*) return 1 ;; esac
+  [ "$backstop" -eq "$after" ] || return 1
+  status_outcome_backstop_generation_matches "$path"
 }
 
 publish_actionable() { # <key> <payload>
@@ -704,6 +757,11 @@ reconcile_direct_child_locked() { # <id> <meta> <secondmate-id-or-empty> <timeou
   record_phase_set "$RECORD_PENDING" presentation || return 1
   payload="inactive terminal outcome awaiting captain presentation: child=$id state=$state"
   [ -z "$pr" ] || payload="$payload pr=$pr"
+  if terminal_line_presented "$state" "$id" "$last" "$pr"; then
+    acknowledge "$fingerprint" || return 1
+    printf 'absorbed inactive terminal outcome the drain already presented: child=%s state=%s\n' "$id" "$state" >&2
+    return 0
+  fi
   queue_presentation "$RECORD_PENDING" "$fingerprint" "$payload" || true
 }
 

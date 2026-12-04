@@ -1533,6 +1533,18 @@ _fm_status_read_span() {  # <status-file> <start-offset> <byte-length>
   ' "$f" "$start" "$length"
 }
 
+# A bounded window beginning at <window-start> drops its first record only when
+# that offset lands inside a line. Any read uncertainty drops it too, which is
+# the safe direction for a receipt lookup.
+_fm_status_window_needs_skip() {  # <status-file> <window-start>
+  local file=$1 start=$2 byte
+  [ "$start" -gt 0 ] || return 1
+  byte=$(LC_ALL=C od -An -tu1 -j "$((start - 1))" -N 1 "$file" 2>/dev/null) || return 0
+  byte=${byte//[[:space:]]/}
+  [ -n "$byte" ] || return 0
+  [ "$byte" -ne 10 ]
+}
+
 status_open_decisions_incremental() {  # <status-file> [<captured-end-offset>] [timed]
   local f=$1 captured_end=${2:-} cf offset ident open='' trusted_open='' cursor_data first rest offset_line ident_line
   local version='' size actual_size cur_ident resolve held chunk_file chunk_size line cursor_dirty=0
@@ -1702,6 +1714,8 @@ status_presentation_snapshot() {  # <state>
 # below this bound. A pathological latest line that crosses the fixed bound is
 # intentionally unclassifiable and omitted: bounded memory and never presenting
 # a possibly routine line as captain-facing take precedence on that edge.
+# The event's endpoint is reported so a caller can compare it with its own
+# presentation receipt.
 FM_STATUS_SNAPSHOT_EVENT_LINE=
 FM_STATUS_SNAPSHOT_EVENT_MTIME=
 FM_STATUS_SNAPSHOT_EVENT_ENDPOINT=
@@ -1724,7 +1738,7 @@ status_snapshot_latest_event() {  # <status-file> <captured-endpoint> <captured-
 
   if [ "$endpoint" -gt "$limit" ]; then
     start=$((endpoint - limit))
-    skip_first=1
+    if _fm_status_window_needs_skip "$f" "$start"; then skip_first=1; fi
   else
     start=0
   fi
@@ -1740,8 +1754,9 @@ status_snapshot_latest_event() {  # <status-file> <captured-endpoint> <captured-
     my ($latest, $end);
     while (defined(my $line = <$file>)) {
       next unless $line =~ /[^\s]/;
-      $line =~ s/[\r\n]+\z//;
-      ($latest, $end) = ($line, $start + tell($file));
+      $latest = $line;
+      $latest =~ s/[\r\n]+\z//;
+      $end = $start + tell($file);
     }
     exit 1 unless defined $end;
     print "$end\t$latest";
@@ -1767,8 +1782,60 @@ status_snapshot_latest_event() {  # <status-file> <captured-endpoint> <captured-
   FM_STATUS_SNAPSHOT_EVENT_ENDPOINT=$event_endpoint
 }
 
+# The byte span <line> last occupies in <file>: its start and the offset just
+# past its newline, clamped to the file size for an unterminated final line.
+# With a captured endpoint, only the same final 64 KiB window the snapshot owner
+# reads is searched; a line outside it has no receipt rather than a whole-file
+# scan.
+status_line_span() { # <status-file> <line> [<captured-endpoint> [<limit>]]
+  local file=$1 line=$2 endpoint=${3:-} limit=${4:-65536} span start after size window skip_first scratch
+  if [ -n "$endpoint" ]; then
+    case "$endpoint" in ''|*[!0-9]*|0) return 1 ;; esac
+    if [ "$endpoint" -gt "$limit" ]; then
+      window=$((endpoint - limit))
+      skip_first=0
+      if _fm_status_window_needs_skip "$file" "$window"; then skip_first=1; fi
+    else
+      window=0
+      skip_first=0
+    fi
+    scratch="$(_fm_status_span_scratch "$file").span"
+    _fm_status_read_span "$file" "$window" "$((endpoint - window))" > "$scratch" 2>/dev/null \
+      || { rm -f "$scratch"; return 1; }
+    span=$(WANT="$line" LC_ALL=C awk -v start="$window" -v skip="$skip_first" '
+      BEGIN { pos = start; skipped = 0 }
+      {
+        line_start = pos
+        pos += length($0) + 1
+        if (skip && !skipped) { skipped = 1; next }
+        if ($0 == ENVIRON["WANT"]) { at = line_start; past = pos; seen = 1 }
+      }
+      END { if (!seen) exit 1; print at "\t" past }
+    ' "$scratch" 2>/dev/null) || { rm -f "$scratch"; return 1; }
+    rm -f "$scratch"
+    start=${span%%$'\t'*}
+    after=${span#*$'\t'}
+    case "$start$after" in ''|*[!0-9]*) return 1 ;; esac
+    [ "$after" -le "$endpoint" ] || after=$endpoint
+  else
+    span=$(WANT="$line" LC_ALL=C awk '
+      BEGIN { pos = 0 }
+      { if ($0 == ENVIRON["WANT"]) { at = pos; past = pos + length($0) + 1; seen = 1 } pos += length($0) + 1 }
+      END { if (!seen) exit 1; print at "\t" past }
+    ' "$file" 2>/dev/null) || return 1
+    start=${span%%$'\t'*}
+    after=${span#*$'\t'}
+    case "$start$after" in ''|*[!0-9]*) return 1 ;; esac
+    size=$(_fm_status_file_size "$file" 2>/dev/null) || return 1
+    size=${size//[[:space:]]/}
+    case "$size" in ''|*[!0-9]*) return 1 ;; esac
+    [ "$after" -le "$size" ] || after=$size
+  fi
+  printf '%s\t%s\n' "$start" "$after"
+}
+
 status_presentation_cursor_offset() {  # <status-file>
-  local f=$1 state task manifest data row_task offset ident backstop extra cur_ident size legacy
+  local f=$1 state task manifest data row_task offset ident backstop row_gen extra cur_ident size legacy
   [ -f "$f" ] && [ -r "$f" ] && [ ! -L "$f" ] || return 1
   state=${f%/*}
   task=${f##*/}; task=${task%.status}
@@ -1777,7 +1844,7 @@ status_presentation_cursor_offset() {  # <status-file>
     [ -f "$manifest" ] && [ -r "$manifest" ] && [ ! -L "$manifest" ] || return 1
     data=$(LC_ALL=C command cat "$manifest" 2>/dev/null) || return 1
     offset=
-    while IFS=$(printf '\t') read -r row_task ident legacy backstop extra; do
+    while IFS=$(printf '\t') read -r row_task ident legacy backstop row_gen extra; do
       [ -n "$row_task" ] || continue
       [ -z "$extra" ] || return 1
       case "$legacy:$backstop" in *[!0-9:]*) return 1 ;; esac
@@ -1811,8 +1878,18 @@ EOF
   printf '%s' "$offset"
 }
 
+# The task's current spawn incarnation, or empty when its record is absent or
+# ambiguous. A receipt bound to another generation cannot prove this
+# incarnation's terminal line was presented.
+_fm_status_task_generation() {  # <state> <task-id>
+  local meta="$1/$2.meta" gen
+  [ -f "$meta" ] && [ -r "$meta" ] && [ ! -L "$meta" ] || return 0
+  gen=$(LC_ALL=C awk -F= '$1 == "spawn_gen" { value = $2; count++ } END { if (count == 1) print value }' "$meta" 2>/dev/null) || return 1
+  printf '%s' "$gen"
+}
+
 status_outcome_backstop_cursor_offset() {  # <status-file>
-  local f=$1 state task manifest data row_task ident presented row_backstop backstop extra current size
+  local f=$1 state task manifest data row_task ident presented row_backstop backstop row_gen extra current size
   [ -f "$f" ] && [ -r "$f" ] && [ ! -L "$f" ] || return 1
   state=${f%/*}
   task=${f##*/}; task=${task%.status}
@@ -1821,7 +1898,7 @@ status_outcome_backstop_cursor_offset() {  # <status-file>
   [ -f "$manifest" ] && [ -r "$manifest" ] && [ ! -L "$manifest" ] || return 1
   data=$(LC_ALL=C command cat "$manifest" 2>/dev/null) || return 1
   backstop=0
-  while IFS=$(printf '\t') read -r row_task ident presented row_backstop extra; do
+  while IFS=$(printf '\t') read -r row_task ident presented row_backstop row_gen extra; do
     [ -n "$row_task" ] || continue
     [ -z "$extra" ] || return 1
     case "$presented:$row_backstop" in *[!0-9:]*) return 1 ;; esac
@@ -1840,6 +1917,44 @@ status_outcome_backstop_cursor_offset() {  # <status-file>
 $data
 EOF
   printf '0'
+}
+
+# The generation recorded on a task's outcome-backstop receipt row, or empty.
+status_outcome_backstop_generation() {  # <status-file>
+  local f=$1 state task manifest data row_task ident presented row_backstop row_gen extra
+  [ -f "$f" ] && [ -r "$f" ] && [ ! -L "$f" ] || return 1
+  state=${f%/*}
+  task=${f##*/}; task=${task%.status}
+  manifest="$state/.status-presentation-cursor"
+  [ -e "$manifest" ] || { printf ''; return 0; }
+  [ -f "$manifest" ] && [ -r "$manifest" ] && [ ! -L "$manifest" ] || return 1
+  data=$(LC_ALL=C command cat "$manifest" 2>/dev/null) || return 1
+  while IFS=$(printf '\t') read -r row_task ident presented row_backstop row_gen extra; do
+    [ -n "$row_task" ] || continue
+    [ -z "$extra" ] || return 1
+    case "$presented:$row_backstop" in *[!0-9:]*) return 1 ;; esac
+    [ -n "$presented" ] && [ -n "$ident" ] || return 1
+    if [ "$row_task" = "$task" ]; then
+      printf '%s' "$row_gen"
+      return 0
+    fi
+  done <<EOF
+$data
+EOF
+  printf ''
+}
+
+status_outcome_backstop_generation_matches() {  # <status-file>
+  local f=$1 state task current_gen row_gen
+  state=${f%/*}
+  task=${f##*/}; task=${task%.status}
+  current_gen=$(_fm_status_task_generation "$state" "$task") || return 1
+  row_gen=$(status_outcome_backstop_generation "$f") || return 1
+  if [ -n "$current_gen" ]; then
+    [ "$row_gen" = "$current_gen" ]
+  else
+    [ -z "$row_gen" ]
+  fi
 }
 
 status_signal_seen_marker_path() {  # <state> <task-id>
@@ -1978,7 +2093,7 @@ status_presentation_marker_commit() {
 # path selection and retention; publication also checks for unsafe collisions.
 # No status consumer reads that archive.
 status_retire_presentation_task() {  # <state> <task-id> [<archive-file>]
-  local state=$1 task=$2 lock manifest tmp data row_task ident offset backstop extra rc=0 found=0 archive_published=0
+  local state=$1 task=$2 lock manifest tmp data row_task ident offset backstop row_gen extra rc=0 found=0 archive_published=0
   local signal_marker heartbeat_marker daemon_marker home_appends home_appends_lock archive=${3:-} archive_tmp=
   lock="$state/.status-presentation-lock"
   manifest="$state/.status-presentation-cursor"
@@ -2009,7 +2124,7 @@ status_retire_presentation_task() {  # <state> <task-id> [<archive-file>]
     fi
     if [ -f "$manifest" ] && [ -r "$manifest" ] && [ ! -L "$manifest" ] \
       && data=$(LC_ALL=C command cat "$manifest" 2>/dev/null); then
-      while IFS=$(printf '\t') read -r row_task ident offset backstop extra; do
+      while IFS=$(printf '\t') read -r row_task ident offset backstop row_gen extra; do
         [ -n "$row_task" ] || continue
         if [ -n "$extra" ] || [ -z "$ident" ]; then rc=1; break; fi
         case "$offset:$backstop" in *[!0-9:]*) rc=1; break ;; esac
@@ -2050,13 +2165,13 @@ EOF
     elif ! : > "$tmp"; then
       rc=1
     else
-      while IFS=$(printf '\t') read -r row_task ident offset backstop extra; do
+      while IFS=$(printf '\t') read -r row_task ident offset backstop row_gen extra; do
         [ -n "$row_task" ] || continue
         if [ -n "$extra" ] || [ -z "$ident" ]; then rc=1; break; fi
         case "$offset:$backstop" in *[!0-9:]*) rc=1; break ;; esac
         [ -n "$offset" ] || { rc=1; break; }
         if [ "$row_task" != "$task" ]; then
-          printf '%s\t%s\t%s\t%s\n' "$row_task" "$ident" "$offset" "${backstop:-0}" >> "$tmp" \
+          printf '%s\t%s\t%s\t%s\t%s\n' "$row_task" "$ident" "$offset" "${backstop:-0}" "${row_gen:-}" >> "$tmp" \
             || { rc=1; break; }
         fi
       done <<EOF
@@ -2117,7 +2232,7 @@ EOF
 }
 
 status_commit_presentation_snapshot() {  # <state> <snapshot>
-  local state=$1 snapshot=$2 task endpoint ident f cur_ident size tmp backstop acknowledged_task acknowledged_endpoint
+  local state=$1 snapshot=$2 task endpoint ident f cur_ident size tmp backstop task_gen acknowledged_task acknowledged_endpoint
   tmp="$state/.status-presentation-cursor.tmp.$$"
   : > "$tmp" || return 1
   while IFS=$(printf '\t') read -r task endpoint ident; do
@@ -2132,14 +2247,20 @@ status_commit_presentation_snapshot() {  # <state> <snapshot>
     [ "$cur_ident" = "$ident" ] && [ "$endpoint" -le "$size" ] \
       || { rm -f "$tmp"; return 1; }
     backstop=$(status_outcome_backstop_cursor_offset "$f") || { rm -f "$tmp"; return 1; }
+    # Preserve the generation that owns the existing receipt. Only a line this
+    # drain newly printed belongs to the current spawn generation.
+    task_gen=$(status_outcome_backstop_generation "$f") || { rm -f "$tmp"; return 1; }
     while IFS=$(printf '\t') read -r acknowledged_task acknowledged_endpoint; do
-      if [ "$acknowledged_task" = "$task" ]; then backstop=$acknowledged_endpoint; fi
+      if [ "$acknowledged_task" = "$task" ]; then
+        backstop=$acknowledged_endpoint
+        task_gen=$(_fm_status_task_generation "$state" "$task") || { rm -f "$tmp"; return 1; }
+      fi
     done <<EOF
 ${STATUS_OUTCOME_BACKSTOP_ACKNOWLEDGED:-}
 EOF
     case "$backstop" in ''|*[!0-9]*) rm -f "$tmp"; return 1 ;; esac
     [ "$backstop" -le "$size" ] || { rm -f "$tmp"; return 1; }
-    printf '%s\t%s\t%s\t%s\n' "$task" "$ident" "$endpoint" "$backstop" >> "$tmp" \
+    printf '%s\t%s\t%s\t%s\t%s\n' "$task" "$ident" "$endpoint" "$backstop" "$task_gen" >> "$tmp" \
       || { rm -f "$tmp"; return 1; }
   done <<EOF
 $snapshot

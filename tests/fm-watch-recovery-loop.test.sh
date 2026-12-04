@@ -232,6 +232,29 @@ start_fresh_watcher() {  # <dir> <out>
   FRESH_PID=$!
 }
 
+# Run one recovery transition against <state>'s downtime marker through the
+# production owner, as the watcher, arm, and host do.
+recovery_transition_for() {  # <state> <transition>
+  local state=$1 transition=$2
+  FM_STATE_OVERRIDE="$state" bash -c '
+    . "$1"
+    fm_recovery_transition "$2/.watcher-down" "$3"
+  ' _ "$ROOT/bin/fm-wake-lib.sh" "$state" "$transition"
+}
+
+# Leave the episode as a handled turn does: handling begins on the current
+# generation and the host then settles it back to pending downtime, because
+# rows still remain for main.
+settle_downtime_episode() {  # <state>
+  local state=$1
+  FM_STATE_OVERRIDE="$state" bash -c '
+    . "$1"
+    fm_recovery_marker_begin_handling "$2/.watcher-down" || exit 1
+    fm_recovery_marker_handling_settled "$2/.watcher-down"
+  ' _ "$ROOT/bin/fm-wake-lib.sh" "$state" \
+    || fail "fixture: the episode could not be settled back to pending downtime"
+}
+
 streak_count() {  # <state>
   sed -n '1s/.*\t//p' "$1/.rearm-resurface-streak" 2>/dev/null
 }
@@ -466,8 +489,106 @@ test_repeated_stale_wake_counts_toward_bound() {
   pass "a repeated stale wake for the same pane counts toward the resurface bound, and an unrelated wake still resumes ordinary delivery"
 }
 
+# F1: the drain prints rows before handling, and the turn that follows can be
+# interrupted before its post-handling acknowledgement. A real re-arm follows
+# the covering watcher's close, which republishes the handling episode as
+# pending downtime on the same generation, so the next arm must still resurface
+# the still-durable rows.
+test_interrupted_handling_turn_resurfaces_presented_outcome() {
+  local dir state
+  dir=$(make_case presented-resurface)
+  state="$dir/state"
+  mkdir -p "$dir/home/data"
+  printf '%s\n' "$$" > "$state/.lock"
+  append_wake "$state" stale 'fm-remote:demo:p1' \
+    'stale: fm-remote:demo:p1 (idle 10s, possible wedge, escalation 1)' \
+    || fail "could not seed the presented stale wake"
+  recovery_transition_for "$state" arm-check \
+    || fail "fixture: the announced downtime episode could not be armed"
+  FM_HOME="$dir/home" FM_STATE_OVERRIDE="$state" "$ROOT/bin/fm-wake-drain.sh" \
+    > "$dir/drain.out" 2> "$dir/drain.err" || fail "drain failed: $(cat "$dir/drain.err")"
+  recovery_transition_for "$state" publish \
+    || fail "fixture: the watcher close could not republish the episode as downtime"
+  grep -E '^(pending|announced):downtime:' "$state/.watcher-down" >/dev/null \
+    || fail "fixture: the watcher close left a handling episode: $(cat "$state/.watcher-down")"
+  expect_resurface_close "$dir" "$dir/pr1.out" 'check: rearm-resurface' \
+    "after the handling turn was interrupted before its acknowledgement"
+  grep -F 'fm-remote:demo:p1' "$state/.wake-queue" >/dev/null \
+    || fail "an interrupted handling turn lost its durable wake"
+  pass "an interrupted handling turn's next arm resurfaces the outcome its drain presented"
+}
+
+# A handling successor closes on the recovery like any other arm, so an
+# unchanged, undrained queue must stop re-announcing at the resurface bound
+# instead of waking main at every handled turn.
+start_successor_cycle() {  # <dir> <out>
+  local dir=$1 out=$2 i=0
+  rm -f "$dir/state/.last-watcher-beat"
+  PATH="$dir/fakebin:$PATH" FM_HOME="$dir/home" FM_STATE_OVERRIDE="$dir/state" \
+    FM_POLL=1 FM_SIGNAL_GRACE=0 FM_CHECK_INTERVAL=999999 FM_HEARTBEAT=999999 \
+    FM_REARM_RESURFACE_LIMIT=2 FM_WATCH_HANDLING_SUCCESSOR=1 "$WATCH" > "$out" 2>&1 &
+  FRESH_PID=$!
+  while [ "$i" -lt 50 ] && [ ! -e "$dir/state/.last-watcher-beat" ]; do
+    is_live_non_zombie "$FRESH_PID" || break
+    sleep 0.1
+    i=$((i + 1))
+  done
+  [ -e "$dir/state/.last-watcher-beat" ] \
+    || fail "fixture: handling successor never reached its poll loop: $(cat "$out")"
+}
+
+test_handling_successor_resurface_is_bounded() {
+  local dir state i=0
+  dir=$(make_case successor-bounded-resurface)
+  state="$dir/state"
+  mkdir -p "$dir/home/data"
+  append_wake "$state" stale 'fm-remote:demo:p1' \
+    'stale: fm-remote:demo:p1 (idle 10s, possible wedge, escalation 1)' \
+    || fail "could not seed the undrainable stale wake"
+  start_successor_cycle "$dir" "$dir/s1.out"
+  # The host settles a handled turn inside this successor's poll loop, with the
+  # dead row still queued for main.
+  settle_downtime_episode "$state"
+  wait_for_exit "$FRESH_PID" 150
+  [ "$?" -ne 124 ] || fail "successor cycle 1 did not resurface the undrained queue: $(cat "$dir/s1.out")"
+  grep -qF 'check: rearm-resurface' "$dir/s1.out" \
+    || fail "successor cycle 1 did not deliver the ordinary reason: $(cat "$dir/s1.out")"
+  ! grep -qF 'stalled' "$dir/s1.out" || fail "successor cycle 1 escalated before the bound: $(cat "$dir/s1.out")"
+  start_successor_cycle "$dir" "$dir/s2.out"
+  settle_downtime_episode "$state"
+  wait_for_exit "$FRESH_PID" 150
+  [ "$?" -ne 124 ] || fail "successor cycle 2 did not resurface the undrained queue: $(cat "$dir/s2.out")"
+  ! grep -qF 'stalled' "$dir/s2.out" || fail "successor cycle 2 escalated before the bound: $(cat "$dir/s2.out")"
+  start_successor_cycle "$dir" "$dir/s3.out"
+  settle_downtime_episode "$state"
+  wait_for_exit "$FRESH_PID" 150
+  [ "$?" -ne 124 ] || fail "successor cycle 3 did not escalate: $(cat "$dir/s3.out")"
+  grep -qF 'check: rearm-resurface stalled' "$dir/s3.out" \
+    || fail "successor cycle 3 did not escalate at the bound: $(cat "$dir/s3.out")"
+  start_successor_cycle "$dir" "$dir/s4.out"
+  settle_downtime_episode "$state"
+  i=0
+  while [ "$i" -lt 100 ] && [ "$(streak_count "$state")" != 4 ]; do
+    is_live_non_zombie "$FRESH_PID" || break
+    sleep 0.1
+    i=$((i + 1))
+  done
+  sleep 1.5
+  is_live_non_zombie "$FRESH_PID" \
+    || { wait "$FRESH_PID" 2>/dev/null || true; fail "successor cycle 4 did not stay live: $(cat "$dir/s4.out")"; }
+  ! grep -qF 'check: rearm-resurface' "$dir/s4.out" \
+    || fail "successor cycle 4 resurfaced past the bound: $(cat "$dir/s4.out")"
+  kill -TERM "$FRESH_PID" 2>/dev/null || true
+  wait_for_exit "$FRESH_PID" 50 >/dev/null 2>&1 || true
+  grep -F 'fm-remote:demo:p1' "$state/.wake-queue" >/dev/null \
+    || fail "bounded successor resurfacing dropped the durable wake"
+  pass "a handling successor's undrainable queue stops re-announcing at the resurface bound"
+}
+
 test_handling_successor_does_not_go_blind
 test_handling_successor_resurfaces_a_row_appended_during_startup
 test_unacknowledged_recovery_is_announced_once_per_generation
 test_undrainable_queue_resurface_is_bounded
 test_repeated_stale_wake_counts_toward_bound
+test_interrupted_handling_turn_resurfaces_presented_outcome
+test_handling_successor_resurface_is_bounded

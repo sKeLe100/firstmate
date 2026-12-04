@@ -28,6 +28,21 @@ age() { # <path>...
   for path in "$@"; do set_mtime "$now" "$path"; done
 }
 
+# Fill the drain's bounded STATUS OUTCOME BACKSTOP output with other tasks'
+# captain-facing events, so a later task's own event is omitted from that
+# section by its output budget even though the task's informational line still
+# advances its contiguous presentation cursor.
+saturate_outcome_backstop() { # <home> [<label>]
+  local home=$1 label=${2:-} i=1 filler id
+  filler=$(printf '%244s' '' | tr ' ' 'x')
+  while [ "$i" -le 20 ]; do
+    id=$(printf 'aaa%02d' "$i")
+    printf 'done: filler %s %s%s\n' "$i" "$label" "$filler" > "$home/state/$id.status"
+    age "$home/state/$id.status"
+    i=$((i + 1))
+  done
+}
+
 make_tools() { # <world>
   local world=$1 fake
   fake="$world/fakebin"
@@ -1477,7 +1492,669 @@ SH
   pass "reconciliation state reads set no-forge mode"
 }
 
+# A signal wake that merely sits in the queue proves nothing: a drain may
+# already have annotated that row and a later --ack-through then consumes it
+# without printing anything. Only the drain's recorded print retires the
+# receipt, so the inactive-outcome wake still fires - at most one duplicate.
+test_queued_signal_row_without_a_recorded_print_does_not_suppress() {
+  make_world queued-signal-not-presented
+  write_child "$MAIN" child 'done: PR https://example.test/owner/repo/pull/1 checks green'
+  printf '%s\t1\tsignal\tchild.status\tsignal:%s/state/child.status\n' \
+    "$(date +%s)" "$MAIN" >> "$MAIN/state/.wake-queue"
+  printf '1\n' > "$MAIN/state/.wake-queue.seq"
+  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 1 ] \
+    || fail "a queued signal row with no recorded print absorbed the inactive-outcome wake"
+  [ "$(outcome_count "$MAIN" pending)" = 1 ] \
+    || fail "a queued signal row with no recorded print left no receipt for the captain"
+  [ "$(outcome_count "$MAIN" presented)" = 0 ] \
+    || fail "a queued signal row with no recorded print retired the receipt as presented"
+  pass "a queued signal row with no recorded print does not suppress the inactive-outcome wake"
+}
+
+# An unterminated final line is still the task's last status line, and the drain
+# records its receipt endpoint at the file size rather than one byte past EOF.
+# A printed outcome must therefore retire the receipt instead of re-queueing a
+# duplicate inactive-outcome wake.
+test_unterminated_terminal_line_print_suppresses_inactive_outcome() {
+  make_world unterminated-terminal-line
+  write_child "$MAIN" child 'done: PR https://example.test/owner/repo/pull/1 checks green'
+  printf '%s' "$(cat "$MAIN/state/child.status")" > "$MAIN/state/child.status.tmp"
+  mv -f "$MAIN/state/child.status.tmp" "$MAIN/state/child.status"
+  age "$MAIN/state/child.status"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain.out" 2> "$WORLD/drain.err"
+  grep -F 'child done: PR' "$WORLD/drain.out" >/dev/null \
+    || { cat "$WORLD/drain.out"; fail "fixture: the drain did not print the unterminated terminal line"; }
+  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 0 ] \
+    || fail "a printed unterminated terminal line was queued again as an inactive outcome"
+  [ "$(outcome_count "$MAIN" presented)" = 1 ] \
+    || fail "a printed unterminated terminal line did not retire its inactive-outcome receipt"
+  pass "a printed unterminated terminal line still suppresses the duplicate inactive-outcome wake"
+}
+
+# A capture-only drain's output is thrown away by the supervisor daemon, so it
+# must not advance the outcome-backstop receipt the reconciler reads as proof of
+# a print. The later scan must still mint its one inactive-outcome wake.
+test_capture_only_drain_does_not_retire_inactive_outcome_receipt() {
+  make_world capture-only-drain
+  write_child "$MAIN" child 'done: PR https://example.test/owner/repo/pull/1 checks green'
+  FM_WAKE_DRAIN_CAPTURE_ONLY=1 FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/captured.out" 2> "$WORLD/captured.err"
+  grep -F 'child done: PR' "$WORLD/captured.out" >/dev/null \
+    || { cat "$WORLD/captured.out"; fail "fixture: the capture-only drain did not print the child's terminal line"; }
+  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 1 ] \
+    || fail "a capture-only drain retired the receipt and dropped the inactive-outcome wake"
+  [ "$(outcome_count "$MAIN" pending)" = 1 ] \
+    || fail "a capture-only drain left no inactive-outcome receipt for the captain"
+  [ "$(outcome_count "$MAIN" presented)" = 0 ] \
+    || fail "a capture-only drain retired the inactive-outcome receipt as presented"
+  pass "a capture-only drain does not retire the inactive-outcome receipt"
+}
+
+# The annotation print is a receipt writer too. A capture-only drain whose
+# saturated backstop omits the terminal line still prints it as an annotation,
+# but that output is discarded, so the next scan must mint its one
+# inactive-outcome wake rather than absorbing it.
+test_capture_only_annotation_does_not_retire_inactive_outcome_receipt() {
+  make_world capture-only-annotation
+  write_child "$MAIN" child 'done: PR https://example.test/owner/repo/pull/1 checks green'
+  saturate_outcome_backstop "$MAIN"
+  printf '%s\t1\tsignal\tchild.status\tsignal:%s/state/child.status\n' \
+    "$(date +%s)" "$MAIN" >> "$MAIN/state/.wake-queue"
+  printf '1\n' > "$MAIN/state/.wake-queue.seq"
+  FM_WAKE_DRAIN_CAPTURE_ONLY=1 FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/captured.out" 2> "$WORLD/captured.err"
+  grep -F 'wake annotation:' "$WORLD/captured.out" | grep -F 'child.status: done: PR' >/dev/null \
+    || { cat "$WORLD/captured.out"; fail "fixture: the capture-only annotation did not print the child's terminal line"; }
+  ! grep -F 'child done: PR' "$WORLD/captured.out" >/dev/null \
+    || fail "fixture: the outcome backstop printed the child's terminal line: $(cat "$WORLD/captured.out")"
+  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 1 ] \
+    || fail "a capture-only annotation retired the receipt and dropped the inactive-outcome wake"
+  [ "$(outcome_count "$MAIN" pending)" = 1 ] \
+    || fail "a capture-only annotation left no inactive-outcome receipt for the captain"
+  [ "$(outcome_count "$MAIN" presented)" = 0 ] \
+    || fail "a capture-only annotation retired the inactive-outcome receipt as presented"
+  pass "a capture-only annotation does not retire the inactive-outcome receipt"
+}
+
+# After the signal wake is presented and acknowledged, the drain's recorded
+# print proves the terminal line already reached the captain; a later scan must
+# not re-present it as an inactive outcome.
+test_presented_signal_line_suppresses_inactive_outcome_wake() {
+  local err seq generation
+  make_world presented-signal-dup
+  write_child "$MAIN" child 'done: PR https://example.test/owner/repo/pull/1 checks green'
+  printf '%s\t1\tsignal\tchild.status\tsignal:%s/state/child.status\n' \
+    "$(date +%s)" "$MAIN" >> "$MAIN/state/.wake-queue"
+  printf '1\n' > "$MAIN/state/.wake-queue.seq"
+  err="$WORLD/drain.err"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" >/dev/null 2> "$err"
+  seq=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through \([0-9][0-9]*\) --recovery-generation .*/\1/p' "$err")
+  generation=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--recovery-generation \([A-Za-z0-9._-][A-Za-z0-9._-]*\)$/\1/p' "$err")
+  [ -n "$seq" ] && [ -n "$generation" ] \
+    || { cat "$err"; fail "signal presentation did not require durable acknowledgement"; }
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    --ack-through "$seq" --recovery-generation "$generation" \
+    || fail "signal acknowledgement failed"
+  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 0 ] \
+    || fail "a terminal line the drain already presented was queued again as an inactive outcome"
+  [ "$(outcome_count "$MAIN" presented)" = 1 ] \
+    || fail "an already-presented terminal line did not retire its inactive-outcome receipt"
+  pass "an already-presented signal line suppresses the duplicate inactive-outcome wake"
+}
+
+# The outcome backstop output is bounded, so a task's own terminal event can be
+# omitted from it while the task's signal annotation still prints that line.
+# The annotation print is the presentation, so a later scan must not mint a
+# second inactive-outcome wake for a done PR main has already seen.
+test_saturated_backstop_presented_signal_line_suppresses_inactive_outcome_wake() {
+  local err seq generation
+  make_world saturated-backstop-presented
+  write_child "$MAIN" child 'done: PR https://example.test/owner/repo/pull/1 checks green'
+  printf 'cleanup finished and workspace tidy\n' >> "$MAIN/state/child.status"
+  age "$MAIN/state/child.status"
+  saturate_outcome_backstop "$MAIN"
+  printf '%s\t1\tsignal\tchild.status\tsignal:%s/state/child.status\n' \
+    "$(date +%s)" "$MAIN" >> "$MAIN/state/.wake-queue"
+  printf '1\n' > "$MAIN/state/.wake-queue.seq"
+  err="$WORLD/drain.err"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" > "$WORLD/drain.out" 2> "$err"
+  grep -F 'wake annotation:' "$WORLD/drain.out" | grep -F 'child.status: done: PR' >/dev/null \
+    || { cat "$WORLD/drain.out"; fail "fixture: the signal annotation did not print the terminal line"; }
+  ! grep -F 'child done: PR' "$WORLD/drain.out" >/dev/null \
+    || fail "fixture: the outcome backstop printed the child's terminal line: $(cat "$WORLD/drain.out")"
+  grep -F 'more omitted (byte cap)' "$WORLD/drain.out" >/dev/null \
+    || fail "fixture: the outcome backstop was not saturated: $(cat "$WORLD/drain.out")"
+  seq=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through \([0-9][0-9]*\) --recovery-generation .*/\1/p' "$err")
+  generation=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--recovery-generation \([A-Za-z0-9._-][A-Za-z0-9._-]*\)$/\1/p' "$err")
+  [ -n "$seq" ] && [ -n "$generation" ] \
+    || { cat "$err"; fail "signal presentation did not require durable acknowledgement"; }
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    --ack-through "$seq" --recovery-generation "$generation" \
+    || fail "signal acknowledgement failed"
+  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 0 ] \
+    || fail "a terminal line the saturated backstop omitted but the annotation printed was queued again as an inactive outcome"
+  [ "$(outcome_count "$MAIN" presented)" = 1 ] \
+    || fail "an annotation-printed terminal line omitted by the backstop did not retire its receipt"
+  pass "a terminal line printed only by the annotation still suppresses the duplicate inactive-outcome wake"
+}
+
+# The annotation receipt searches only the snapshot's final 64 KiB, the same
+# bound the latest-event read uses. A terminal line outside that window yields
+# no receipt, so the reconciler presents the outcome again rather than claiming
+# a print it could not see.
+test_annotation_receipt_ignores_terminal_line_outside_snapshot_bound() {
+  local err seq generation
+  make_world annotation-bound
+  write_child "$MAIN" child 'done: PR https://example.test/owner/repo/pull/1 checks green'
+  awk 'BEGIN { filler = sprintf("%800s", ""); gsub(/ /, "x", filler); for (i = 1; i <= 100; i++) print "routine progress " filler }' \
+    >> "$MAIN/state/child.status"
+  age "$MAIN/state/child.status"
+  printf '%s\t1\tsignal\tchild.status\tsignal:%s/state/child.status\n' \
+    "$(date +%s)" "$MAIN" >> "$MAIN/state/.wake-queue"
+  printf '1\n' > "$MAIN/state/.wake-queue.seq"
+  err="$WORLD/drain.err"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" > "$WORLD/drain.out" 2> "$err"
+  grep -F 'wake annotation:' "$WORLD/drain.out" | grep -F 'child.status: done: PR' >/dev/null \
+    || { cat "$WORLD/drain.out"; fail "fixture: the signal annotation did not print the terminal line"; }
+  seq=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through \([0-9][0-9]*\) --recovery-generation .*/\1/p' "$err")
+  generation=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--recovery-generation \([A-Za-z0-9._-][A-Za-z0-9._-]*\)$/\1/p' "$err")
+  [ -n "$seq" ] && [ -n "$generation" ] \
+    || { cat "$err"; fail "signal presentation did not require durable acknowledgement"; }
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    --ack-through "$seq" --recovery-generation "$generation" \
+    || fail "signal acknowledgement failed"
+  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 1 ] \
+    || fail "a terminal line outside the receipt bound was treated as presented"
+  [ "$(outcome_count "$MAIN" pending)" = 1 ] \
+    || fail "a terminal line outside the receipt bound left no receipt for the captain"
+  pass "a terminal line outside the receipt bound still reaches the captain"
+}
+
+# A bounded lookup must keep a line that begins exactly at the window edge.
+# One byte before the window is a newline, so the first record is complete.
+test_bounded_span_keeps_line_at_window_start() {
+  local dir status line endpoint span
+  dir="$TMP_ROOT/span-window"
+  mkdir -p "$dir"
+  status="$dir/child.status"
+  line=$(printf 'target %65528s' '' | tr ' ' x)
+  printf 'aaaa\n%s\n' "$line" > "$status"
+  endpoint=$((5 + ${#line} + 1))
+  span=$(bash -c '. "$1"; status_line_span "$2" "$3" "$4"' _ \
+    "$ROOT/bin/fm-classify-lib.sh" "$status" "$line" "$endpoint") \
+    || fail "bounded span lookup failed at the window boundary"
+  [ "$span" = "5"$'\t'"$endpoint" ] \
+    || fail "bounded span lookup missed the line at the window start: $span"
+  pass "a line starting at the bounded window edge still reports its span"
+}
+
+# The contiguous cursor commonly runs ahead of the backstop receipt: presenting
+# an informational note through UNREAD STATUS moves it, and a note never goes
+# through the backstop. A later direct annotation still prints the terminal line
+# that follows that cursor, and that print is the presentation of the outcome.
+test_note_presented_then_annotated_outcome_suppresses_inactive_outcome_wake() {
+  local err seq generation
+  make_world note-then-annotated-outcome
+  write_child "$MAIN" child 'note: summary of work'
+  saturate_outcome_backstop "$MAIN"
+  printf '%s\t1\tcheck\tother\tcheck: unrelated\n' "$(date +%s)" >> "$MAIN/state/.wake-queue"
+  printf '1\n' > "$MAIN/state/.wake-queue.seq"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain.out" 2> "$WORLD/drain.err"
+  grep -F 'child note: summary of work' "$WORLD/drain.out" >/dev/null \
+    || { cat "$WORLD/drain.out"; fail "fixture: the drain did not present the child's informational line"; }
+  printf 'done: PR https://example.test/owner/repo/pull/1 checks green\n' >> "$MAIN/state/child.status"
+  age "$MAIN/state/child.status"
+  saturate_outcome_backstop "$MAIN" again
+  printf '%s\t2\tsignal\tchild.status\tsignal:%s/state/child.status\n' \
+    "$(date +%s)" "$MAIN" >> "$MAIN/state/.wake-queue"
+  printf '2\n' > "$MAIN/state/.wake-queue.seq"
+  err="$WORLD/drain2.err"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" > "$WORLD/drain2.out" 2> "$err"
+  grep -F 'wake annotation:' "$WORLD/drain2.out" | grep -F 'child.status: done: PR' >/dev/null \
+    || { cat "$WORLD/drain2.out"; fail "fixture: the signal annotation did not print the terminal line"; }
+  ! grep -F 'child done: PR' "$WORLD/drain2.out" >/dev/null \
+    || fail "fixture: the outcome backstop printed the child's terminal line: $(cat "$WORLD/drain2.out")"
+  seq=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through \([0-9][0-9]*\) --recovery-generation .*/\1/p' "$err")
+  generation=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--recovery-generation \([A-Za-z0-9._-][A-Za-z0-9._-]*\)$/\1/p' "$err")
+  [ -n "$seq" ] && [ -n "$generation" ] \
+    || { cat "$err"; fail "signal presentation did not require durable acknowledgement"; }
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    --ack-through "$seq" --recovery-generation "$generation" \
+    || fail "signal acknowledgement failed"
+  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 0 ] \
+    || fail "an outcome the annotation printed after an already-presented note was queued again as an inactive outcome"
+  [ "$(outcome_count "$MAIN" presented)" = 1 ] \
+    || fail "an annotation-printed outcome after a presented note did not retire its receipt"
+  pass "an outcome printed after an already-presented informational line still suppresses the duplicate wake"
+}
+
+# A signal row drained after the contiguous presentation cursor already passed
+# the terminal line prints nothing: the annotation carries only lines past the
+# cursor. Such a drain has presented nothing and must not be recorded as having
+# presented the still-unprinted outcome.
+test_drained_signal_behind_cursor_does_not_suppress_inactive_outcome() {
+  make_world drained-signal-past-cursor
+  write_child "$MAIN" child "$(printf 'note: summary of work\ndone: PR https://example.test/owner/repo/pull/1 checks green')"
+  saturate_outcome_backstop "$MAIN"
+  printf '%s\t1\tcheck\tother\tcheck: unrelated\n' "$(date +%s)" >> "$MAIN/state/.wake-queue"
+  printf '1\n' > "$MAIN/state/.wake-queue.seq"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain.out" 2> "$WORLD/drain.err"
+  ! grep -F 'child done:' "$WORLD/drain.out" >/dev/null \
+    || fail "fixture: the first drain printed the child's terminal line: $(cat "$WORLD/drain.out")"
+  saturate_outcome_backstop "$MAIN" again
+  printf '%s\t2\tsignal\tchild.status\tsignal:%s/state/child.status\n' \
+    "$(date +%s)" "$MAIN" >> "$MAIN/state/.wake-queue"
+  printf '2\n' > "$MAIN/state/.wake-queue.seq"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain2.out" 2> "$WORLD/drain2.err"
+  ! grep -F 'child done:' "$WORLD/drain2.out" >/dev/null \
+    || fail "fixture: the drain printed the child's terminal line: $(cat "$WORLD/drain2.out")"
+  grep -F 'more omitted (byte cap)' "$WORLD/drain2.out" >/dev/null \
+    || fail "fixture: the outcome backstop was not saturated: $(cat "$WORLD/drain2.out")"
+  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 1 ] \
+    || fail "a drained signal row behind the cursor re-presented the inactive outcome"
+  [ "$(outcome_count "$MAIN" presented)" = 0 ] \
+    || fail "a drain that printed no terminal line retired the receipt as presented"
+  [ "$(outcome_count "$MAIN" pending)" = 1 ] \
+    || fail "a drain that printed no terminal line left no receipt for the captain"
+  pass "a drained signal row that printed no terminal line does not suppress the inactive-outcome wake"
+}
+
+# A rewritten status file is a new presentation identity. The cursor the drain
+# committed for the old file must not suppress the same terminal verb written by
+# a new incarnation, so the inactive-outcome wake still fires.
+test_rewritten_status_file_resets_presented_line() {
+  local err seq generation rewritten
+  make_world rewritten-signal-dup
+  write_child "$MAIN" child 'done: PR https://example.test/owner/repo/pull/1 checks green'
+  printf '%s\t1\tsignal\tchild.status\tsignal:%s/state/child.status\n' \
+    "$(date +%s)" "$MAIN" >> "$MAIN/state/.wake-queue"
+  printf '1\n' > "$MAIN/state/.wake-queue.seq"
+  err="$WORLD/drain.err"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" >/dev/null 2> "$err"
+  seq=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through \([0-9][0-9]*\) --recovery-generation .*/\1/p' "$err")
+  generation=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--recovery-generation \([A-Za-z0-9._-][A-Za-z0-9._-]*\)$/\1/p' "$err")
+  [ -n "$seq" ] && [ -n "$generation" ] \
+    || { cat "$err"; fail "signal presentation did not require durable acknowledgement"; }
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    --ack-through "$seq" --recovery-generation "$generation" \
+    || fail "signal acknowledgement failed"
+  # Byte-identical content in a new file, so only the recorded identity differs.
+  rewritten="$WORLD/child.status.rewritten"
+  cp "$MAIN/state/child.status" "$rewritten"
+  mv -f "$rewritten" "$MAIN/state/child.status"
+  age "$MAIN/state/child.status"
+  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 1 ] \
+    || fail "a rewritten status file was suppressed by the old file's presentation cursor"
+  [ "$(outcome_count "$MAIN" pending)" = 1 ] \
+    || fail "a rewritten status file's outcome was not left for the captain"
+  pass "a rewritten status file resets the presentation cursor so its outcome still reaches the captain"
+}
+
+# A routine terminal line behind the contiguous presentation cursor was not
+# necessarily printed: that cursor advances through a span once any
+# informational line makes it printable, while UNREAD STATUS prints only the
+# informational line and a separately bounded backstop may omit the outcome.
+# The inactive-outcome backstop must still reach the captain.
+test_cursor_advance_alone_does_not_suppress_inactive_outcome() {
+  make_world cursor-not-printed
+  write_child "$MAIN" child "$(printf 'note: summary of work\ndone: PR https://example.test/owner/repo/pull/1 checks green')"
+  saturate_outcome_backstop "$MAIN"
+  printf '%s\t1\tcheck\tother\tcheck: unrelated\n' "$(date +%s)" >> "$MAIN/state/.wake-queue"
+  printf '1\n' > "$MAIN/state/.wake-queue.seq"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain.out" 2> "$WORLD/drain.err"
+  grep -F 'child note: summary of work' "$WORLD/drain.out" >/dev/null \
+    || fail "fixture: the drain did not present the child's informational line: $(cat "$WORLD/drain.out")"
+  ! grep -F 'child done:' "$WORLD/drain.out" >/dev/null \
+    || fail "fixture: the drain printed the child's terminal line: $(cat "$WORLD/drain.out")"
+  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 1 ] \
+    || fail "a presentation cursor past an unprinted terminal line suppressed the inactive-outcome wake"
+  [ "$(outcome_count "$MAIN" pending)" = 1 ] \
+    || fail "a presentation cursor past an unprinted terminal line left no receipt for the captain"
+  pass "a presentation cursor past an unprinted terminal line does not suppress the inactive-outcome wake"
+}
+
+# A queued signal row is not proof of a print, and one whose annotation cursor
+# already passed the terminal line cannot carry it either. The inactive-outcome
+# wake must still reach the captain.
+test_cursor_passed_queued_signal_does_not_suppress_inactive_outcome() {
+  make_world queued-signal-past-cursor
+  write_child "$MAIN" child "$(printf 'note: summary of work\ndone: PR https://example.test/owner/repo/pull/1 checks green')"
+  saturate_outcome_backstop "$MAIN"
+  printf '%s\t1\tcheck\tother\tcheck: unrelated\n' "$(date +%s)" >> "$MAIN/state/.wake-queue"
+  printf '1\n' > "$MAIN/state/.wake-queue.seq"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain.out" 2> "$WORLD/drain.err"
+  ! grep -F 'child done:' "$WORLD/drain.out" >/dev/null \
+    || fail "fixture: the drain printed the child's terminal line: $(cat "$WORLD/drain.out")"
+  printf '%s\t2\tsignal\tchild.status\tsignal:%s/state/child.status\n' \
+    "$(date +%s)" "$MAIN" >> "$MAIN/state/.wake-queue"
+  printf '2\n' > "$MAIN/state/.wake-queue.seq"
+  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 1 ] \
+    || fail "a queued signal row behind the presentation cursor suppressed the inactive-outcome wake"
+  [ "$(outcome_count "$MAIN" pending)" = 1 ] \
+    || fail "a queued signal row behind the presentation cursor left no receipt for the captain"
+  pass "a queued signal row that cannot carry the terminal line does not suppress the inactive-outcome wake"
+}
+
+# The reconciler's last status line is not always the outcome line: a persistent
+# child can append routine prose after its terminal outcome. Absorbing on the
+# prose line's presentation retires the receipt while the outcome line was never
+# printed, so a non-terminal last line must still queue the inactive outcome.
+test_non_terminal_last_line_does_not_absorb_terminal_outcome() {
+  make_world prose-after-outcome
+  write_child "$MAIN" child "$(printf 'note: summary of work\ndone: PR https://example.test/owner/repo/pull/1 checks green')"
+  saturate_outcome_backstop "$MAIN"
+  printf '%s\t1\tcheck\tother\tcheck: unrelated\n' "$(date +%s)" >> "$MAIN/state/.wake-queue"
+  printf '1\n' > "$MAIN/state/.wake-queue.seq"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain.out" 2> "$WORLD/drain.err"
+  ! grep -F 'child done:' "$WORLD/drain.out" >/dev/null \
+    || fail "fixture: the drain printed the child's terminal line: $(cat "$WORLD/drain.out")"
+  printf 'note: cleanup finished\n' >> "$MAIN/state/child.status"
+  age "$MAIN/state/child.status"
+  printf '%s\t2\tsignal\tchild.status\tsignal:%s/state/child.status\n' \
+    "$(date +%s)" "$MAIN" >> "$MAIN/state/.wake-queue"
+  printf '2\n' > "$MAIN/state/.wake-queue.seq"
+  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 1 ] \
+    || fail "a non-terminal last status line absorbed a terminal outcome it never proved presented"
+  [ "$(outcome_count "$MAIN" pending)" = 1 ] \
+    || fail "a non-terminal last status line left no receipt for the captain"
+  pass "a non-terminal last status line does not absorb an unpresented terminal outcome"
+}
+
+# A persistent child may keep appending routine prose after the outcome the
+# backstop already printed. The receipt must be matched against that earlier
+# terminal line's end, not the current file size, so no duplicate wake is minted.
+test_printed_outcome_followed_by_verbless_prose_absorbs() {
+  make_world printed-outcome-then-prose
+  write_child "$MAIN" child 'done: PR https://example.test/owner/repo/pull/1 checks green'
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain.out" 2> "$WORLD/drain.err"
+  grep -F 'child done: PR' "$WORLD/drain.out" >/dev/null \
+    || { cat "$WORLD/drain.out"; fail "fixture: the drain did not print the child's terminal line"; }
+  printf 'cleanup finished and workspace tidy\n' >> "$MAIN/state/child.status"
+  age "$MAIN/state/child.status"
+  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 0 ] \
+    || fail "prose appended after a printed terminal outcome minted a duplicate inactive-outcome wake"
+  [ "$(outcome_count "$MAIN" presented)" = 1 ] \
+    || fail "prose appended after a printed terminal outcome did not retire its receipt"
+  pass "prose appended after a printed terminal outcome still absorbs the duplicate wake"
+}
+
+# Captain-relevant prose appended after a printed outcome is presented once by
+# the backstop. The advancing receipt, not a write-side event identity guard,
+# must keep later drains from repeating it.
+test_printed_outcome_then_captain_prose_prints_once() {
+  make_world printed-outcome-then-captain-prose
+  write_child "$MAIN" child 'done: PR https://example.test/owner/repo/pull/1 checks green'
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain.out" 2> "$WORLD/drain.err"
+  grep -F 'child done: PR' "$WORLD/drain.out" >/dev/null \
+    || { cat "$WORLD/drain.out"; fail "fixture: the drain did not print the child's terminal line"; }
+  printf 'cleanup finished; checks green pending handoff\n' >> "$MAIN/state/child.status"
+  age "$MAIN/state/child.status"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain2.out" 2> "$WORLD/drain2.err"
+  grep -F 'child cleanup finished; checks green pending handoff' "$WORLD/drain2.out" >/dev/null \
+    || { cat "$WORLD/drain2.out"; fail "fixture: the backstop did not print the captain-facing prose line"; }
+  ! grep -F 'child done:' "$WORLD/drain2.out" >/dev/null \
+    || fail "fixture: the second drain repeated the child's terminal line: $(cat "$WORLD/drain2.out")"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain3.out" 2> "$WORLD/drain3.err"
+  ! grep -F 'child cleanup finished; checks green pending handoff' "$WORLD/drain3.out" >/dev/null \
+    || fail "a printed captain-facing prose line was repeated on a later drain: $(cat "$WORLD/drain3.out")"
+  ! grep -F 'child done:' "$WORLD/drain3.out" >/dev/null \
+    || fail "a later drain repeated the child's terminal line: $(cat "$WORLD/drain3.out")"
+  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 1 ] \
+    || fail "captain-facing prose after a printed outcome did not queue its one inactive-outcome wake"
+  [ "$(outcome_count "$MAIN" pending)" = 1 ] \
+    || fail "captain-facing prose after a printed outcome left no receipt for the captain"
+  pass "captain-facing prose after a printed outcome is presented once"
+}
+
+# A verbless routine-prose line is not a status event, so last_status_line still
+# reports the earlier terminal outcome. The signal annotation prints that prose
+# line, but recording the physically-last line as presented must not let the
+# reconciler treat the still-unprinted terminal outcome as delivered.
+test_prose_after_unprinted_outcome_does_not_absorb_terminal_outcome() {
+  make_world verbless-prose-after-unprinted-outcome
+  write_child "$MAIN" child "$(printf 'note: summary of work\ndone: PR https://example.test/owner/repo/pull/1 checks green')"
+  saturate_outcome_backstop "$MAIN"
+  printf '%s\t1\tcheck\tother\tcheck: unrelated\n' "$(date +%s)" >> "$MAIN/state/.wake-queue"
+  printf '1\n' > "$MAIN/state/.wake-queue.seq"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain.out" 2> "$WORLD/drain.err"
+  ! grep -F 'child done:' "$WORLD/drain.out" >/dev/null \
+    || fail "fixture: the first drain printed the child's terminal line: $(cat "$WORLD/drain.out")"
+  printf 'cleanup finished and workspace tidy\n' >> "$MAIN/state/child.status"
+  age "$MAIN/state/child.status"
+  printf '%s\t2\tsignal\tchild.status\tsignal:%s/state/child.status\n' \
+    "$(date +%s)" "$MAIN" >> "$MAIN/state/.wake-queue"
+  printf '2\n' > "$MAIN/state/.wake-queue.seq"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain2.out" 2> "$WORLD/drain2.err"
+  grep -F 'cleanup finished and workspace tidy' "$WORLD/drain2.out" >/dev/null \
+    || { cat "$WORLD/drain2.out"; fail "fixture: the signal annotation did not print the trailing prose line"; }
+  ! grep -F 'child done:' "$WORLD/drain2.out" >/dev/null \
+    || fail "fixture: the drain printed the child's terminal line: $(cat "$WORLD/drain2.out")"
+  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 1 ] \
+    || fail "trailing verbless prose absorbed an unprinted terminal outcome"
+  [ "$(outcome_count "$MAIN" pending)" = 1 ] \
+    || fail "trailing verbless prose left no receipt for the captain"
+  pass "trailing verbless prose after an unprinted terminal outcome does not absorb it"
+}
+
+# The backstop presents the newest captain-facing physical line, which can be
+# routine prose appended after an unprinted terminal outcome. That prose's
+# endpoint is not the outcome's endpoint, so it must not retire the outcome.
+test_backstop_prose_after_unprinted_outcome_does_not_absorb_terminal_outcome() {
+  make_world captain-prose-after-unprinted-outcome
+  write_child "$MAIN" child "$(printf 'note: summary of work\ndone: PR https://example.test/owner/repo/pull/1 checks green')"
+  saturate_outcome_backstop "$MAIN"
+  printf '%s\t1\tcheck\tother\tcheck: unrelated\n' "$(date +%s)" >> "$MAIN/state/.wake-queue"
+  printf '1\n' > "$MAIN/state/.wake-queue.seq"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain.out" 2> "$WORLD/drain.err"
+  ! grep -F 'child done:' "$WORLD/drain.out" >/dev/null \
+    || fail "fixture: the first drain printed the child's terminal line: $(cat "$WORLD/drain.out")"
+  grep -F 'more omitted (byte cap)' "$WORLD/drain.out" >/dev/null \
+    || fail "fixture: the outcome backstop was not saturated: $(cat "$WORLD/drain.out")"
+  printf 'cleanup finished; checks green pending handoff\n' >> "$MAIN/state/child.status"
+  age "$MAIN/state/child.status"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain2.out" 2> "$WORLD/drain2.err"
+  grep -F 'child cleanup finished; checks green pending handoff' "$WORLD/drain2.out" >/dev/null \
+    || { cat "$WORLD/drain2.out"; fail "fixture: the backstop did not print the captain-facing prose line"; }
+  ! grep -F 'child done:' "$WORLD/drain2.out" >/dev/null \
+    || fail "fixture: the second drain printed the child's terminal line: $(cat "$WORLD/drain2.out")"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain3.out" 2> "$WORLD/drain3.err"
+  ! grep -F 'child cleanup finished; checks green pending handoff' "$WORLD/drain3.out" >/dev/null \
+    || fail "a printed captain-facing prose line was repeated on a later drain: $(cat "$WORLD/drain3.out")"
+  ! grep -F 'child done:' "$WORLD/drain3.out" >/dev/null \
+    || fail "a later drain repeated the child's terminal line: $(cat "$WORLD/drain3.out")"
+  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 1 ] \
+    || fail "captain-facing prose after an unprinted terminal outcome absorbed the outcome it never proved presented"
+  [ "$(outcome_count "$MAIN" pending)" = 1 ] \
+    || fail "captain-facing prose after an unprinted terminal outcome left no receipt for the captain"
+  pass "captain-facing prose after an unprinted terminal outcome does not absorb it"
+}
+
+# A paused last line is not the run-step outcome's terminal line. An annotation
+# that printed only that pause says nothing about the earlier `done:` line the
+# byte-capped backstop omitted, so the inactive-outcome wake must still fire.
+test_paused_last_line_does_not_absorb_run_step_outcome() {
+  make_world paused-after-run-step-outcome
+  write_child "$MAIN" child 'done: PR https://example.test/owner/repo/pull/1 checks green'
+  saturate_outcome_backstop "$MAIN"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain.out" 2> "$WORLD/drain.err"
+  ! grep -F 'child done:' "$WORLD/drain.out" >/dev/null \
+    || fail "fixture: the first drain printed the child's terminal line: $(cat "$WORLD/drain.out")"
+  printf 'paused: waiting for the captain\n' >> "$MAIN/state/child.status"
+  age "$MAIN/state/child.status"
+  saturate_outcome_backstop "$MAIN" again
+  printf '%s\t1\tsignal\tchild.status\tsignal:%s/state/child.status\n' \
+    "$(date +%s)" "$MAIN" >> "$MAIN/state/.wake-queue"
+  printf '1\n' > "$MAIN/state/.wake-queue.seq"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain2.out" 2> "$WORLD/drain2.err"
+  grep -F 'wake annotation:' "$WORLD/drain2.out" | grep -F 'child.status: paused: waiting for the captain' >/dev/null \
+    || { cat "$WORLD/drain2.out"; fail "fixture: the signal annotation did not print the paused line"; }
+  ! grep -F 'child done:' "$WORLD/drain2.out" >/dev/null \
+    || fail "fixture: the drain printed the child's terminal line: $(cat "$WORLD/drain2.out")"
+  FM_FAKE_CREW_STATE='done' FM_FAKE_CREW_SOURCE='run-step' FM_FAKE_CREW_DETAIL='run finished' \
+    run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 1 ] \
+    || fail "a paused last line absorbed a run-step terminal outcome it never proved presented"
+  [ "$(outcome_count "$MAIN" pending)" = 1 ] \
+    || fail "a paused last line left no receipt for the captain"
+  pass "a paused last line does not absorb the run-step outcome it never proved presented"
+}
+
+# A relaunch records a new incarnation without appending a status line. The old
+# line's presentation must not absorb the new run-step outcome.
+test_older_incarnation_presentation_does_not_absorb_run_step_outcome() {
+  local meta tmp
+  make_world presented-older-incarnation
+  write_child "$MAIN" child 'failed: the build broke' spawn-old
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain.out" 2> "$WORLD/drain.err"
+  grep -F 'child failed: the build broke' "$WORLD/drain.out" >/dev/null \
+    || { cat "$WORLD/drain.out"; fail "fixture: the drain did not print the old failed line"; }
+  meta="$MAIN/state/child.meta"
+  tmp="$MAIN/state/.child.meta.relaunch"
+  awk '{ sub(/^spawn_gen=.*/, "spawn_gen=spawn-new"); print }' "$meta" > "$tmp"
+  mv "$tmp" "$meta"
+  age "$meta"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain2.out" 2> "$WORLD/drain2.err"
+  ! grep -F 'child failed: the build broke' "$WORLD/drain2.out" >/dev/null \
+    || fail "a drain after relaunch repeated the old failed line: $(cat "$WORLD/drain2.out")"
+  FM_FAKE_CREW_STATE='failed' FM_FAKE_CREW_SOURCE='run-step' FM_FAKE_CREW_DETAIL='run failed' \
+    run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 1 ] \
+    || fail "an older incarnation's presented line absorbed the new run-step failure"
+  [ "$(outcome_count "$MAIN" pending)" = 1 ] \
+    || fail "an older incarnation's presented line left no receipt for the new run-step failure"
+  pass "an older incarnation's presented line does not absorb a new run-step outcome"
+}
+
+# Same-record PRs still prove presentation: the run's PR and the printed
+# terminal line agree, so the exact receipt retires the outcome.
+test_matching_run_step_pr_absorbs_printed_terminal_line() {
+  make_world matching-run-step-pr
+  write_child "$MAIN" child 'done: PR https://github.com/owner/repo/pull/42 checks green'
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain.out" 2> "$WORLD/drain.err"
+  grep -F 'child done: PR' "$WORLD/drain.out" >/dev/null \
+    || { cat "$WORLD/drain.out"; fail "fixture: the drain did not print the child's terminal line"; }
+  FM_FAKE_CREW_STATE='done' FM_FAKE_CREW_SOURCE='run-step' \
+    FM_FAKE_CREW_DETAIL='run finished · pr=https://github.com/owner/repo/pull/42' \
+    run_reconcile "$MAIN" --startup
+  assert_nothing_queued "$MAIN" 'inactive-outcome:' \
+    "a matching run-step PR on the printed terminal line was queued again"
+  [ "$(outcome_count "$MAIN" presented)" = 1 ] \
+    || fail "a matching run-step PR on the printed terminal line did not retire its receipt"
+  pass "a matching run-step PR on the printed terminal line still absorbs the duplicate wake"
+}
+
+# A run-step outcome takes its PR from the run's own state, so a printed status
+# line naming another run's PR must not retire it.
+test_printed_terminal_line_with_another_pr_does_not_absorb_run_step_outcome() {
+  local payload
+  make_world printed-run-step-pr-mismatch
+  write_child "$MAIN" child 'done: PR https://github.com/owner/repo/pull/1 checks green'
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain.out" 2> "$WORLD/drain.err"
+  grep -F 'child done: PR' "$WORLD/drain.out" >/dev/null \
+    || { cat "$WORLD/drain.out"; fail "fixture: the drain did not print the child's terminal line"; }
+  FM_FAKE_CREW_STATE='done' FM_FAKE_CREW_SOURCE='run-step' \
+    FM_FAKE_CREW_DETAIL='run finished · pr=https://github.com/owner/repo/pull/42' \
+    run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 1 ] \
+    || fail "a printed status line for another run absorbed the run-step outcome"
+  [ "$(outcome_count "$MAIN" pending)" = 1 ] \
+    || fail "a printed status line for another run left no receipt for the run-step outcome"
+  payload=$(queued_payload "$MAIN" 'inactive-outcome:')
+  case "$payload" in
+    *'pr=https://github.com/owner/repo/pull/42'*) ;;
+    *) fail "the queued outcome did not keep the run-step PR: $payload" ;;
+  esac
+  pass "a printed status line for another run does not absorb a run-step outcome"
+}
+
+# The failed mirror: a printed failure naming another run's PR says nothing
+# about the run-step failure's own PR.
+test_printed_failed_line_with_another_pr_does_not_absorb_run_step_outcome() {
+  local payload
+  make_world printed-run-step-failed-pr-mismatch
+  write_child "$MAIN" child 'failed: PR https://github.com/owner/repo/pull/1 checks green'
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain.out" 2> "$WORLD/drain.err"
+  grep -F 'child failed: PR' "$WORLD/drain.out" >/dev/null \
+    || { cat "$WORLD/drain.out"; fail "fixture: the drain did not print the child's failed line"; }
+  FM_FAKE_CREW_STATE='failed' FM_FAKE_CREW_SOURCE='run-step' \
+    FM_FAKE_CREW_DETAIL='run failed · pr=https://github.com/owner/repo/pull/42' \
+    run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 1 ] \
+    || fail "a printed failed line for another run absorbed the run-step failure"
+  [ "$(outcome_count "$MAIN" pending)" = 1 ] \
+    || fail "a printed failed line for another run left no receipt for the run-step failure"
+  payload=$(queued_payload "$MAIN" 'inactive-outcome:')
+  case "$payload" in
+    *'pr=https://github.com/owner/repo/pull/42'*) ;;
+    *) fail "the queued failure did not keep the run-step PR: $payload" ;;
+  esac
+  pass "a printed failed line for another run does not absorb a run-step failure"
+}
+
 test_main_direct_terminal_presentation_receipt
+test_queued_signal_row_without_a_recorded_print_does_not_suppress
+test_unterminated_terminal_line_print_suppresses_inactive_outcome
+test_capture_only_drain_does_not_retire_inactive_outcome_receipt
+test_capture_only_annotation_does_not_retire_inactive_outcome_receipt
+test_rewritten_status_file_resets_presented_line
+test_presented_signal_line_suppresses_inactive_outcome_wake
+test_saturated_backstop_presented_signal_line_suppresses_inactive_outcome_wake
+test_annotation_receipt_ignores_terminal_line_outside_snapshot_bound
+test_bounded_span_keeps_line_at_window_start
+test_note_presented_then_annotated_outcome_suppresses_inactive_outcome_wake
+test_drained_signal_behind_cursor_does_not_suppress_inactive_outcome
+test_cursor_advance_alone_does_not_suppress_inactive_outcome
+test_cursor_passed_queued_signal_does_not_suppress_inactive_outcome
+test_non_terminal_last_line_does_not_absorb_terminal_outcome
+test_printed_outcome_followed_by_verbless_prose_absorbs
+test_printed_outcome_then_captain_prose_prints_once
+test_prose_after_unprinted_outcome_does_not_absorb_terminal_outcome
+test_backstop_prose_after_unprinted_outcome_does_not_absorb_terminal_outcome
+test_paused_last_line_does_not_absorb_run_step_outcome
+test_older_incarnation_presentation_does_not_absorb_run_step_outcome
+test_matching_run_step_pr_absorbs_printed_terminal_line
+test_printed_terminal_line_with_another_pr_does_not_absorb_run_step_outcome
+test_printed_failed_line_with_another_pr_does_not_absorb_run_step_outcome
 test_busy_agent_withholds_terminal_outcome
 test_relaunched_idle_agent_withholds_terminal_outcome
 test_idle_finished_agent_keeps_terminal_outcome

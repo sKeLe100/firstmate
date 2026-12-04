@@ -282,6 +282,8 @@ An acknowledged episode does not freeze the generation, because the next downtim
 A queue the model cannot drain, because the drain is denied, fails, or has no one to run it, must not force a new turn at every harness turn end.
 `bin/fm-wake-lib.sh` (`fm_rearm_resurface_decide`) counts consecutive `check: rearm-resurface` announcements against a fingerprint of a normalized view of the queue and the session-lock owner in `state/.rearm-resurface-streak`.
 After `FM_REARM_RESURFACE_LIMIT` (default 3) ordinary announcements of one unchanged queue, the watcher delivers one distinct `check: rearm-resurface stalled` escalation, then absorbs further recovery announcements and keeps supervising.
+A recovery announcement after a watcher close always runs the resurface bound: an interrupted handling turn republishes its generation as pending downtime, so an interrupted turn and a busy turn are indistinguishable there, and presentation-based suppression is not used on that path.
+The bound, not suppression, is what stops a re-presented outcome from waking main repeatedly.
 A repeated `stale` wake for a key already queued collapses to that key's first row, because a pane that stays stale re-announces with a fresh sequence and idle-age payload and would otherwise reset the bound on every poll. Any other new wake, a new stale key, or a row acknowledgement changes the fingerprint, a completed drain acknowledgement clears the streak record (an empty queue would otherwise leave the fingerprint unchanged across episodes), and a session restart changes the lock owner, so ordinary delivery resumes on the next change; a drain that only presents an unacknowledged row changes neither and does not reset the streak.
 The bound never drops, rewrites, or acknowledges a queued row, never delays a new wake, and fails open to the ordinary announcement when its record cannot be read or written.
 
@@ -530,6 +532,8 @@ They also prove that a legacy or handoff-phase watcher marker from an absent rep
 - The once-per-generation announcement bound with the real Pi extension against a refused handling handshake.
 - A handling successor that must surface a real crew event instead of going blind.
 - A handling successor that resurfaces a row appended between its predecessor's close and its own startup handoff.
+- An interrupted handling turn whose next arm must still resurface the rows its drain presented before the interruption.
+- A handling successor whose unchanged, undrained queue stops re-announcing at the resurface bound.
 
 `tests/fm-watch-triage.test.sh` proves TERM stops a watcher blocked inside a poll's pane capture and still releases its lock and records an acknowledgeable stop.
 It also exercises a single TERM with a live foreign downtime-marker lock holder, retained stale singleton and subsequent arm-style recovery, including decimal `08` and zero `00` cleanup bounds.
