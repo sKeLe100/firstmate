@@ -1533,6 +1533,18 @@ _fm_status_read_span() {  # <status-file> <start-offset> <byte-length>
   ' "$f" "$start" "$length"
 }
 
+# A bounded window beginning at <window-start> drops its first record only when
+# that offset lands inside a line. Any read uncertainty drops it too, which is
+# the safe direction for a receipt lookup.
+_fm_status_window_needs_skip() {  # <status-file> <window-start>
+  local file=$1 start=$2 byte
+  [ "$start" -gt 0 ] || return 1
+  byte=$(LC_ALL=C od -An -tu1 -j "$((start - 1))" -N 1 "$file" 2>/dev/null) || return 0
+  byte=${byte//[[:space:]]/}
+  [ -n "$byte" ] || return 0
+  [ "$byte" -ne 10 ]
+}
+
 status_open_decisions_incremental() {  # <status-file> [<captured-end-offset>] [timed]
   local f=$1 captured_end=${2:-} cf offset ident open='' trusted_open='' cursor_data first rest offset_line ident_line
   local version='' size actual_size cur_ident resolve held chunk_file chunk_size line cursor_dirty=0
@@ -1726,7 +1738,7 @@ status_snapshot_latest_event() {  # <status-file> <captured-endpoint> <captured-
 
   if [ "$endpoint" -gt "$limit" ]; then
     start=$((endpoint - limit))
-    skip_first=1
+    if _fm_status_window_needs_skip "$f" "$start"; then skip_first=1; fi
   else
     start=0
   fi
@@ -1781,7 +1793,8 @@ status_line_span() { # <status-file> <line> [<captured-endpoint> [<limit>]]
     case "$endpoint" in ''|*[!0-9]*|0) return 1 ;; esac
     if [ "$endpoint" -gt "$limit" ]; then
       window=$((endpoint - limit))
-      skip_first=1
+      skip_first=0
+      if _fm_status_window_needs_skip "$file" "$window"; then skip_first=1; fi
     else
       window=0
       skip_first=0
