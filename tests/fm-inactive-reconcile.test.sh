@@ -1847,6 +1847,38 @@ test_printed_outcome_followed_by_verbless_prose_absorbs() {
   pass "prose appended after a printed terminal outcome still absorbs the duplicate wake"
 }
 
+# Captain-relevant prose appended after a printed outcome is presented once by
+# the backstop. The advancing receipt, not a write-side event identity guard,
+# must keep later drains from repeating it.
+test_printed_outcome_then_captain_prose_prints_once() {
+  make_world printed-outcome-then-captain-prose
+  write_child "$MAIN" child 'done: PR https://example.test/owner/repo/pull/1 checks green'
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain.out" 2> "$WORLD/drain.err"
+  grep -F 'child done: PR' "$WORLD/drain.out" >/dev/null \
+    || { cat "$WORLD/drain.out"; fail "fixture: the drain did not print the child's terminal line"; }
+  printf 'cleanup finished; checks green pending handoff\n' >> "$MAIN/state/child.status"
+  age "$MAIN/state/child.status"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain2.out" 2> "$WORLD/drain2.err"
+  grep -F 'child cleanup finished; checks green pending handoff' "$WORLD/drain2.out" >/dev/null \
+    || { cat "$WORLD/drain2.out"; fail "fixture: the backstop did not print the captain-facing prose line"; }
+  ! grep -F 'child done:' "$WORLD/drain2.out" >/dev/null \
+    || fail "fixture: the second drain repeated the child's terminal line: $(cat "$WORLD/drain2.out")"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain3.out" 2> "$WORLD/drain3.err"
+  ! grep -F 'child cleanup finished; checks green pending handoff' "$WORLD/drain3.out" >/dev/null \
+    || fail "a printed captain-facing prose line was repeated on a later drain: $(cat "$WORLD/drain3.out")"
+  ! grep -F 'child done:' "$WORLD/drain3.out" >/dev/null \
+    || fail "a later drain repeated the child's terminal line: $(cat "$WORLD/drain3.out")"
+  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 1 ] \
+    || fail "captain-facing prose after a printed outcome did not queue its one inactive-outcome wake"
+  [ "$(outcome_count "$MAIN" pending)" = 1 ] \
+    || fail "captain-facing prose after a printed outcome left no receipt for the captain"
+  pass "captain-facing prose after a printed outcome is presented once"
+}
+
 # A verbless routine-prose line is not a status event, so last_status_line still
 # reports the earlier terminal outcome. The signal annotation prints that prose
 # line, but recording the physically-last line as presented must not let the
@@ -1903,6 +1935,12 @@ test_backstop_prose_after_unprinted_outcome_does_not_absorb_terminal_outcome() {
     || { cat "$WORLD/drain2.out"; fail "fixture: the backstop did not print the captain-facing prose line"; }
   ! grep -F 'child done:' "$WORLD/drain2.out" >/dev/null \
     || fail "fixture: the second drain printed the child's terminal line: $(cat "$WORLD/drain2.out")"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain3.out" 2> "$WORLD/drain3.err"
+  ! grep -F 'child cleanup finished; checks green pending handoff' "$WORLD/drain3.out" >/dev/null \
+    || fail "a printed captain-facing prose line was repeated on a later drain: $(cat "$WORLD/drain3.out")"
+  ! grep -F 'child done:' "$WORLD/drain3.out" >/dev/null \
+    || fail "a later drain repeated the child's terminal line: $(cat "$WORLD/drain3.out")"
   FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
   [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 1 ] \
     || fail "captain-facing prose after an unprinted terminal outcome absorbed the outcome it never proved presented"
@@ -1943,6 +1981,75 @@ test_paused_last_line_does_not_absorb_run_step_outcome() {
   pass "a paused last line does not absorb the run-step outcome it never proved presented"
 }
 
+# Same-record PRs still prove presentation: the run's PR and the printed
+# terminal line agree, so the exact receipt retires the outcome.
+test_matching_run_step_pr_absorbs_printed_terminal_line() {
+  make_world matching-run-step-pr
+  write_child "$MAIN" child 'done: PR https://github.com/owner/repo/pull/42 checks green'
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain.out" 2> "$WORLD/drain.err"
+  grep -F 'child done: PR' "$WORLD/drain.out" >/dev/null \
+    || { cat "$WORLD/drain.out"; fail "fixture: the drain did not print the child's terminal line"; }
+  FM_FAKE_CREW_STATE='done' FM_FAKE_CREW_SOURCE='run-step' \
+    FM_FAKE_CREW_DETAIL='run finished · pr=https://github.com/owner/repo/pull/42' \
+    run_reconcile "$MAIN" --startup
+  assert_nothing_queued "$MAIN" 'inactive-outcome:' \
+    "a matching run-step PR on the printed terminal line was queued again"
+  [ "$(outcome_count "$MAIN" presented)" = 1 ] \
+    || fail "a matching run-step PR on the printed terminal line did not retire its receipt"
+  pass "a matching run-step PR on the printed terminal line still absorbs the duplicate wake"
+}
+
+# A run-step outcome takes its PR from the run's own state, so a printed status
+# line naming another run's PR must not retire it.
+test_printed_terminal_line_with_another_pr_does_not_absorb_run_step_outcome() {
+  local payload
+  make_world printed-run-step-pr-mismatch
+  write_child "$MAIN" child 'done: PR https://github.com/owner/repo/pull/1 checks green'
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain.out" 2> "$WORLD/drain.err"
+  grep -F 'child done: PR' "$WORLD/drain.out" >/dev/null \
+    || { cat "$WORLD/drain.out"; fail "fixture: the drain did not print the child's terminal line"; }
+  FM_FAKE_CREW_STATE='done' FM_FAKE_CREW_SOURCE='run-step' \
+    FM_FAKE_CREW_DETAIL='run finished · pr=https://github.com/owner/repo/pull/42' \
+    run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 1 ] \
+    || fail "a printed status line for another run absorbed the run-step outcome"
+  [ "$(outcome_count "$MAIN" pending)" = 1 ] \
+    || fail "a printed status line for another run left no receipt for the run-step outcome"
+  payload=$(queued_payload "$MAIN" 'inactive-outcome:')
+  case "$payload" in
+    *'pr=https://github.com/owner/repo/pull/42'*) ;;
+    *) fail "the queued outcome did not keep the run-step PR: $payload" ;;
+  esac
+  pass "a printed status line for another run does not absorb a run-step outcome"
+}
+
+# The failed mirror: a printed failure naming another run's PR says nothing
+# about the run-step failure's own PR.
+test_printed_failed_line_with_another_pr_does_not_absorb_run_step_outcome() {
+  local payload
+  make_world printed-run-step-failed-pr-mismatch
+  write_child "$MAIN" child 'failed: PR https://github.com/owner/repo/pull/1 checks green'
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain.out" 2> "$WORLD/drain.err"
+  grep -F 'child failed: PR' "$WORLD/drain.out" >/dev/null \
+    || { cat "$WORLD/drain.out"; fail "fixture: the drain did not print the child's failed line"; }
+  FM_FAKE_CREW_STATE='failed' FM_FAKE_CREW_SOURCE='run-step' \
+    FM_FAKE_CREW_DETAIL='run failed · pr=https://github.com/owner/repo/pull/42' \
+    run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 1 ] \
+    || fail "a printed failed line for another run absorbed the run-step failure"
+  [ "$(outcome_count "$MAIN" pending)" = 1 ] \
+    || fail "a printed failed line for another run left no receipt for the run-step failure"
+  payload=$(queued_payload "$MAIN" 'inactive-outcome:')
+  case "$payload" in
+    *'pr=https://github.com/owner/repo/pull/42'*) ;;
+    *) fail "the queued failure did not keep the run-step PR: $payload" ;;
+  esac
+  pass "a printed failed line for another run does not absorb a run-step failure"
+}
+
 test_main_direct_terminal_presentation_receipt
 test_queued_signal_row_without_a_recorded_print_does_not_suppress
 test_unterminated_terminal_line_print_suppresses_inactive_outcome
@@ -1957,9 +2064,13 @@ test_cursor_advance_alone_does_not_suppress_inactive_outcome
 test_cursor_passed_queued_signal_does_not_suppress_inactive_outcome
 test_non_terminal_last_line_does_not_absorb_terminal_outcome
 test_printed_outcome_followed_by_verbless_prose_absorbs
+test_printed_outcome_then_captain_prose_prints_once
 test_prose_after_unprinted_outcome_does_not_absorb_terminal_outcome
 test_backstop_prose_after_unprinted_outcome_does_not_absorb_terminal_outcome
 test_paused_last_line_does_not_absorb_run_step_outcome
+test_matching_run_step_pr_absorbs_printed_terminal_line
+test_printed_terminal_line_with_another_pr_does_not_absorb_run_step_outcome
+test_printed_failed_line_with_another_pr_does_not_absorb_run_step_outcome
 test_busy_agent_withholds_terminal_outcome
 test_relaunched_idle_agent_withholds_terminal_outcome
 test_idle_finished_agent_keeps_terminal_outcome

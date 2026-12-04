@@ -324,13 +324,19 @@ status_line_is_terminal_outcome() { # <state> <line>
 # presented only by evidence that the terminal line itself reached the captain:
 # the drain's outcome backstop receipt - which the drain also advances when a
 # direct signal annotation printed that exact event - is exactly the line's own
-# endpoint. A receipt for a later line, even captain-facing prose appended after
-# the outcome, proves nothing about the earlier outcome. Neither the contiguous
-# presentation cursor (it advances through a span that only an informational
-# line made printable) nor a queued row is proof.
-terminal_line_presented() { # <state> <task> <terminal-line>
-  local state=$1 task=$2 line=$3 path after backstop
+# endpoint, and when the outcome names a pull request the terminal line must name
+# the same one. A receipt for a later line, even captain-facing prose appended
+# after the outcome, proves nothing about the earlier outcome. Neither the
+# contiguous presentation cursor (it advances through a span that only an
+# informational line made printable) nor a queued row is proof.
+terminal_line_presented() { # <state> <task> <terminal-line> <outcome-pr>
+  local state=$1 task=$2 line=$3 expected_pr=${4:-} path after backstop line_pr
   status_line_is_terminal_outcome "$state" "$line" || return 1
+  if [ -n "$expected_pr" ]; then
+    line_pr=$(fm_dod_ready_note_url "$(status_line_note "$line")") || return 1
+    fm_pr_url_parse "$line_pr" || return 1
+    [ "$(clean_field "$FM_PR_URL")" = "$expected_pr" ] || return 1
+  fi
   path="$STATE/$task.status"
   after=$(status_line_end_offset "$path" "$line") || return 1
   backstop=$(status_outcome_backstop_cursor_offset "$path" 2>/dev/null) || return 1
@@ -761,7 +767,7 @@ reconcile_direct_child_locked() { # <id> <meta> <secondmate-id-or-empty> <timeou
   record_phase_set "$RECORD_PENDING" presentation || return 1
   payload="inactive terminal outcome awaiting captain presentation: child=$id state=$state"
   [ -z "$pr" ] || payload="$payload pr=$pr"
-  if terminal_line_presented "$state" "$id" "$last"; then
+  if terminal_line_presented "$state" "$id" "$last" "$pr"; then
     acknowledge "$fingerprint" || return 1
     printf 'absorbed inactive terminal outcome the drain already presented: child=%s state=%s\n' "$id" "$state" >&2
     return 0
