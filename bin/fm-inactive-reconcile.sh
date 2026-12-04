@@ -341,7 +341,8 @@ terminal_line_presented() { # <state> <task> <terminal-line> <outcome-pr>
   after=$(status_line_end_offset "$path" "$line") || return 1
   backstop=$(status_outcome_backstop_cursor_offset "$path" 2>/dev/null) || return 1
   case "$backstop" in ''|*[!0-9]*) return 1 ;; esac
-  [ "$backstop" -eq "$after" ]
+  [ "$backstop" -eq "$after" ] || return 1
+  status_outcome_backstop_generation_matches "$path"
 }
 
 publish_actionable() { # <key> <payload>
