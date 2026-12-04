@@ -330,7 +330,7 @@ When that event is terminal or otherwise captain-facing and remains uncovered, t
 It does so even if the original queue row was already acknowledged.
 Routine events stay silent, and valid open decisions remain owned by `OPEN DECISIONS`.
 
-The one-shot backstop receipt records whichever supervisor-visible pass printed the latest event: the backstop itself, or a direct signal annotation whose print covered that event, which the drain also records when the backstop's byte budget omitted the line.
+The one-shot backstop receipt records the endpoint of the latest line a supervisor-visible pass printed: the backstop's own latest captain-facing line, or a direct signal annotation's latest status event when that event is the task's newest non-blank line, which the drain records even when the backstop's byte budget omitted the line.
 A drain whose output no supervisor reads, such as the away daemon's capture-only drain, records no receipt, so a later visible pass still presents the event.
 The annotation cursor stays separate, so a delayed signal still presents its status context, while the receipt keeps a later backstop pass from presenting that event again.
 

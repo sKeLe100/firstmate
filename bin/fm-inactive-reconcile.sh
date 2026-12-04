@@ -292,9 +292,9 @@ queue_key_exists() { # <key>
 }
 
 # The byte offset just past <line> as <file> last holds it. The outcome backstop
-# receipt is a byte offset, so a line is covered only when that offset is at or
-# behind it. An unterminated final line ends at the file size, exactly where the
-# drain records its receipt, never one byte past EOF.
+# receipt is a byte offset, so a line is the one that was printed only when that
+# offset is exactly its endpoint. An unterminated final line ends at the file
+# size, exactly where the drain records its receipt, never one byte past EOF.
 status_line_end_offset() { # <status-file> <line>
   local file=$1 line=$2 past size
   past=$(WANT="$line" LC_ALL=C awk '
@@ -323,9 +323,11 @@ status_line_is_terminal_outcome() { # <state> <line>
 # A terminal outcome the silent-ledger fallback must not present twice is proven
 # presented only by evidence that the terminal line itself reached the captain:
 # the drain's outcome backstop receipt - which the drain also advances when a
-# direct signal annotation printed that exact event - covers the line's offset.
-# Neither the contiguous presentation cursor (it advances through a span that
-# only an informational line made printable) nor a queued row is proof.
+# direct signal annotation printed that exact event - is exactly the line's own
+# endpoint. A receipt for a later line, even captain-facing prose appended after
+# the outcome, proves nothing about the earlier outcome. Neither the contiguous
+# presentation cursor (it advances through a span that only an informational
+# line made printable) nor a queued row is proof.
 terminal_line_presented() { # <state> <task> <terminal-line>
   local state=$1 task=$2 line=$3 path after backstop
   status_line_is_terminal_outcome "$state" "$line" || return 1
@@ -333,7 +335,7 @@ terminal_line_presented() { # <state> <task> <terminal-line>
   after=$(status_line_end_offset "$path" "$line") || return 1
   backstop=$(status_outcome_backstop_cursor_offset "$path" 2>/dev/null) || return 1
   case "$backstop" in ''|*[!0-9]*) return 1 ;; esac
-  [ "$backstop" -ge "$after" ]
+  [ "$backstop" -eq "$after" ]
 }
 
 publish_actionable() { # <key> <payload>
