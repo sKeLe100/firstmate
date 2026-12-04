@@ -10,7 +10,7 @@ TMP_ROOT=$(fm_test_tmproot fm-merge-local)
 fm_git_identity fmtest fmtest@example.invalid
 
 make_case() {
-  local name=$1
+  local name=$1 seed=${2-}
   CASE="$TMP_ROOT/$name"
   PROJ="$CASE/project"
   WT="$CASE/worker"
@@ -19,7 +19,10 @@ make_case() {
   mkdir -p "$HOME_DIR/state" "$HOME_DIR/data" "$HOME_DIR/config" "$HOME_DIR/bin"
   printf '#!/bin/sh\nexit 0\n' > "$HOME_DIR/bin/fm-guard.sh"
   chmod +x "$HOME_DIR/bin/fm-guard.sh"
-  fm_git_worktree "$PROJ" "$WT" fm/local-task
+  fm_git_init_commit "$PROJ"
+  [ -z "$seed" ] || "$seed" "$PROJ"
+  fm_git_add_origin "$PROJ" "$PROJ.origin.git"
+  git -C "$PROJ" worktree add --quiet -b fm/local-task "$WT"
   BASE=$(git -C "$PROJ" rev-parse HEAD)
   printf 'approved X\n' > "$WT/approved.txt"
   git -C "$WT" add approved.txt
@@ -27,6 +30,14 @@ make_case() {
   X=$(git -C "$WT" rev-parse HEAD)
   printf 'kind=ship\nmode=local-only\nbranch=fm/local-task\nproject=%s\nworktree=%s\nspawn_gen=fixture-1\n' \
     "$PROJ" "$WT" > "$META"
+}
+
+# seed_gitignore <repo>: commit a top-level .gitignore ignoring data/ in the
+# base commit, so the checkout stays clean and the ship branch starts from it.
+seed_gitignore() {
+  printf 'data/\n' > "$1/.gitignore"
+  git -C "$1" add .gitignore
+  git -C "$1" commit -q -m gitignore
 }
 
 record_done() {
@@ -308,7 +319,224 @@ SH
   pass 'two approved tasks with the same tree cannot roll back a successful landing'
 }
 
+test_tracked_gitignored_path_refuses_before_main_moves() {
+  local out rc=0
+  make_case gitignored-tracked seed_gitignore
+  mkdir -p "$WT/data"
+  printf 'leak\n' > "$WT/data/leak.md"
+  git -C "$WT" add -f data/leak.md
+  git -C "$WT" commit -q -m tracked-ignored
+  record_done || fail 'gitignored fixture done was not accepted'
+  out=$(land 2>&1) || rc=$?
+  [ "$rc" -ne 0 ] || fail "gitignored path landed unexpectedly: $out"
+  [ "$(git -C "$PROJ" rev-parse HEAD)" = "$BASE" ] || fail 'refusal moved main'
+  [ -z "$(git -C "$PROJ" status --porcelain)" ] || fail 'refusal left a dirty checkout'
+  [ ! -e "$PROJ/approved.txt" ] || fail 'refusal landed approved files'
+  grep -F -- 'data/leak.md' <<< "$out" >/dev/null || fail 'refusal did not name the offending gitignored path'
+  pass 'a force-tracked path under an ignored top-level entry refuses landing before main moves'
+}
+
+test_ignored_gitlink_refuses() {
+  local out rc=0
+  make_case gitignore-gitlink
+  printf 'vendor/\n' > "$WT/.gitignore"
+  git -C "$WT" add .gitignore
+  git -C "$WT" update-index --add --cacheinfo "160000,$BASE,vendor"
+  mkdir "$WT/vendor"
+  advance_branch
+  git -C "$PROJ" config diff.ignoreSubmodules all
+  out=$(land 2>&1) || rc=$?
+  [ "$rc" -ne 0 ] || fail "an ignored submodule landed: $out"
+  [ "$(git -C "$PROJ" rev-parse HEAD)" = "$BASE" ] || fail 'refusal moved main'
+  grep -F -- '- vendor (.gitignore:1: vendor/)' <<< "$out" >/dev/null || fail "refusal did not name the submodule: $out"
+  pass 'a submodule under a directory-only rule refuses landing'
+}
+
+# A gitlink whose path cannot be created under the scratch rules directory
+# (here a name past the filesystem's per-component limit) must still refuse,
+# and must say why instead of exiting with no stderr.
+test_unmaterializable_gitlink_refuses_with_a_diagnostic() {
+  local out rc=0 name
+  name=$(printf 'v%.0s' $(seq 1 300))
+  make_case gitignore-gitlink-unmaterializable
+  printf '%s/\n' "$name" > "$WT/.gitignore"
+  git -C "$WT" add .gitignore
+  git -C "$WT" update-index --add --cacheinfo "160000,$BASE,$name"
+  git -C "$WT" config diff.ignoreSubmodules all
+  advance_branch
+  out=$(land 2>&1) || rc=$?
+  [ "$rc" -ne 0 ] || fail "an unmaterializable submodule landed: $out"
+  [ "$(git -C "$PROJ" rev-parse HEAD)" = "$BASE" ] || fail 'refusal moved main'
+  grep -F -- "could not materialize submodule $name" <<< "$out" >/dev/null \
+    || fail "no diagnostic for a failed submodule materialization: $out"
+  pass 'a submodule that cannot be materialized refuses landing with a diagnostic'
+}
+
+seed_tracked_ignored() {
+  seed_gitignore "$1"
+  mkdir -p "$1/data"
+  printf 'old\n' > "$1/data/old.md"
+  git -C "$1" add -f data/old.md
+  git -C "$1" commit -q -m tracked-old
+}
+
+# advance_branch: commit the worker's staged change as the head to be landed.
+advance_branch() {
+  git -C "$WT" commit -q -m change
+  X=$(git -C "$WT" rev-parse HEAD)
+  record_done || fail 'done was not accepted'
+}
+
+test_removing_a_tracked_ignored_path_lands() {
+  make_case gitignore-removal seed_tracked_ignored
+  git -C "$WT" rm -q data/old.md
+  advance_branch
+  land >/dev/null || fail 'removing a tracked ignored file was refused'
+  [ ! -e "$PROJ/data/old.md" ] || fail 'removal did not land'
+  pass 'removing a tracked ignored file lands'
+}
+
+test_untouched_tracked_ignored_path_lands() {
+  make_case gitignore-untouched seed_tracked_ignored
+  printf 'new\n' > "$WT/other.txt"
+  git -C "$WT" add other.txt
+  advance_branch
+  land >/dev/null || fail 'an untouched tracked ignored file refused landing'
+  [ "$(git -C "$PROJ" rev-parse HEAD)" = "$X" ] || fail 'landing did not use X'
+  pass 'an untouched tracked ignored file does not refuse landing'
+}
+
+test_rules_added_by_the_branch_apply() {
+  local out rc=0
+  make_case gitignore-branch-rule
+  printf 'secrets/\n' > "$WT/.gitignore"
+  mkdir -p "$WT/secrets"
+  printf 'k\n' > "$WT/secrets/key"
+  git -C "$WT" add -f .gitignore secrets/key
+  advance_branch
+  out=$(land 2>&1) || rc=$?
+  [ "$rc" -ne 0 ] || fail "branch-added rule was not applied: $out"
+  [ "$(git -C "$PROJ" rev-parse HEAD)" = "$BASE" ] || fail 'refusal moved main'
+  grep -F -- 'secrets/key' <<< "$out" >/dev/null || fail 'refusal did not name the path'
+  pass 'rules committed in the landing head apply'
+}
+
+test_local_exclude_entries_do_not_refuse() {
+  make_case gitignore-info-exclude seed_gitignore
+  printf 'CLAUDE.local.md\n' >> "$PROJ/.git/info/exclude"
+  printf 'x\n' > "$WT/CLAUDE.local.md"
+  git -C "$WT" add -f CLAUDE.local.md
+  advance_branch
+  land >/dev/null || fail 'an info/exclude entry refused landing'
+  pass 'info/exclude entries do not refuse landing'
+}
+
+test_nested_gitignore_rules_do_not_refuse() {
+  make_case gitignore-nested seed_gitignore
+  mkdir -p "$WT/vendor/lib"
+  printf '*.snap\n' > "$WT/vendor/lib/.gitignore"
+  printf 's\n' > "$WT/vendor/lib/a.snap"
+  git -C "$WT" add -f vendor/lib/.gitignore vendor/lib/a.snap
+  advance_branch
+  land >/dev/null || fail 'a nested .gitignore rule refused landing'
+  pass 'only the root .gitignore refuses landing'
+}
+
+test_case_folding_does_not_decide_rules() {
+  make_case gitignore-case
+  printf 'docs/\n' > "$WT/.gitignore"
+  mkdir -p "$WT/Docs"
+  printf 'x\n' > "$WT/Docs/index.md"
+  git -C "$WT" add -f .gitignore Docs/index.md
+  advance_branch
+  GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.ignorecase GIT_CONFIG_VALUE_0=true \
+    land >/dev/null || fail 'core.ignorecase folded a case-sensitive rule'
+  pass 'the head rules are evaluated case-sensitively on every host'
+}
+
+test_scratch_creation_is_skipped_without_rules_and_fails_loudly() {
+  local out rc=0 real_mktemp
+  real_mktemp=$(command -v mktemp)
+  make_case gitignore-scratch-failure seed_gitignore
+  record_done || fail 'scratch-failure done was not accepted'
+  mkdir -p "$CASE/fakebin"
+  cat > "$CASE/fakebin/mktemp" <<SH
+#!/usr/bin/env bash
+case " \$* " in *fm-gitignore.*) exit 1 ;; esac
+exec "$real_mktemp" "\$@"
+SH
+  chmod +x "$CASE/fakebin/mktemp"
+  out=$(PATH="$CASE/fakebin:$PATH" land 2>&1) || rc=$?
+  [ "$rc" -ne 0 ] || fail "a failed scratch creation landed: $out"
+  grep -F -- 'could not create a scratch repository' <<< "$out" >/dev/null \
+    || fail "no diagnostic for a failed scratch creation: $out"
+  [ "$(git -C "$PROJ" rev-parse HEAD)" = "$BASE" ] || fail 'a failed scratch creation moved main'
+
+  make_case gitignore-no-scratch
+  record_done || fail 'no-scratch done was not accepted'
+  mkdir -p "$CASE/fakebin"
+  cat > "$CASE/fakebin/mktemp" <<SH
+#!/usr/bin/env bash
+case " \$* " in *fm-gitignore.*) exit 1 ;; esac
+exec "$real_mktemp" "\$@"
+SH
+  chmod +x "$CASE/fakebin/mktemp"
+  PATH="$CASE/fakebin:$PATH" land >/dev/null \
+    || fail 'a project with no .gitignore needed a scratch repository'
+  pass 'a missing root .gitignore skips scratch creation and a failed scratch creation refuses with a diagnostic'
+}
+
+# A git on PATH that fails the one read named by FM_TEST_GIT_FAIL.
+test_unreadable_rules_or_path_list_refuses() {
+  local read out rc real_git
+  real_git=$(command -v git)
+  for read in --diff-filter=d 'cat-file blob' 'ls-tree -r'; do
+    make_case "gitignore-unreadable-${read//[^a-z]/}" seed_gitignore
+    record_done || fail 'unreadable-read done was not accepted'
+    mkdir -p "$CASE/fakebin"
+    cat > "$CASE/fakebin/git" <<SH
+#!/usr/bin/env bash
+case " \$* " in *" \$FM_TEST_GIT_FAIL "*) exit 128 ;; esac
+exec "$real_git" "\$@"
+SH
+    chmod +x "$CASE/fakebin/git"
+    rc=0
+    out=$(export PATH="$CASE/fakebin:$PATH" FM_TEST_GIT_FAIL="$read"; land 2>&1) || rc=$?
+    [ "$rc" -ne 0 ] || fail "a failed $read landed: $out"
+    grep -F -- 'merge refused: could not read' <<< "$out" >/dev/null || fail "no diagnostic for $read: $out"
+    [ "$(git -C "$PROJ" rev-parse HEAD)" = "$BASE" ] || fail "a failed $read moved main"
+  done
+  pass 'a failed rules, path-list or head-tree read refuses landing'
+}
+
+test_clean_path_lands_on_project_with_gitignore() {
+  make_case gitignore-clean seed_gitignore
+  record_done || fail 'gitignore-clean done was not accepted'
+  land >/dev/null || fail 'a non-ignored path did not land on a gitignored project'
+  [ "$(git -C "$PROJ" rev-parse HEAD)" = "$X" ] || fail 'landing did not use X'
+  [ "$(cat "$PROJ/approved.txt")" = 'approved X' ] || fail 'landing did not update the checkout'
+  pass 'a non-ignored path still lands on a project that ignores a top-level entry'
+}
+
+test_project_without_gitignore_lands_cleanly() {
+  make_case no-gitignore
+  record_done || fail 'no-gitignore done was not accepted'
+  land >/dev/null || fail 'a project without a .gitignore did not land cleanly'
+  [ "$(git -C "$PROJ" rev-parse HEAD)" = "$X" ] || fail 'landing did not use X'
+  [ "$(cat "$PROJ/approved.txt")" = 'approved X' ] || fail 'landing did not update the checkout'
+  pass 'a project with no .gitignore is unaffected by the path guard'
+}
+
 fm_test_run test_two_tasks_cannot_undo_a_same_tree_landing test_branch_advance_does_not_change_approval \
   test_missing_and_malformed_head_refuse test_change_after_hold_check_refuses \
   test_diverged_default_refuses test_change_during_approval_check_refuses \
-  test_snapshot_cannot_pin_a_replacement_task test_done_recording_preserves_caller_locks
+  test_snapshot_cannot_pin_a_replacement_task test_done_recording_preserves_caller_locks \
+  test_tracked_gitignored_path_refuses_before_main_moves test_ignored_gitlink_refuses \
+  test_unmaterializable_gitlink_refuses_with_a_diagnostic \
+  test_removing_a_tracked_ignored_path_lands test_untouched_tracked_ignored_path_lands \
+  test_rules_added_by_the_branch_apply \
+  test_local_exclude_entries_do_not_refuse \
+  test_nested_gitignore_rules_do_not_refuse test_case_folding_does_not_decide_rules \
+  test_scratch_creation_is_skipped_without_rules_and_fails_loudly \
+  test_unreadable_rules_or_path_list_refuses \
+  test_clean_path_lands_on_project_with_gitignore test_project_without_gitignore_lands_cleanly

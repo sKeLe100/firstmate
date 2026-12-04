@@ -2,7 +2,7 @@
 
 Empirical record for the merge watch and the merge path on Forgejo, alongside the existing GitHub and GitLab ones (`docs/gitlab-merge-watch.md`).
 Every finding here was verified against a real, disposable Forgejo instance rather than assumed from `tea --help`, because several of them contradict what the help text alone would suggest.
-All evidence below was collected on 2026-09-13.
+All evidence below was collected on 2026-09-13, except the changed-file pages section, which was read later against a separate disposable instance.
 A project opts in with the `forge=forgejo` registry binding, which `bin/fm-project-mode.sh` owns; the watch and merge paths recorded here key off the pull request URL itself, and the binding decides only that a generated ship brief names `tea` rather than `gh-axi`.
 
 ## Versions
@@ -28,7 +28,7 @@ Docker version 29.8.0, build 88096ef
 ## The evidence instance
 
 Unlike the GitLab doc's public fixture project, a self-hosted Forgejo instance is not something a reader can be pointed at over the network: that is the entire reason firstmate needs to support it.
-The evidence here instead comes from a disposable, throwaway Forgejo 7 instance (`codeberg.org/forgejo/forgejo:7`) run locally in Docker for exactly this verification and destroyed afterward, with one repository (`fixture/fixture-repo`) and several pull requests created through the same `tea` CLI a real task would use.
+Except where a section names its own instance, the evidence here instead comes from a disposable, throwaway Forgejo 7 instance (`codeberg.org/forgejo/forgejo:7`) run locally in Docker for exactly this verification and destroyed afterward, with one repository (`fixture/fixture-repo`) and several pull requests created through the same `tea` CLI a real task would use.
 Nothing here depends on any private or production instance, and none of it is reproducible by a reader without standing up an equivalent throwaway instance themselves.
 
 ## Why tea needed real verification before writing any code
@@ -206,6 +206,16 @@ error: refusing to merge ...
 
 **Not verified here:** the shape of a populated (non-empty) combined-status response from a real Forgejo Actions run, its pagination, and the pull request `draft` field.
 Standing up a Forgejo Actions runner was out of scope for this pass; the merge gate requires the combined status's `state` field to read exactly `success`, matching GitHub's and GitLab's own state enums, and refuses on anything else including an unrecognized value - the same fail-safe-refuse posture as every other condition here.
+
+## Changed-file pages for the gitignored-path guard
+
+`bin/fm-pr-merge.sh` reads the pull request's changed files from `tea api ... /repos/{owner}/{repo}/pulls/{n}/files?limit=50&page={p}` before it applies the head's `.gitignore` rules.
+Each page is an array of `ChangedFile` records carrying a `filename` and a `status`.
+Read live against a disposable Forgejo 17.0.2 instance, a pull request that only deleted a tracked file reported its files page as `[{"filename":"data/old.md","status":"deleted"}]`, and a page past the end came back as a literal `null`.
+The reader therefore skips deletions spelled `deleted` or `removed`, so an instance that spells it either way cannot refuse a deletion the local landing path allows, and it pages until a page past the end is `null` or an empty array, while a walk past 100 pages or any other non-array body refuses the merge.
+
+**Not verified here:** the `removed` spelling (the git-diff vocabulary documented by the Gitea API's `ChangedFile` record and used by GitHub) was not observed on the 17.0.2 instance; only `deleted` was.
+This section's shapes were read on that disposable lab, not on the Forgejo 7 evidence instance described above, so treat `removed` and any other `status` value as accepted but unobserved.
 
 ## Registered `tea login`s used
 

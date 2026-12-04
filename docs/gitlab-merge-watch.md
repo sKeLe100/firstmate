@@ -1,7 +1,7 @@
 # GitLab merge request watch and merge verification
 
 Empirical record for the merge watch and the merge path on GitLab, alongside the existing GitHub ones.
-The arming, poll, and missing-`glab` evidence through the GitHub-unaffected case was collected on 2026-07-21; "Merging a merge request" was run on 2026-08-22.
+The arming, poll, and missing-`glab` evidence through the GitHub-unaffected case was collected on 2026-07-21; "Merging a merge request" was run on 2026-08-22; "Changed-file diffs for the gitignored-path guard" was read on 2026-12-03.
 Every output is reproduced exactly.
 
 ## Versions
@@ -28,6 +28,16 @@ GNU bash, version 5.2.15(1)-release (x86_64-amazon-linux-gnu)
 ```
 
 That `glab` is a locally built 1.82.0; only its build tag and commit are elided, because they name a private build rather than a released version.
+
+The changed-file diffs evidence dated 2026-12-03 came from a third host, on:
+
+```
+$ glab --version
+glab 1.127.0 (2e352a17e)
+
+$ jq --version
+jq-1.8.2
+```
 
 ## The evidence project
 
@@ -260,6 +270,38 @@ error: refusing to merge https://gitlab.com/KarotKris/gitlab-merge-watch-fixture
 The remaining refusal conditions, and the merge itself, are covered by `tests/fm-pr-merge.test.sh` against fixtures.
 The conflict, unresolved-discussion, and running-pipeline conditions were additionally exercised against real merge requests on a private instance; those runs cannot be reproduced here, so their identifiers stay out of this record.
 The merge itself is not exercised against any live merge request, in either direction: `glab mr merge` has no dry run, so a live success path would mean merging someone's work to produce evidence.
+
+## Changed-file diffs for the gitignored-path guard
+
+`bin/fm-pr-merge.sh` reads a merge request's changed files from `glab api --paginate projects/<url-encoded path>/merge_requests/<n>/diffs?per_page=100` before it applies the head's `.gitignore` rules, and reads the truncation signal from `changes_count` in the same `glab mr view -F json` payload the other pre-merge conditions come from.
+Read live against the evidence project above, the merged fixture merge request's diffs page is one JSON array of records, each carrying `new_path`, `old_path`, `new_file`, `renamed_file`, and `deleted_file`:
+
+```
+$ glab api "projects/KarotKris%2Fgitlab-merge-watch-fixture/merge_requests/1/diffs?per_page=100"
+[{"diff":"@@ -0,0 +1,2 @@\n+This change was merged.\n+Its merge request is the merged half of the fixture.\n","collapsed":false,"too_large":false,"new_path":"merged-example.txt","old_path":"merged-example.txt","a_mode":"0","b_mode":"100644","new_file":true,"renamed_file":false,"deleted_file":false,"generated_file":false}]
+```
+
+`--paginate` emits one JSON document per page rather than one merged array, so the reader slurps the pages with `jq -s` and concatenates the arrays with `add[]`.
+The endpoint above answers a single page, so that framing was confirmed on an endpoint that does paginate, where four single-commit pages plus a trailing empty one arrived as five documents:
+
+```
+$ glab api --paginate "projects/KarotKris%2Fgitlab-merge-watch-fixture/repository/commits?per_page=1" | jq -c -s 'map(length)'
+[1,1,1,1,0]
+```
+
+The reader therefore expects a list of arrays and flattens it, so both a single page and that trailing empty array are accepted, while a response that is empty or carries a page that is not an array refuses the merge.
+
+`changes_count` arrives as a string on the field-selected view, not a number:
+
+```
+$ glab mr view 2 -R https://gitlab.com/KarotKris/gitlab-merge-watch-fixture -F json | jq -c '{changes_count}'
+{"changes_count":"1"}
+```
+
+**Not verified here:** the overflow spelling GitLab documents for that field once the diff list exceeds `diff_max_files` — a count with a `+` suffix, reproduced in `tests/fm-pr-merge.test.sh` as `1000+` — was not observed live, because both fixture merge requests change one file.
+A payload omitting `changes_count` was not observed on this read path either, though the project's merge request list endpoint omits the field entirely on every merge request there, which is why an absent count carries no truncation signal and the fetched list is used as-is.
+Equally unobserved live: a record whose `renamed_file` is `true`, where `new_path` differs from `old_path` and is the post-rename path the guard checks, and a deletion record carrying `deleted_file: true`.
+A misspelled deletion marker keeps such a record and so can only refuse a merge the local landing path allows, never pass an ignored path.
 
 ## Why the head is read live and bound to the merge
 

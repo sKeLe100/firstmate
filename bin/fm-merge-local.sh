@@ -20,6 +20,10 @@
 # docs/captain-hold-lifecycle.md owns the accepted merge-to-cleanup residual.
 # A per-checkout lock in the project's Git directory serializes different
 # tasks across the checks, checkout update, ref transaction, and rollback.
+# Landing is refused when a path the fast-forward adds or modifies matches a
+# root .gitignore committed in the landing head, or when those rules or that path list
+# cannot be read; deletions are allowed, and only a head with no regular-file root
+# .gitignore skips the check. bin/fm-pr-lib.sh fm_pr_ignored_paths owns the matching.
 # tests/fm-merge-local.test.sh covers pinned-head landing and race refusals.
 # Usage: fm-merge-local.sh <task-id>
 set -eu
@@ -155,6 +159,10 @@ if ! git -C "$PROJ" merge-base --is-ancestor "$before" "$MERGE_HEAD"; then
   echo "Have the crewmate rebase $BRANCH onto $DEFAULT, then retry." >&2
   exit 1
 fi
+
+# The shared gitignored-path guard refuses before any ref update or checkout change.
+fm_pr_ignored_paths "$PROJ" "$MERGE_HEAD" \
+  git -C "$PROJ" diff --name-only --no-renames --ignore-submodules=none --diff-filter=d -z "$before" "$MERGE_HEAD" || exit 1
 
 hold_status=0
 FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" \

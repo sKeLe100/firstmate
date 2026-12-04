@@ -348,6 +348,85 @@ fm_pr_head_valid() {
   [[ "$head" =~ ^[0-9a-f]{40}$|^[0-9a-f]{64}$ ]]
 }
 
+# The single shared gitignored-path merge guard.
+# Args: <project-dir> <head-commit> <list-command...>, where the command prints the
+# NUL-delimited paths present in the incoming head that the merge would change.
+# The rules are the root .gitignore committed in <head-commit>, evaluated case-sensitively
+# in an empty scratch repository so no working tree, info/exclude, or global excludes file
+# counts; a gitlink is materialized as a directory so a directory-only rule can match it,
+# and a path whose deciding pattern is a "!" negation is not ignored.
+# Refuses, naming the offending paths, and also refuses when the checkout, the head,
+# the path list, or the rules cannot be read, the scratch repository cannot be created,
+# or a gitlink cannot be materialized. Only a head with no regular-file root .gitignore
+# returns 0 without running the list command.
+fm_pr_ignored_paths() {  # <project-dir> <head-commit> <list-command...>
+  local project=${1-} head=${2-} scratch entry status=0
+  shift 2
+  if [ -z "$project" ] || ! git -C "$project" rev-parse --git-dir >/dev/null 2>&1; then
+    printf 'error: merge refused: the task has no readable project git checkout (project=%s) to check .gitignore rules in\n' "$project" >&2
+    return 1
+  fi
+  if ! entry=$(git -C "$project" ls-tree --full-tree "$head" .gitignore 2>/dev/null); then
+    printf 'error: merge refused: could not read the .gitignore rules of head %s in %s\n' "$head" "$project" >&2
+    return 1
+  fi
+  case "$entry" in 100*) ;; *) return 0 ;; esac
+  if ! scratch=$(mktemp -d "${TMPDIR:-/tmp}/fm-gitignore.XXXXXX"); then
+    printf 'error: merge refused: could not create a scratch repository to evaluate the .gitignore rules of head %s\n' "$head" >&2
+    return 1
+  fi
+  fm_pr_ignored_paths_in "$scratch" "$project" "$head" "$@" || status=1
+  rm -rf "$scratch"
+  return "$status"
+}
+
+fm_pr_ignored_paths_in() {  # <scratch-dir> <project-dir> <head-commit> <list-command...>
+  local scratch=$1 project=$2 head=$3 rc=0 offenders=''
+  local source line pattern path
+  shift 3
+  if ! git init -q --template= "$scratch/rules" >/dev/null 2>&1 \
+    || ! git -C "$project" cat-file blob "$head:.gitignore" > "$scratch/rules/.gitignore"; then
+    printf 'error: merge refused: could not read the .gitignore rules of head %s in %s\n' "$head" "$project" >&2
+    return 1
+  fi
+  if ! "$@" > "$scratch/paths"; then
+    printf 'error: merge refused: could not read the complete list of changed paths for head %s\n' "$head" >&2
+    return 1
+  fi
+  [ -s "$scratch/paths" ] || return 0
+  if ! git -C "$project" ls-tree -r -z --full-tree "$head" > "$scratch/tree"; then
+    printf 'error: merge refused: could not read the tree of head %s in %s\n' "$head" "$project" >&2
+    return 1
+  fi
+  while IFS= read -r -d '' entry; do
+    case "$entry" in
+      160000*)
+        path=${entry#*$'\t'}
+        mkdir -p -- "$scratch/rules/$path" || {
+          printf 'error: merge refused: could not materialize submodule %s to evaluate the .gitignore rules of head %s\n' "$path" "$head" >&2
+          return 1
+        }
+        ;;
+    esac
+  done < "$scratch/tree"
+  git -C "$scratch/rules" -c core.excludesFile=/dev/null -c core.ignoreCase=false \
+    check-ignore --no-index -v -z --stdin \
+    < "$scratch/paths" > "$scratch/matches" || rc=$?
+  if [ "$rc" -gt 1 ]; then
+    printf 'error: merge refused: could not evaluate the .gitignore rules of head %s\n' "$head" >&2
+    return 1
+  fi
+  while IFS= read -r -d '' source && IFS= read -r -d '' line \
+    && IFS= read -r -d '' pattern && IFS= read -r -d '' path; do
+    case "$pattern" in '!'*) continue ;; esac
+    offenders="$offenders  - $path ($source:$line: $pattern)
+"
+  done < "$scratch/matches"
+  [ -n "$offenders" ] || return 0
+  printf 'error: merge refused: tracked paths match the .gitignore rules of head %s:\n%s' "$head" "$offenders" >&2
+  return 1
+}
+
 # Resolve the PR number for a task copy's branch via gh-axi, run inside that
 # copy so gh-axi resolves the copy's own repository. Echoes the number on a
 # single match and returns 0; returns non-zero on no match or any lookup

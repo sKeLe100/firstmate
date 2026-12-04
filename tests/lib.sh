@@ -1304,6 +1304,17 @@ fm_git_worktree() {
   git -C "$repo" worktree add --quiet -b "$branch" "$worktree"
 }
 
+# fm_git_alias_commits <repo> <sha...>: make fixture head ids that name no real
+# object resolve to <repo>'s HEAD, so a fake forge head is readable there.
+fm_git_alias_commits() {
+  local repo=$1 sha
+  shift
+  for sha in "$@"; do
+    git -C "$repo" cat-file -e "$sha" 2>/dev/null \
+      || git -C "$repo" update-ref "refs/replace/$sha" HEAD
+  done
+}
+
 # --- state/<id>.meta writers ------------------------------------------------
 
 # fm_write_meta <file> <key=val> ...: write the given key=val lines to a meta

@@ -128,6 +128,8 @@ make_case() {
   fakebin="$dir/fakebin"
   fake_root="$dir/root"
   mkdir -p "$dir/home/state" "$dir/home/data" "$dir/home/config" "$dir/wt" "$fakebin" "$fake_root/bin"
+  fm_git_init_commit "$dir/project"
+  fm_git_alias_commits "$dir/project" 0123456789abcdef0123456789abcdef01234567
   : > "$dir/home/config/pr-degraded-watch"
   git -C "$dir/wt" init -q
   git -C "$dir/wt" commit -q --allow-empty -m init
@@ -423,6 +425,7 @@ run_check_entry() {
 run_merge_entry() {
   local dir=$1
   shift
+  [ -z "${FM_TEST_GH_HEAD:-}" ] || fm_git_alias_commits "$dir/project" "$FM_TEST_GH_HEAD"
   FM_ROOT_OVERRIDE="$dir/root" FM_HOME="$dir/home" FM_CONFIG_OVERRIDE="$dir/home/config" \
     FM_TEST_GUARD_LOG="$dir/guard.log" FM_TEST_GH_LOG="$dir/gh.log" \
     FM_TEST_GH_AXI_LOG="$dir/gh-axi.log" FM_TEST_GLAB_LOG="$dir/glab.log" \

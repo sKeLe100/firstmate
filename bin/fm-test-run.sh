@@ -1160,7 +1160,7 @@ tests/fm-polytoken-harness.test.sh 43990
 tests/fm-polytoken-signals-live-e2e.test.sh 443
 tests/fm-pr-check-security.test.sh 692514
 tests/fm-pr-reviewers.test.sh 690
-tests/fm-pr-state-live-e2e.test.sh 292
+tests/fm-pr-state-live-e2e.test.sh 585
 tests/fm-pr-state.test.sh 1124
 tests/fm-precompact-checkpoint.test.sh 594
 tests/fm-primary-herdr.test.sh 6651

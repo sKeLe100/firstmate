@@ -70,7 +70,8 @@ make_case() {
   : > "$case_dir/gh.log"
   # The worktree is a git copy whose HEAD is on a remote-tracking ref, as a
   # pushed ship task's is, so fm-pr-check.sh's named-head gate accepts it when
-  # the forge supplies no head (GitLab). No project clone exists on disk.
+  # the forge supplies no head (GitLab). The project checkout has no .gitignore.
+  fm_git_init_commit "$case_dir/project"
   printf '%s\n' "$case_dir"
 }
 
@@ -294,6 +295,16 @@ case "${1:-} ${2:-}" in
     # The required-check reads: the branch itself, and its rules read without
     # the merge-queue filter the queue reader below applies.
     case " $* " in
+      *" repos/"*"/pulls/"*"/files?"*)
+        case_dir=$(dirname "$FM_TEST_GH_VIEW_JSON")
+        [ ! -e "$case_dir/github-files-fail" ] || exit 1
+        if [ -f "$case_dir/github-files.json" ]; then
+          cat "$case_dir/github-files.json"
+        else
+          printf '[]\n'
+        fi
+        exit 0
+        ;;
       *" repos/"*"/pulls/"*"/update-branch "*)
         [ "${2:-}" = --method ] && [ "${3:-}" = PUT ] || exit 2
         expected=
@@ -417,6 +428,19 @@ add_glab_mock() {
 printf 'GITLAB_HOST=%s %s\n' "${GITLAB_HOST-<unset>}" "$*" >> "$FM_TEST_GLAB_LOG"
 case_dir=$(dirname "$FM_TEST_GLAB_JSON")
 case "${1:-} ${2:-}" in
+  "api --paginate")
+    [ ! -e "$case_dir/glab-diffs-fail" ] || exit 1
+    case "${3:-}" in
+      projects/*/merge_requests/7/diffs\?*) ;;
+      *) exit 1 ;;
+    esac
+    if [ -f "$case_dir/glab-diffs.json" ]; then
+      cat "$case_dir/glab-diffs.json"
+    else
+      printf '[]\n'
+    fi
+    exit 0
+    ;;
   "mr view")
     [ ! -e "$case_dir/glab-view-fails" ] || exit 1
     if [ -e "$case_dir/glab-merge-called" ] && [ ! -e "$case_dir/glab-stays-open" ]; then
@@ -464,7 +488,7 @@ write_mr_json() {
   local file=$1 kv key value
   local state=opened detail=mergeable conflicts=false discussions=true
   local head=$MR_HEAD pipeline_sha=$MR_HEAD pipeline_status=success pipeline=present
-  local merge_when_pipeline_succeeds=false merge_after=null
+  local merge_when_pipeline_succeeds=false merge_after=null changes_count='"1"'
   shift
   for kv in "$@"; do
     key=${kv%%=*}
@@ -480,6 +504,7 @@ write_mr_json() {
       pipeline) pipeline=$value ;;
       merge_when_pipeline_succeeds) merge_when_pipeline_succeeds=$value ;;
       merge_after) merge_after=$value ;;
+      changes_count) changes_count=$value ;;
       *) fail "write_mr_json: unknown field '$key'" ;;
     esac
   done
@@ -490,8 +515,8 @@ write_mr_json() {
     "$state" "$detail" "$conflicts" > "$file"
   printf '"blocking_discussions_resolved":%s,"sha":"%s","head_pipeline":%s,' \
     "$discussions" "$head" "$pipeline" >> "$file"
-  printf '"merge_when_pipeline_succeeds":%s,"merge_after":%s}\n' \
-    "$merge_when_pipeline_succeeds" "$merge_after" >> "$file"
+  printf '"merge_when_pipeline_succeeds":%s,"merge_after":%s,"changes_count":%s}\n' \
+    "$merge_when_pipeline_succeeds" "$merge_after" "$changes_count" >> "$file"
 }
 
 # tea mock recording every invocation, so a test can prove the login and
@@ -542,6 +567,18 @@ while [ $# -gt 0 ]; do
   esac
 done
 case "$endpoint" in
+  */pulls/*/files\?*)
+    [ ! -e "$log_dir/tea-files-fails" ] || exit 1
+    page=${endpoint##*page=}
+    if [ -f "$log_dir/tea-files-page$page.json" ]; then
+      cat "$log_dir/tea-files-page$page.json"
+    elif [ "$page" = 1 ]; then
+      printf '[]\n'
+    else
+      # A page past the end may be a literal null; the reader also accepts an empty array.
+      printf 'null\n'
+    fi
+    ;;
   */status|*/status\?*)
     [ ! -e "$log_dir/tea-status-fails" ] || exit 1
     page=1
@@ -742,7 +779,10 @@ glab_merge_line() {
 }
 
 run_pr_merge() {
-  local case_dir=$1 rc; shift
+  local case_dir=$1 rc heads; shift
+  heads=$(find "$case_dir" -maxdepth 1 -type f -exec grep -ohwE '[0-9a-f]{40}' {} + | sort -u)
+  # shellcheck disable=SC2086  # one argument per head id
+  [ ! -d "$case_dir/project" ] || [ -e "$case_dir/no-head-alias" ] || fm_git_alias_commits "$case_dir/project" $heads
   FM_ROOT_OVERRIDE="$ROOT" \
   FM_HOME="${FM_TEST_HOME:-$case_dir/home}" \
   FM_STATE_OVERRIDE="$case_dir/state" \
@@ -2757,6 +2797,10 @@ test_expected_head_matching_reaches_each_forge() {
   mkdir -p "$case_dir/wt"
   add_gh_mocks "$case_dir" "$long"
   : > "$case_dir/gh-axi.log"
+  rm -rf "$case_dir/project"
+  git init -q --object-format=sha256 "$case_dir/project"
+  fm_git_init_commit "$case_dir/project"
+  fm_git_alias_commits "$case_dir/project" "$long"
   run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/202 \
     --expected-head "$long" \
     > "$case_dir/stdout" 2> "$case_dir/stderr" \
@@ -5760,6 +5804,238 @@ test_squash_summary_ignores_headings_inside_code_fences() {
   pass "fm-pr-merge ignores headings inside fenced code, and treats a backtick run holding a backtick as inline code, when reading the What Changed section"
 }
 
+# seed_ignoring_head <case-dir>: commit a head that ignores data/ (re-including
+# data/keep.md) in the project checkout, then restore the checkout to its base so
+# only the head carries the rules. Prints the head id.
+seed_ignoring_head() {
+  local project="$1/project" base
+  base=$(git -C "$project" rev-parse HEAD)
+  printf 'data/*\n!data/keep.md\n' > "$project/.gitignore"
+  git -C "$project" add .gitignore
+  git -C "$project" commit -q -m gitignore
+  git -C "$project" rev-parse HEAD
+  git -C "$project" reset -q --hard "$base"
+}
+
+make_gitignore_case() {  # <name>
+  local case_dir
+  case_dir=$(make_case "$1")
+  mkdir -p "$case_dir/wt"
+  add_gh_mocks "$case_dir" "$(seed_ignoring_head "$case_dir")"
+  : > "$case_dir/gh-axi.log"
+  printf '%s\n' "$case_dir"
+}
+
+# log_git_fetches <case-dir>: a git for the script's search path that records
+# every fetch it is asked to run and delegates to the real one, so a test can
+# prove how much history the preflight copies.
+log_git_fetches() {
+  local case_dir=$1 real
+  real=$(command -v git) || fail "these tests need git"
+  cat > "$case_dir/fakebin/git" <<SH
+#!/usr/bin/env bash
+case " \$* " in
+  *" fetch "*) printf '%s\n' "\$*" >> "$case_dir/git.log" ;;
+esac
+exec "$real" "\$@"
+SH
+  chmod +x "$case_dir/fakebin/git"
+  : > "$case_dir/git.log"
+}
+
+# expect_gitignore_run <case-dir> <url> <exit-code> <stderr-text>
+expect_gitignore_run() {
+  local case_dir=$1 url=$2 want=$3 text=$4 rc=0
+  run_pr_merge "$case_dir" task-x1 "$url" > "$case_dir/stdout" 2> "$case_dir/stderr" || rc=$?
+  expect_code "$want" "$rc" "${case_dir##*/}: $(cat "$case_dir/stderr")"
+  [ -z "$text" ] || assert_grep "$text" "$case_dir/stderr" "${case_dir##*/}: missing diagnostic"
+}
+
+test_github_gitignored_paths() {
+  local url=https://github.com/example/repo/pull/9 case_dir
+  case_dir=$(make_gitignore_case gitignore-second-page)
+  printf '[{"filename":"src/a.py","status":"added"}]\n[{"filename":"data/leak.md","status":"added"}]\n' \
+    > "$case_dir/github-files.json"
+  expect_gitignore_run "$case_dir" "$url" 1 'data/leak.md'
+  assert_no_grep 'pr merge' "$case_dir/gh.log" "gitignore-second-page: merged despite the guard"
+
+  case_dir=$(make_gitignore_case gitignore-allowed)
+  printf '[{"filename":"data/old.md","status":"removed"},{"filename":"data/keep.md","status":"added"}]\n' \
+    > "$case_dir/github-files.json"
+  expect_gitignore_run "$case_dir" "$url" 0 ''
+  assert_logged_gh_merge "$case_dir" 9 example/repo --squash
+
+  case_dir=$(make_gitignore_case gitignore-read-fails)
+  : > "$case_dir/github-files-fail"
+  expect_gitignore_run "$case_dir" "$url" 1 'complete list of changed paths'
+  assert_grep 'changed files of pull request 9 from GitHub' "$case_dir/stderr" "gitignore-read-fails: no read cause"
+  assert_no_grep 'pr merge' "$case_dir/gh.log" "gitignore-read-fails: merged unverified"
+
+  case_dir=$(make_gitignore_case gitignore-bad-payload)
+  printf '{"message":"rate limited"}\n' > "$case_dir/github-files.json"
+  expect_gitignore_run "$case_dir" "$url" 1 'complete list of changed paths'
+  assert_no_grep 'pr merge' "$case_dir/gh.log" "gitignore-bad-payload: merged unverified"
+
+  case_dir=$(make_gitignore_case gitignore-no-filename)
+  printf '[{"status":"added"}]\n' > "$case_dir/github-files.json"
+  expect_gitignore_run "$case_dir" "$url" 1 'complete list of changed paths'
+  assert_no_grep 'pr merge' "$case_dir/gh.log" "gitignore-no-filename: merged unverified"
+
+  case_dir=$(make_gitignore_case gitignore-truncated)
+  jq -n '[range(3000) | {filename: "src/\(.)", status: "added"}]' > "$case_dir/github-files.json"
+  expect_gitignore_run "$case_dir" "$url" 1 'complete list of changed paths'
+  assert_no_grep 'pr merge' "$case_dir/gh.log" "gitignore-truncated: merged a truncated list"
+
+  case_dir=$(make_gitignore_case gitignore-no-checkout)
+  rm -rf "$case_dir/project"
+  expect_gitignore_run "$case_dir" "$url" 1 'no readable project git checkout'
+  assert_no_grep 'pr merge' "$case_dir/gh.log" "gitignore-no-checkout: merged unverified"
+  pass "fm-pr-merge applies the head's .gitignore to every GitHub file page and fails closed"
+}
+
+# make_behind_case <name> <old-head> <new-head>: a BEHIND pull request whose
+# branch update moves it from <old-head> to <new-head>; "ignoring" names the
+# seeded head that carries the rules. The changed file is data/leak.md.
+make_behind_case() {
+  local case_dir old=$2 new=$3 ignoring
+  case_dir=$(make_case "$1")
+  mkdir -p "$case_dir/wt"
+  ignoring=$(seed_ignoring_head "$case_dir")
+  [ "$old" != ignoring ] || old=$ignoring
+  [ "$new" != ignoring ] || new=$ignoring
+  add_gh_mocks "$case_dir" "$old"
+  write_github_required "$case_dir" classic:ci
+  jq '.mergeStateStatus = "BEHIND"' "$case_dir/github-view.json" > "$case_dir/view.tmp"
+  mv "$case_dir/view.tmp" "$case_dir/github-view.json"
+  jq --arg head "$new" '.mergeStateStatus = "CLEAN" | .headRefOid = $head' \
+    "$case_dir/github-view.json" > "$case_dir/github-view-after-update.json"
+  printf '%s\n' "$new" > "$case_dir/github-head-after-update"
+  printf '[{"filename":"data/leak.md","status":"added"}]\n' > "$case_dir/github-files.json"
+  : > "$case_dir/gh-axi.log"
+  printf '%s\n' "$case_dir"
+}
+
+test_gitignore_check_surrounds_the_branch_update() {
+  local url=https://github.com/example/repo/pull/9 case_dir rc
+  local plain=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+  case_dir=$(make_behind_case gitignore-before-update ignoring "$plain")
+  rc=0
+  run_pr_merge "$case_dir" task-x1 "$url" --update-branch > "$case_dir/stdout" 2> "$case_dir/stderr" || rc=$?
+  expect_code 1 "$rc" "gitignore-before-update: $(cat "$case_dir/stderr")"
+  assert_grep 'data/leak.md' "$case_dir/stderr" "gitignore-before-update: missing diagnostic"
+  assert_no_grep 'update-branch' "$case_dir/gh.log" "gitignore-before-update: wrote the branch before refusing"
+
+  case_dir=$(make_behind_case gitignore-after-update "$plain" ignoring)
+  rc=0
+  run_pr_merge "$case_dir" task-x1 "$url" --update-branch > "$case_dir/stdout" 2> "$case_dir/stderr" || rc=$?
+  expect_code 1 "$rc" "gitignore-after-update: $(cat "$case_dir/stderr")"
+  assert_grep 'data/leak.md' "$case_dir/stderr" "gitignore-after-update: missing diagnostic"
+  assert_grep 'update-branch' "$case_dir/gh.log" "gitignore-after-update: the branch was not updated"
+  assert_no_grep 'pr merge' "$case_dir/gh.log" "gitignore-after-update: merged the unchecked head"
+  pass "fm-pr-merge checks gitignored paths before the branch update and again on the updated head"
+}
+
+test_gitignore_absent_head_is_fetched_or_refused() {
+  local url=https://github.com/example/repo/pull/9 case_dir origin head
+  case_dir=$(make_case gitignore-absent-head)
+  mkdir -p "$case_dir/wt"
+  log_git_fetches "$case_dir"
+  origin="$case_dir/origin"
+  git clone -q "$case_dir/project" "$origin"
+  head=$(seed_ignoring_head "$case_dir")
+  git -C "$origin" fetch -q "$case_dir/project" "$head"
+  git -C "$origin" update-ref refs/pull/9/head "$head"
+  rm -rf "$case_dir/project"
+  git clone -q --no-local "$origin" "$case_dir/project"
+  : > "$case_dir/no-head-alias"
+  add_gh_mocks "$case_dir" "$head"
+  : > "$case_dir/gh-axi.log"
+  printf '[{"filename":"data/leak.md","status":"added"}]\n' > "$case_dir/github-files.json"
+  ! git -C "$case_dir/project" cat-file -e "$head" 2>/dev/null \
+    || fail "gitignore-absent-head: fixture head is already present"
+  git -C "$case_dir/project" remote set-url origin "$case_dir/missing"
+  expect_gitignore_run "$case_dir" "$url" 1 'could not read the .gitignore rules'
+  assert_no_grep 'pr merge' "$case_dir/gh.log" "gitignore-absent-head: merged an unreadable head"
+  git -C "$case_dir/project" remote set-url origin "$origin"
+  expect_gitignore_run "$case_dir" "$url" 1 'data/leak.md'
+  assert_grep '--depth=1' "$case_dir/git.log" \
+    'gitignore-absent-head: the preflight copied the head whole history'
+  ! git -C "$case_dir/project" cat-file -e "$head" 2>/dev/null \
+    || fail 'gitignore-absent-head: the preflight fetched into the project checkout'
+  pass "fm-pr-merge fetches an absent head from origin and refuses one it cannot read"
+}
+
+test_gitlab_gitignored_paths() {
+  local case_dir head
+  case_dir=$(make_gitlab_case gitignore-gitlab)
+  head=$(seed_ignoring_head "$case_dir")
+  write_mr_json "$case_dir/mr.json" head="$head" pipeline_sha="$head"
+  printf '[{"new_path":"data/leak.md","deleted_file":false}]\n' > "$case_dir/glab-diffs.json"
+  expect_gitignore_run "$case_dir" "$MR_URL" 1 'data/leak.md'
+  assert_grep "GITLAB_HOST=$MR_HOST api --paginate" "$case_dir/glab.log" "gitignore-gitlab: wrong host"
+  assert_no_grep ' mr merge ' "$case_dir/glab.log" "gitignore-gitlab: merged despite the guard"
+  : > "$case_dir/glab-diffs-fail"
+  expect_gitignore_run "$case_dir" "$MR_URL" 1 'complete list of changed paths'
+  assert_grep 'diffs of merge request 7 from GitLab' "$case_dir/stderr" "gitignore-gitlab: no read cause"
+  rm "$case_dir/glab-diffs-fail"
+  printf '[{"new_path":"data/old.md","deleted_file":true}]\n' > "$case_dir/glab-diffs.json"
+  expect_gitignore_run "$case_dir" "$MR_URL" 0 ''
+
+  case_dir=$(make_gitlab_case gitignore-gitlab-overflow)
+  head=$(seed_ignoring_head "$case_dir")
+  write_mr_json "$case_dir/mr.json" head="$head" pipeline_sha="$head" changes_count='"1000+"'
+  expect_gitignore_run "$case_dir" "$MR_URL" 1 'complete list of changed paths'
+  assert_grep 'changes_count=1000+' "$case_dir/stderr" "gitignore-gitlab: no truncation cause"
+  assert_no_grep ' mr merge ' "$case_dir/glab.log" "gitignore-gitlab: merged a truncated diff list"
+
+  case_dir=$(make_gitlab_case gitignore-gitlab-no-count)
+  head=$(seed_ignoring_head "$case_dir")
+  write_mr_json "$case_dir/mr.json" head="$head" pipeline_sha="$head"
+  jq 'del(.changes_count)' "$case_dir/mr.json" > "$case_dir/mr.without-count"
+  mv "$case_dir/mr.without-count" "$case_dir/mr.json"
+  printf '[{"new_path":"data/leak.md","deleted_file":false}]\n' > "$case_dir/glab-diffs.json"
+  expect_gitignore_run "$case_dir" "$MR_URL" 1 'data/leak.md'
+  assert_no_grep 'changes_count=' "$case_dir/stderr" "gitignore-gitlab: reported an absent count as a truncation"
+  pass "fm-pr-merge applies the gitignored-path guard to GitLab diffs"
+}
+
+test_forgejo_gitignored_paths() {
+  local case_dir head
+  case_dir=$(make_forgejo_case gitignore-forgejo)
+  head=$(seed_ignoring_head "$case_dir")
+  write_forgejo_pr_json "$case_dir/pr.json" head="$head"
+  printf '%s\n' "$head" > "$case_dir/tea-expected-head"
+  printf '[{"filename":"src/a.py","status":"added"}]\n' > "$case_dir/tea-files-page1.json"
+  printf '[{"filename":"data/leak.md","status":"added"}]\n' > "$case_dir/tea-files-page2.json"
+  expect_gitignore_run "$case_dir" "$FJ_URL" 1 'data/leak.md'
+  assert_absent "$case_dir/tea-merge-called" "gitignore-forgejo: merged despite the guard"
+  : > "$case_dir/tea-files-fails"
+  expect_gitignore_run "$case_dir" "$FJ_URL" 1 'complete list of changed paths'
+  assert_grep 'changed files of pull request 9 from Forgejo' "$case_dir/stderr" "gitignore-forgejo: no read cause"
+  rm "$case_dir/tea-files-fails"
+  : > "$case_dir/tea-files-page2.json"
+  printf '[{"filename":"data/leak.md","status":"added"}]\n' > "$case_dir/tea-files-page3.json"
+  printf '[{"filename":"src/a.py","status":"added"}]\n' > "$case_dir/tea-files-page1.json"
+  expect_gitignore_run "$case_dir" "$FJ_URL" 1 'complete list of changed paths'
+  assert_absent "$case_dir/tea-merge-called" "gitignore-forgejo: merged past an empty page"
+  rm "$case_dir/tea-files-page2.json" "$case_dir/tea-files-page3.json"
+  local status
+  for status in removed deleted; do
+    rm -f "$case_dir/tea-merged" "$case_dir/tea-merge-called"
+    write_forgejo_pr_json "$case_dir/pr.json" head="$head"
+    printf '[{"filename":"data/old.md","status":"%s"}]\n' "$status" > "$case_dir/tea-files-page1.json"
+    expect_gitignore_run "$case_dir" "$FJ_URL" 0 ''
+    assert_grep 'files?limit=50&page=2' "$case_dir/tea.log" "gitignore-forgejo: never read past page 1"
+    rm -f "$case_dir/tea.log"
+  done
+  pass "fm-pr-merge applies the gitignored-path guard to every Forgejo file page"
+}
+
+test_github_gitignored_paths
+test_gitignore_check_surrounds_the_branch_update
+test_gitignore_absent_head_is_fetched_or_refused
+test_gitlab_gitignored_paths
+test_forgejo_gitignored_paths
 test_squash_summary_uses_title_and_what_changed
 test_squash_summary_reads_crlf_bodies
 test_squash_summary_falls_back_to_repository_default

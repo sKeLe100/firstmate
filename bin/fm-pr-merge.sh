@@ -54,6 +54,16 @@
 # github_branch_rules_unavailable_on_plan owns the narrow plan-unavailable
 # exception; every other unreadable required source refuses.
 # Every failing condition is reported, not just the first.
+# On every forge, a merge is also refused when a path the pull or merge request
+# adds or modifies matches the root .gitignore committed in the verified head (that
+# head's own rules, not the base branch's newer ones). The head is read in the
+# task's project= checkout, or in a temporary repository holding one commit
+# fetched from that checkout's origin when the head is absent, so the project
+# checkout is never written. A missing project= or git checkout, an unreadable
+# head, or a failed or truncated changed-file read refuses; deletions are
+# allowed, and only a head with no regular-file root .gitignore skips the file
+# read. On GitHub the check runs before any --update-branch write and again on
+# the updated head. bin/fm-pr-lib.sh fm_pr_ignored_paths owns the matching.
 # The verified head is then passed to gh as
 # --match-head-commit, so a push that lands between that read and the merge
 # fails the merge instead of landing commits nothing verified.
@@ -657,6 +667,7 @@ if [ ! -f "$META" ] || [ -L "$META" ]; then
   echo "error: task metadata is unavailable" >&2
   exit 1
 fi
+PROJECT_DIR=$(grep '^project=' "$META" | cut -d= -f2- || true)
 if ! fm_backlog_meta_spawn_gen_optional "$META" "$STATE"; then
   echo "error: PR merge refused: $FM_BACKLOG_TRANSITION_ERROR" >&2
   exit 1
@@ -741,6 +752,7 @@ fi
 # returns non-zero after reporting every condition that failed.
 FM_PR_MERGE_HEAD=
 FM_PR_GITLAB_ASYNC_CONFIGURED=false
+FM_PR_GITLAB_CHANGES_COUNT=
 FM_PR_EXPECTED_HEAD_REFUSAL=
 
 note_expected_head() {
@@ -755,7 +767,7 @@ gitlab_verify_mergeable() {
   local json fields line pipeline_waived
   local total=0 named=0 refusals=''
   local state='' detail='' conflicts='' discussions=''
-  local live_head='' pipeline_sha='' pipeline_status='' pipeline_absent='' async_configured=''
+  local live_head='' pipeline_sha='' pipeline_status='' pipeline_absent='' async_configured='' changes_count=''
 
   # GITLAB_HOST is set to the same host the project URL already carries, so the
   # instance is taken from the parsed URL by both signals and never from the
@@ -776,6 +788,7 @@ gitlab_verify_mergeable() {
         "conflicts=" + (.has_conflicts | tostring),
         "discussions=" + (.blocking_discussions_resolved | tostring),
         "head=" + ((.sha // "") | tostring),
+        "changes_count=" + ((.changes_count // "") | tostring),
         "pipeline_sha=" + ((.head_pipeline.sha // "") | tostring),
         "pipeline_status=" + ((.head_pipeline.status // "") | tostring),
         "pipeline_absent=" + (if has("head_pipeline") and .head_pipeline == null then "true" else "false" end),
@@ -794,6 +807,7 @@ gitlab_verify_mergeable() {
       conflicts=*) conflicts=${line#conflicts=} ;;
       discussions=*) discussions=${line#discussions=} ;;
       head=*) live_head=${line#head=} ;;
+      changes_count=*) changes_count=${line#changes_count=} ;;
       pipeline_sha=*) pipeline_sha=${line#pipeline_sha=} ;;
       pipeline_status=*) pipeline_status=${line#pipeline_status=} ;;
       pipeline_absent=*) pipeline_absent=${line#pipeline_absent=} ;;
@@ -807,7 +821,7 @@ FIELDS
   # Every field named exactly once and no unnamed line: a value carrying a
   # newline would split into a line no name matches, so it is refused here
   # rather than silently truncated into a value a check could accept.
-  if [ "$named" -ne 9 ] || [ "$total" -ne 9 ]; then
+  if [ "$named" -ne 10 ] || [ "$total" -ne 10 ]; then
     echo "error: could not read the GitLab merge request state before merging" >&2
     return 1
   fi
@@ -870,6 +884,7 @@ FIELDS
   fi
   FM_PR_MERGE_HEAD=$live_head
   FM_PR_GITLAB_ASYNC_CONFIGURED=$async_configured
+  FM_PR_GITLAB_CHANGES_COUNT=$changes_count
 }
 
 # Pre-merge conditions for a Forgejo pull request, read from one live view of
@@ -1574,6 +1589,95 @@ require_released_captain_hold() {
   esac
 }
 
+# NUL-delimited paths the pull request adds or modifies, read from every page of
+# the provider's file list. Any failed, malformed, or truncated read returns
+# non-zero.
+fm_pr_changed_paths() {
+  local json page=1 count
+  case "$PROVIDER" in
+    github)
+      json=$(gh api --paginate "repos/$PR_OWNER/$PR_REPO/pulls/$PR_NUMBER/files?per_page=100") || {
+        printf 'error: merge refused: could not read the changed files of pull request %s from GitHub\n' "$PR_NUMBER" >&2
+        return 1
+      }
+      # GitHub stops listing a pull request's files at 3000.
+      printf '%s' "$json" | jq -js '
+        if length == 0 or any(.[]; type != "array") then error("not a file list") else add end
+        | if length >= 3000 then error("file list truncated") else .[] end
+        | select(.status != "removed")
+        | if (.filename | type) == "string" then .filename + "\u0000" else error("no path") end'
+      ;;
+    gitlab)
+      # changes_count gains a "+" suffix once the diff list overflows
+      # diff_max_files; a payload that omits the field carries no truncation
+      # signal, so the fetched list is used as-is.
+      case "$FM_PR_GITLAB_CHANGES_COUNT" in
+        '') ;;
+        *+)
+          printf 'error: merge refused: GitLab reports changes_count=%s for merge request %s; an overflowed diff list omits files above its diff_max_files cap\n' "$FM_PR_GITLAB_CHANGES_COUNT" "$PR_NUMBER" >&2
+          return 1
+          ;;
+        *[!0-9]*)
+          printf 'error: merge refused: could not read the changed-file count of merge request %s from GitLab (changes_count=%s)\n' "$PR_NUMBER" "$FM_PR_GITLAB_CHANGES_COUNT" >&2
+          return 1
+          ;;
+      esac
+      json=$(GITLAB_HOST="$FM_PR_HOST" glab api --paginate \
+        "projects/$(github_urlencode_path_segment "$PR_PATH")/merge_requests/$PR_NUMBER/diffs?per_page=100") || {
+        printf 'error: merge refused: could not read the diffs of merge request %s from GitLab\n' "$PR_NUMBER" >&2
+        return 1
+      }
+      printf '%s' "$json" | jq -js '
+        if length == 0 or any(.[]; type != "array") then error("not a diff list") else add[] end
+        | select(.deleted_file != true)
+        | if (.new_path | type) == "string" then .new_path + "\u0000" else error("no path") end'
+      ;;
+    forgejo)
+      while [ "$page" -le 100 ]; do
+        json=$(tea api --login "$FORGEJO_LOGIN" --repo "$PR_OWNER/$PR_REPO" \
+          "/repos/{owner}/{repo}/pulls/$PR_NUMBER/files?limit=50&page=$page") || {
+          printf 'error: merge refused: could not read page %s of the changed files of pull request %s from Forgejo\n' "$page" "$PR_NUMBER" >&2
+          return 1
+        }
+        # Forgejo answers a page past the end with a literal null.
+        [ "$page" = 1 ] || [ "$(printf '%s' "$json" | jq -cs .)" != '[null]' ] || return 0
+        count=$(printf '%s' "$json" | jq -rs 'if length == 1 and (.[0] | type) == "array" then .[0] | length else error("not a file list") end') || return 1
+        [ "$count" != 0 ] || return 0
+        printf '%s' "$json" | jq -j '.[] | select(.status != "removed" and .status != "deleted")
+          | if (.filename | type) == "string" then .filename + "\u0000" else error("no path") end' || return 1
+        page=$((page + 1))
+      done
+      return 1
+      ;;
+  esac
+}
+
+# The gitignored-path preflight for the verified head, run before any forge write.
+# An absent head is fetched into a throwaway repository from the project
+# checkout's own origin, never into that checkout or a task worktree.
+fm_pr_gitignore_preflight() {
+  local ref="refs/pull/$PR_NUMBER/head" project=$PROJECT_DIR status=0 fetch_dir='' origin=''
+  [ "$PROVIDER" != gitlab ] || ref="refs/merge-requests/$PR_NUMBER/head"
+  if [ -n "$project" ] && ! git -C "$project" ls-tree "$FM_PR_MERGE_HEAD" >/dev/null 2>&1; then
+    origin=$(git -C "$project" remote get-url origin 2>/dev/null || true)
+    case "$origin" in
+      ''|/*|*:*) ;;
+      *) origin="$project/$origin" ;;
+    esac
+    if [ -n "$origin" ]; then
+      fetch_dir=$(mktemp -d "${TMPDIR:-/tmp}/fm-pr-head.XXXXXX") || fetch_dir=
+    fi
+    if [ -n "$fetch_dir" ] \
+      && git init -q --template= "$fetch_dir" >/dev/null 2>&1 \
+      && git -C "$fetch_dir" fetch --quiet --no-tags --depth=1 "$origin" "$ref" >/dev/null 2>&1; then
+      project=$fetch_dir
+    fi
+  fi
+  fm_pr_ignored_paths "$project" "$FM_PR_MERGE_HEAD" fm_pr_changed_paths || status=$?
+  [ -z "$fetch_dir" ] || rm -rf "$fetch_dir"
+  return "$status"
+}
+
 FM_PR_MERGE_AUTHORITY=
 # The authority read. bin/fm-merge-authority-lib.sh owns what the away-posture
 # record's presence means; this function owns what a merge run may do about it,
@@ -1894,12 +1998,14 @@ case "$PROVIDER" in
     require_current_away_authority || away_status=$?
     [ "$away_status" -eq 0 ] || exit "$away_status"
     refuse_github_queue_while_away || exit 2
+    fm_pr_gitignore_preflight || exit 1
     if [ "$FM_PR_GITHUB_BEHIND" = true ]; then
       if [ "$UPDATE_BRANCH" != true ]; then
         echo "error: $URL is behind its base; updating its source branch requires explicit --update-branch consent on this authorized merge request (the update remains if new checks prevent merging)" >&2
         exit 1
       fi
       github_update_behind_branch || exit 1
+      fm_pr_gitignore_preflight || exit 1
     fi
     merge_status=0
     merge_output=$(gh pr merge "$PR_NUMBER" --repo "$PR_OWNER/$PR_REPO" \
@@ -1960,6 +2066,7 @@ case "$PROVIDER" in
     if [ "$FM_PR_AWAY_POSTURE" = true ]; then
       gitlab_merge_args=(--auto-merge=false)
     fi
+    fm_pr_gitignore_preflight || exit 1
     GITLAB_HOST="$FM_PR_HOST" glab mr merge "$PR_NUMBER" -R "$PROJECT_URL" \
       --sha "$FM_PR_MERGE_HEAD" --yes "$@" "${gitlab_merge_args[@]+"${gitlab_merge_args[@]}"}" || merge_status=$?
     if [ "$merge_status" -ne 0 ]; then
@@ -1992,6 +2099,7 @@ case "$PROVIDER" in
     # against a real instance), matching --match-head-commit/--sha above. tea
     # exposes no such flag on its own merge subcommand, so the API is called
     # directly through "tea api" instead.
+    fm_pr_gitignore_preflight || exit 1
     merge_output=$(tea api --login "$FORGEJO_LOGIN" --repo "$PR_OWNER/$PR_REPO" \
       -X POST "/repos/{owner}/{repo}/pulls/$PR_NUMBER/merge" \
       -f "Do=$forgejo_method" -f "head_commit_id=$FM_PR_MERGE_HEAD" 2>&1) || true
