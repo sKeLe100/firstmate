@@ -1776,6 +1776,25 @@ status_snapshot_latest_event() {  # <status-file> <captured-endpoint> <captured-
   FM_STATUS_SNAPSHOT_EVENT_START=$event_start
 }
 
+# The byte span <line> last occupies in <file>: its start and the offset just
+# past its newline, clamped to the file size for an unterminated final line.
+status_line_span() { # <status-file> <line>
+  local file=$1 line=$2 span start after size
+  span=$(WANT="$line" LC_ALL=C awk '
+    BEGIN { pos = 0 }
+    { if ($0 == ENVIRON["WANT"]) { at = pos; past = pos + length($0) + 1; seen = 1 } pos += length($0) + 1 }
+    END { if (!seen) exit 1; print at "\t" past }
+  ' "$file" 2>/dev/null) || return 1
+  start=${span%%$'\t'*}
+  after=${span#*$'\t'}
+  case "$start$after" in ''|*[!0-9]*) return 1 ;; esac
+  size=$(_fm_status_file_size "$file" 2>/dev/null) || return 1
+  size=${size//[[:space:]]/}
+  case "$size" in ''|*[!0-9]*) return 1 ;; esac
+  [ "$after" -le "$size" ] || after=$size
+  printf '%s\t%s\n' "$start" "$after"
+}
+
 status_presentation_cursor_offset() {  # <status-file>
   local f=$1 state task manifest data row_task offset ident backstop row_gen extra cur_ident size legacy
   [ -f "$f" ] && [ -r "$f" ] && [ ! -L "$f" ] || return 1
