@@ -1182,7 +1182,7 @@ The schema is versioned for compatible readers, but it is not a Firstmate comman
 
 ## Fleet resource snapshot (bin/fm-resource-snapshot.sh)
 
-The `/fleet` skill reads one bounded, read-only snapshot from [`bin/fm-resource-snapshot.sh`](../bin/fm-resource-snapshot.sh), whose header owns the complete section list, fields, source bounds, and fixture seams.
+The `/fleet` skill reads one bounded, read-only resource snapshot from [`bin/fm-resource-snapshot.sh`](../bin/fm-resource-snapshot.sh), whose header owns the complete section list, fields, source bounds, and fixture seams, and its versions summary from the separate daily snapshot documented under [Fleet versions](#fleet-versions-configversions-snapshotjson-and-stateversions-snapshotjson).
 That includes the paid Google Gemini API spend row, its source ledger, and its fixed stop.
 
 ## Underused-capacity threshold (config/underused-capacity-threshold)
@@ -3160,7 +3160,7 @@ This section is the single owner of the canonical schema.
 - A tool whose CLI never announces its own updates (Claude Code is one) can add `version_url` to its `command` entry: one HTTPS URL without whitespace or control characters whose response body carries the newest published version.
 - It is fetched read-only with curl inside the same probe bound; the first dotted numeric version in the body is compared with the newest installed copy found.
 - `update available` is reported only when the published version is newer than every installed copy found; a failed request, a body without a readable version, or a missing curl is reported as that tool's own check failure.
-- A `command` entry with neither `announce_pattern` nor a published source (`published` or `version_url`) watches PATH skew only: it can never report `<tool> update available`, so its silence says nothing about whether a newer release is published. Add one of those sources for any tool whose updates you expect to hear about.
+- A `command` entry with neither `announce_pattern` nor a published source (`published` or `version_url`) watches PATH skew only: it can never report `<tool> update available`, so its silence says nothing about whether a newer release is published. Add one of those sources for any tool whose updates you expect to hear about. The Fleet versions collector is the one exception: it supplies a built-in public release source for a fixed list of tool names (`gh`, `claude`, `opencode`, `herdr`, `quota-axi`, `gh-axi`, and `tasks-axi`), selected by the registry entry's `name`, so such an entry is compared without editing the registry while any other name stays installed-only.
 - An npm-installed CLI can use the `published` npm source, such as `{"source": "npm", "package": "opencode-ai"}`, which reads only the JSON `version` field of the package's `latest` document, so an earlier dotted number such as `engines.node` is never mistaken for the version (a `version_url` probe has no such guard: it takes the first dotted number in the body, so point it only at a body that leads with the version). It follows the same dist-tag the install command resolves rather than the repository's newest release tag: on 2026-11-23 OpenCode published GitHub `v2.4.x` releases for its separate OpenCode 2 line while the installable `opencode-ai` npm package still tracked `1.19.6`, so the npm `latest` tag is the line an installed `opencode` CLI is actually offered.
 - An `announce_pattern` that is not a usable extended regular expression stops `arm`, and during a sweep it is reported as that one tool's own check failure so one broken pattern never stops the other watched tools from being checked.
 - A `git` entry reports how many commits the local clone is behind its remote branch, and stays silent when the clone is current or ahead.
@@ -3214,6 +3214,101 @@ Arm the check once per home with `bin/fm-tool-update-check.sh arm`.
 - The sweep must finish inside `FM_CHECK_TIMEOUT` (default 30), because a run the watcher kills records nothing and would then surface as a `timed out` check wake on every poll.
 - So a budget larger than that timeout allows is cut down to what fits instead of being refused, and the cut is reported in the report line.
 - A budget that is not a whole number from 1 to 120 is still refused outright.
+
+## Fleet versions (config/versions-snapshot.json and state/versions-snapshot.json)
+
+`bin/fm-versions-collect.sh` writes one daily machine-readable inventory of how far behind the fleet's tools, runtimes, hosted services, projects, and project dependencies are, and what each project last changed, released, and merged.
+It reports only: it never installs, updates, restarts, or edits anything.
+`bin/fm-versions-snapshot.sh` renders the cached snapshot for `/fleet`; `--summary` is the one-line `/fleet` header, the default is the full report, `--section` names one section, and `--json` prints the raw snapshot.
+`bin/fm-versions-collect.sh`'s header owns the probe mechanics and fixture seams; this section owns the two schemas.
+
+**What is collected, and from which native tool**
+
+- Tools and CLIs: the existing [`config/watched-tools.json`](#watched-tool-updates-configwatched-toolsjson) entry list, plus a small built-in public release source for the fleet's own tooling, selected by the registry entry's `name` from a fixed list of verified tool names.
+- Runtimes and system: built-in probes for node, npm, python3, pip3, git, docker, wsl, ubuntu, the Windows build, and the NVIDIA driver on both PC01 and PC02, plus any configured entries on PC01.
+  A runtime resolves its latest version from the same verified public source on both machines: the Node dist index's newest stable release for Node (Current or LTS, never a prerelease), the npm registry for npm, and the GitHub release feed for Moby Docker and WSL.
+  A runtime without a source whose ordering is verified (python3, pip3, git, Ubuntu, the Windows build, the NVIDIA driver) is reported with `no update source configured` rather than compared against a guessed tag.
+- Hosted services: built-in probes for Tailscale, Forgejo (its own `/api/v1/version` when the service URL is reachable), and the Forgejo runner, plus any configured entries on PC01.
+  Their latest versions come from the GitHub, Codeberg, or code.forgejo.org release feed, and their running state from `tailscale status --json` or `systemctl`.
+  Running Docker containers are separate `docker:<container>` service rows with the image tag as `installed`, so a container never replaces the same-named service probe.
+- Projects: each `data/projects.md` clone's `git describe` tag, commits since that tag, last change and author, and `gh`'s latest merged PR.
+- Dependencies: each project's own tooling; `npm outdated`/`npm audit` for Node and `pip list --outdated`/`pip-audit` for a Python virtualenv, with `pip-audit` pointed at that virtualenv's interpreter (`PIPAPI_PYTHON_LOCATION`) rather than the environment pip-audit was installed into.
+  `npm audit` counts only `high` and `critical` advisories, so a Node project's `security` of `0` means no high or critical finding, while `pip-audit` counts every vulnerable package.
+  Gradle and other ecosystems are not probed, so a project with no Node or Python manifest has no dependency row rather than an invented audit.
+  A project with both a Node manifest and a Python manifest gets one `dependencies[]` row per ecosystem, so neither audit suppresses the other.
+- PC02: one bounded ssh batch reading its runtimes, services, project git facts, and per-project Node and Python dependency audits (outdated counts, major gaps, and security findings) when a host is configured.
+  Its dependency audits stop at a project cap or the batch's own time bound and name that in `unavailable[]`.
+  A batch that hits its own bound still reports the rows received before it and names the timeout in `unavailable[]`, and a record cut off mid-line is dropped rather than reported half-read.
+
+**Schedule**
+
+- `bin/fm-versions-collect.sh arm` writes `state/versions.check.sh` and binds it with `bin/fm-check-register.sh`, so the existing watcher dispatches it on its normal `FM_CHECK_INTERVAL` cadence.
+- The shim runs `start`, which does nothing until the snapshot is `interval_seconds` (or `FM_VERSIONS_INTERVAL`) old, default 86400, 0 disables the gate; the collection then detaches in its own process group so the watcher's short per-check bound cannot cut it short.
+  The reader uses the same `interval_seconds` value for its fresh/stale label.
+- A lock makes concurrent starts single-flight and reclaims a dead owner, and `disarm` removes the shim, its trust binding, and the snapshot record to stop the schedule.
+- Nothing here is a Windows scheduled task, and `/fleet` never collects synchronously.
+
+**`config/versions-snapshot.json` (optional, local, gitignored)**
+
+```json
+{
+  "pc02_host": "pc02",
+  "pc02_projects_root": "/mnt/e/Projects",
+  "projects_dir": "<home>/projects",
+  "interval_seconds": 86400,
+  "runtimes": [
+    {
+      "name": "<label>",
+      "command": "<bare executable on PATH>",
+      "version_args": ["<optional args, default --version>"],
+      "published": {"source": "npm", "package": "<package>"},
+      "version_url": "<optional https URL whose body leads with the version>"
+    }
+  ],
+  "services": [
+    {
+      "name": "<label>",
+      "command": "<bare executable on PATH>",
+      "version_args": ["<optional args, default --version>"],
+      "published": {"source": "github", "repo": "<owner/repo>"},
+      "url": "<optional service URL>",
+      "state_command": "<optional shell command printing its running state>"
+    }
+  ]
+}
+```
+
+- `published` is `{"source":"npm","package":"<name>"}`, `{"source":"github","repo":"<owner/repo>"}`, `{"source":"codeberg","repo":"<owner/repo>"}`, `{"source":"forgejo","repo":"<owner/repo>"}`, or `{"source":"nodejs"}`.
+  `nodejs` selects the newest stable `x.y.z` entry from the Node dist index, so a prerelease at the top of that file is never reported as latest.
+  The entry may also carry `announce_pattern`/`announce_args` like a watched tool.
+- `projects_dir` names the project clone root (default `<home>/projects`) and `interval_seconds` is the daily gate; both fall back to the built-in defaults.
+- `pc02_host` is an ssh alias already in `~/.ssh/config`; when it is absent, PC02 is reported as not configured, never guessed from the secondmate records.
+- `pc02_projects_root` defaults to `/mnt/e/Projects`.
+- A malformed config never stops the sweep: the collector records the reason in `unavailable[]` and falls back to the built-in probes.
+- `FM_VERSIONS_PC02_HOST` (an explicitly empty value skips PC02), `FM_VERSIONS_PROJECTS_DIR`, `FM_VERSIONS_INTERVAL`, `FM_VERSIONS_STATE_DIR`, `FM_VERSIONS_NOW`, and the probe/budget bounds override their config or defaults for a run; the collector header owns the full list.
+- See [`docs/examples/versions-snapshot.json`](examples/versions-snapshot.json) for a starting point to copy into local `config/versions-snapshot.json`.
+
+**`state/versions-snapshot.json` (schema `fm-versions-snapshot.v1`)**
+
+Every section is a flat array; every row carries `read_utc`, and every row that could not be read carries a `reason`.
+
+- `tools[]`, `runtimes[]`, `services[]`: `machine, kind, name, installed, latest, behind, security, source, url, state, reason, read_utc`.
+  `behind` is `current|patch|minor|major|ahead|unknown`, compared numerically part by part from `installed` to `latest`, so versions that differ only in trailing zero parts (WSL's `2.6.1.0` against `2.6.1`) count as `current`; `state` is `-` unless a service reports one.
+  `security` is `unknown` on every tools, runtimes, and services row: the collector reads no advisories for them, so the summary says `security unmeasured` rather than claiming a measured zero.
+  A Docker container row is named `docker:<container>` so it keeps its own row beside the service probe of the same name.
+- `projects[]`: `machine, name, current_release, release_date, merged_unreleased, last_change, last_change_author, last_merged_pr, last_merged_pr_author, last_merged_pr_url, last_worked, last_worked_author, reason, read_utc`.
+  Every project timestamp (`release_date`, `last_change`, `last_merged_pr`, `last_worked`) is emitted in UTC, and `last_worked` is the later of `last_change` and `last_merged_pr`, while `last_worked_author` is that change's author (the commit author or the merged PR's author).
+- `dependencies[]`: `machine, project, ecosystem, outdated, total, major, security, reason, read_utc`.
+- `dependency_findings[]`: `machine, project, ecosystem, name, installed, latest, kind (major|security), severity, read_utc`.
+  This array intentionally holds only security issues and major-version gaps, never every outdated package.
+- `unavailable[]`: `machine, source, reason, read_utc`; a source that could not be read is named here, not folded into a zero count.
+- Top level: `schema, generated, generated_epoch`, then the arrays above.
+
+**Fork-only reason**
+
+This collector and its reader are shared `bin/` scripts and the `/fleet` wiring is in the shared `fleet` skill.
+A private file could not serve: the `/fleet` command itself lives only in the shared skill, the collector reads the shared `bin/` tree that every secondmate home also runs, and a private `data/tools` copy would be absent from a clean checkout and from secondmate homes.
+The user-specific inputs stay private where the fork rule wants them, in `config/versions-snapshot.json` and `config/watched-tools.json`.
 
 ## OpenCode composer-update canary (config/opencode-last-good-version)
 

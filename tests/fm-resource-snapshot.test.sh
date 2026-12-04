@@ -1392,7 +1392,7 @@ test_compute_discovers_forgejo_from_local_instance() {
   mkdir -p "$repo/fmadmin/groundwork.git"
   cat > "$ini" <<EOF
 [server]
-ROOT_URL = http://127.0.0.1:3000/
+ROOT_URL = http://127.0.0.1:3000/?x=1
 [repository]
 ROOT = $repo
 EOF
@@ -1405,7 +1405,7 @@ STUB
   cat > "$fb/curl" <<'STUB'
 #!/usr/bin/env bash
 case "$*" in
-  *"/api/v1/version"*) printf '200' ;;
+  *"http://127.0.0.1:3000/?x=1/api/v1/version"*) printf '200' ;;
   *"/admin/actions/runners"*) printf '%s\n' '[{"name":"forgejo-pc02","status":"online"}]' ;;
   *"/actions/runs?limit=50"*) printf '%s\n' '{"workflow_runs":[{"status":"waiting"},{"status":"running"},{"status":"completed"}]}' ;;
   *) exit 1 ;;
@@ -1418,6 +1418,8 @@ STUB
   printf '%s\n' "$out" > "$base/out.json"
   jq -e 'any(.compute[]; .rung=="forgejo" and .account=="fmadmin" and .status=="active" and .runs=="2 queued")' \
     "$base/out.json" >/dev/null || fail "forgejo discovery must read the local instance and its one repo: $(jq -c '.compute' "$base/out.json")"
+  jq -e 'any(.testing[]; .item=="forgejo-api" and .state=="200")' "$base/out.json" >/dev/null \
+    || fail "the local ROOT_URL must keep its own '=' intact: $(jq -c '.testing' "$base/out.json")"
   jq -e 'any(.testing[]; .item=="forgejo-pc01" and .state=="active")' "$base/out.json" >/dev/null \
     || fail "the local Forgejo unit must render without config: $(jq -c '.testing' "$base/out.json")"
   jq -e 'any(.testing[]; .item=="forgejo-runners" and .state=="forgejo-pc02:online")' "$base/out.json" >/dev/null \
