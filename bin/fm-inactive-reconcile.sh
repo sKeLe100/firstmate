@@ -98,7 +98,11 @@
 # does consult the drain's own presentation record. When the task's last status
 # line is the outcome's own terminal line and that exact line was printed - by
 # the drain's outcome backstop, or by a direct signal annotation the drain
-# recorded in that same backstop receipt - the receipt is retired as presented.
+# recorded in that same backstop receipt - the receipt is retired as presented
+# only if the line names the outcome's own pull request when the outcome has one
+# and the receipt row carries the task's current spawn generation. A line from an
+# older incarnation, or one naming another run's pull request, proves nothing
+# about this outcome.
 # Nothing short of that recorded print proves it, least of all a signal row still
 # waiting in the queue: a row may already have been annotated and then consumed
 # by an acknowledgement that prints nothing. A last line carrying any other verb,
@@ -325,10 +329,13 @@ status_line_is_terminal_outcome() { # <state> <line>
 # the drain's outcome backstop receipt - which the drain also advances when a
 # direct signal annotation printed that exact event - is exactly the line's own
 # endpoint, and when the outcome names a pull request the terminal line must name
-# the same one. A receipt for a later line, even captain-facing prose appended
-# after the outcome, proves nothing about the earlier outcome. Neither the
-# contiguous presentation cursor (it advances through a span that only an
-# informational line made printable) nor a queued row is proof.
+# the same one. status_outcome_backstop_generation_matches additionally requires
+# the receipt row to carry the task's current spawn generation, so a relaunch's
+# new outcome is never retired by an older incarnation's line. A receipt for a
+# later line, even captain-facing prose appended after the outcome, proves
+# nothing about the earlier outcome. Neither the contiguous presentation cursor
+# (it advances through a span that only an informational line made printable) nor
+# a queued row is proof.
 terminal_line_presented() { # <state> <task> <terminal-line> <outcome-pr>
   local state=$1 task=$2 line=$3 expected_pr=${4:-} path after backstop line_pr
   status_line_is_terminal_outcome "$state" "$line" || return 1
