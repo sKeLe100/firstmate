@@ -1,0 +1,1 @@
+check: rearm-resurface stalled - the same queued wake resurfaced 2 times with no drain or acknowledgement; automatic resurfacing is paused until the queue changes, a recovery is acknowledged, or the session restarts. If bin/fm-wake-drain.sh cannot run, report that blocker to the captain once instead of retrying.

@@ -1,0 +1,3 @@
+STATUS OUTCOME BACKSTOP (newest captain-facing task event has no covering branch outcome):
+child done: PR https://example.test/owner/repo/pull/1 checks green
+PROCESS CENSUS (load5 8.48 above 8 on this host; top CPU by task worktree): other 746.1% (41 procs); child 22.2% (1 proc)

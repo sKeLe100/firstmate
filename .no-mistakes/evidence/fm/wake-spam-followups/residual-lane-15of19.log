@@ -1,0 +1,538 @@
+FM_TEST_ENV_RECORD v=1
+shell=bash version=5.3.9(1)-release flags=ehuB argv0=fm-test-run.sh pid=3972382 ppid=3972379
+runner_login_shell=no
+path_entries=~/.pi/agent/bin:~/.local/bin:~/.local/bin:~/.npm-global/bin:~/bin:~/.npm-global/bin:~/.local/bin:~/.local/bin:~/go/bin:~/.cargo/bin:~/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/local/sbin:/usr/bin:/bin:/usr/sbin:/sbin:/snap/bin:
+shell_options=braceexpand,errexit,hashall,interactive-comments,nounset
+os=Linux kernel=6.18.33.2-microsoft-standard-WSL2 machine=x86_64
+process_model=pid=3972382 ppid=3972379 pgid=3972371 sid=3972371 subreaper=not-exposed-by-procfs
+tmpdir_fs=ext4
+ulimit=real-time non-blocking time  (microseconds, -R) unlimited
+ulimit=core file size              (blocks, -c) 0
+ulimit=data seg size               (kbytes, -d) unlimited
+ulimit=scheduling priority                 (-e) 0
+ulimit=file size                   (blocks, -f) unlimited
+ulimit=pending signals                     (-i) 88019
+ulimit=max locked memory           (kbytes, -l) 65536
+ulimit=max memory size             (kbytes, -m) unlimited
+ulimit=open files                          (-n) 1048576
+ulimit=pipe size                (512 bytes, -p) 8
+ulimit=POSIX message queues         (bytes, -q) 819200
+ulimit=real-time priority                  (-r) 0
+ulimit=stack size                  (kbytes, -s) 8192
+ulimit=cpu time                   (seconds, -t) unlimited
+ulimit=max user processes                  (-u) 88019
+ulimit=virtual memory              (kbytes, -v) unlimited
+ulimit=file locks                          (-x) unlimited
+tool=bash path=/usr/bin/bash version=GNU bash, version 5.3.9(1)-release (x86_64-pc-linux-gnu)
+tool=node path=~/.local/bin/node version=v26.14.0
+tool=pi path=~/.npm-global/bin/pi version=1.6.0
+tool=tasks-axi path=~/.npm-global/bin/tasks-axi version=0.2.6
+tool=timeout path=/usr/bin/timeout version=timeout (GNU coreutils) 9.7
+tool=git path=/usr/bin/git version=git version 2.53.0
+tool=herdr path=~/.local/bin/herdr version=herdr 0.9.5
+tool=tmux path=/usr/bin/tmux version=tmux 3.6
+tool=rsync path=/usr/bin/rsync version=rsync  version 3.5.2  protocol version 33
+tool=no-mistakes path=~/.local/bin/no-mistakes version=no-mistakes version v1.106.1 (5732d1e) 2026-10-31T05:16:02Z
+chrome_startup=missing
+FM_TEST_ENV_RECORD_END
+FM_TEST_HOST_LOAD load5=0.79 cpus=16 jobs=4 per_script_timeout_secs=900 watch_triage_timeout_secs=900 captain_hold_timeout_secs=900
+FM_TEST_BEGIN 2026-12-04T19:21:17Z tests/fm-codex-stop-park.test.sh family=watcher-wake-lock expected_gate_skip=none
+FM_TEST_BEGIN 2026-12-04T19:21:17Z tests/fm-supervision-events.test.sh family=watcher-wake-lock expected_gate_skip=none
+ok - handle_push_transition: a blocked crew enqueues a stale wake naming its window and wakes the supervisor
+ok - handle_push_transition: a rex blocked edge's wake names the backend and carries Rex's blocked kind and message
+ok - handle_push_transition: enqueue failure cannot commit the Herdr dedupe marker
+ok - handle_push_transition: a declared-pause crew is absorbed (no fast wake), left to the poll loop's long cadence
+ok - handle_push_transition: a captain-held crew is absorbed (no fast wake), left to the poll loop's long cadence
+ok - event_wait_or_sleep: herdr windows go on the event pane list, but kind=secondmate endpoints are excluded
+ok - event_wait_or_sleep: herdr keeps the push wait in a mixed home; T3's wait runs only without another push backend
+ok - event_wait_or_sleep: one cached capability probe owns validation across bounded waits
+ok - event_wait_or_sleep: a home with no push-capable window is inert (sleeps POLL, never touches the event path)
+ok - event_wait_or_sleep: consecutive event-path failures disable the fast-path and revert to pure polling (fail-closed)
+# fm-supervision-events.test.sh: all assertions passed
+FM_TEST_END 2026-12-04T19:21:19Z tests/fm-supervision-events.test.sh exit=0 duration_ms=2083 gate_skip=false
+ok - an unconfigured home keeps the foreground checkpoint and every park hook is inert
+ok - the park is selected only for the verified codex-cli version
+ok - the single-flight claim admits one park, which delivers its wake through the native queue
+ok - a Stop that meets a delivered park's claim held 1s waits for its release and rearms
+ok - a Stop that meets a delivering park's claim held 4s waits for its release and rearms
+ok - a failed native queue delivery latches the session to foreground fallback
+ok - a latched fallback does not force a Stop turn when nothing needs supervision
+ok - a queued result left when supervision ends is delivered once and recorded as delivered
+ok - a failed final delivery of a queued result latches the session to foreground fallback
+ok - an empty queue when supervision ends records idle with no delivery
+ok - a repeated arm failure latches the session to foreground fallback
+ok - the watcher exits when the park owner bound to it is gone
+ok - the model-free Codex host keeps one watcher across quiet boundaries with no model output and warm-compacts on the restarted clock
+FM_TEST_END 2026-12-04T19:21:53Z tests/fm-codex-stop-park.test.sh exit=0 duration_ms=36078 gate_skip=false
+FM_TEST_BEGIN 2026-12-04T19:21:53Z tests/fm-primary-herdr.test.sh family=pure-contract-unit expected_gate_skip=none
+FM_TEST_BEGIN 2026-12-04T19:21:53Z tests/fm-calm-claude-mod.test.sh family=pure-contract-unit expected_gate_skip=none
+FM_TEST_BEGIN 2026-12-04T19:21:53Z tests/fm-ask-user-authority.test.sh family=pure-contract-unit expected_gate_skip=none
+ok - primary workers and secondmates receive the authority rule through generated instructions
+FM_TEST_END 2026-12-04T19:21:54Z tests/fm-ask-user-authority.test.sh exit=0 duration_ms=934 gate_skip=false
+ok - the Calm mod is one hooks module, linked into the project's auto-load path, with no command, skill, agent, or classic hook path that bypasses its exact opt-in
+ok - the Pi working ship renders byte-for-byte the shared sprite core's frame painted in standard ANSI, at every width, cadence step, freeze, clamp, and reset
+ok - the Raster packing lays the shared frame out row-major in Claude Code's dark or light theme palette, using light as the both-readable fallback, with plain padding, default backgrounds, BMP glyphs, clipping, and a standard base64 encoding
+ok - the Calm policy resolves the shared preference exactly as Pi does, reads on, max, and off as Pi does, and shares Pi's 240-character-or-newline preservation behavior while classifying working notes by stop reason, tool use, and restored transcript shape
+ok - the supervision notes read the store owner's tail copy and markers as Pi does: sailboat and anchor lines, silent rows skipped, bounded replay of unread and unprocessed rows not already shown in the session, and latch notes
+ok - the mod's operational-input classifier agrees with bin/fm-operational-input.sh on all 77 corpus cases: every current kind the owner encodes, every legacy shape, and every near miss
+ok - the mod's doorbell port agrees with bin/fm-operational-input.sh doorbell-kind on all 28 cases: every record the owner writes and every unbacked or malformed near miss
+FM_TEST_END 2026-12-04T19:21:57Z tests/fm-calm-claude-mod.test.sh exit=0 duration_ms=3999 gate_skip=false
+PASS boot reconciles a stale recorded session and creates a fresh default-session primary
+PASS boot reconciles an unknown recorded endpoint after proving no live rooted primary
+PASS boot reconcile refuses an unreadable cross-session agent inventory
+PASS boot reconcile refuses while any running Herdr session holds a live rooted primary
+PASS boot keeps the live-endpoint refusal unchanged
+PASS the primary session setting defaults to default
+PASS the primary session setting selects the configured Herdr session
+PASS a malformed primary session setting refuses and names the file
+PASS a Claude primary launch pins the orchestrator account and never config/claude-account
+PASS an unconfirmed or missing orchestrator pin refuses before launching Claude
+PASS a malformed orchestrator account file refuses before any Herdr mutation
+PASS emergency startup pins Codex, records the endpoint, and waits for ownership proof
+PASS normal startup selects Claude, records the endpoint, and waits for ownership proof
+PASS an unreadable primary workspace inventory fails closed
+PASS a split primary root and home are refused before startup
+PASS an unreadable primary agent inventory fails closed
+PASS an incomplete primary endpoint record is refused
+PASS recorded husk reuse refuses a competing primary agent
+PASS recorded husk reuse refuses competing primary workspaces
+PASS recorded husk reuse refuses inconsistent tab relationships
+PASS malformed workspace-create responses fail closed
+PASS invalid startup timeouts are rejected before workspace mutation
+PASS failed agent starts retain a reconcilable endpoint record
+PASS status remains read-only when state is absent
+PASS a healthy same-role primary reconnects without duplicate launch
+PASS a live primary of the other role prevents duplicate startup
+PASS a live recorded endpoint without matching ownership is preserved and refused
+PASS an unrecorded agent rooted at the primary home prevents duplicate startup
+PASS an unrecorded primary workspace prevents conflicting creation
+PASS a confirmed empty recorded pane permits explicit role handoff
+PASS boot server mode starts no primary agent
+PASS fm-primary-herdr.test.sh
+FM_TEST_END 2026-12-04T19:21:59Z tests/fm-primary-herdr.test.sh exit=0 duration_ms=6160 gate_skip=false
+FM_TEST_BEGIN 2026-12-04T19:21:59Z tests/fm-remote-secondmate-trace-context.test.sh family=secondmate expected_gate_skip=none
+FM_TEST_BEGIN 2026-12-04T19:21:59Z tests/fm-remote-backlog-handoff.test.sh family=secondmate expected_gate_skip=none
+ok - confined put rejects incomplete and superseded payload generations
+ok - confined put rejects directory replacement without external writes
+ok - ambiguous receipt leaves one durable outbox and no duplicate dispatchable source
+ok - re-delivery after unknown completion converges without duplication
+ok - dropped transfer recovery overwrites scratch and delivers exactly once
+ok - concurrent handoffs serialize staging through confirmed cleanup
+ok - receiver removes one proven dead stale lock and retries once
+ok - bootstrap detects pending outbox handoffs without a journal
+ok - remote handoff releases durable work and separately retries its receiver wake
+ok - an escalated undelivered receiver wake stays retryable instead of jamming the outbox
+ok - a permanently unconfirmable wake never jams later durable handoffs
+ok - fresh remote work gets a new wake after confirmed cleanup recovery
+ok - confirmed marker cleanup cannot fail a completed remote handoff
+ok - delivered pending state cannot suppress a new handoff wake
+ok - unrecordable best-effort wake state drops without blocking later handoffs
+ok - undeletable invalid wake state cannot block remote handoffs
+ok - route classification serializes with retirement before staging
+ok - unconfigured bootstrap has no remote handoff behavior
+ok - a cwd .tasks.toml for another backend does not redirect a markdown receipt
+ALL TESTS PASSED
+FM_TEST_END 2026-12-04T19:24:44Z tests/fm-remote-backlog-handoff.test.sh exit=0 duration_ms=164678 gate_skip=false
+ok - disabled: a remote-routed second mate records and receives no carrier and stays enabled-off end to end
+ok - enabled: a remote-routed second mate receives one carrier in its pane, identical to the parent's recorded identity, before launch
+ok - relaunch: a remote-routed second mate keeps one stable identity across restarts
+ok - boundary: each remote-routed second mate roots its own trace and never adopts the spawning environment's carrier
+ok - allowlist: the remote receiver accepts exactly the declared inherited-material set, including the enablement flag
+ok - delivery: a parent-supplied carrier is accepted only for a secondmate launch and only as a strict W3C value
+ALL TESTS PASSED
+rm: cannot remove '/var/tmp/nm-daemon-tmp/fm-test-run.zLxosn/w6/tmp/fm-remote-trace-context.nTVSop/remote-home-2/state/parent-route/ios2.git-hooks/pre-applypatch': Permission denied
+rm: cannot remove '/var/tmp/nm-daemon-tmp/fm-test-run.zLxosn/w6/tmp/fm-remote-trace-context.nTVSop/remote-home-2/state/parent-route/ios2.git-hooks/pre-push': Permission denied
+rm: cannot remove '/var/tmp/nm-daemon-tmp/fm-test-run.zLxosn/w6/tmp/fm-remote-trace-context.nTVSop/remote-home-2/state/parent-route/ios2.git-hooks/post-applypatch': Permission denied
+rm: cannot remove '/var/tmp/nm-daemon-tmp/fm-test-run.zLxosn/w6/tmp/fm-remote-trace-context.nTVSop/remote-home-2/state/parent-route/ios2.git-hooks/commit-msg': Permission denied
+rm: cannot remove '/var/tmp/nm-daemon-tmp/fm-test-run.zLxosn/w6/tmp/fm-remote-trace-context.nTVSop/remote-home-2/state/parent-route/ios2.git-hooks/pre-commit': Permission denied
+rm: cannot remove '/var/tmp/nm-daemon-tmp/fm-test-run.zLxosn/w6/tmp/fm-remote-trace-context.nTVSop/remote-home-2/state/parent-route/ios2.git-hooks/post-rewrite': Permission denied
+rm: cannot remove '/var/tmp/nm-daemon-tmp/fm-test-run.zLxosn/w6/tmp/fm-remote-trace-context.nTVSop/remote-home-2/state/parent-route/ios2.git-hooks/pre-rebase': Permission denied
+rm: cannot remove '/var/tmp/nm-daemon-tmp/fm-test-run.zLxosn/w6/tmp/fm-remote-trace-context.nTVSop/remote-home-2/state/parent-route/ios2.git-hooks/sendemail-validate': Permission denied
+rm: cannot remove '/var/tmp/nm-daemon-tmp/fm-test-run.zLxosn/w6/tmp/fm-remote-trace-context.nTVSop/remote-home-2/state/parent-route/ios2.git-hooks/pre-merge-commit': Permission denied
+rm: cannot remove '/var/tmp/nm-daemon-tmp/fm-test-run.zLxosn/w6/tmp/fm-remote-trace-context.nTVSop/remote-home-2/state/parent-route/ios2.git-hooks/pre-auto-gc': Permission denied
+rm: cannot remove '/var/tmp/nm-daemon-tmp/fm-test-run.zLxosn/w6/tmp/fm-remote-trace-context.nTVSop/remote-home-2/state/parent-route/ios2.git-hooks/prepare-commit-msg': Permission denied
+rm: cannot remove '/var/tmp/nm-daemon-tmp/fm-test-run.zLxosn/w6/tmp/fm-remote-trace-context.nTVSop/remote-home-2/state/parent-route/ios2.git-hooks/post-merge': Permission denied
+rm: cannot remove '/var/tmp/nm-daemon-tmp/fm-test-run.zLxosn/w6/tmp/fm-remote-trace-context.nTVSop/remote-home-2/state/parent-route/ios2.git-hooks/post-checkout': Permission denied
+rm: cannot remove '/var/tmp/nm-daemon-tmp/fm-test-run.zLxosn/w6/tmp/fm-remote-trace-context.nTVSop/remote-home-2/state/parent-route/ios2.git-hooks/post-commit': Permission denied
+rm: cannot remove '/var/tmp/nm-daemon-tmp/fm-test-run.zLxosn/w6/tmp/fm-remote-trace-context.nTVSop/remote-home-2/state/parent-route/ios2.git-hooks/applypatch-msg': Permission denied
+rm: cannot remove '/var/tmp/nm-daemon-tmp/fm-test-run.zLxosn/w6/tmp/fm-remote-trace-context.nTVSop/remote-home/state/parent-route/ios.git-hooks/pre-applypatch': Permission denied
+rm: cannot remove '/var/tmp/nm-daemon-tmp/fm-test-run.zLxosn/w6/tmp/fm-remote-trace-context.nTVSop/remote-home/state/parent-route/ios.git-hooks/pre-push': Permission denied
+rm: cannot remove '/var/tmp/nm-daemon-tmp/fm-test-run.zLxosn/w6/tmp/fm-remote-trace-context.nTVSop/remote-home/state/parent-route/ios.git-hooks/post-applypatch': Permission denied
+rm: cannot remove '/var/tmp/nm-daemon-tmp/fm-test-run.zLxosn/w6/tmp/fm-remote-trace-context.nTVSop/remote-home/state/parent-route/ios.git-hooks/commit-msg': Permission denied
+rm: cannot remove '/var/tmp/nm-daemon-tmp/fm-test-run.zLxosn/w6/tmp/fm-remote-trace-context.nTVSop/remote-home/state/parent-route/ios.git-hooks/pre-commit': Permission denied
+rm: cannot remove '/var/tmp/nm-daemon-tmp/fm-test-run.zLxosn/w6/tmp/fm-remote-trace-context.nTVSop/remote-home/state/parent-route/ios.git-hooks/post-rewrite': Permission denied
+rm: cannot remove '/var/tmp/nm-daemon-tmp/fm-test-run.zLxosn/w6/tmp/fm-remote-trace-context.nTVSop/remote-home/state/parent-route/ios.git-hooks/pre-rebase': Permission denied
+rm: cannot remove '/var/tmp/nm-daemon-tmp/fm-test-run.zLxosn/w6/tmp/fm-remote-trace-context.nTVSop/remote-home/state/parent-route/ios.git-hooks/sendemail-validate': Permission denied
+rm: cannot remove '/var/tmp/nm-daemon-tmp/fm-test-run.zLxosn/w6/tmp/fm-remote-trace-context.nTVSop/remote-home/state/parent-route/ios.git-hooks/pre-merge-commit': Permission denied
+rm: cannot remove '/var/tmp/nm-daemon-tmp/fm-test-run.zLxosn/w6/tmp/fm-remote-trace-context.nTVSop/remote-home/state/parent-route/ios.git-hooks/pre-auto-gc': Permission denied
+rm: cannot remove '/var/tmp/nm-daemon-tmp/fm-test-run.zLxosn/w6/tmp/fm-remote-trace-context.nTVSop/remote-home/state/parent-route/ios.git-hooks/prepare-commit-msg': Permission denied
+rm: cannot remove '/var/tmp/nm-daemon-tmp/fm-test-run.zLxosn/w6/tmp/fm-remote-trace-context.nTVSop/remote-home/state/parent-route/ios.git-hooks/post-merge': Permission denied
+rm: cannot remove '/var/tmp/nm-daemon-tmp/fm-test-run.zLxosn/w6/tmp/fm-remote-trace-context.nTVSop/remote-home/state/parent-route/ios.git-hooks/post-checkout': Permission denied
+rm: cannot remove '/var/tmp/nm-daemon-tmp/fm-test-run.zLxosn/w6/tmp/fm-remote-trace-context.nTVSop/remote-home/state/parent-route/ios.git-hooks/post-commit': Permission denied
+rm: cannot remove '/var/tmp/nm-daemon-tmp/fm-test-run.zLxosn/w6/tmp/fm-remote-trace-context.nTVSop/remote-home/state/parent-route/ios.git-hooks/applypatch-msg': Permission denied
+FM_TEST_END 2026-12-04T19:26:17Z tests/fm-remote-secondmate-trace-context.test.sh exit=0 duration_ms=257924 gate_skip=false
+FM_TEST_BEGIN 2026-12-04T19:26:17Z tests/fm-wake-drain-open-decisions-cursor.test.sh family=standalone expected_gate_skip=none
+FM_TEST_BEGIN 2026-12-04T19:26:17Z tests/fm-wake-drain-open-decisions.test.sh family=standalone expected_gate_skip=none
+FM_TEST_BEGIN 2026-12-04T19:26:17Z tests/fm-no-mistakes-required.test.sh family=standalone expected_gate_skip=none
+ok - shared action accepts a matching head_sha with completed required steps
+ok - shared action rejects a mismatched head_sha and names both SHAs
+ok - shared action rejects an attestation with no head_sha
+FM_TEST_END 2026-12-04T19:26:19Z tests/fm-no-mistakes-required.test.sh exit=0 duration_ms=1614 gate_skip=false
+ok - a needs-decision buried under later routine/other-key lines still reports as open
+ok - an over-long open decision is cut to its per-item budget with the shared truncation marker
+ok - an omitted open decision is not covered until a drain actually presents it
+ok - only a visible main presentation is recorded, and a bad record path is diagnosed
+ok - an explicit resolved [key=X] closes the keyed decision
+ok - a later unrelated terminal line never clears an open decision
+ok - a reserved decision key can only be opened or closed by its owning library
+ok - no open decisions across the fleet prints nothing
+WAKE_ACK_REQUIRED: after handling completes run bin/fm-wake-drain.sh --ack-through 1 --recovery-generation 309249.1796412422.n3v0Pu
+ok - the open-decision section is fleet-wide, not scoped to this drain's own queued records
+ok - a buried open decision surfaces even when the wake queue itself is empty
+ok - the fleet-wide decision scan does not follow status symlinks
+FM_TEST_END 2026-12-04T19:27:09Z tests/fm-wake-drain-open-decisions.test.sh exit=0 duration_ms=51346 gate_skip=false
+ok - terminal supersession reaches whole-file reads, incremental drains, old caches, and captured spans
+ok - folded decisions are rebuilt when task-kind evidence changes
+ok - a truncated/rewritten log falls back to a full re-fold instead of dropping or misreading the decision
+ok - a same-size file rotation (new inode) is detected and falls back to a full re-fold
+ok - a failed presentation read preserves status state for retry
+ok - a cursor-cache read failure refolds decisions without replaying handled unread status
+ok - a pre-fix cursor is rebuilt so a previously skipped corr-tagged decision surfaces
+ok - an old fold cache is rebuilt once before same-version incremental reads resume
+ok - a buried decision survives many growing drains with bounded read cost, and resolution durably clears it at bounded cost too
+FM_TEST_END 2026-12-04T19:28:15Z tests/fm-wake-drain-open-decisions-cursor.test.sh exit=0 duration_ms=117530 gate_skip=false
+FM_TEST_BEGIN 2026-12-04T19:28:15Z tests/fm-pc02-test-offload.test.sh family=unclassified expected_gate_skip=none
+ok - --help prints the whole documented contract
+ok - MemAvailable, /tmp free and disk free floors each route local and name the resource
+ok - the pre-claim capacity gate reads the host and never removes another run's root
+ok - a remote run keeps its TMPDIR inside its mirror, and cleanup removes read-only content there
+ok - a timed-out offload exits 124 and reaps its mirror and run-scoped TMPDIR
+ok - a malformed capacity bound exits 2 without running the selected command
+ok - FM_PC02_OFFLOAD_DISABLE=1 always runs locally without touching ssh or rsync
+ok - personal use and a missing tool route local at once even while a busy host would otherwise wait
+ok - a malformed slot-wait or slot-wait-interval setting exits 2 and runs no tests
+ok - an unreachable PC02 falls back to a local run
+ok - PC02 missing a required tool falls back to a local run rather than a thinner remote run
+ok - a stuck or slow probe times out and falls back rather than hanging
+ok - a failed rsync to PC02 falls back to a local run
+ok - the captain's personal-use switch falls back to a local run
+ok - an absent, empty, or zero PC02 thread count routes the run local with a diagnostic
+ok - fm-test-run.sh --pc02-if-idle strips the flag and forwards every other argument unchanged
+ok - PC02 missing perl falls back to a local run instead of failing the remote command
+ok - a live PC02 model worker is not test-offload occupancy and the run takes PC02
+ok - a loaded llama-swap and busy CPU/GPU readings do not stop a multi-script offload
+ok - a remote run returns the suite's own exit code promptly despite a straggler and removes its mirror
+ok - turning personal use on stops an in-flight offload, frees its slot, and reports no verdict
+ok - a personal-use flip during the mirror sync stops the run before the suite and frees the slot
+ok - a personal-use flip while every slot is busy stops the waiting run instead of running anywhere
+ok - a green remote run exits 0, returns its --json artifact, and removes its mirror
+ok - the PC02 mirror matches the git-visible working tree through deletions and type changes
+ok - a failed tracked-file listing routes the run local
+ok - remote lint mode invokes local-lint with a slot/worker-bounded fan-out and returns its exit code
+ok - PC01 lint fallback runs the changed-file lint instead of canonical partitions
+ok - an offloaded run keeps fm-test-run.sh's own scheduler and per-script bound
+ok - a remote suite passes the 7200-second default to its timeout executable
+ok - remote jobs preserve both caller forms, default to eight, and allow environment overrides with a script cap
+ok - matching PC01 and PC02 parity admits the default two-slot offload
+ok - PC02 open-file capacity accepts higher/equal limits and refuses lower or invalid limits
+ok - offload raises PC02's soft open-file limit to its hard limit without loosening the parity rule
+ok - a PC02 tool-version mismatch names the surface and runs locally
+ok - a hanging local browser dependency probe times out and routes locally
+ok - TERM-ignoring tool and browser version probes are killed at their deadline
+ok - a cached headless-shell version mismatch names the surface and runs locally
+ok - the shared suite and parity resolver prefers Chromium over Google Chrome
+ok - a PC02 Chromium library failure names the library and runs locally
+ok - different resolved Chromium sonames route locally with the named difference
+ok - a launcher browser resolves to its executable without a false fallback
+ok - wrapper parity compares sonames from the resolved executable on both hosts
+ok - one busy of two PC02 slots still runs the next suite remotely
+ok - a fully busy PC02 is waited on and the run takes the first slot that frees
+ok - busy PC02 slots are waited on up to the bound, then the suite runs locally
+ok - PC02's slot file alone sets the count, is read every run, and exits 2 when missing or malformed
+ok - a self-hosted runner partition claims a PC02 slot, marks the run, and releases it on exit
+ok - a self-hosted runner partition waits for a free PC02 slot instead of overlapping
+ok - a self-hosted runner partition refuses to run while the personal-use switch is on
+ok - a self-hosted runner partition exits no-verdict instead of overlapping a full slot set
+ok - a self-hosted runner partition refuses to run without PC02's slot file
+ok - a self-hosted runner partition waits up to 150 minutes by default
+ok - one PC02 slot with a zero wait keeps the immediate single-slot fallback
+ok - an occupied PC02 waits at most the 600s default bound
+ok - a caller wall budget clamps the slot wait to zero
+ok - a process merely mentioning fm-test-run.sh does not block a free host slot
+ok - TERM during a remote run kills the remote suite and removes its mirror
+ok - TERM with a transport that ignores stdin EOF still stops the remote suite and frees the slot
+ok - abrupt loss of the driver stops the remote suite and frees the slot
+ok - two concurrent offloads take both PC02 slots and a third falls back locally
+ok - a dead owner's claim is reclaimed and the next run releases it on timeout
+# all fm-pc02-test-offload tests passed
+FM_TEST_END 2026-12-04T19:34:54Z tests/fm-pc02-test-offload.test.sh exit=0 duration_ms=399557 gate_skip=false
+FM_TEST_BEGIN 2026-12-04T19:34:54Z tests/fm-remote-job-launchagent.test.sh family=unclassified expected_gate_skip=none
+ok - a stale-code crash heartbeat cannot count as replacement readiness
+ok - the live worker recreates missing readiness independently of a blocked sweep
+ok - a slow sequence-claim sweep keeps readiness fresh and cannot trigger a LaunchAgent bootout
+ok - concurrent Darwin ensures serialize one reload and adopt its fresh worker
+ok - stale readiness logs the named condition without reloading a verified launchd-tracked live owner
+ok - Darwin stops an untracked stale-code owner and starts the current worker through launchd
+ok - Darwin replaces a current-code owner that the loaded agent does not track
+ok - a fresh spawn survives when the caller that started it dies before publication
+ok - a dead repair-lock holder is reclaimed by one caller at a time
+ok - Darwin reload waits for asynchronous bootout cleanup before bootstrap (3s)
+ALL TESTS PASSED
+FM_TEST_END 2026-12-04T19:35:58Z tests/fm-remote-job-launchagent.test.sh exit=0 duration_ms=63338 gate_skip=false
+FM_TEST_BEGIN 2026-12-04T19:35:58Z tests/fm-home-summary-refresh.test.sh family=snapshot-bearings expected_gate_skip=optional-binary
+ok - watcher-carried status append publishes the real home summary
+ok - large backlog snapshots and home-summary publication stay within exec limits
+ok - fleet snapshot transport does not require or mutate operational state
+ok - parent snapshot consumes large child ledgers without argument transport
+ok - live watcher cadence bounds publication staleness without signals
+ok - fleet snapshot consumes the published local ledger by default
+ok - writer kill and replacement preserve an atomic JSON ledger
+ok - best-effort publication logs and continues
+Terminated                 sleep 0.1
+Terminated                 sleep 0.1
+ok - best-effort refresh bounds publication lock acquisition
+Terminated                 jq -e --arg home "$FM_HOME" '
+    .schema == "fm-secondmate-home-summary.v1"
+    and .hold_classifier_schema == "fm-captain-hold-buckets.v1"
+    and .home == $home
+    and (.generated | type) == "string"
+    and (.generated | length) > 0
+    and (.generated_epoch | type) == "number"
+    and .generated_epoch >= 0
+    and (.generated_epoch | floor) == .generated_epoch
+    and (.valid | type) == "boolean"
+    and (.state | type) == "string"
+    and (.invalidity | type) == "object"
+    and (.active_children | type) == "array"
+    and (.decisions_open | type) == "array"
+    and (.holds | type) == "array"
+    and (.queued | type) == "array"
+    and (.landed | type) == "array"
+    and (.endpoints | type) == "array"
+    and (.counts | type) == "object"
+    and (.omitted | type) == "array"
+  ' "$HOME_SUMMARY_TMP" > /dev/null 2>&1
+ok - best-effort refresh bounds validation and publication
+ok - best-effort refresh bounds state initialization
+ok - best-effort refresh logs worker termination
+ok - best-effort refresh bounds failure reporting fallback
+ok - valid publication ignores an unavailable failure record
+ok - publication completes on a home carrying accumulated status history
+ok - a refresh killed while collecting keeps the last complete summary
+ok - task rows are composed concurrently and publish within the refresh deadline
+ok - an incident-shaped fleet publishes inside the default deadline
+ok - producer skips remote per-task state probes
+ok - a stalled publication does not delay the watcher liveness beacon
+ok - publication remains single-flight across watcher restart
+ok - bootstrap scopes retained failures to the current publication
+Terminated                 sleep 0.1
+ok - failure records preserve refresh attempt ordering
+ok - repeated publication failure is reported at session start until it clears
+FM_TEST_END 2026-12-04T19:36:56Z tests/fm-home-summary-refresh.test.sh exit=0 duration_ms=57841 gate_skip=false
+FM_TEST_BEGIN 2026-12-04T19:36:56Z tests/fm-kiro-signals-live-e2e.test.sh family=live-harness-optin expected_gate_skip=live-capability
+skip: live: opt-in; set FM_KIRO_SIGNALS_LIVE=1 to run
+fm-test-run: gate skip: tests/fm-kiro-signals-live-e2e.test.sh: live: opt-in; set FM_KIRO_SIGNALS_LIVE=1 to run
+FM_TEST_END 2026-12-04T19:36:57Z tests/fm-kiro-signals-live-e2e.test.sh exit=0 duration_ms=1186 gate_skip=true
+FM_TEST_BEGIN 2026-12-04T19:36:57Z tests/fm-session-lock-windows-consumers.test.sh family=unclassified expected_gate_skip=none
+ok - untagged lock values: the session-pid helpers answer exactly as fm_pid_identity and fm_pid_alive do
+ok - supervision host: a win:<pid> session lock yields the main-session key only while that Windows process lives
+ok - auto-arm: a claim pins a win:<pid> lock holder and reads open only while that holder lives
+ok - auto-arm: mid-turn health accepts a rewake bound to a live win:<pid> holder and drops it when that holder exits
+FM_TEST_END 2026-12-04T19:37:00Z tests/fm-session-lock-windows-consumers.test.sh exit=0 duration_ms=3343 gate_skip=false
+FM_TEST_BEGIN 2026-12-04T19:37:00Z tests/fm-backend-tern.test.sh family=tern expected_gate_skip=optional-binary
+ok - fm_backend_tern_parse_target: splits '<session-id>:<block-id>' and keeps ids above 2^53 byte-exact
+ok - fm_backend_tern_parse_target: refuses empty, non-numeric, signed, spaced, extra-colon and selector-shaped targets
+ok - fm_backend_tern_*: a selector-shaped target (@focused) is refused without calling tern
+ok - fm_backend_tern_container_ensure: reuses an existing named session and prints its full 64-bit id
+ok - fm_backend_tern_container_ensure: creates a missing session by name and returns the new id, leaving other sessions alone
+ok - fm_backend_tern_container_ensure: without an override the session is named fm-<home tag>
+ok - fm_backend_tern_container_ensure: refuses a tern older than 0.9.4 loudly before touching any session
+ok - fm_backend_tern_container_ensure: compares versions numerically (0.10.0 passes the 0.9.4 floor)
+ok - fm_backend_tern_container_ensure: an unreadable inventory fails instead of creating a duplicate session
+ok - fm_backend_tern_create_task: opens a keep-open tab in the session, renames it to the scoped title, reads it back, prints exact ids
+ok - fm_backend_tern_create_task: refuses to place a task in any session other than its own
+ok - fm_backend_tern_create_task: an unparseable 'new tab' answer fails without renaming anything
+ok - fm_backend_tern_create_task: a failed rename fails the create and closes only the block it made
+ok - fm_backend_tern_create_task: refuses a duplicate scoped tab title before creating anything
+ok - fm_backend_tern_create_task: a title that never reads back fails the create and closes the new block
+ok - fm_backend_tern_target_ready: one ls, true only for the exact session:block pair, exact at 64 bits, false when unreadable
+ok - fm_backend_tern_target_ready: the expected label must equal this home's scoped tab title
+ok - fm_backend_tern_capture: 'tern capture <block-id> --scrollback --surfaces', trimmed to N lines locally
+ok - fm_backend_tern_capture: propagates a failing capture and never reads an absent block
+ok - fm_backend_tern_visible_capture: --surfaces without --scrollback, limited to the block's visible rows
+ok - fm_backend_tern_capture/visible_capture: a --surfaces JSON object yields its .text before the line trim; other output is kept raw
+ok - fm_backend_tern_send_literal: 'tern send <block> text TEXT' with no Enter, even for option-shaped text
+ok - fm_backend_tern_send_key: Enter/Escape/Esc/C-c/C-u map to tern's enter/escape/ctrl+c/ctrl+u chords
+ok - fm_backend_tern_send_key: a mismatched expected task label sends nothing
+ok - fm_backend_tern_send_text_line: one atomic 'tern run' (text plus Enter), no separate key
+ok - fm_backend_tern_current_path: reads 'tern process' foreground.cwd without typing into the block
+ok - fm_backend_tern_current_path: prints nothing when the process cannot be read
+ok - fm_backend_tern_composer_state: empty/pending/unknown from a plain --surfaces capture, never failing the caller
+ok - fm_backend_composer_state: routes tern to the tern composer classifier
+ok - fm_backend_tern_busy_state: working->busy, idle->idle, waiting_input->blocked (herdr's vocabulary), picking the entry whose pane equals the block id at 64 bits
+ok - fm_backend_tern_busy_state: a stale 'working' registration over a shell-only block never reads busy
+ok - fm_backend_tern_busy_state: no entry, alive:false, malformed or non-array answers all read unknown
+ok - fm_backend_tern_busy_state: tolerates the optional fresh-Lua-state banner above the arrow line
+ok - fm_backend_tern_busy_state: no Tern window / failing tern ctl degrades to unknown, never an error
+ok - fm_backend_tern_native_state: a hung control endpoint is bounded by FM_BACKEND_TERN_CTL_TIMEOUT and reads unknown
+ok - fm_backend_tern_native_state: working|idle|waiting_input from the projected agent list after one inventory check, unknown for an unverified block
+ok - fm_backend_tern_native_state/busy_state: a displayed answer with a raw newline inside a string fails agents_json and reads unknown without failing the caller, while the same entries with it escaped read normally
+ok - fm_backend_tern_native_state: the projected answer parses (also laid out over several lines), every id survives as an exact decimal string, and the entry whose pane equals the block id supplies the state
+ok - fm_backend_busy_state: routes tern to the native agent-state reader
+ok - fm_backend_tern_agent_state: agent foreground -> alive, idle shell (incl. --rcfile) -> dead, shell -c / unrelated process -> ambiguous
+ok - fm_backend_tern_agent_state: missing only from a good inventory; exited -> dead; moved -> ambiguous; unreadable on any failed read
+ok - fm_backend_agent_state: routes tern to the tern process classifier
+ok - fm_backend_tern_kill: closes exactly the task block by numeric id, never the session
+ok - fm_backend_tern_kill: 0 when the block is already gone, and repeatable
+ok - fm_backend_tern_kill: an unreadable inventory fails instead of claiming the block is gone
+ok - fm_backend_tern_kill: a failed close is success only when a fresh inventory shows the block gone
+ok - fm_backend_tern_kill: refuses (and closes nothing) when the block id now belongs to another session
+ok - fm_backend_tern_kill: refuses (and closes nothing) when the block's tab no longer carries the task's title
+ok - fm_backend_tern_list_live: lists only this home's scoped task tabs in its own session, as plain fm-<id> labels
+ok - fm_backend_visible_capture: routes tern to the viewport read
+ok - fm_backend_target_exists: tern is a read-only inventory check
+ok - fm_backend dispatcher: send_key, capture and kill route to the tern adapter
+ok - fm_backend_tern_send_text_submit: a native idle -> working transition confirms delivery without reading the screen
+ok - fm_backend_tern_send_text_submit: waiting_input after Enter counts as a landed submit
+ok - fm_backend_tern_send_text_submit: an inconclusive native read falls back to the composer; retries press Enter only and never retype
+ok - fm_backend_tern_send_text_submit: a busy agent's queued Enter counts as delivered (shared queued-Enter policy)
+ok - fm_backend_tern_send_text_submit: no control endpoint degrades to the shared composer loop
+ok - fm_backend_tern_send_text_submit: retries past a popup-placeholder-fill Enter and lands the real second Enter
+ok - fm_backend_tern_send_text_submit: a swallowed Enter reports pending after the Enter-only retries
+ok - fm_backend_tern_send_text_submit: a failing Enter is retried as Enter only, and reported send-failed when it never lands
+ok - fm_backend_tern_send_text_submit: reports 'send-failed' when the block is absent
+ok - fm_backend_send_text_submit: routes tern to the native-confirming submit
+ok - fm_backend_validate_task_endpoint: a complete tern record validates and keeps 64-bit ids byte-exact
+ok - fm_backend_validate_task_endpoint: tern records without an exact binding, with mismatched/non-numeric/overlong/duplicate ids or selector windows are refused
+ok - fm-spawn.sh: refuses backend=tern for --secondmate spawns (no per-home lifecycle design is verified)
+ok - fm-spawn.sh --backend tern: writes backend/window/tern_*_id/endpoint_task_id with exact ids that pass cleanup validation
+ok - fm-spawn.sh --backend tern: a cleared allowlist launch keeps TERM_PROGRAM and the TERN_* identity, drops the rest, and invents nothing
+ok - tern_refuse_if_unsafe: accepts only a numeric id listed under exactly its fm-test- name; fails closed on empty, non-numeric, foreign, unlisted or unreadable
+ok - tern_refuse_if_unsafe: session ids above 2^53 are compared as exact integers
+ok - tern_refuse_if_unsafe: a session hosting $TERN_PANE is never torn down
+ok - tern_safe_kill_session: one 'tern kill session <id>' behind the guard, nothing at all when the guard refuses
+ok - tern smoke test: skips cleanly with no tern, and with a listing daemon but no window control endpoint, touching nothing
+FM_TEST_END 2026-12-04T19:37:25Z tests/fm-backend-tern.test.sh exit=0 duration_ms=25126 gate_skip=false
+FM_TEST_BEGIN 2026-12-04T19:37:25Z tests/fm-backend-zellij.test.sh family=zellij expected_gate_skip=optional-binary
+ok - fm_backend_zellij_version_check: accepts the verified minimum (0.44.0)
+ok - fm_backend_zellij_version_check: accepts a newer version (0.45.2)
+ok - fm_backend_zellij_version_check: refuses an old version loudly
+ok - fm_backend_zellij_version_check: refuses loudly when zellij is not installed
+ok - fm_backend_zellij_session: defaults to 'firstmate' when FM_ZELLIJ_SESSION is unset
+ok - fm_backend_zellij_session: honors the FM_ZELLIJ_SESSION test-isolation override
+ok - fm_backend_zellij_parse_target: splits '<session>:<pane_id>' on the first colon
+ok - fm_backend_zellij_normalize_key: Enter/Escape/C-c map to zellij's verified Enter/Esc/'Ctrl c'
+ok - fm_backend_zellij_scoped_title: scopes a primary task title with firstmate plus root hash
+ok - fm_backend_zellij_scoped_title: scopes a secondmate task title with the home marker plus root hash
+ok - fm_backend_zellij_scoped_title: includes the resolved FM_ROOT hash in the home label
+ok - fm_backend_zellij_tab_matches_label: accepts an untagged legacy fm-<id> title when it is the only live tab carrying it
+ok - fm_backend_zellij_tab_matches_label: refuses an untagged legacy label match when 2+ live tabs share it (migration ambiguity guard)
+ok - fm_backend_zellij_list_live: scopes to this home's own tag - excludes a different installation's tagged tab and unrelated tabs
+ok - fm_backend_zellij_resolve_bare_selector: matches the home-scoped tagged title first
+ok - fm_backend_zellij_resolve_bare_selector: refuses an ambiguous untagged legacy label shared by 2+ live tabs
+ok - fm_backend_zellij_resolve_bare_selector: checks every session for the scoped title before legacy fallback
+ok - fm_backend_zellij_resolve_bare_selector: requires untagged legacy labels to be globally unique across sessions
+ok - fm_backend_zellij_session_exists: true when the session name is listed
+ok - fm_backend_zellij_session_exists: false when the session name is not listed
+ok - fm_backend_zellij_server_ensure: reuses an existing session without calling attach
+ok - fm_backend_validate: zellij is a known backend (P3)
+ok - fm_backend_busy_state: zellij (no native primitive) always reports unknown, same as tmux
+ok - fm_backend_zellij_create_task: refuses a duplicate home-scoped tab title (zellij's own new-tab has no uniqueness check)
+ok - fm_backend_zellij_create_task: creates a home-scoped tab and parses tab_id/pane_id from the response
+ok - fm_backend_zellij_create_task: restores focus to the previously-active tab after the steal-focus new-tab call
+ok - fm_backend_zellij_create_task: skips the restore call when there was no previously-active tab
+ok - fm_backend_zellij_capture: small reads use viewport-only dump-screen and trim to N lines locally
+ok - fm_backend_zellij_capture: reads above the watcher-size threshold request --full scrollback
+ok - fm_backend_zellij_capture: fails when the specific pane is absent
+ok - fm_backend_zellij_capture: fails when the target session is not listed as active (session_exists pre-check)
+ok - fm_backend_zellij_send_key: normalizes the key (Escape -> Esc) and targets the explicit pane id
+ok - fm_backend_zellij_send_literal: calls paste with an explicit pane id and a -- separator
+ok - fm_backend_zellij_send_text_line: clears partial input when Enter fails
+ok - fm_backend_zellij_send_text_line: reports unsafe input when cleanup also fails
+ok - fm_backend_zellij_target_ready: expected labels allow matching fm-<id> tabs
+ok - fm_backend_zellij_target_ready: expected labels reject stale pane ids reused by another tab
+ok - fm_backend_zellij_current_path: actively probes with marked begin/end lines and reconstructs wrapped cwd output
+ok - fm_backend_zellij_current_path: never picks up a ~-prefixed banner line as the answer
+ok - fm_backend_zellij_kill: resolves the owning tab id fresh and calls close-tab-by-id (never a bare close-pane)
+ok - fm_backend_zellij_kill: falls back to close-pane when the owning tab cannot be resolved
+ok - fm_backend_zellij_kill: closes the recorded tab id only after label verification
+ok - fm_backend_zellij_kill: skips a stale recorded tab id whose label does not match
+ok - fm_backend_zellij_kill: never fails when the target session no longer exists
+ok - fm-teardown.sh: passes recorded zellij_tab_id with the expected task label
+ok - fm-teardown.sh: force cleanup kills zellij children using the child home tag
+ok - fm_backend_zellij_send_text_submit: reports 'empty' once the composer classifies empty (submitted)
+ok - fm_backend_zellij_send_text_submit: reports 'pending' when the composer still holds the text after retried Enters (swallowed)
+ok - fm_backend_zellij_send_text_submit: an unrelated pane change is not a delivery confirmation (false-positive regression)
+ok - fm_backend_zellij_send_text_submit: refuses confirmation when paste exits successfully without typing
+ok - fm_backend_zellij_send_text_submit: transcript echoes outside the selected composer cannot prove typing
+ok - fm_backend_zellij_send_text_submit: pre-existing text cannot prove a no-op paste landed
+ok - fm_backend_zellij_send_text_submit: unrelated drafts and furniture cannot prove typing
+ok - fm_backend_zellij_send_text_submit: observes wrapped text replacing a shell-prompt placeholder
+ok - fm_backend_zellij_send_text_submit: observes wrapped text in a bare composer
+ok - fm_backend_zellij_send_text_submit: preserves agent glyphs within wrapped content
+ok - fm_backend_zellij_send_text_submit: refuses a live shell below a stale composer
+ok - fm_backend_zellij_composer_state: classifies the real claude-in-zellij --ansi dump as empty
+ok - fm_backend_zellij_composer_state: a dead pane (empty dumps) reads unknown, never a confirmation
+ok - fm_backend_zellij_send_text_submit: reports 'send-failed' when the target session is not active
+ok - fm_backend_zellij_send_text_submit: reports 'send-failed' when the target pane is absent
+ok - fm-peek/fm-send: explicit metadata-matched targets use the recorded zellij backend
+ok - fm-peek: fm-id zellij targets verify the owning tab label before capture
+ok - fm-send: fm-id zellij targets reject pane ids whose tab label no longer matches
+FM_TEST_END 2026-12-04T19:37:46Z tests/fm-backend-zellij.test.sh exit=0 duration_ms=20189 gate_skip=false
+FM_TEST_BEGIN 2026-12-04T19:37:46Z tests/fm-remote-herdr-identity.test.sh family=unclassified expected_gate_skip=none
+ok - A a second code root launches, routes, and reads its mate in its own Herdr session
+ok - B a second code root refuses an endpoint in the primary session
+ok - C the owning code root keeps the primary fm-remote session
+ok - D the parent accepts only the primary or a code-root-derived session
+ok - E legacy ownership decodes spaces, apostrophes, and backslashes without changing service identity
+ALL TESTS PASSED
+FM_TEST_END 2026-12-04T19:37:53Z tests/fm-remote-herdr-identity.test.sh exit=0 duration_ms=6915 gate_skip=false
+FM_TEST_BEGIN 2026-12-04T19:37:53Z tests/fm-roundtable-factsheet.test.sh family=unclassified expected_gate_skip=none
+ok - fm-roundtable-factsheet: basic project snapshot is accurate and content-free
+ok - fm-roundtable-factsheet: --since reports an accurate delta
+ok - fm-roundtable-factsheet: --mark records HEAD and becomes the default --since
+ok - fm-roundtable-factsheet: prefers root-level key docs
+ok - fm-roundtable-factsheet: test detection is anchored, not a substring match
+ok - fm-roundtable-factsheet: missing key docs are an absent case, not an abort
+ok - fm-roundtable-factsheet: key-doc names match literally, not as regexes
+ok - fm-roundtable-factsheet: delta paths are not C-quoted
+ok - fm-roundtable-factsheet: absent ROADMAP prints no diff-stat header
+FM_TEST_END 2026-12-04T19:37:55Z tests/fm-roundtable-factsheet.test.sh exit=0 duration_ms=2141 gate_skip=false
+FM_TEST_BEGIN 2026-12-04T19:37:55Z tests/fm-harness-adapter-instructions-live-e2e.test.sh family=live-harness-optin expected_gate_skip=live-capability
+skip: live: opt-in; set FM_HARNESS_ADAPTER_INSTRUCTION_EVAL=1 to run
+fm-test-run: gate skip: tests/fm-harness-adapter-instructions-live-e2e.test.sh: live: opt-in; set FM_HARNESS_ADAPTER_INSTRUCTION_EVAL=1 to run
+FM_TEST_END 2026-12-04T19:37:56Z tests/fm-harness-adapter-instructions-live-e2e.test.sh exit=0 duration_ms=1136 gate_skip=true
+FM_TEST_BEGIN 2026-12-04T19:37:56Z tests/fm-remote-job-claim-retention.test.sh family=unclassified expected_gate_skip=none
+ok - claim sweep preserves numeric-name eligibility and whole-second expiry
+FM_TEST_END 2026-12-04T19:37:57Z tests/fm-remote-job-claim-retention.test.sh exit=0 duration_ms=996 gate_skip=false
+FM_TEST_BEGIN 2026-12-04T19:37:57Z tests/fm-backend-paseo-smoke.test.sh family=paseo expected_gate_skip=optional-binary
+skip: paseo CLI not found on PATH or at the bundle path
+fm-test-run: gate skip: tests/fm-backend-paseo-smoke.test.sh: paseo CLI not found on PATH or at the bundle path
+FM_TEST_END 2026-12-04T19:37:57Z tests/fm-backend-paseo-smoke.test.sh exit=0 duration_ms=50 gate_skip=true
+FM_TEST_SUMMARY total=22 failed=0 skipped_gate=3 duration_ms=1001360
+FM_TEST_SUMMARY_FAMILY family=live-harness-optin count=2 duration_ms=2322 failed=0
+FM_TEST_SUMMARY_FAMILY family=paseo count=1 duration_ms=50 failed=0
+FM_TEST_SUMMARY_FAMILY family=pure-contract-unit count=3 duration_ms=11093 failed=0
+FM_TEST_SUMMARY_FAMILY family=secondmate count=2 duration_ms=422602 failed=0
+FM_TEST_SUMMARY_FAMILY family=snapshot-bearings count=1 duration_ms=57841 failed=0
+FM_TEST_SUMMARY_FAMILY family=standalone count=3 duration_ms=170490 failed=0
+FM_TEST_SUMMARY_FAMILY family=tern count=1 duration_ms=25126 failed=0
+FM_TEST_SUMMARY_FAMILY family=unclassified count=6 duration_ms=476290 failed=0
+FM_TEST_SUMMARY_FAMILY family=watcher-wake-lock count=2 duration_ms=38161 failed=0
+FM_TEST_SUMMARY_FAMILY family=zellij count=1 duration_ms=20189 failed=0
+FM_TEST_SLOWEST rank=1 script=tests/fm-pc02-test-offload.test.sh duration_ms=399557
+FM_TEST_SLOWEST rank=2 script=tests/fm-remote-secondmate-trace-context.test.sh duration_ms=257924
+FM_TEST_SLOWEST rank=3 script=tests/fm-remote-backlog-handoff.test.sh duration_ms=164678
+FM_TEST_SLOWEST rank=4 script=tests/fm-wake-drain-open-decisions-cursor.test.sh duration_ms=117530
+FM_TEST_SLOWEST rank=5 script=tests/fm-remote-job-launchagent.test.sh duration_ms=63338
+FM_TEST_SLOWEST rank=6 script=tests/fm-home-summary-refresh.test.sh duration_ms=57841
+FM_TEST_SLOWEST rank=7 script=tests/fm-wake-drain-open-decisions.test.sh duration_ms=51346
+FM_TEST_SLOWEST rank=8 script=tests/fm-codex-stop-park.test.sh duration_ms=36078
+FM_TEST_SLOWEST rank=9 script=tests/fm-backend-tern.test.sh duration_ms=25126
+FM_TEST_SLOWEST rank=10 script=tests/fm-backend-zellij.test.sh duration_ms=20189
+FM_TEST_SLOWEST rank=11 script=tests/fm-remote-herdr-identity.test.sh duration_ms=6915
+FM_TEST_SLOWEST rank=12 script=tests/fm-primary-herdr.test.sh duration_ms=6160
+FM_TEST_SLOWEST rank=13 script=tests/fm-calm-claude-mod.test.sh duration_ms=3999
+FM_TEST_SLOWEST rank=14 script=tests/fm-session-lock-windows-consumers.test.sh duration_ms=3343
+FM_TEST_SLOWEST rank=15 script=tests/fm-roundtable-factsheet.test.sh duration_ms=2141
+lane15 exit=0

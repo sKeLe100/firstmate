@@ -1,0 +1,18 @@
+[W1] real bin/fm-watch.sh handling successor, unchanged undrained queue, limit=2
+  cycle 1 stdout: check: rearm-resurface|
+  cycle 1 streak: 1
+  cycle 2 stdout: check: rearm-resurface|
+  cycle 2 streak: 2
+  cycle 3 stdout: check: rearm-resurface stalled - the same queued wake resurfaced 2 times with no drain or acknowledgement; automatic resurfacing is paused until the queue changes, a recovery is acknowledged, or the session restarts. If bin/fm-wake-drain.sh cannot run, report that blocker to the captain once instead of retrying.|
+  cycle 3 streak: 3
+  ok: cycle 1 delivered the ordinary resurface
+  ok: cycle 1 did not escalate before the bound
+  ok: cycle 2 did not escalate before the bound
+  ok: cycle 3 escalated at the bound
+  cycle 4 stdout: 
+  cycle 4 streak: 4 live_nonzero=0
+  ok: cycle 4 stayed live to keep supervising
+  ok: cycle 4 advanced the resurface streak to 4
+  ok: cycle 4 delivered no resurface past the bound
+  ok: the durable queued wake was never dropped or rewritten
+LIVE WATCH SCENARIO PASSED

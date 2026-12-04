@@ -1,0 +1,47 @@
+[S1] printed done outcome is not re-presented as inactive-outcome
+  drain1 stdout: STATUS OUTCOME BACKSTOP (newest captain-facing task event has no covering branch outcome):|child done: PR https://example.test/owner/repo/pull/1 checks green|PROCESS CENSUS (load5 8.56 above 8 on this host; top CPU by task worktree): other 753.4% (45 procs); child 25.0% (1 proc)|
+  ok: drain1 printed the child's done line
+  reconcile stderr: absorbed inactive terminal outcome the drain already presented: child=child state=done|
+  wake queue: 
+  ok: no inactive-outcome wake queued
+  ok: outcome receipt retired as presented
+  ok: no pending receipt left
+[S2] annotation-only printed outcome is not re-presented as inactive-outcome
+  drain1 annotation: wake annotation: unread wake-EVENT since last drain, not current state: child.status: done: PR https://example.test/owner/repo/pull/1 checks green|wake annotation: latest wake-EVENT observed at drain, not current state: child.status: cleanup finished and workspace tidy|
+  ok: signal annotation printed the done line
+  ok: outcome backstop was saturated and omitted the done line
+  reconcile stderr: absorbed inactive terminal outcome the drain already presented: child=child state=done|
+  ok: no inactive-outcome wake queued
+  ok: outcome receipt retired as presented
+[S3] capture-only drain output does not retire the receipt (one wake still delivered)
+  ok: capture-only drain printed the done line into its discarded output
+  wake queue: 1796405902	1	check	inactive-outcome:559e3e5717e8ecb7d29b1f5ac9d2f096	inactive terminal outcome awaiting captain presentation: child=child state=done|
+  ok: exactly one inactive-outcome wake queued
+  ok: pending receipt left for the captain
+  ok: receipt not retired by discarded output
+[S4] terminal outcome followed by routine prose still reaches the captain exactly once
+  drain1 stdout: PROCESS CENSUS (load5 8.37 above 8 on this host; top CPU by task worktree): other 315.0% (35 procs); child 33.3% (1 proc)|
+  wake queue: 1796405906	1	check	inactive-outcome:56a3983d9d148d6c2fce5af1d79b9521	inactive terminal outcome awaiting captain presentation: child=child state=done|
+  ok: the unprinted outcome produced one wake
+  ok: a pending receipt remains for the captain
+[S5] captain-relevant prose after a printed outcome does not reprint the line on later drains
+  drain1 stdout: STATUS OUTCOME BACKSTOP (newest captain-facing task event has no covering branch outcome):|child cleanup finished; checks green pending handoff|PROCESS CENSUS (load5 8.37 above 8 on this host; top CPU by task worktree): other 322.1% (39 procs); child 30.0% (1 proc)|
+  drain2 stdout: PROCESS CENSUS (load5 8.29 above 8 on this host; top CPU by task worktree): other 342.6% (36 procs); child 25.0% (1 proc)|
+  drain3 stdout: PROCESS CENSUS (load5 8.29 above 8 on this host; top CPU by task worktree): other 287.1% (50 procs)|
+  ok: drain1 presented the captain-relevant line
+  ok: drain2 did not reprint the already-presented line
+  ok: drain3 stayed silent too
+  wake queue: 1796405915	1	check	inactive-outcome:045efb286c45bf2b3c1c0386c07e7a4f	inactive terminal outcome awaiting captain presentation: child=child state=done|
+  ok: the unprinted terminal outcome was still delivered (single accepted duplicate)
+  ok: no more than the one accepted duplicate wake
+[S6] same done line from a new spawn generation is presented again
+  reconcile stderr: 
+  wake queue: 1796405921	2	check	inactive-outcome:45e04dd12b4caf89d219b56c39dc8272	inactive terminal outcome awaiting captain presentation: child=child state=done|
+  ok: the new generation's outcome produced a wake
+  ok: a pending receipt exists for the new generation
+[S7] printed line naming another PR does not retire this outcome
+  reconcile stderr: 
+  wake queue: 1796405924	2	check	inactive-outcome:3972794488b2e123f857106444f50c90	inactive terminal outcome awaiting captain presentation: child=child state=done pr=https://github.com/owner/repo/pull/2|
+  ok: the mismatched-PR outcome still reached the captain
+  ok: a pending receipt remains
+ALL LIVE SCENARIOS PASSED

@@ -1,0 +1,1074 @@
+FM_TEST_ENV_RECORD v=1
+shell=bash version=5.3.9(1)-release flags=ehuB argv0=fm-test-run.sh pid=3955023 ppid=3955019
+runner_login_shell=no
+path_entries=~/.pi/agent/bin:~/.local/bin:~/.local/bin:~/.npm-global/bin:~/bin:~/.npm-global/bin:~/.local/bin:~/.local/bin:~/go/bin:~/.cargo/bin:~/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/local/sbin:/usr/bin:/bin:/usr/sbin:/sbin:/snap/bin:
+shell_options=braceexpand,errexit,hashall,interactive-comments,nounset
+os=Linux kernel=6.18.33.2-microsoft-standard-WSL2 machine=x86_64
+process_model=pid=3955023 ppid=3955019 pgid=3955016 sid=3955016 subreaper=not-exposed-by-procfs
+tmpdir_fs=ext4
+ulimit=real-time non-blocking time  (microseconds, -R) unlimited
+ulimit=core file size              (blocks, -c) 0
+ulimit=data seg size               (kbytes, -d) unlimited
+ulimit=scheduling priority                 (-e) 0
+ulimit=file size                   (blocks, -f) unlimited
+ulimit=pending signals                     (-i) 88019
+ulimit=max locked memory           (kbytes, -l) 65536
+ulimit=max memory size             (kbytes, -m) unlimited
+ulimit=open files                          (-n) 1048576
+ulimit=pipe size                (512 bytes, -p) 8
+ulimit=POSIX message queues         (bytes, -q) 819200
+ulimit=real-time priority                  (-r) 0
+ulimit=stack size                  (kbytes, -s) 8192
+ulimit=cpu time                   (seconds, -t) unlimited
+ulimit=max user processes                  (-u) 88019
+ulimit=virtual memory              (kbytes, -v) unlimited
+ulimit=file locks                          (-x) unlimited
+tool=bash path=/usr/bin/bash version=GNU bash, version 5.3.9(1)-release (x86_64-pc-linux-gnu)
+tool=node path=~/.local/bin/node version=v26.14.0
+tool=pi path=~/.npm-global/bin/pi version=1.6.0
+tool=tasks-axi path=~/.npm-global/bin/tasks-axi version=0.2.6
+tool=timeout path=/usr/bin/timeout version=timeout (GNU coreutils) 9.7
+tool=git path=/usr/bin/git version=git version 2.53.0
+tool=herdr path=~/.local/bin/herdr version=herdr 0.9.5
+tool=tmux path=/usr/bin/tmux version=tmux 3.6
+tool=rsync path=/usr/bin/rsync version=rsync  version 3.5.2  protocol version 33
+tool=no-mistakes path=~/.local/bin/no-mistakes version=no-mistakes version v1.106.1 (5732d1e) 2026-10-31T05:16:02Z
+chrome_startup=missing
+FM_TEST_ENV_RECORD_END
+FM_TEST_HOST_LOAD load5=0.75 cpus=16 jobs=4 per_script_timeout_secs=900 watch_triage_timeout_secs=900 captain_hold_timeout_secs=900
+FM_TEST_BEGIN 2026-12-04T19:20:39Z tests/fm-agy-primary.test.sh family=watcher-wake-lock expected_gate_skip=none
+FM_TEST_BEGIN 2026-12-04T19:20:39Z tests/fm-turnend-foreign-owner-arm-fix.test.sh family=watcher-wake-lock expected_gate_skip=none
+SETUP live synthetic owner= 3955769 lock= 3955769
+second-session acquisition rc=0 stdout='lock_rc=1\n' stderr='error: another live firstmate session holds the lock (pid 3955769); operate read-only until resolved\n'
+nonowner autoarm rc=0 stdout='autoarm_rc=0\n' stderr=''
+nonowner stop 1 rc=0 stdout='{"systemMessage":"FIRSTMATE SUPERVISION IS OWNED BY ANOTHER LIVE SESSION: this read-only session cannot and should not arm or repair the watcher (lock owner pid 3955769). Allowing this turn to end safely; the owning session must restore supervision."}\n' stderr=''
+nonowner stop 2 rc=0 stdout='{"systemMessage":"FIRSTMATE SUPERVISION IS OWNED BY ANOTHER LIVE SESSION: this read-only session cannot and should not arm or repair the watcher (lock owner pid 3955769). Allowing this turn to end safely; the owning session must restore supervision."}\n' stderr=''
+nonowner stop 3 rc=0 stdout='{"systemMessage":"FIRSTMATE SUPERVISION IS OWNED BY ANOTHER LIVE SESSION: this read-only session cannot and should not arm or repair the watcher (lock owner pid 3955769). Allowing this turn to end safely; the owning session must restore supervision."}\n' stderr=''
+nonowner stop 4 rc=0 stdout='{"systemMessage":"FIRSTMATE SUPERVISION IS OWNED BY ANOTHER LIVE SESSION: this read-only session cannot and should not arm or repair the watcher (lock owner pid 3955769). Allowing this turn to end safely; the owning session must restore supervision."}\n' stderr=''
+nonowner stop 5 rc=0 stdout='{"systemMessage":"FIRSTMATE SUPERVISION IS OWNED BY ANOTHER LIVE SESSION: this read-only session cannot and should not arm or repair the watcher (lock owner pid 3955769). Allowing this turn to end safely; the owning session must restore supervision."}\n' stderr=''
+FIXED repeated non-owner Stops: all five ended safely
+fresh-beat-only counterfactual rc=0 stdout='{"systemMessage":"FIRSTMATE SUPERVISION IS OWNED BY ANOTHER LIVE SESSION: this read-only session cannot and should not arm or repair the watcher (lock owner pid 3955769). Allowing this turn to end safely; the owning session must restore supervision."}\n' stderr=''
+COUNTERFACTUAL dead original owner: watcher= 3958337
+replacement-owned healthy watcher rc=0 stdout='{"systemMessage":"FIRSTMATE SUPERVISION IS OWNED BY ANOTHER LIVE SESSION: this read-only session cannot and should not arm or repair the watcher (lock owner pid 3957352). Allowing this turn to end safely; the owning session must restore supervision."}\n' stderr=''
+same-session acquisition rc=0 pid=3959543 output='lock acquired: harness pid 3959543\n'
+other-session acquisition rc=0 stdout='lock_rc=1\n' stderr='error: another live firstmate session holds the lock (pid 3959543, session synthetic-same); operate read-only until resolved\n'
+same-session stop rc=2 stdout='' stderr='●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n●  TURN WOULD END BLIND - SUPERVISION IS OFF\n●  1 task(s) in flight, but no live watcher holds this home lock (last beat: 607s ago).\n●  The Stop-owned auto-arm did not claim this home either, so recovery is NOT already under way.\n●  watcher supervision needs Stop-owned automatic recovery; inspect the hook registration and startup status before ending the turn.\n●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n'
+other-session stop rc=0 stdout='{"systemMessage":"FIRSTMATE SUPERVISION IS OWNED BY ANOTHER LIVE SESSION: this read-only session cannot and should not arm or repair the watcher (lock owner pid 3959543). Allowing this turn to end safely; the owning session must restore supervision."}\n' stderr=''
+FIXED same-session id re-anchors the lock onto its own process; a different id is still foreign
+single owner, no autoarm firing rc=0 stdout='lock acquired: harness pid 3961551\nsingle_owner_verified=1\nsingle_owner_guard_rc=2\n' stderr='●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n●  TURN WOULD END BLIND - SUPERVISION IS OFF\n●  1 task(s) in flight, but no live watcher holds this home lock (last beat: 608s ago).\n●  The Stop-owned auto-arm did not claim this home either, so recovery is NOT already under way.\n●  watcher supervision needs Stop-owned automatic recovery; inspect the hook registration and startup status before ending the turn.\n●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n'
+COMPLETE
+FM_TEST_END 2026-12-04T19:20:47Z tests/fm-turnend-foreign-owner-arm-fix.test.sh exit=0 duration_ms=8395 gate_skip=false
+1..24
+ok - .agents/hooks.json: valid JSON and hook commands resolve from both .agents/ and repo root
+warning: re-init: ignored --initial-branch=main
+ok - fm-sessionstart-agy: runs in primary and seeded secondmate homes, stands down with {} in crewmate worktree
+ok - fm-sessionstart-agy: a mid-conversation re-fire for the same conversation is silent, a new one gets the full digest
+ok - fm-harness.sh: resolves agy through the full SessionStart transport ancestry depth
+ok - fm-turnend-guard-agy: actionable arm close returns continue decision and resets turnend-blocks
+ok - fm-turnend-guard-agy: an opted-in home parks on the supervision host with the agy pin
+ok - fm-turnend-guard-agy: park timeout stops the arm and returns continue with [supervision-park]
+ok - fm-turnend-guard-agy: returns {} when the fleet is empty or a healthy watcher owns the home
+ok - fm-turnend-guard-agy: non-normal terminationReason values pass through with {}
+ok - fm-turnend-guard-agy: the loop ceiling notifies once while supervision is needed, then passes through
+ok - fm-turnend-guard-agy: superseded park owner returns {}
+ok - fm-turnend-guard --agy & fm-turnend-guard-agy: bounded repair nag blocks 3 times then fails open with {}
+ok - fm-turnend-guard-agy: session start: PLAN without ask_question continues; a later normal turn parks normally
+ok - fm-turnend-guard-agy: a prompt that only mentions session start: PLAN parks normally
+ok - fm-turnend-guard-agy: a session start: PLAN turn after ask_question parks normally
+ok - fm-turnend-guard-agy: away mode bypasses the session-plan ask guard
+ok - fm-turnend-guard-agy: an unusable conversation id falls through to ordinary parking
+ok - fm-turnend-guard-agy: the session-plan ask guard is bounded per prompt and resets for a new prompt
+ok - fm-turnend-guard-agy: interim startup turn-ends do not exhaust the guard; the recap turn is still blocked
+ok - fm-turnend-guard-agy: an expired startup window falls through to ordinary parking
+ok - fm-arm-pretool-check --agy: denies through the shared policy and allows ordinary commands
+warning: re-init: ignored --initial-branch=main
+ok - fm-cd-pretool-check --agy: denies persistent cd in primary, allows subshell cd, inert in worktree
+warning: re-init: ignored --initial-branch=main
+ok - fm-subagent-pretool-check --agy: denies invoke_subagent, allows observe-only tools, inert in worktree
+ok - session-lock & supervision model: agy ancestry, autoarm model, and supervision instructions verified
+FM_TEST_COMPLETE
+FM_TEST_END 2026-12-04T19:22:08Z tests/fm-agy-primary.test.sh exit=0 duration_ms=89196 gate_skip=false
+FM_TEST_BEGIN 2026-12-04T19:22:08Z tests/fm-composer-matrix-probe-guard.test.sh family=pure-contract-unit expected_gate_skip=none
+1..5
+ok - test_without_round_trip_nothing_is_typed
+ok - test_round_trip_withholds_enter_on_modal_text
+ok - test_round_trip_withholds_enter_when_text_never_appears
+ok - test_round_trip_sends_enter_on_a_visible_composer
+ok - test_round_trip_counts_no_misread_for_a_slow_composer
+FM_TEST_COMPLETE
+FM_TEST_END 2026-12-04T19:22:39Z tests/fm-composer-matrix-probe-guard.test.sh exit=0 duration_ms=30936 gate_skip=false
+FM_TEST_BEGIN 2026-12-04T19:22:39Z tests/fm-remote-secondmate-lifecycle-inherit-e2e.test.sh family=secondmate expected_gate_skip=none
+FM_TEST_BEGIN 2026-12-04T19:22:39Z tests/fm-secondmate-safety.test.sh family=secondmate expected_gate_skip=none
+FM_TEST_BEGIN 2026-12-04T19:22:39Z tests/fm-remote-secondmate-relaunch.test.sh family=secondmate expected_gate_skip=none
+ok - a successful remote relaunch republishes the parent's harness, model, and effort
+ok - a remote relaunch records the identity the host confirmed
+ok - a refused remote relaunch leaves the parent's record untouched
+ok - a local secondmate is refused by the remote relaunch tool
+ok - a remote relaunch keeps an already-armed PR poll authenticating
+ALL TESTS PASSED
+FM_TEST_END 2026-12-04T19:22:42Z tests/fm-remote-secondmate-relaunch.test.sh exit=0 duration_ms=2764 gate_skip=false
+ok - FM_HOME parameterizes data and state paths
+ok - fm-lock status is scoped per home
+Note: switching to 'c4353c9deee10aa8fb1c0db71ab16b6e755c678d'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+ok - seed allows overlapping project clone lists and drops the owns/owner routing
+ok - home-seed validation rejects registry records no operational parser can consume
+ok - home seeding refuses broken registry symlinks before provisioning
+ok - home seeding refuses unreadable registries before provisioning
+ok - home seed validation rejects duplicate home routes
+ok - home seed validation rejects duplicate id routes
+ok - home seed validation rejects nested home routes
+Note: switching to 'c4353c9deee10aa8fb1c0db71ab16b6e755c678d'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+leased worktree for dash
+ok - home seeding durably leases treehouse-acquired dash homes under the secondmate id
+Note: switching to 'c4353c9deee10aa8fb1c0db71ab16b6e755c678d'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+ok - home seeding returns rejected acquired homes through treehouse
+Note: switching to 'c4353c9deee10aa8fb1c0db71ab16b6e755c678d'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+ok - home seed rollback warns when treehouse-acquired return fails
+ok - home seeding leaves unsafe acquired active homes untouched
+ok - home seeding rolls back failed clone attempts without residue
+ok - home seeding refuses direct seed without filled charter text
+ok - home seeding refuses unfilled placeholder charters
+ok - home seeding refuses empty normalized charter fields
+Note: switching to 'c4353c9deee10aa8fb1c0db71ab16b6e755c678d'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+ok - home seeding scaffolds, registers, and spawns a project-less home end to end
+ok - secondmate spawn resolves home validation and projects from punctuated registry fields
+ok - secondmate spawn refuses ambiguous, supplied-home, and metadata-home registry bindings
+ok - home seeding validates reused project-less charters before mutation
+ok - home seeding refuses project-less conversion of a populated home
+Note: switching to 'c4353c9deee10aa8fb1c0db71ab16b6e755c678d'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+ok - home seeding handles spaced project names in project-less refusal and registry queries
+ok - home seeding refuses project-less homes whose projects directory cannot be inspected
+ok - home seeding refuses project-less homes with symlinked projects directories
+ok - home seeding refuses project-less homes with non-directory projects paths
+ok - home seeding refuses project-less homes whose project registry cannot be inspected
+ok - home seeding fails loudly on accidental project omission and rejects mixed --no-projects
+ok - home seeding refuses local-only projects
+ok - home seeding refuses a registry entry whose posture does not resolve
+ok - home seeding refuses registry delimiter home paths
+Note: switching to 'c4353c9deee10aa8fb1c0db71ab16b6e755c678d'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+Note: switching to 'c4353c9deee10aa8fb1c0db71ab16b6e755c678d'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+Note: switching to 'c4353c9deee10aa8fb1c0db71ab16b6e755c678d'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+Note: switching to 'c4353c9deee10aa8fb1c0db71ab16b6e755c678d'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+ok - home seeding refuses active home and repo root
+Note: switching to 'c4353c9deee10aa8fb1c0db71ab16b6e755c678d'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+ok - home seeding refuses homes marked for another id
+Note: switching to 'c4353c9deee10aa8fb1c0db71ab16b6e755c678d'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+ok - home seeding refuses homes registered to another id
+Note: switching to 'c4353c9deee10aa8fb1c0db71ab16b6e755c678d'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+ok - home seeding refuses same-id reassignment to a different home
+Note: switching to 'c4353c9deee10aa8fb1c0db71ab16b6e755c678d'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+Note: switching to 'c4353c9deee10aa8fb1c0db71ab16b6e755c678d'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+ok - home seeding refuses registered home overlaps
+ok - remote-backed subhome seeding requires a source origin
+Note: switching to 'c4353c9deee10aa8fb1c0db71ab16b6e755c678d'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+ok - remote-backed subhome seeding validates existing destination origins
+Note: switching to 'c4353c9deee10aa8fb1c0db71ab16b6e755c678d'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+ok - home seeding resolves relative source origins against the source project
+Note: switching to 'c4353c9deee10aa8fb1c0db71ab16b6e755c678d'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+ok - home seeding skips initialized existing no-mistakes clones
+Note: switching to 'c4353c9deee10aa8fb1c0db71ab16b6e755c678d'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+ok - home seeding refuses uninitialized existing no-mistakes clones
+Note: switching to 'c4353c9deee10aa8fb1c0db71ab16b6e755c678d'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+ok - home seeding refuses project destinations outside the subhome
+Note: switching to 'c4353c9deee10aa8fb1c0db71ab16b6e755c678d'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+Note: switching to 'c4353c9deee10aa8fb1c0db71ab16b6e755c678d'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+Note: switching to 'c4353c9deee10aa8fb1c0db71ab16b6e755c678d'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+ok - home seeding refuses operational directories outside the subhome
+Note: switching to 'c4353c9deee10aa8fb1c0db71ab16b6e755c678d'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+Note: switching to 'c4353c9deee10aa8fb1c0db71ab16b6e755c678d'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+Note: switching to 'c4353c9deee10aa8fb1c0db71ab16b6e755c678d'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+Note: switching to 'c4353c9deee10aa8fb1c0db71ab16b6e755c678d'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+Note: switching to 'c4353c9deee10aa8fb1c0db71ab16b6e755c678d'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+Note: switching to 'c4353c9deee10aa8fb1c0db71ab16b6e755c678d'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+Note: switching to 'c4353c9deee10aa8fb1c0db71ab16b6e755c678d'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+Note: switching to 'c4353c9deee10aa8fb1c0db71ab16b6e755c678d'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+ok - home seeding refuses symlinked and non-regular leaf files
+Note: switching to 'c4353c9deee10aa8fb1c0db71ab16b6e755c678d'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+ok - home reseeding preserves and enforces the durable parent binding
+ok - secondmate spawn validates homes before launch
+ok - secondmate spawn refuses operational directories outside the subhome
+ok - fm-send refuses a bare firstmate window with no metadata in this home
+ok - secondmate teardown retires empty homes and releases routing
+ok - the supervision branch cannot retire a secondmate and leaves it fully intact
+ok - secondmate teardown refuses ambiguous and identity-mismatched registry bindings
+ok - normal secondmate teardown sweeps process events before removal
+ok - secondmate teardown preserves state when process-event sweeping is unavailable
+ok - later teardown refusals preserve active process-event sources
+ok - force teardown sweeps nested secondmate homes before deletion
+ok - force teardown preserves nested process-event restoration status and recovery state
+ok - secondmate teardown refuses to hide failed leased-home return
+ok - secondmate teardown raw-removes plain-clone homes, including a leaked read-only strip dir
+ok - secondmate force teardown discards child work
+ok - forced secondmate teardown refuses duplicated descendant pool slots
+ok - secondmate force teardown preserves child worktree after unproven lock refusal
+ok - force teardown allows non-state operational directory symlinks inside the subhome
+ok - force teardown refuses operational directory symlinks outside the subhome
+ok - secondmate teardown refuses homes containing registered nested homes
+ok - secondmate teardown refuses nested homes from the child registry
+ok - force teardown validates subhome before child cleanup
+ok - forced teardown refuses a non-directory descendant state path
+ok - forced teardown refuses a symlinked descendant state path
+ok - forced teardown locks a descendant whose state directory was absent
+ok - forced teardown refuses while a fresh task is being published in the home
+ok - a fresh spawn refuses to publish while a forced teardown owns the task set
+ok - a fresh spawn refusal identifies another spawn as the task-set holder
+ok - a fresh remote secondmate spawn refuses while the task set is owned
+ok - force teardown refuses child worktrees inside the active home
+ok - force teardown refuses child worktrees inside the firstmate repo
+ok - force teardown refuses unregistered child worktree paths
+ok - secondmate teardown path-boundary matrix refuses unmarked/ancestor/active-descendant/repo-descendant homes
+ok - idle kind=secondmate pane is healthy and not stale
+ok - secondmate charter brief is idle by default and does not self-initiate work
+ok - fm-backlog-handoff aborts atomically on unmatched, in-flight, and unregistered targets
+ok - fm-backlog-handoff refuses Done items under whitespace section headings and unsafe homes
+FM_TEST_END 2026-12-04T19:25:58Z tests/fm-secondmate-safety.test.sh exit=0 duration_ms=198678 gate_skip=false
+ok - partial remote inheritance retains reread intent through bootstrap convergence
+ok - config push and bootstrap serialize remote inheritance convergence
+WARNING: watcher still down (same stale episode; last beat: 222s ago, grace 300s) - full banner already printed this episode.
+ok - remote inherited config retains and retries a failed live reread nudge
+ok - fleet snapshot projects mixed local and remote structured state
+ok - remote update imports and fast-forwards the persistent home on its configured host
+ok - the remote restart verb delegates to the host-local control plane and refuses before stopping anything
+ALL TESTS PASSED
+FM_TEST_END 2026-12-04T19:28:52Z tests/fm-remote-secondmate-lifecycle-inherit-e2e.test.sh exit=0 duration_ms=372274 gate_skip=false
+FM_TEST_BEGIN 2026-12-04T19:28:52Z tests/fm-pi-branch-extension.test.sh family=standalone expected_gate_skip=none
+FM_TEST_BEGIN 2026-12-04T19:28:52Z tests/fm-timed-dispatch.test.sh family=standalone expected_gate_skip=none
+ok - an armed clock wake gates on its target, fires once, and the wake names the task
+ok - a firstmate restart restarts the armed watch and it still fires exactly once
+ok - a quota account resolves its own window reset and wakes naming the task
+ok - an unusable quota reading is refused and leaves nothing armed
+ok - bad and past clock targets are refused before anything is armed
+ok - list, cancel, duplicate refusal, grace, and the --name override all behave
+all fm-timed-dispatch tests passed
+FM_TEST_END 2026-12-04T19:29:06Z tests/fm-timed-dispatch.test.sh exit=0 duration_ms=13939 gate_skip=false
+ok - fm_branch_outcomes and fm_branch_processed call headers match stock on Pi before and from 0.99
+ok - fm_branch_outcomes hides through ToolExecutionComponent while Calm-off and HTML export stay stock
+ok - the installed Pi still bounds the picker's list and ranks its search
+ok - branch owns accepted wakes with a stable prefix and deterministic verdict-driven delivery
+ok - a captain outcome reaches main's model as one typed, sequence-keyed processing request while routine notes stay plain
+ok - requested and unsolicited healthy outcomes keep distinct delivery and event ownership
+ok - captain outcomes are exact and exactly once across crash, reload, busy main, compaction, and an unrelated assistant response
+ok - a captain outcome opens one sequence-keyed processing turn, survives empty and unrelated answers, is re-presented at run end and session start, and closes only on its acknowledgement
+ok - Pi: an abbreviated processing request points to the full outcome and instructs main to read it first
+ok - Pi: a marker-less >1 MiB backlog is presented oldest first in bounded requests and continues after batch acknowledgement
+ok - an unprocessed captain row the store lists without its age is reported to main, never formatted undated, and stays unprocessed until the store is healthy
+ok - scopeForUnreadWake excludes every main-only class without vetoing eligible task-local rows, and writes the eligible snapshot
+ok - scopeForUnreadWake resolves unique Orca terminal owners and refuses conflicting aliases alongside another eligible row
+ok - scope and CLI keep projects with canonical owners in both discovery orders
+ok - second-mate signal rows route by their new span while crewmate and stale routing stay unchanged
+ok - branch prompt_cache_key is stable per home across sessions and distinct between homes
+ok - branch default-on eligibility (task-scoped, heartbeat, legacy flag ignored) binds and a broken branch rejects to watcher fallback
+ok - under the away-posture record the wake carries the verbatim read-back tail, claims every row, opens no processing turn, cancels a pending request, and presents the accumulated rows after archive
+ok - Pi branch: an unchanged held outcome reaches the captain once across cadences, and a later red check on the task still does
+ok - an accepted away-only wake rejects after archive, while a drained task-local wake stays a quiet no-op
+ok - a claimed heartbeat row on a non-heartbeat away wake lifts task scoping for the fleet report
+ok - a heartbeat review survives a check row arriving before its drain
+ok - fm_branch_report refuses a task the wake did not name, fleet included, while a heartbeat is unscoped
+ok - pre-drain eligibility re-check excludes a newly main-owned row without deferring eligible work
+ok - a co-present needs-decision row neither vetoes nor falsely settles routine branch delivery
+ok - a settled branch turn without a durable outcome falls back and releases its grant for main replay
+ok - provider-error latches cool down, re-probe once with backoff, and recover through a durable report
+ok - selection changes preserve in-flight transcript ownership and reset provider-error streaks
+ok - a stale main claim returns the durable wake to watcher delivery
+ok - pre-drain eligibility re-check no-ops an already-drained wake
+ok - dialog mirror filters tool and operational traffic, lands before wakes, and keeps a durable cursor
+ok - the dialog mirror re-anchors for each session's new branch conversation and stays incremental within it
+ok - every main session start begins a new branch conversation while one session keeps its own
+ok - the current pin state binds every branch build, and clearing it returns the branch to main's model
+ok - unpinned branches follow main model changes live while pinned branches stay fixed
+ok - supervision-model command persists the captain's pick and rebinds the live branch
+ok - supervision-model opens a bounded searchable list, follow main first, and pins the branch alone
+ok - branch model picker keeps follow main first and filters the eligible catalog
+ok - the effort pin binds every branch build, and clearing it returns the branch to main's effort
+ok - unpinned branches follow main effort changes live while pinned branches stay fixed
+ok - an extension-registered provider resolves in the isolated branch runtime
+ok - supervision-model runs an effort picker after the model picker and persists both independently
+ok - an unusable model pin rejects to watcher fallback and an unparseable one is treated as no pin
+ok - replacement activation cleans old branch leases and retries failed cleanup
+ok - branch activates on a cold start once the lock is acquired, never before
+ok - branch activates for its own Windows-tagged session lock only on Windows, never for a malformed tag
+ok - queued wakes and mirrors stop mutating branch state after lock ownership is lost
+ok - stale reports, shells, mirrors, cursors, leases, and prompts perform no side effects
+ok - a Pi session that does not own the lock accepts nothing and mutates no branch state
+ok - an extension rebind re-mirrors undelivered dialog instead of dropping it
+ok - outcome delivery keeps the event loop running and interleaved reports stay ordered and exactly once
+ok - a session replaced mid-delivery cancels cleanly and the stored outcome still arrives exactly once
+ok - a failing store script surfaces to the branch and its outcome is neither lost nor delivered twice
+ok - a failed cursor write re-delivers a routine note exactly once more while a captain outcome stays deduplicated
+FM_TEST_END 2026-12-04T19:31:06Z tests/fm-pi-branch-extension.test.sh exit=0 duration_ms=134322 gate_skip=false
+FM_TEST_BEGIN 2026-12-04T19:31:06Z tests/fm-bearings-snapshot.test.sh family=snapshot-bearings expected_gate_skip=optional-binary
+1..74
+ok - bearings displays five-hour and weekly percent remaining for every configured Claude account
+ok - config/claude-accounts plain lines (ordinary, absolute path) are read in their documented format
+ok - an explicit $HOME/.claude account reads the ambient login, not a pinned profile
+ok - an unauthenticated account and malformed account lines are explicit unknown rows
+ok - accounts beyond the cap are disclosed as unknown rows
+ok - Claude account reads share one bounded budget and a timeout degrades only its own row
+ok - an ordinary account reads ambient quota with CLAUDE_CONFIG_DIR unset
+ok - full captain questions survive local and generated secondmate projections
+ok - supplied secondmate questions preserve text with missing optional fields
+ok - task teardown during metadata capture is omitted without aborting the snapshot
+ok - current state and decision hints share one captured status observation
+ok - reused live state is discarded when task generation changes
+ok - large local snapshot overlaps local reads with byte-identical serial and concurrent projections
+ok - remote ledgers collect concurrently under one budget, reuse aged cache, and cancel wedged collectors
+ok - a missing remote ledger stays explicitly unreadable without remote summary computation
+ok - Domain Alpha structured state overrides a stale parent Phase 7 event
+ok - GNU stat file reads select -c without BSD filesystem-report pollution
+ok - parent activity evidence is bounded and disclosed
+ok - Bearings excludes a status-only child decision
+ok - a structured child captain hold reaches Captain's Call
+ok - missing, invalid, unreadable, malformed, and unavailable-child homes stay explicit unknowns
+ok - oversized ledgers stay strict unknown
+ok - secondmate and per-home child counts are bounded, disclosed, and explicitly expandable
+ok - a stale secondmate ledger is age-labeled, warned once, and names unknown child ids in full
+ok - parent decisions remain untrusted contradiction evidence
+ok - parent evidence reconciliation distinguishes matching holds, blocks, and decisions
+ok - nonprogressing child states are explicit and inconsistent terminal rows invalidate
+ok - registry unavailability and bounded truncation remain explicit
+ok - repeated snapshots keep the same current landed baseline and ignore prior reports
+ok - default output is bounded, local-only, and marks omitted surfaces
+ok - TOON and JSON are parity representations of the same model
+ok - default TOON renders a scalar string array as an inline primitive array
+ok - bearings surfaces the artifact-storage warning from its local record only
+ok - landed includes secondmate-managed merges alongside main-home merges
+ok - landed accepts only kind-owned delivery artifacts while answered questions stay out
+ok - kind fallback matches tasks-axi word boundaries and preserves scout deliveries
+ok - kindless v1 summaries retain report artifacts from fresh and cached ledgers
+ok - default landed selection balances one dominant home with sparse homes
+ok - landed selection refills capacity after sparse homes exhaust
+ok - landed selection uses deterministic home order when homes exceed the cap
+ok - landed selection preserves deterministic home and internal tie ordering
+ok - landed selection handles no landed items
+ok - --all-landed keeps the complete global landed output
+ok - landed stays bounded with per-home + overall caps and omitted[] disclosure
+ok - Bearings keeps a live blocker in structured live state and never converts it to Charted Next queue work
+ok - action-free items (working/done/queued/landed) do not leak into Captain's Call
+ok - main orphan in-flight stays out of Underway and is disclosed in omitted/gates
+ok - main unstructured current is disclosed while structured siblings still project
+ok - counterfactual meta clears main inventory warning and projects the live task
+ok - working captain holds retain main and secondmate bucket surfaces
+ok - active children reach Underway independently of a home captain hold
+ok - blank legacy summary names use their durable identifier
+ok - newest filed gates are selected before snapshot bounds
+ok - Underway rows carry the durable task name and gates carry their filed date
+ok - in_flight rows derive mechanical lane labels from harness and model
+ok - lane tolerates non-string ledger fields, strips newlines, and bounds its length
+ok - mixed secondmate roles, partial state, and captain readiness project independently
+ok - main and secondmate captain actionability use the same blocker readiness
+ok - a completed scout with decision-like report prose is a pointer, not pending
+ok - an authoritative captain hold surfaces end-to-end
+ok - current report pointers surface
+ok - queued body prose never hides an item from the board
+ok - --include-prs is the only path that fetches, and it enriches correctly
+ok - --include-prs maps a custom branch-prefix PR back to its recorded task
+ok - a partial GitHub failure degrades gracefully
+{run-worktree}/bin/fm-cache-ttl-lib.sh: line 179: uname: command not found
+ok - Perl fallback bounds stalled GitHub calls without coreutils timeout
+ok - all fleet-sized sections are capped with counted opt-in expansion
+ok - captain-held tasks of any kind reach Captain's Call, deferral is honored, and landed excludes answered calls
+ok - structured hold buckets decide Captain's Call, Charted Next, and the reveal
+ok - a blocked deferred hold stays gated when its date arrives and is revealed by --all-decisions
+ok - revealed deferred holds display their deferral reason while live calls stay unannotated
+ok - live PR enrichment caps repositories with counted expansion
+ok - per-repository open-PR caps are disclosed with an expansion knob
+ok - projection and TOON rendering failures exit nonzero with diagnostics
+FM_TEST_COMPLETE
+FM_TEST_END 2026-12-04T19:35:10Z tests/fm-bearings-snapshot.test.sh exit=0 duration_ms=244496 gate_skip=false
+FM_TEST_BEGIN 2026-12-04T19:35:10Z tests/fm-afk-return.test.sh family=afk expected_gate_skip=none
+ok - return catch-up owns live blocker remediation, reports itself to Bearings as content, preserves evidence once, and clears idempotently
+ok - tmux and Herdr blockers require the same explicit durable reclassification before ordinary work
+ok - needs-decision remains reportable without masquerading as a firstmate-actionable blocker
+ok - AFK return re-drains published wakes until handling acknowledges
+ok - away-mode re-entry fails closed while the prior return catch-up is pending
+ok - /quiet off's return path behaves identically for a quiet-content flag as for a legacy away-content one
+ok - check retries recorded terminal teardown and keeps catch-up gated until success
+ok - an unreadable superseded mandate stays required until its record validates
+ok - the retained contract epoch requires its final archive on every check
+ok - the return brief renders health, the words with the session account, waiting, could-not-fix, handled, and cost from durable records, and the gate shrinks to what the away session could not fix
+ok - the return brief lists landed work whose worker is still up, from the durable merge marker only, without gating on it and never offering a secondmate for teardown
+ok - the return brief points at the drain for branch outcomes on a host home and leaves the read cursor to it, and a Pi home's brief is unchanged
+ok - the all-silent return keeps the outcome stored without promising a drain presentation
+ok - a drain that cannot record its branch-outcome presentation keeps the return's catch-up gated until a check records it
+ok - a refreshed posture keeps its original window, superseded mandate, and earlier outcomes
+ok - a malformed posture record stays live and gates return catch-up
+ok - an epochless malformed record remains required until restored valid
+ok - an unreadable outcome store gates catch-up until a successful reread
+ok - an unavailable held listing gates catch-up until a successful reread
+ok - an unreadable status stays private and gates until a successful reread
+ok - a status-file-less leftover record gates return; a readable status on that same record is the proven path that passes
+ok - a leftover record with a readable status file lets return catch-up clear
+ok - the read-only guard treats the away-posture record as active away mode without the legacy flag
+ok - the return brief leads with supervisor health and names every detected gap
+ok - the return brief does not report an already-acked watcher-down marker as an open gap
+ok - the return brief reports a wake mid-handling at return as information, and only an open downtime episode as a gap
+ok - the return brief's failures section names an engine latch inside the away window with its time, error count, and cooldown state
+ok - a lost second trip append does not attach the current pause to a recovered episode
+ok - a recovered row preceding the stale retry time does not invent a second trip
+ok - a later failed probe does not change the trip-row error count
+ok - the return brief excludes prior-session latch rows
+ok - the return brief retains in-window trips and failed turns across a main restart
+ok - a return with only the legacy away flag still renders the brief and measures the window from the flag
+FM_TEST_END 2026-12-04T19:36:35Z tests/fm-afk-return.test.sh exit=0 duration_ms=84601 gate_skip=false
+FM_TEST_BEGIN 2026-12-04T19:36:35Z tests/fm-predispatch-check.test.sh family=unclassified expected_gate_skip=none
+ok - matching merged PR and recent commit are reported, exit stays 0
+ok - a matching merged PR head branch is reported on its own
+ok - no match prints nothing and exits 0
+ok - long ask with incidental overlap prints nothing
+ok - missing gh and non-GitHub origin degrade quietly
+ok - usage errors exit 2
+FM_TEST_END 2026-12-04T19:36:38Z tests/fm-predispatch-check.test.sh exit=0 duration_ms=2588 gate_skip=false
+FM_TEST_BEGIN 2026-12-04T19:36:38Z tests/fm-versions-snapshot.test.sh family=unclassified expected_gate_skip=none
+1..38
+ok - fixture sweep writes the documented shape
+ok - reader renders summary and named sections
+ok - a polyglot project is audited for both Node and Python
+ok - an unknown --section is a usage error, not an empty table
+ok - an absent snapshot is stated, not rendered as zero
+ok - an empty section renders no fabricated dash row
+ok - a stale snapshot is labelled stale
+ok - the reader labels freshness with the collector's interval seams
+ok - start is silent while the snapshot is within its interval
+ok - a malformed config falls back to the built-ins with a reason
+ok - a missing tool is reported with its reason
+ok - every unreadable source is named instead of folded into a zero
+ok - setup failures refuse with a concrete diagnostic
+ok - absent tool and PR sources are named without turning off the explicit seam
+ok - unknown options are usage errors, not silent full work
+ok - a Forgejo API row resolves its latest through the shared resolver
+ok - the PC02 batch executes the remote probes and dependency audits
+ok - a remote probe that reads stdin cannot swallow the rest of the batch
+ok - a local probe that reads stdin cannot swallow the remaining runtime rows
+ok - an unreachable or unsafe PC02 is named, never guessed
+ok - the PC02 dependency cap and time budget are accounted once
+ok - a timed-out PC02 batch keeps its partial output and names the timeout
+ok - a timed-out PC02 batch keeps a complete last row
+ok - last worked compares UTC instants and names its author
+ok - the release date is emitted in UTC
+ok - the UTC helpers use the native date form when GNU date is absent
+ok - probe exit statuses follow the watched-tools contract
+ok - a verified tool name falls back to its built-in latest source
+ok - an unreadable latest source stays unknown instead of reporting current
+ok - the last merged PR is selected by merge time across the bounded pages
+ok - the merged-PR read stops at a short page or the sweep budget
+ok - merged-PR diagnostics append to a project's existing reason
+ok - the PC02 host seam outranks config and an empty value skips
+ok - PC02 is never guessed from the secondmate records
+ok - config projects_dir and interval_seconds are honored with the env seam first
+ok - start is single-flight and reclaims a dead owner
+ok - a start that cannot take the lock refuses with a diagnostic
+ok - disarm removes the shim, its trust binding, and the snapshot record
+FM_TEST_COMPLETE
+FM_TEST_END 2026-12-04T19:38:04Z tests/fm-versions-snapshot.test.sh exit=0 duration_ms=86272 gate_skip=false
+FM_TEST_BEGIN 2026-12-04T19:38:04Z tests/fm-bearings-board-render.test.sh family=snapshot-bearings expected_gate_skip=optional-binary
+ok - the complete snapshot question and options reach rendered decision text
+ok - an underway row leads with the task name and still reports its run status
+ok - an underway identifier label is not replaced by run status
+ok - an underway row renders the mechanical lane label
+ok - charted next renders the most recently filed work first
+ok - charted rows with no filed date follow the dated rows in payload order
+ok - a warning row badges needs repair while queued work keeps waiting
+ok - the charted next count counts queued work only, and still renders warnings
+ok - a warning-only board reports nothing queued and still shows the warning
+ok - omitted warnings remain separate from omitted queued work
+ok - an omitted kind renders exactly as queued work always did
+FM_TEST_END 2026-12-04T19:38:29Z tests/fm-bearings-board-render.test.sh exit=0 duration_ms=24758 gate_skip=false
+FM_TEST_BEGIN 2026-12-04T19:38:29Z tests/fm-backlog-archive.test.sh family=unclassified expected_gate_skip=none
+ok - archive keeps the hold, hold reason, blocked-by link, and multi-paragraph body while leaving everything else in place
+ok - unarchive restores the row byte-exact with its hold and blocked-by link
+ok - unknown, Done, already-archived, and already-live refusals change nothing
+ok - archive refuses an id with extra matching lines in any section of either file
+ok - archive refuses a pending captain decision
+ok - archive refuses to leave a live task blocked by an archived id
+ok - parent, discovered-from, and prose blocked-by mentions never refuse a move
+ok - case-varied and suffixed headings are read and reused as tasks-axi reads them
+ok - unarchive refuses a row whose blocker stays parked and accepts both together
+ok - unarchive carries a link to a blocker that is no longer anywhere
+ok - archive refuses In flight rows and rows with a task record
+ok - repeated round trips keep bytes, section separators, and file modes
+ok - a CRLF item with a blank paragraph break moves whole and round-trips
+ok - archive refuses a public-followup obligation whose reply is still owed
+ok - held locks, stale locks, and noncanonical bodies are refused
+ok - a failed rename or read-back restores both files
+ok - an archived id can be re-added unheld, and unarchive then refuses it
+ok - task marks survive archiving and restore but are pruned once the task is gone
+ok - fm-tasks-axi.sh delegates archive and archived while ordinary reads still see only live work
+PASS fm-backlog-archive.test.sh
+FM_TEST_END 2026-12-04T19:38:49Z tests/fm-backlog-archive.test.sh exit=0 duration_ms=20392 gate_skip=false
+FM_TEST_BEGIN 2026-12-04T19:38:49Z tests/fm-pi-branch-responsiveness-live-e2e.test.sh family=live-harness-optin expected_gate_skip=live-capability
+pi 1.6.0 keystroke echo, worst observed: floor 23.4 ms, extension idle 26.7 ms, extension delivering 22.0 ms
+ok - supervision outcome delivery keeps the real Pi 1.6.0 TUI echoing keystrokes at its unloaded floor
+FM_TEST_END 2026-12-04T19:39:03Z tests/fm-pi-branch-responsiveness-live-e2e.test.sh exit=0 duration_ms=13714 gate_skip=false
+FM_TEST_BEGIN 2026-12-04T19:39:03Z tests/fm-send-agy-confirm.test.sh family=unclassified expected_gate_skip=none
+ok - agy typed send: no not-submitted refusal on confirmed idle-to-busy
+ok - agy typed send: sleep log shows the confirm poll running to the late busy render
+ok - agy typed send: explicit FM_SEND_RETRIES=3 keeps the exit-1 verdict=unknown refusal
+ok - agy typed send: never-rendering busy footer still refuses with verdict=unknown
+ok - agy typed send: long-brief render (15th poll) still confirms idle-to-busy
+ok - claude typed send: late busy footer still refuses (agy budget is agy-scoped)
+FM_TEST_END 2026-12-04T19:39:14Z tests/fm-send-agy-confirm.test.sh exit=0 duration_ms=10746 gate_skip=false
+FM_TEST_BEGIN 2026-12-04T19:39:14Z tests/fm-worker-account-live-e2e.test.sh family=live-harness-optin expected_gate_skip=live-capability
+ok - claude 2.1.336 (Claude Code): the pin check accepts a signed-in root and refuses an empty one despite an ambient API key
+ok - pi 1.6.0: the pin check reads auth check and the model listing, and refuses what only an ambient credential signs in
+skip-runner: pi-signed is not installed, so its pin check was not exercised
+# worker account live guard checked: claude pi
+FM_TEST_END 2026-12-04T19:39:19Z tests/fm-worker-account-live-e2e.test.sh exit=0 duration_ms=4965 gate_skip=false
+FM_TEST_BEGIN 2026-12-04T19:39:19Z tests/fm-calm-pi-queue-retention-live-e2e.test.sh family=live-harness-optin expected_gate_skip=live-capability
+ok - Pi 1.6.0 exposes every queue-retention member Calm preflights before hiding queued Firstmate rows
+FM_TEST_END 2026-12-04T19:39:21Z tests/fm-calm-pi-queue-retention-live-e2e.test.sh exit=0 duration_ms=2133 gate_skip=false
+FM_TEST_BEGIN 2026-12-04T19:39:21Z tests/fm-send-secondmate-marker-herdr-e2e.test.sh family=live-harness-optin expected_gate_skip=live-capability
+skip: live: opt-in; set FM_SEND_MARKER_HERDR_E2E=1 to run
+fm-test-run: gate skip: tests/fm-send-secondmate-marker-herdr-e2e.test.sh: live: opt-in; set FM_SEND_MARKER_HERDR_E2E=1 to run
+FM_TEST_END 2026-12-04T19:39:22Z tests/fm-send-secondmate-marker-herdr-e2e.test.sh exit=0 duration_ms=810 gate_skip=true
+FM_TEST_BEGIN 2026-12-04T19:39:22Z tests/fm-supervision-host-live-e2e.test.sh family=live-harness-optin expected_gate_skip=live-capability
+skip: live: opt-in; set FM_SUPERVISION_HOST_LIVE_E2E=1 to run
+fm-test-run: gate skip: tests/fm-supervision-host-live-e2e.test.sh: live: opt-in; set FM_SUPERVISION_HOST_LIVE_E2E=1 to run
+FM_TEST_END 2026-12-04T19:39:23Z tests/fm-supervision-host-live-e2e.test.sh exit=0 duration_ms=845 gate_skip=true
+FM_TEST_BEGIN 2026-12-04T19:39:23Z tests/fm-herdr-version-floor-live-e2e.test.sh family=live-harness-optin expected_gate_skip=live-capability
+ok - installed herdr 0.9.5 protocol 22 classifies above the presentation floor
+ok - herdr v0.7.5: version 0.7.5 protocol 17 classifies below the presentation floor (sha256 3dc83288073e4c2d3c679a30e7be97bcca9141c6fd17dbbb9219142e95c59253)
+ok - herdr preview-2026-07-29-44b3adb12552: version 0.7.5-preview.2026-07-29-44b3adb12552 protocol 18 classifies below the presentation floor (sha256 2d50d64ab849c3d0f5d0d53e0bebd00fa94d5ed120797532c8fcfd1a679ebc19)
+ok - herdr v0.8.0: version 0.8.0 protocol 19 classifies above the presentation floor (sha256 b872ea7e40fa2cb17e857ac9b62b1bf26db7b403c622f5d2f3f5b35f6e9acd28)
+evidence: asset=herdr-linux-x86_64 releases_checked=4 installed=0.9.5 protocol=22
+FM_TEST_END 2026-12-04T19:39:25Z tests/fm-herdr-version-floor-live-e2e.test.sh exit=0 duration_ms=2388 gate_skip=false
+FM_TEST_BEGIN 2026-12-04T19:39:25Z tests/fm-calm-claude-mod-live-e2e.test.sh family=live-harness-optin expected_gate_skip=live-capability
+skip: live: opt-in; set FM_CLAUDE_CALM_LIVE_E2E=1 to run
+fm-test-run: gate skip: tests/fm-calm-claude-mod-live-e2e.test.sh: live: opt-in; set FM_CLAUDE_CALM_LIVE_E2E=1 to run
+FM_TEST_END 2026-12-04T19:39:26Z tests/fm-calm-claude-mod-live-e2e.test.sh exit=0 duration_ms=908 gate_skip=true
+FM_TEST_SUMMARY total=22 failed=0 skipped_gate=3 duration_ms=1128445
+FM_TEST_SUMMARY_FAMILY family=afk count=1 duration_ms=84601 failed=0
+FM_TEST_SUMMARY_FAMILY family=live-harness-optin count=7 duration_ms=25763 failed=0
+FM_TEST_SUMMARY_FAMILY family=pure-contract-unit count=1 duration_ms=30936 failed=0
+FM_TEST_SUMMARY_FAMILY family=secondmate count=3 duration_ms=573716 failed=0
+FM_TEST_SUMMARY_FAMILY family=snapshot-bearings count=2 duration_ms=269254 failed=0
+FM_TEST_SUMMARY_FAMILY family=standalone count=2 duration_ms=148261 failed=0
+FM_TEST_SUMMARY_FAMILY family=unclassified count=4 duration_ms=119998 failed=0
+FM_TEST_SUMMARY_FAMILY family=watcher-wake-lock count=2 duration_ms=97591 failed=0
+FM_TEST_SLOWEST rank=1 script=tests/fm-remote-secondmate-lifecycle-inherit-e2e.test.sh duration_ms=372274
+FM_TEST_SLOWEST rank=2 script=tests/fm-bearings-snapshot.test.sh duration_ms=244496
+FM_TEST_SLOWEST rank=3 script=tests/fm-secondmate-safety.test.sh duration_ms=198678
+FM_TEST_SLOWEST rank=4 script=tests/fm-pi-branch-extension.test.sh duration_ms=134322
+FM_TEST_SLOWEST rank=5 script=tests/fm-agy-primary.test.sh duration_ms=89196
+FM_TEST_SLOWEST rank=6 script=tests/fm-versions-snapshot.test.sh duration_ms=86272
+FM_TEST_SLOWEST rank=7 script=tests/fm-afk-return.test.sh duration_ms=84601
+FM_TEST_SLOWEST rank=8 script=tests/fm-composer-matrix-probe-guard.test.sh duration_ms=30936
+FM_TEST_SLOWEST rank=9 script=tests/fm-bearings-board-render.test.sh duration_ms=24758
+FM_TEST_SLOWEST rank=10 script=tests/fm-backlog-archive.test.sh duration_ms=20392
+FM_TEST_SLOWEST rank=11 script=tests/fm-timed-dispatch.test.sh duration_ms=13939
+FM_TEST_SLOWEST rank=12 script=tests/fm-pi-branch-responsiveness-live-e2e.test.sh duration_ms=13714
+FM_TEST_SLOWEST rank=13 script=tests/fm-send-agy-confirm.test.sh duration_ms=10746
+FM_TEST_SLOWEST rank=14 script=tests/fm-turnend-foreign-owner-arm-fix.test.sh duration_ms=8395
+FM_TEST_SLOWEST rank=15 script=tests/fm-worker-account-live-e2e.test.sh duration_ms=4965
+lane14 exit=0
