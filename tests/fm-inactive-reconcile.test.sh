@@ -1981,6 +1981,34 @@ test_paused_last_line_does_not_absorb_run_step_outcome() {
   pass "a paused last line does not absorb the run-step outcome it never proved presented"
 }
 
+# A relaunch records a new incarnation without appending a status line. The old
+# line's presentation must not absorb the new run-step outcome.
+test_older_incarnation_presentation_does_not_absorb_run_step_outcome() {
+  local meta tmp
+  make_world presented-older-incarnation
+  write_child "$MAIN" child 'failed: the build broke' spawn-old
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain.out" 2> "$WORLD/drain.err"
+  grep -F 'child failed: the build broke' "$WORLD/drain.out" >/dev/null \
+    || { cat "$WORLD/drain.out"; fail "fixture: the drain did not print the old failed line"; }
+  meta="$MAIN/state/child.meta"
+  tmp="$MAIN/state/.child.meta.relaunch"
+  awk '{ sub(/^spawn_gen=.*/, "spawn_gen=spawn-new"); print }' "$meta" > "$tmp"
+  mv "$tmp" "$meta"
+  age "$meta"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain2.out" 2> "$WORLD/drain2.err"
+  ! grep -F 'child failed: the build broke' "$WORLD/drain2.out" >/dev/null \
+    || fail "a drain after relaunch repeated the old failed line: $(cat "$WORLD/drain2.out")"
+  FM_FAKE_CREW_STATE='failed' FM_FAKE_CREW_SOURCE='run-step' FM_FAKE_CREW_DETAIL='run failed' \
+    run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 1 ] \
+    || fail "an older incarnation's presented line absorbed the new run-step failure"
+  [ "$(outcome_count "$MAIN" pending)" = 1 ] \
+    || fail "an older incarnation's presented line left no receipt for the new run-step failure"
+  pass "an older incarnation's presented line does not absorb a new run-step outcome"
+}
+
 # Same-record PRs still prove presentation: the run's PR and the printed
 # terminal line agree, so the exact receipt retires the outcome.
 test_matching_run_step_pr_absorbs_printed_terminal_line() {
@@ -2068,6 +2096,7 @@ test_printed_outcome_then_captain_prose_prints_once
 test_prose_after_unprinted_outcome_does_not_absorb_terminal_outcome
 test_backstop_prose_after_unprinted_outcome_does_not_absorb_terminal_outcome
 test_paused_last_line_does_not_absorb_run_step_outcome
+test_older_incarnation_presentation_does_not_absorb_run_step_outcome
 test_matching_run_step_pr_absorbs_printed_terminal_line
 test_printed_terminal_line_with_another_pr_does_not_absorb_run_step_outcome
 test_printed_failed_line_with_another_pr_does_not_absorb_run_step_outcome
