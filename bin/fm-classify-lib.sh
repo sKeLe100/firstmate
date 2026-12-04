@@ -1702,20 +1702,18 @@ status_presentation_snapshot() {  # <state>
 # below this bound. A pathological latest line that crosses the fixed bound is
 # intentionally unclassifiable and omitted: bounded memory and never presenting
 # a possibly routine line as captain-facing take precedence on that edge.
-# The event's start and endpoint are both reported, so a caller can tell whether
-# its own presentation cursor already covered this event's line.
+# The event's endpoint is reported so a caller can compare it with its own
+# presentation receipt.
 FM_STATUS_SNAPSHOT_EVENT_LINE=
 FM_STATUS_SNAPSHOT_EVENT_MTIME=
 FM_STATUS_SNAPSHOT_EVENT_ENDPOINT=
-FM_STATUS_SNAPSHOT_EVENT_START=
 # shellcheck disable=SC2034 # Output globals are consumed by sourcing drain scripts.
 status_snapshot_latest_event() {  # <status-file> <captured-endpoint> <captured-identity>
-  local f=$1 endpoint=$2 expected_ident=$3 limit=65536 start length scratch record line event_endpoint event_start
+  local f=$1 endpoint=$2 expected_ident=$3 limit=65536 start length scratch record line event_endpoint
   local before_mtime after_mtime before_size after_size before_ident after_ident skip_first=0
   FM_STATUS_SNAPSHOT_EVENT_LINE=
   FM_STATUS_SNAPSHOT_EVENT_MTIME=
   FM_STATUS_SNAPSHOT_EVENT_ENDPOINT=
-  FM_STATUS_SNAPSHOT_EVENT_START=
   case "$endpoint" in ''|*[!0-9]*|0) return 1 ;; esac
   [ -n "$expected_ident" ] || return 1
 
@@ -1741,23 +1739,20 @@ status_snapshot_latest_event() {  # <status-file> <captured-endpoint> <captured-
     open my $file, "<", $path or exit 1;
     binmode $file;
     scalar(<$file>) if $skip_first;
-    my ($latest, $end, $beg);
+    my ($latest, $end);
     while (defined(my $line = <$file>)) {
       next unless $line =~ /[^\s]/;
       $latest = $line;
       $latest =~ s/[\r\n]+\z//;
       $end = $start + tell($file);
-      $beg = $end - length($line);
     }
     exit 1 unless defined $end;
-    print "$end\t$beg\t$latest";
+    print "$end\t$latest";
   ' "$scratch" "$start" "$skip_first"); then :; else rm -f "$scratch"; return 1; fi
   rm -f "$scratch"
   event_endpoint=${record%%$'\t'*}
-  record=${record#*$'\t'}
-  event_start=${record%%$'\t'*}
   line=${record#*$'\t'}
-  case "$event_endpoint$event_start" in ''|*[!0-9]*) return 1 ;; esac
+  case "$event_endpoint" in ''|*[!0-9]*) return 1 ;; esac
   [ -n "$line" ] || return 1
 
   after_mtime=$(_fm_status_file_mtime "$f") || return 1
@@ -1773,25 +1768,56 @@ status_snapshot_latest_event() {  # <status-file> <captured-endpoint> <captured-
   FM_STATUS_SNAPSHOT_EVENT_LINE=$line
   FM_STATUS_SNAPSHOT_EVENT_MTIME=$before_mtime
   FM_STATUS_SNAPSHOT_EVENT_ENDPOINT=$event_endpoint
-  FM_STATUS_SNAPSHOT_EVENT_START=$event_start
 }
 
 # The byte span <line> last occupies in <file>: its start and the offset just
 # past its newline, clamped to the file size for an unterminated final line.
-status_line_span() { # <status-file> <line>
-  local file=$1 line=$2 span start after size
-  span=$(WANT="$line" LC_ALL=C awk '
-    BEGIN { pos = 0 }
-    { if ($0 == ENVIRON["WANT"]) { at = pos; past = pos + length($0) + 1; seen = 1 } pos += length($0) + 1 }
-    END { if (!seen) exit 1; print at "\t" past }
-  ' "$file" 2>/dev/null) || return 1
-  start=${span%%$'\t'*}
-  after=${span#*$'\t'}
-  case "$start$after" in ''|*[!0-9]*) return 1 ;; esac
-  size=$(_fm_status_file_size "$file" 2>/dev/null) || return 1
-  size=${size//[[:space:]]/}
-  case "$size" in ''|*[!0-9]*) return 1 ;; esac
-  [ "$after" -le "$size" ] || after=$size
+# With a captured endpoint, only the same final 64 KiB window the snapshot owner
+# reads is searched; a line outside it has no receipt rather than a whole-file
+# scan.
+status_line_span() { # <status-file> <line> [<captured-endpoint> [<limit>]]
+  local file=$1 line=$2 endpoint=${3:-} limit=${4:-65536} span start after size window skip_first scratch
+  if [ -n "$endpoint" ]; then
+    case "$endpoint" in ''|*[!0-9]*|0) return 1 ;; esac
+    if [ "$endpoint" -gt "$limit" ]; then
+      window=$((endpoint - limit))
+      skip_first=1
+    else
+      window=0
+      skip_first=0
+    fi
+    scratch="$(_fm_status_span_scratch "$file").span"
+    _fm_status_read_span "$file" "$window" "$((endpoint - window))" > "$scratch" 2>/dev/null \
+      || { rm -f "$scratch"; return 1; }
+    span=$(WANT="$line" LC_ALL=C awk -v start="$window" -v skip="$skip_first" '
+      BEGIN { pos = start; skipped = 0 }
+      {
+        line_start = pos
+        pos += length($0) + 1
+        if (skip && !skipped) { skipped = 1; next }
+        if ($0 == ENVIRON["WANT"]) { at = line_start; past = pos; seen = 1 }
+      }
+      END { if (!seen) exit 1; print at "\t" past }
+    ' "$scratch" 2>/dev/null) || { rm -f "$scratch"; return 1; }
+    rm -f "$scratch"
+    start=${span%%$'\t'*}
+    after=${span#*$'\t'}
+    case "$start$after" in ''|*[!0-9]*) return 1 ;; esac
+    [ "$after" -le "$endpoint" ] || after=$endpoint
+  else
+    span=$(WANT="$line" LC_ALL=C awk '
+      BEGIN { pos = 0 }
+      { if ($0 == ENVIRON["WANT"]) { at = pos; past = pos + length($0) + 1; seen = 1 } pos += length($0) + 1 }
+      END { if (!seen) exit 1; print at "\t" past }
+    ' "$file" 2>/dev/null) || return 1
+    start=${span%%$'\t'*}
+    after=${span#*$'\t'}
+    case "$start$after" in ''|*[!0-9]*) return 1 ;; esac
+    size=$(_fm_status_file_size "$file" 2>/dev/null) || return 1
+    size=${size//[[:space:]]/}
+    case "$size" in ''|*[!0-9]*) return 1 ;; esac
+    [ "$after" -le "$size" ] || after=$size
+  fi
   printf '%s\t%s\n' "$start" "$after"
 }
 
