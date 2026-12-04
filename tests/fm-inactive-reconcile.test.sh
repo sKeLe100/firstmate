@@ -1678,6 +1678,24 @@ test_annotation_receipt_ignores_terminal_line_outside_snapshot_bound() {
   pass "a terminal line outside the receipt bound still reaches the captain"
 }
 
+# A bounded lookup must keep a line that begins exactly at the window edge.
+# One byte before the window is a newline, so the first record is complete.
+test_bounded_span_keeps_line_at_window_start() {
+  local dir status line endpoint span
+  dir="$TMP_ROOT/span-window"
+  mkdir -p "$dir"
+  status="$dir/child.status"
+  line=$(printf 'target %65528s' '' | tr ' ' x)
+  printf 'aaaa\n%s\n' "$line" > "$status"
+  endpoint=$((5 + ${#line} + 1))
+  span=$(bash -c '. "$1"; status_line_span "$2" "$3" "$4"' _ \
+    "$ROOT/bin/fm-classify-lib.sh" "$status" "$line" "$endpoint") \
+    || fail "bounded span lookup failed at the window boundary"
+  [ "$span" = "5"$'\t'"$endpoint" ] \
+    || fail "bounded span lookup missed the line at the window start: $span"
+  pass "a line starting at the bounded window edge still reports its span"
+}
+
 # The contiguous cursor commonly runs ahead of the backstop receipt: presenting
 # an informational note through UNREAD STATUS moves it, and a note never goes
 # through the backstop. A later direct annotation still prints the terminal line
@@ -2122,6 +2140,7 @@ test_rewritten_status_file_resets_presented_line
 test_presented_signal_line_suppresses_inactive_outcome_wake
 test_saturated_backstop_presented_signal_line_suppresses_inactive_outcome_wake
 test_annotation_receipt_ignores_terminal_line_outside_snapshot_bound
+test_bounded_span_keeps_line_at_window_start
 test_note_presented_then_annotated_outcome_suppresses_inactive_outcome_wake
 test_drained_signal_behind_cursor_does_not_suppress_inactive_outcome
 test_cursor_advance_alone_does_not_suppress_inactive_outcome
