@@ -29,6 +29,16 @@
 #     other than NO_TOOL_CALL) with {} without parking.
 #   - Verify session-lock ownership via bin/fm-session-lock-lib.sh so a
 #     read-only or foreign session never steals supervision.
+#   - Whether or not a task needs supervision, hold a `session start: PLAN`
+#     turn open when its transcript shows no `ask_question` call since that
+#     prompt yet, so the session-plan questions card is not skipped and the
+#     turn does not park silently. The startup phase can take several
+#     turn-ends (waiting for the digest or resource snapshot), so the guard is
+#     bounded by a fixed 1800-second startup window since the prompt plus a
+#     per-prompt block ceiling, not by a two-block budget that interim turns
+#     would spend before the recap. Away mode, a later normal prompt, an
+#     ask_question call, an expired window, or the block ceiling all fall
+#     through to ordinary parking.
 #   - At executionNum == the loop ceiling (default 180, overridable via
 #     FM_AGY_TURNEND_LOOP_CEILING) with supervision still needed, return one
 #     loud ceiling notice; past the ceiling, pass through with {}.
@@ -60,6 +70,58 @@ allow_stop() {
 continue_turn() {  # <reason>
   jq -cn --arg r "$1" '{decision:"continue",reason:$r}'
   exit 0
+}
+
+# Bound for the session-start ask_question guard below. The window covers a
+# slow startup (the real incident spent four turn-ends waiting on the digest and
+# snapshot) while the block ceiling stops a pathological tight loop.
+SESSION_ASK_MAX_BLOCKS=20
+SESSION_ASK_WINDOW=1800
+
+# Resolve the agy transcript from the Stop payload's transcriptPath.
+agy_session_transcript() {  # <payload>
+  local tpath
+  tpath=$(printf '%s' "$1" | jq -r '.transcriptPath // empty' 2>/dev/null || true)
+  [ -n "$tpath" ] && [ -f "$tpath" ] || return 1
+  printf '%s' "$tpath"
+}
+
+# Epoch seconds for an ISO-8601 transcript timestamp, on GNU date and on
+# BSD/macOS date. The offset-bearing form is tried with its colon removed
+# ("+00:00" -> "+0000") because BSD %z rejects a colon. An unparseable value
+# returns 1 so the caller keeps its window open.
+agy_session_ask_epoch_of() {  # <iso-8601>
+  local raw=$1 stamp epoch
+  stamp=$(printf '%s\n' "$raw" | sed -E 's/\.[0-9]+([+-][0-9]{2}:[0-9]{2}|Z)$/\1/; s/Z$/+0000/; s/([+-][0-9]{2}):([0-9]{2})$/\1\2/' 2>/dev/null) || return 1
+  epoch=$(date -u -d "$stamp" +%s 2>/dev/null) && [ -n "$epoch" ] && { printf '%s\n' "$epoch"; return 0; }
+  epoch=$(date -j -u -f '%Y-%m-%dT%H:%M:%S%z' "$stamp" +%s 2>/dev/null) && [ -n "$epoch" ] && { printf '%s\n' "$epoch"; return 0; }
+  return 1
+}
+
+# Classify the latest explicit user prompt in an agy transcript, printing
+# "<state> <prompt-key> <prompt-created-at>":
+#   plan  - it is a `session start: PLAN ...` prompt with no ask_question call
+#           since it, so the session-plan questions card was skipped.
+#   asked - a `session start: PLAN ...` prompt that has an ask_question call
+#           after it, so ordinary parking is safe.
+#   other - the latest prompt is a normal turn, or the transcript is unreadable.
+#   none  - there is no explicit prompt to classify.
+# The key is the transcript row of that prompt, so each new prompt gets its own
+# block budget; the created_at drives the startup window.
+agy_session_start_ask_state() {  # <transcript>
+  jq -R -s -r '
+    (split("\n") | map(fromjson? // empty)) as $rows
+    | ([$rows | to_entries[] | select(.value.type == "USER_INPUT" and ((.value.source // "") == "USER_EXPLICIT")) | .key] | last) as $i
+    | if $i == null then "none 0 "
+      else
+        ($rows[$i].content // "") as $c
+        | ($rows[$i].created_at // "") as $ts
+        | if ($c | test("^\\s*(<USER_REQUEST>\\s*)?session start: PLAN")) then
+            if ([ $rows[($i + 1):][]? | (.tool_calls // [])[]? | select((.name // "") == "ask_question") ] | length) > 0
+            then "asked \($i) \($ts)" else "plan \($i) \($ts)" end
+          else "other \($i) \($ts)" end
+      end
+  ' "$1" 2>/dev/null || printf 'none 0 '
 }
 
 # shellcheck source=bin/fm-primary-scope-lib.sh
@@ -103,6 +165,51 @@ if [ -n "$EXEC_NUM" ] && [ "$EXEC_NUM" -ge "$LOOP_CEILING" ]; then
   [ "$EXEC_NUM" -eq "$LOOP_CEILING" ] || allow_stop
   fm_supervision_needed "$STATE" "$GRACE" || allow_stop
   continue_turn "FIRSTMATE SUPERVISION FOLLOW-UP CEILING REACHED - this session has taken $EXEC_NUM consecutive hook-driven turns, so automatic wake delivery stops here to bound the loop. Queued wakes stay durable: run bin/fm-wake-drain.sh, handle them, and run its exact WAKE_ACK_REQUIRED command. Supervision resumes automatically at the next turn end after the captain's next message."
+fi
+
+# Session-start ask_question guard: agy can end the `session start: PLAN`
+# recap turn with NO_TOOL_CALL before it calls ask_question, so the
+# session-plan questions card never opens and the turn parks silently. The
+# startup phase can take several interim turn-ends while the digest or
+# resource snapshot finishes, so keep the turn alive across the whole bounded
+# startup window instead of spending a two-block budget on the interims and
+# letting the recap park. An ask_question call since the prompt, a later normal
+# prompt, away mode, an expired window, or the per-prompt block ceiling all
+# fall through to the ordinary park.
+if ASK_TRANSCRIPT=$(agy_session_transcript "$PAYLOAD"); then
+  ASK_STATE=none
+  ASK_PROMPT_KEY=0
+  ASK_PROMPT_TS=
+  IFS=' ' read -r ASK_STATE ASK_PROMPT_KEY ASK_PROMPT_TS <<< "$(agy_session_start_ask_state "$ASK_TRANSCRIPT")" || true
+  ASK_WINDOW_OK=1
+  if [ -n "$ASK_PROMPT_TS" ]; then
+    if ASK_PROMPT_EPOCH=$(agy_session_ask_epoch_of "$ASK_PROMPT_TS"); then
+      [ $(( $(date +%s) - ASK_PROMPT_EPOCH )) -le "$SESSION_ASK_WINDOW" ] || ASK_WINDOW_OK=0
+    fi
+  fi
+  if [ "$ASK_STATE" = plan ] && [ "$ASK_WINDOW_OK" -eq 1 ]; then
+    ASK_SID=$(printf '%s' "$PAYLOAD" | jq -r '.conversationId // empty' 2>/dev/null || true)
+    case "$ASK_SID" in
+      ''|*[!A-Za-z0-9._-]*) ASK_SID= ;;
+    esac
+    if [ -n "$ASK_SID" ]; then
+      ASK_BLOCK_FILE="$STATE/.agy-session-start-ask.blocks"
+      ASK_BLOCKS=0
+      if [ -f "$ASK_BLOCK_FILE" ]; then
+        ASK_BLOCK_SID=$(sed -n '1p' "$ASK_BLOCK_FILE" 2>/dev/null || true)
+        ASK_BLOCK_KEY=$(sed -n '2p' "$ASK_BLOCK_FILE" 2>/dev/null || true)
+        ASK_BLOCKS=$(sed -n '3p' "$ASK_BLOCK_FILE" 2>/dev/null || true)
+        if [ "$ASK_BLOCK_SID" != "$ASK_SID" ] || [ "$ASK_BLOCK_KEY" != "$ASK_PROMPT_KEY" ]; then
+          ASK_BLOCKS=0
+        fi
+      fi
+      case "$ASK_BLOCKS" in ''|*[!0-9]*) ASK_BLOCKS=0 ;; esac
+      if [ "$ASK_BLOCKS" -lt "$SESSION_ASK_MAX_BLOCKS" ] &&
+         printf '%s\n%s\n%s\n' "$ASK_SID" "$ASK_PROMPT_KEY" $((ASK_BLOCKS + 1)) > "$ASK_BLOCK_FILE" 2>/dev/null; then
+        continue_turn "firstmate session-plan guard - the latest prompt is a \`session start: PLAN\` turn, but it ended with no \`ask_question\` tool call yet, so the session-plan questions card has not opened. Do not park silently or end the session here. If the session-start digest, resource snapshot, or carryover reads are still running, wait for them to finish first; once they are complete, call the \`ask_question\` tool with the session-plan questions (max 8 boxes, recommended option first, plain names) instead of ending the turn again. This guard is bounded to the startup window before ordinary parking resumes."
+      fi
+    fi
+  fi
 fi
 
 if ! fm_supervision_needed "$STATE" "$GRACE"; then

@@ -7,7 +7,7 @@ The skill tree rooted at [`.agents/skills/harness-adapters/SKILL.md`](../../.age
 
 | Field | Value |
 |---|---|
-| Version | `agy 1.2.0`; the send-confirmation timing below was re-measured on `agy 1.2.1` (2026-09-12) |
+| Version | `agy 1.2.0`; a section that re-observed a later build names its own `agy --version` and date, such as the send-confirmation timing on `agy 1.2.1` (2026-09-12) |
 | Verified | 2026-09-10 |
 | Binary | `/home/andpod/.local/bin/agy`, an ELF 64-bit Go-compiled single executable |
 | Platform | Linux x64 (Arch, kernel 7.2.3) |
@@ -164,6 +164,38 @@ In primary and secondmate homes, watcher commands are classified by the shared a
 Supervision continuity uses synchronous Stop-hook parking via `bin/fm-turnend-guard-agy.sh`, running `bin/fm-watch-arm.sh` (or the supervision host) which waits under the 28800s hook timeout until woken by an incoming event (bounded only when the optional `FM_AGY_PARK_TIMEOUT` is set) and falls back to bounded repair nagging via `bin/fm-turnend-guard.sh --agy`.
 Session lock verification recognizes `agy` process ancestry via `bin/fm-session-lock-lib.sh`.
 
+## Stop payload and transcript schema for the session-start ask guard
+
+A Stop payload carries the conversation in `conversationId` and the absolute log path in `transcriptPath`, which points at `~/.gemini/antigravity-cli/brain/<conversationId>/.system_generated/logs/transcript.jsonl`; a silent turn ends with `terminationReason: "NO_TOOL_CALL"`.
+The shape the guard consumes is:
+
+```json
+{"conversationId":"519528dc-499c-480f-8e03-7a19d99ccb65","transcriptPath":"/home/sean/.gemini/antigravity-cli/brain/519528dc-499c-480f-8e03-7a19d99ccb65/.system_generated/logs/transcript.jsonl","executionNum":1,"terminationReason":"NO_TOOL_CALL"}
+```
+
+The transcript is JSON Lines, one record per step.
+Observed 2026-12-03 on `agy 1.5.23` (`agy --version`), Linux x64, in the transcript file at that path: a `session start: PLAN ...` prompt is a `USER_INPUT` record whose `source` is `USER_EXPLICIT` and whose `content` starts with the optional `<USER_REQUEST>` wrapper followed by the prompt text, and model output is a `PLANNER_RESPONSE` record whose `source` is `MODEL`.
+On the same `agy 1.5.23` build the `USER_EXPLICIT` `USER_INPUT` record also carries `created_at` in ISO 8601 UTC with a `Z` suffix - `2026-12-03T14:08:49Z` on the live prompt whose body recorded the local time `2026-12-03T09:08:49-05:00` - and `PLANNER_RESPONSE` records carry the same field.
+An `ask_question` call appears as `tool_calls[].name == "ask_question"` on a model record after that prompt.
+The unfinished shape - the plan prompt with no later `ask_question` call - is:
+
+```jsonl
+{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","created_at":"2026-12-03T13:03:44Z","content":"<USER_REQUEST>\nsession start: PLAN the session cleanly.\n</USER_REQUEST>"}
+{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","content":"Captain, here is the recap.","tool_calls":[]}
+```
+
+The finished shape - the same prompt followed by an `ask_question` call - is:
+
+```jsonl
+{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","created_at":"2026-12-03T13:03:44Z","content":"<USER_REQUEST>\nsession start: PLAN the session cleanly.\n</USER_REQUEST>"}
+{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","content":"","tool_calls":[{"name":"ask_question","args":{}}]}
+{"step_index":2,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","content":"recap","tool_calls":[]}
+```
+
+`bin/fm-turnend-guard-agy.sh` resolves the transcript from the payload's `transcriptPath`, keys its block budget by `conversationId` and the prompt's transcript row, and reads only the transcript fields above.
+It parses that prompt's `created_at` as the start of a fixed 1800-second startup window, on GNU and BSD `date` alike; when the field is absent or unparseable the window check is skipped and only the per-prompt block ceiling bounds the guard.
+`tests/fm-agy-primary.test.sh` builds its fixtures from this shape.
+
 ## Sandbox: host-level scripts need bypass
 
 Observed 2026-11-26 on `agy 1.5.18` (`agy --version`, binary `/home/sean/.local/bin/agy`), Linux x64 through the Herdr backend in a `~/.treehouse` task worktree.
@@ -177,12 +209,14 @@ The same command retried with `BypassSandbox: true` returned the correct snapsho
 The unauthenticated failure mode was never observed; this host's agy runs signed in, so any auth prompt is a fail-loud credential blocker, not a handled dialog.
 No slash-skill invocation form was verified, so skill invocation stays natural language.
 `--continue` and `--conversation` resume were never exercised; recovery uses deterministic relaunch from the brief on disk.
+A live `session start: PLAN` turn was never observed being held by the session-start ask guard; its decision logic is proven only against the transcript fixtures recorded above, so an agy change to that transcript schema would leave the guard silently inert instead of failing loudly.
 
 ## Refreshing this record
 
-Run the portable suite and the live guard after any agy upgrade, because the process name, marker set, trust dialog text, and rendered busy/interrupt text are all vendor-controlled surfaces that the spawn gate and the busy fallback match verbatim:
+Run the portable suites and the live guard after any agy upgrade, because the process name, marker set, trust dialog text, and rendered busy/interrupt text are all vendor-controlled surfaces that the spawn gate and the busy fallback match verbatim, and the Stop payload's `transcriptPath` with its transcript record fields is the vendor-controlled surface the session-start ask guard parses:
 
 ```
 bin/fm-test-run.sh tests/fm-agy-harness.test.sh
+bin/fm-test-run.sh tests/fm-agy-primary.test.sh
 FM_AGY_SIGNALS_LIVE=1 bin/fm-test-run.sh tests/fm-agy-signals-live-e2e.test.sh
 ```
