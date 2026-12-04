@@ -1645,6 +1645,52 @@ test_saturated_backstop_presented_signal_line_suppresses_inactive_outcome_wake()
   pass "a terminal line printed only by the annotation still suppresses the duplicate inactive-outcome wake"
 }
 
+# The presentation snapshot, not the log's current size, bounds the annotation
+# receipt. A log that appends routine prose while the annotation prints must
+# still record the terminal line that pass printed, or the next scan mints the
+# duplicate inactive-outcome wake this branch exists to remove.
+test_annotation_receipt_survives_status_log_growth() {
+  local err seq generation writer
+  make_world annotation-growth
+  write_child "$MAIN" child 'done: PR https://example.test/owner/repo/pull/1 checks green'
+  age "$MAIN/state/child.status"
+  saturate_outcome_backstop "$MAIN"
+  printf '%s\t1\tsignal\tchild.status\tsignal:%s/state/child.status\n' \
+    "$(date +%s)" "$MAIN" >> "$MAIN/state/.wake-queue"
+  printf '1\n' > "$MAIN/state/.wake-queue.seq"
+  (
+    i=0
+    while [ "$i" -lt 2000 ]; do
+      printf 'xxxx' >> "$MAIN/state/child.status"
+      i=$((i + 1))
+      sleep 0.01
+    done
+  ) &
+  writer=$!
+  err="$WORLD/drain.err"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" > "$WORLD/drain.out" 2> "$err"
+  reap "$writer"
+  printf '\n' >> "$MAIN/state/child.status"
+  grep -F 'wake annotation:' "$WORLD/drain.out" | grep -F 'child.status: done: PR' >/dev/null \
+    || { cat "$WORLD/drain.out"; fail "fixture: the signal annotation did not print the terminal line"; }
+  ! grep -F 'child done: PR' "$WORLD/drain.out" >/dev/null \
+    || fail "fixture: the outcome backstop printed the child's terminal line: $(cat "$WORLD/drain.out")"
+  seq=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through \([0-9][0-9]*\) --recovery-generation .*/\1/p' "$err")
+  generation=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--recovery-generation \([A-Za-z0-9._-][A-Za-z0-9._-]*\)$/\1/p' "$err")
+  [ -n "$seq" ] && [ -n "$generation" ] \
+    || { cat "$err"; fail "signal presentation did not require durable acknowledgement"; }
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    --ack-through "$seq" --recovery-generation "$generation" \
+    || fail "signal acknowledgement failed"
+  age "$MAIN/state/child.status"
+  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 0 ] \
+    || fail "an append after the presentation snapshot discarded the terminal line its annotation printed"
+  [ "$(outcome_count "$MAIN" presented)" = 1 ] \
+    || fail "an annotation-printed terminal line outlived by a routine append did not retire its receipt"
+  pass "an annotation-printed terminal line survives a later status-log append"
+}
+
 # The annotation receipt searches only the snapshot's final 64 KiB, the same
 # bound the latest-event read uses. A terminal line outside that window yields
 # no receipt, so the reconciler presents the outcome again rather than claiming
@@ -1676,6 +1722,38 @@ test_annotation_receipt_ignores_terminal_line_outside_snapshot_bound() {
   [ "$(outcome_count "$MAIN" pending)" = 1 ] \
     || fail "a terminal line outside the receipt bound left no receipt for the captain"
   pass "a terminal line outside the receipt bound still reaches the captain"
+}
+
+# The annotation receipt must be provable from the prefix a presentation
+# snapshot captured, not from the log's current size. A log that appends after
+# that snapshot still reports its last recognized event, that event's own byte
+# span, and the snapshot's own newest line.
+test_prefix_event_receipt_survives_status_log_growth() {
+  local dir status note done_line prose endpoint ident record
+  dir="$TMP_ROOT/prefix-growth"
+  mkdir -p "$dir"
+  status="$dir/child.status"
+  note='note: routine progress
+'
+  done_line='done: PR https://example.test/owner/repo/pull/1 checks green
+'
+  prose='cleanup finished and workspace tidy
+'
+  printf '%s%s%s' "$note" "$done_line" "$prose" > "$status"
+  endpoint=$(wc -c < "$status" | tr -d '[:space:]')
+  ident=$(bash -c '. "$1"; _fm_open_decisions_file_ident "$2"' _ \
+    "$ROOT/bin/fm-classify-lib.sh" "$status") \
+    || fail "fixture: the status log identity could not be read"
+  printf 'later routine progress\n' >> "$status"
+  record=$(bash -c '
+    . "$1"
+    status_prefix_latest_event "$2" "$3" "$4" || exit 1
+    printf "%s\t%s\t%s\t%s\n" "$FM_STATUS_PREFIX_EVENT_LINE" "$FM_STATUS_PREFIX_EVENT_START" "$FM_STATUS_PREFIX_EVENT_ENDPOINT" "$FM_STATUS_PREFIX_NEWEST_LINE"
+  ' _ "$ROOT/bin/fm-classify-lib.sh" "$status" "$endpoint" "$ident") \
+    || fail "an append after the snapshot withdrew the event that snapshot printed"
+  [ "$record" = "${done_line%$'\n'}"$'\t'"${#note}"$'\t'"$(( ${#note} + ${#done_line} ))"$'\t'"${prose%$'\n'}" ] \
+    || fail "the captured prefix did not prove its printed terminal event: $record"
+  pass "a printed event stays provable after the status log grows"
 }
 
 # A bounded lookup must keep a line that begins exactly at the window edge.
@@ -2139,7 +2217,9 @@ test_capture_only_annotation_does_not_retire_inactive_outcome_receipt
 test_rewritten_status_file_resets_presented_line
 test_presented_signal_line_suppresses_inactive_outcome_wake
 test_saturated_backstop_presented_signal_line_suppresses_inactive_outcome_wake
+test_annotation_receipt_survives_status_log_growth
 test_annotation_receipt_ignores_terminal_line_outside_snapshot_bound
+test_prefix_event_receipt_survives_status_log_growth
 test_bounded_span_keeps_line_at_window_start
 test_note_presented_then_annotated_outcome_suppresses_inactive_outcome_wake
 test_drained_signal_behind_cursor_does_not_suppress_inactive_outcome

@@ -1834,6 +1834,61 @@ status_line_span() { # <status-file> <line> [<captured-endpoint> [<limit>]]
   printf '%s\t%s\n' "$start" "$after"
 }
 
+# Read the last recognized status event and the newest non-blank line from the
+# bytes one presentation snapshot captured, so a log that has appended since
+# that snapshot still proves what the presentation printed. Only the captured
+# prefix's final 64 KiB is inspected, only an unchanged file identity is read,
+# and the event's own start and endpoint come from status_line_span's bounded
+# lookup, the same span the exact-offset presentation proofs compare against.
+FM_STATUS_PREFIX_EVENT_LINE=
+FM_STATUS_PREFIX_EVENT_START=
+FM_STATUS_PREFIX_EVENT_ENDPOINT=
+FM_STATUS_PREFIX_NEWEST_LINE=
+# shellcheck disable=SC2034 # Output globals are consumed by sourcing drain scripts.
+status_prefix_latest_event() {  # <status-file> <captured-endpoint> <captured-identity>
+  local f=$1 endpoint=$2 expected_ident=$3 limit=65536 window length skip_first=0 scratch scan newest span
+  local before_ident after_ident size event_line event_start event_endpoint
+  FM_STATUS_PREFIX_EVENT_LINE=
+  FM_STATUS_PREFIX_EVENT_START=
+  FM_STATUS_PREFIX_EVENT_ENDPOINT=
+  FM_STATUS_PREFIX_NEWEST_LINE=
+  case "$endpoint" in ''|*[!0-9]*|0) return 1 ;; esac
+  [ -n "$expected_ident" ] || return 1
+  _fm_status_read_ident_size "$f" || return 1
+  before_ident=$_FM_STAT_IDENTITY size=${_FM_STAT_SIZE//[[:space:]]/}
+  case "$size" in ''|*[!0-9]*) return 1 ;; esac
+  [ "$before_ident" = "$expected_ident" ] && [ "$size" -ge "$endpoint" ] || return 1
+  if [ "$endpoint" -gt "$limit" ]; then
+    window=$((endpoint - limit))
+    if _fm_status_window_needs_skip "$f" "$window"; then skip_first=1; fi
+  else
+    window=0
+  fi
+  length=$((endpoint - window))
+  scratch="$(_fm_status_span_scratch "$f").prefix"
+  _fm_status_read_span "$f" "$window" "$length" > "$scratch" 2>/dev/null \
+    || { rm -f "$scratch"; return 1; }
+  scan=$(LC_ALL=C awk -v skip="$skip_first" 'skip == 1 && NR == 1 { next } { print }' "$scratch" \
+    | _fm_status_event_scan) || :
+  newest=$(LC_ALL=C awk -v skip="$skip_first" 'skip == 1 && NR == 1 { next } /[^[:space:]]/ { line = $0 } END { print line }' "$scratch")
+  rm -f "$scratch"
+  event_line=${scan##*$'\n'}
+  [ -n "$event_line" ] || return 1
+  [ -n "$newest" ] || return 1
+  span=$(status_line_span "$f" "$event_line" "$endpoint") || return 1
+  event_start=${span%%$'\t'*}
+  event_endpoint=${span#*$'\t'}
+  case "$event_start$event_endpoint" in ''|*[!0-9]*) return 1 ;; esac
+  _fm_status_read_ident_size "$f" || return 1
+  after_ident=$_FM_STAT_IDENTITY size=${_FM_STAT_SIZE//[[:space:]]/}
+  case "$size" in ''|*[!0-9]*) return 1 ;; esac
+  [ "$after_ident" = "$expected_ident" ] && [ "$size" -ge "$endpoint" ] || return 1
+  FM_STATUS_PREFIX_EVENT_LINE=$event_line
+  FM_STATUS_PREFIX_EVENT_START=$event_start
+  FM_STATUS_PREFIX_EVENT_ENDPOINT=$event_endpoint
+  FM_STATUS_PREFIX_NEWEST_LINE=$newest
+}
+
 status_presentation_cursor_offset() {  # <status-file>
   local f=$1 state task manifest data row_task offset ident backstop row_gen extra cur_ident size legacy
   [ -f "$f" ] && [ -r "$f" ] && [ ! -L "$f" ] || return 1
