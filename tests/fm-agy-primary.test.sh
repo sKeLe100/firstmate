@@ -971,7 +971,7 @@ test_turnend_guard_agy_stale_fence_does_not_retire() {
 }
 
 test_turnend_guard_agy_park_retired_by_clear() {
-  local dir payload out holder waited lock_pid
+  local dir payload out decision reason holder waited lock_pid arms
   dir=$(make_primary_dir "$TMP_ROOT/stop-park-retired")
   : > "$dir/state/task1.meta"
   write_arm_fixture "$dir" slow
@@ -991,10 +991,25 @@ test_turnend_guard_agy_park_retired_by_clear() {
   : > "$dir/state/arm-release"
   wait "$holder" 2>/dev/null || true
   out=$(cat "$dir/state/old-out")
-  assert_equals "{}" "$out" "a park that /clear retired must end with {}"
+  decision=$(printf '%s' "$out" | jq -r '.decision // empty' 2>/dev/null)
+  reason=$(printf '%s' "$out" | jq -r '.reason // empty' 2>/dev/null)
+  assert_equals "continue" "$decision" "a park that /clear retired must return the one-time retirement notice"
+  assert_contains "$reason" "CONVERSATION RETIRED" "the park retirement must name the retirement"
+  assert_contains "$reason" "c-new" "the park retirement notice must name the active conversation"
   assert_not_contains "$out" "bin/fm-wake-drain.sh" \
     "a park retired by /clear must not deliver a wake to the retired conversation"
-  pass "fm-turnend-guard-agy: a park waiting when /clear retires its conversation stops without delivering the wake"
+  [ -e "$dir/state/.agy-retired-conversation.c-old" ] \
+    || fail "a park that /clear retired must record the per-conversation retirement marker"
+  [ "$(cat "$dir/state/.agy-active-conversation")" = "$lock_pid c-new" ] \
+    || fail "a park retirement must leave the fence on the newer active conversation"
+  ! kill -0 "$(cat "$dir/state/arm-ran")" 2>/dev/null || fail "a park retired by /clear must stop its arm child"
+
+  arms=$(wc -l < "$dir/state/arm-ran")
+  out=$(run_agy_stop "$dir" "$payload" c-new)
+  assert_equals "{}" "$out" "a Stop after the park retirement must only allow_stop"
+  [ "$(wc -l < "$dir/state/arm-ran")" -eq "$arms" ] \
+    || fail "a retired conversation's later Stop must never park on the watcher again"
+  pass "fm-turnend-guard-agy: /clear during a park retires that conversation with the notice and marker, and it never parks again"
 }
 
 # --- 4. PreToolUse seatbelts (--agy mode) ------------------------------------

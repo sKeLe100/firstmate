@@ -48,7 +48,8 @@
 #     retired so it never parks, claims state/.agy-park-owner, or drains wakes,
 #     and a fence whose pid no longer matches the state/.lock owner is stale
 #     and ignored. The same comparison runs while a park is waiting and again
-#     when its child exits, so /clear during a park retires it.
+#     when its child exits, with the same marker and one-time notice, so a
+#     /clear during a park retires that conversation identically.
 #   - Record a unique claim in state/.agy-park-owner before parking and yield
 #     cleanly with {} if a newer Stop hook superseded this park while waiting.
 set -u
@@ -190,28 +191,29 @@ active_conversation_id() {
   printf '%s' "$fence_conv"
 }
 
-# True when this conversation may still park: no conversation id in the
-# payload, no usable fence, or a fence naming this conversation.
-conversation_still_active() {
-  local active
+# Give a conversation the fence no longer names one retirement notice
+# (reaching Remote Control) plus its state/.agy-retired-conversation.<id>
+# marker, then allow every later turn here to stop so the stranded
+# conversation cannot keep acting. Once the marker exists the conversation can
+# never be recorded as active again, so this is the one retirement path for
+# both a Stop and a park that /clear retires.
+retire_superseded_conversation() {
+  local active marker
   [ -n "$CONV_ID" ] || return 0
   active=$(active_conversation_id) || return 0
-  [ "$CONV_ID" = "$active" ]
-}
-
-# Give the first Stop one retirement notice (reaching Remote Control), then
-# allow every later Stop so the stranded conversation cannot keep acting.
-if [ -n "$CONV_ID" ] && ACTIVE_CONV=$(active_conversation_id) && [ "$CONV_ID" != "$ACTIVE_CONV" ]; then
-  RETIRED_MARKER="$STATE/.agy-retired-conversation.$CONV_ID"
-  if [ -e "$RETIRED_MARKER" ]; then
+  [ "$CONV_ID" != "$active" ] || return 0
+  marker="$STATE/.agy-retired-conversation.$CONV_ID"
+  if [ -e "$marker" ]; then
     allow_stop
   fi
   mkdir -p "$STATE" 2>/dev/null || allow_stop
-  if printf '%s\n' "$(date +%s)" > "$RETIRED_MARKER" 2>/dev/null; then
-    continue_turn "FIRSTMATE CONVERSATION RETIRED - this Antigravity conversation ($CONV_ID) is no longer the active one; /clear created newer conversation $ACTIVE_CONV. On Remote Control, switch to the newest conversation now. From this retired conversation do NOT drain wakes, spawn, steer, merge, or acknowledge anything. This is the only retirement notice for this conversation; every later turn here is allowed to stop without supervision."
+  if printf '%s\n' "$(date +%s)" > "$marker" 2>/dev/null; then
+    continue_turn "FIRSTMATE CONVERSATION RETIRED - this Antigravity conversation ($CONV_ID) is no longer the active one; /clear created newer conversation $active. On Remote Control, switch to the newest conversation now. From this retired conversation do NOT drain wakes, spawn, steer, merge, or acknowledge anything. This is the only retirement notice for this conversation; every later turn here is allowed to stop without supervision."
   fi
   allow_stop
-fi
+}
+
+retire_superseded_conversation
 
 # Away mode owns the watcher and its own triage; never park and never wake.
 [ -e "$STATE/.afk" ] && allow_stop
@@ -310,11 +312,11 @@ while [ "$attempt" -lt "$ARM_ATTEMPTS" ]; do
   fi
   ARM_PID=$!
   while kill -0 "$ARM_PID" 2>/dev/null; do
-    # Stand down when a newer Stop claimed the baton, /clear retired this
-    # conversation, the session lock moved, or away mode started and its
-    # daemon now owns the watcher.
-    if ! park_still_ours || ! conversation_still_active ||
-       ! fm_session_lock_owned_by_self "$STATE" || [ -e "$STATE/.afk" ]; then
+    # Stand down when a newer Stop claimed the baton, the session lock moved,
+    # or away mode started and its daemon now owns the watcher; a conversation
+    # /clear retired is retired here exactly as at a Stop.
+    retire_superseded_conversation
+    if ! park_still_ours || ! fm_session_lock_owned_by_self "$STATE" || [ -e "$STATE/.afk" ]; then
       allow_stop
     fi
     if [ "$PARK_TIMEOUT" -gt 0 ] && [ "$waited" -ge "$PARK_TIMEOUT" ]; then
@@ -330,7 +332,7 @@ while [ "$attempt" -lt "$ARM_ATTEMPTS" ]; do
   ARM_PID=
 
   park_still_ours || allow_stop
-  conversation_still_active || allow_stop
+  retire_superseded_conversation
   [ -e "$STATE/.afk" ] && allow_stop
 
   if grep -Eq "$ACTIONABLE_RE" "$ARM_OUT" 2>/dev/null; then
