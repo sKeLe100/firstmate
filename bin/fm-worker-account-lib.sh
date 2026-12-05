@@ -363,9 +363,13 @@ fm_worker_account_root() {
 # that account admit at most one other live lane (captain 2026-11-23: "Account 1
 # can handle 1 worker at a time alongside orch"); under a non-Claude orchestrator
 # (agy, codex, pi, ...) the account hosts no Claude orchestrator, so it is not
-# capped (captain 2026-12-04). Returns 0 when the root is not that account, has
-# room, or the orchestrator is not claude; prints the deferral reason and returns
-# 1 when it is held; returns 2 on a malformed config/claude-orchestrator-account.
+# capped (captain 2026-12-04). An undetected harness (`unknown`, for example a
+# manual launch from a plain terminal) is treated like claude, because dropping
+# the cap on unknown evidence would fail open and silently oversubscribe the
+# account. Returns 0 when the root is not that account, has room, or a
+# non-Claude orchestrator is positively detected; prints the deferral reason and
+# returns 1 when it is held; returns 2 on a malformed
+# config/claude-orchestrator-account.
 # Counts this home's non-secondmate Claude records on the root, minus a recorded
 # PR handoff and the task's own record, advisory under concurrent launches.
 fm_worker_account_orchestrator_cap_check() {
@@ -376,7 +380,10 @@ fm_worker_account_orchestrator_cap_check() {
   reserved=$(realpath -m -- "$reserved" 2>/dev/null || printf '%s\n' "$reserved")
   root=$(realpath -m -- "$root" 2>/dev/null || printf '%s\n' "$root")
   [ "$reserved" = "$root" ] || return 0
-  [ "$(fm_supervision_host_primary)" = claude ] || return 0
+  case "$(fm_supervision_host_primary)" in
+  claude | unknown) ;;
+  *) return 0 ;;
+  esac
   for meta in "$state"/*.meta; do
     [ -f "$meta" ] && [ ! -L "$meta" ] || continue
     [ "$meta" != "$state/$id.meta" ] || continue

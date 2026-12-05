@@ -729,6 +729,26 @@ test_non_claude_orchestrator_does_not_cap_the_account() {
   pass "a non-Claude orchestrator does not apply the orchestrator-account one-worker cap"
 }
 
+test_unknown_orchestrator_still_applies_the_cap() {
+  local out rc id=acct-list-unknown
+  new_case list-orchestrator-unknown claude
+  signed_in_claude_root "$CASE/first"
+  signed_in_claude_root "$CASE/reserved"
+  declare_accounts "$CASE/first" "$CASE/reserved"
+  printf '%s\n' "$CASE/reserved" > "$HOME_DIR/config/claude-orchestrator-account"
+  # An undetected harness must not fail open: keep the conservative cap.
+  export FM_TEST_HARNESS=unknown
+  out=$(spawn_ship "$id-one" --account "$CASE/reserved"); rc=$?
+  expect_code 0 "$rc" "the first worker on the reserved account should launch under an unknown orchestrator: $out"
+  assert_contains "$out" "account=$CASE/reserved" "the launch should name the chosen account"
+  out=$(spawn_ship "$id-two" --account "$CASE/reserved"); rc=$?
+  expect_code 75 "$rc" "an unknown orchestrator must still defer a second worker"
+  assert_refused_before_launch "$id-two" "$out" "is the orchestrator account and admits at most 1 worker beside the orchestrator"
+  assert_contains "$out" "$id-one already holds its place" "the deferral should name the live worker"
+  export FM_TEST_HARNESS=claude
+  pass "an unknown orchestrator keeps the conservative orchestrator-account one-worker cap"
+}
+
 test_secondmate_account_override
 test_secondmate_account_refusals
 test_remote_secondmate_account_override_refuses_locally
@@ -753,5 +773,6 @@ test_account_list_refusals
 test_account_list_secondmate_needs_its_own_pin
 test_account_list_caps_the_orchestrator_account_at_one_worker
 test_non_claude_orchestrator_does_not_cap_the_account
+test_unknown_orchestrator_still_applies_the_cap
 
 echo "# all fm-worker-account tests passed"
