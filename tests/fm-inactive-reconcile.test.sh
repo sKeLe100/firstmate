@@ -1724,6 +1724,46 @@ test_annotation_receipt_ignores_terminal_line_outside_snapshot_bound() {
   pass "a terminal line outside the receipt bound still reaches the captain"
 }
 
+# A bounded annotation read must not withdraw a proof an earlier pass already
+# recorded. When the prefix a later annotation prints holds no recognized event
+# and its newest line is routine prose, the receipt that pass would write names
+# a line the backstop never presents, so recording it would replace the earlier
+# terminal-endpoint receipt with a value no presentation proof compares equal and
+# re-mint the duplicate inactive-outcome wake this branch exists to remove.
+test_annotation_receipt_keeps_earlier_presented_outcome() {
+  local err seq generation
+  make_world annotation-keeps-receipt
+  write_child "$MAIN" child 'done: PR https://example.test/owner/repo/pull/1 checks green'
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain.out" 2> "$WORLD/drain.err" \
+    || fail "the first drain failed to present the child's terminal line"
+  grep -F 'child done: PR' "$WORLD/drain.out" >/dev/null \
+    || { cat "$WORLD/drain.out"; fail "fixture: the first drain did not present the terminal line"; }
+  awk 'BEGIN { filler = sprintf("%800s", ""); gsub(/ /, "x", filler); for (i = 1; i <= 100; i++) print "routine progress " filler }' \
+    >> "$MAIN/state/child.status"
+  age "$MAIN/state/child.status"
+  printf '%s\t1\tsignal\tchild.status\tsignal:%s/state/child.status\n' \
+    "$(date +%s)" "$MAIN" >> "$MAIN/state/.wake-queue"
+  printf '1\n' > "$MAIN/state/.wake-queue.seq"
+  err="$WORLD/drain2.err"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" > "$WORLD/drain2.out" 2> "$err"
+  grep -F 'wake annotation:' "$WORLD/drain2.out" | grep -F 'routine progress ' >/dev/null \
+    || { cat "$WORLD/drain2.out"; fail "fixture: the signal annotation did not print the routine prose outside the window"; }
+  seq=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through \([0-9][0-9]*\) --recovery-generation .*/\1/p' "$err")
+  generation=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--recovery-generation \([A-Za-z0-9._-][A-Za-z0-9._-]*\)$/\1/p' "$err")
+  [ -n "$seq" ] && [ -n "$generation" ] \
+    || { cat "$err"; fail "signal presentation did not require durable acknowledgement"; }
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    --ack-through "$seq" --recovery-generation "$generation" \
+    || fail "signal acknowledgement failed"
+  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 0 ] \
+    || fail "routine prose outside the receipt window withdrew an already-presented outcome and re-queued it"
+  [ "$(outcome_count "$MAIN" presented)" = 1 ] \
+    || fail "an already-presented outcome lost its presented receipt when a later annotation printed routine prose"
+  pass "routine prose outside the receipt window keeps an already-presented outcome absorbed"
+}
+
 # The annotation receipt must be provable from the prefix a presentation
 # snapshot captured, not from the log's current size. A log that appends after
 # that snapshot still reports its last recognized event, that event's own byte
@@ -2271,6 +2311,7 @@ test_presented_signal_line_suppresses_inactive_outcome_wake
 test_saturated_backstop_presented_signal_line_suppresses_inactive_outcome_wake
 test_annotation_receipt_survives_status_log_growth
 test_annotation_receipt_ignores_terminal_line_outside_snapshot_bound
+test_annotation_receipt_keeps_earlier_presented_outcome
 test_prefix_event_receipt_survives_status_log_growth
 test_bounded_span_keeps_line_at_window_start
 test_note_presented_then_annotated_outcome_suppresses_inactive_outcome_wake

@@ -1840,6 +1840,9 @@ status_line_span() { # <status-file> <line> [<captured-endpoint> [<limit>]]
 # prefix's final 64 KiB is inspected, only an unchanged file identity is read,
 # and the event's own start and endpoint come from status_line_span's bounded
 # lookup, the same span the exact-offset presentation proofs compare against.
+# A bounded prefix that holds no recognized event reports its newest non-blank
+# line as the event line, so a caller must still judge that line captain-facing
+# before treating it as a presentation.
 FM_STATUS_PREFIX_EVENT_LINE=
 FM_STATUS_PREFIX_EVENT_START=
 FM_STATUS_PREFIX_EVENT_ENDPOINT=

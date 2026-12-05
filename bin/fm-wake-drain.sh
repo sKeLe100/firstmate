@@ -904,7 +904,7 @@ record_open_decisions_presented() {  # <rows>
 
 print_status_sections() {
   local snapshot=${1:-} fully_presented=${2:-} acknowledged prepared backstop_acks='' task endpoint offset receipt ident task_last
-  local ack_start ack_endpoint span
+  local ack_line ack_start ack_endpoint span
   if [ -z "$snapshot" ]; then snapshot=$(status_presentation_snapshot "$STATE") || return 1; fi
   if [ -z "$snapshot" ]; then
     record_open_decisions_presented ''
@@ -931,20 +931,24 @@ $fully_presented
       status_prefix_latest_event "$STATE/$task.status" "$endpoint" "$ident" || continue
       task_last=$FM_STATUS_PREFIX_EVENT_LINE
       [ -n "$task_last" ] || continue
-      # The receipt records the last printed line a later backstop pass could
-      # present: the task's last recognized status event, or - when the newest
-      # line is captain-relevant without being an event - that newest line's own
-      # endpoint, which is exactly what the backstop would print and ack.
-      # Routine prose appended after the event never reaches the backstop, so the
-      # event's own endpoint stays the receipt there.
+      # The receipt records the last printed captain-facing line a later backstop
+      # pass would present: the task's last recognized status event, or - when the
+      # newest line is captain-relevant without being a recognized event - that
+      # newest line's own endpoint, which is exactly what the backstop would print
+      # and ack. A routine event or prose line never reaches the backstop, so the
+      # earlier captain-facing line's endpoint stays the receipt there and an
+      # existing presentation proof is never withdrawn for a line no pass prints.
+      ack_line=$FM_STATUS_PREFIX_EVENT_LINE
       ack_start=$FM_STATUS_PREFIX_EVENT_START
       ack_endpoint=$FM_STATUS_PREFIX_EVENT_ENDPOINT
       if [ "$FM_STATUS_PREFIX_NEWEST_LINE" != "$task_last" ] \
         && status_is_captain_relevant "$FM_STATUS_PREFIX_NEWEST_LINE"; then
+        ack_line=$FM_STATUS_PREFIX_NEWEST_LINE
         span=$(status_line_span "$STATE/$task.status" "$FM_STATUS_PREFIX_NEWEST_LINE" "$endpoint") || continue
         ack_start=${span%%$'\t'*}
         ack_endpoint=${span#*$'\t'}
       fi
+      status_is_captain_relevant "$ack_line" || continue
       [ "$ack_start" -ge "$offset" ] || continue
       [ "$ack_endpoint" -le "$endpoint" ] || continue
       [ "$ack_endpoint" -gt "$receipt" ] || continue
