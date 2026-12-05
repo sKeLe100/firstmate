@@ -18,9 +18,9 @@ set -u
 TMP_ROOT=$(fm_test_tmproot fm-worker-account)
 unset LAVISH_AXI_HOST ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN PI_CODING_AGENT_DIR OPENAI_API_KEY
 
-# The orchestrator-account cap is harness-aware: it applies only when the primary
-# orchestrator is claude. Pin that as the suite default; the non-Claude case
-# below switches the pin to agy. tests/lib.sh already arms FM_TEST_SEAM.
+# The orchestrator-account cap is harness-aware: it applies when the primary
+# orchestrator is claude or unknown. Pin claude as the suite default; the cases
+# below switch the pin to agy and to unknown. tests/lib.sh already arms FM_TEST_SEAM.
 export FM_TEST_HARNESS=claude
 
 # make_account_fakes <fakebin> <case-dir>

@@ -566,9 +566,10 @@
 #   relaunch reuses the recorded entry unless --account moves it. Without the
 #   list, --account refuses and nothing else changes. The list may declare the
 #   orchestrator account (config/claude-orchestrator-account), which then admits
-#   at most one worker beside the orchestrator while a Claude harness is the
-#   primary orchestrator; a second is deferred (exit 75) before any endpoint
-#   exists. docs/configuration.md "Several Claude accounts" owns the contract.
+#   at most one worker beside the orchestrator while a Claude or unidentified
+#   (`unknown`) harness is the primary orchestrator; a second is deferred
+#   (exit 75) before any endpoint exists. docs/configuration.md "Several
+#   Claude accounts" owns the contract.
 #   --over-pace <reason> is the captain's explicit approval to launch ONE fresh
 #   Claude ship or scout over its account's five-hour pace projection. The
 #   runway reading is still taken, and only the projected-exhaustion deferral is
@@ -4114,11 +4115,11 @@ if [ -n "$WORKER_ACCOUNT" ] && [ "$HARNESS" = claude ]; then
 fi
 # Worker cap beside the orchestrator: fm_worker_account_orchestrator_cap_check
 # (bin/fm-worker-account-lib.sh) owns the rule and fm-control's relaunch
-# preflight asks it too. It applies only while a Claude harness is the primary
-# orchestrator; a non-Claude orchestrator (agy, codex, pi, ...) does not cap the
-# account. A deferred launch happens before any brief, endpoint, worktree, or
-# record exists, so its backlog item stays queued. A secondmate is not a
-# dispatched lane and is exempt.
+# preflight asks it too. It applies while the primary orchestrator is Claude or
+# could not be identified (`unknown`); a positively detected non-Claude
+# orchestrator (agy, codex, pi, ...) does not cap the account. A deferred launch
+# happens before any brief, endpoint, worktree, or record exists, so its backlog
+# item stays queued. A secondmate is not a dispatched lane and is exempt.
 if [ "$KIND" != secondmate ] && [ "$HARNESS" = claude ] && [ -n "$WORKER_ACCOUNT" ]; then
   cap_rc=0
   cap_msg=$(fm_worker_account_orchestrator_cap_check "$STATE" "$CONFIG" "$WORKER_ACCOUNT_ROOT" "$ID") || cap_rc=$?
