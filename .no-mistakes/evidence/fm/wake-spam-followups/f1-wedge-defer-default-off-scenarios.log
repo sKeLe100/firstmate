@@ -1,0 +1,11 @@
+
+--- test_terminal_stale_awaiting_merge_is_off_until_armed ---
+ok - with config/wedge-defer-validating absent a green run awaiting its PR merge keeps the unchanged stale surface and wedge ladder
+
+--- test_wedge_threshold_validating_run_is_off_until_armed ---
+ok - with config/wedge-defer-validating absent a running validation keeps the unchanged ladder, wording and reads
+
+--- test_terminal_stale_awaiting_merge_absorbed ---
+ok - a green run awaiting the PR merge is absorbed as a bounded wait instead of wedge-escalated
+
+ALL F1 DEFAULT-OFF SCENARIOS PASSED

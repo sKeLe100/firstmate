@@ -1,0 +1,8 @@
+PASS s1 an annotation-presented terminal outcome is not queued again by the inactive reconciler (wake=0, presented=1)
+PASS s2 routine prose printed as an annotation keeps the earlier terminal receipt (receipt=61, wake=0, presented=1)
+PASS s3 a terminal outcome outside the 64 KiB window wakes the captain once (wake=1, pending=1): 1796511676	1	check	inactive-outcome:aecfeee1dfafd47d51cf66184563ac52	inactive terminal outcome awaiting captain presentation: child=child state=done
+PASS s4 a capture-only drain does not retire the outcome (wake=1, pending=1, presented=0)
+PASS s5 a prior generation's presented line does not absorb the relaunched run's failure (wake=1, pending=1)
+PASS s6 a printed line for another PR does not absorb the run-step outcome (wake=1, pending=1): 1796511685	1	check	inactive-outcome:458ec2baf85796b35713c84dbe37164e	inactive terminal outcome awaiting captain presentation: child=child state=done pr=https://github.com/owner/repo/pull/42
+PASS s7 captain-facing prose is recorded by its annotation, not repeated by the backstop or a later drain (same-drain repeats=0, later repeats=0), and its one inactive-outcome wake still fires
+ALL INACTIVE SCENARIOS PASSED
