@@ -973,7 +973,7 @@ tests/fm-afk-return.test.sh 75323
 tests/fm-agentsmd-size.test.sh 123
 tests/fm-agy-harness.test.sh 50959
 tests/fm-agy-primary-live-e2e.test.sh 460
-tests/fm-agy-primary.test.sh 45000
+tests/fm-agy-primary.test.sh 74474
 tests/fm-agy-signals-live-e2e.test.sh 454
 tests/fm-approval-failover.test.sh 5410
 tests/fm-ask-user-authority.test.sh 796
@@ -1157,7 +1157,7 @@ tests/fm-pi-watch-extension.test.sh 79345
 tests/fm-pi-windows-shell-invocation.test.sh 5121
 tests/fm-pipeline-spend.test.sh 4008
 tests/fm-polytoken-harness.test.sh 43990
-tests/fm-polytoken-signals-live-e2e.test.sh 443
+tests/fm-polytoken-signals-live-e2e.test.sh 764
 tests/fm-pr-check-security.test.sh 692514
 tests/fm-pr-reviewers.test.sh 690
 tests/fm-pr-state-live-e2e.test.sh 585
@@ -1253,7 +1253,7 @@ tests/fm-subagent-context.test.sh 401
 tests/fm-subagent-pretool-check.test.sh 2125
 tests/fm-supervision-events.test.sh 1992
 tests/fm-supervision-host-2.test.sh 974763
-tests/fm-supervision-host-attended-live-e2e.test.sh 330
+tests/fm-supervision-host-attended-live-e2e.test.sh 773
 tests/fm-supervision-host-hook.test.sh 403793
 tests/fm-supervision-host-live-e2e.test.sh 642
 tests/fm-supervision-host-park.test.sh 329326
