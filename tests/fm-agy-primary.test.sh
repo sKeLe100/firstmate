@@ -411,6 +411,25 @@ test_sessionstart_agy_dedupes_a_mid_conversation_refire() {
   pass "fm-sessionstart-agy: a mid-conversation re-fire for the same conversation is silent, a new one gets the full digest"
 }
 
+test_sessionstart_agy_records_active_conversation() {
+  local dir payload
+  dir=$(make_primary_dir "$TMP_ROOT/session-active-conv")
+  install_digest_fixture "$dir"
+
+  AGY_CHILD_CMD='"$FM_HOME/bin/fm-sessionstart-agy.sh"'
+  payload=$(printf '{"sessionId":"s-1","conversationId":"c-9","workspacePaths":["%s"],"source":"new"}' "$dir")
+  printf '%s' "$payload" | run_under_agy FM_HOME="$dir" >/dev/null 2>&1
+  [ "$(cat "$dir/state/.agy-active-conversation" 2>/dev/null)" = c-9 ] \
+    || fail "a lock-owning session start must record its conversation as active"
+
+  payload=$(printf '{"sessionId":"s-1","conversationId":"c-10","workspacePaths":["%s"],"source":"new"}' "$dir")
+  printf '%s' "$payload" | run_under_agy FM_HOME="$dir" >/dev/null 2>&1
+  [ "$(cat "$dir/state/.agy-active-conversation" 2>/dev/null)" = c-10 ] \
+    || fail "a later session start must replace the active conversation with the newest id"
+
+  pass "fm-sessionstart-agy: a fresh lock-owning session start records state/.agy-active-conversation"
+}
+
 test_agy_hook_transport_depth_resolves_agy() {
   local dir out
   dir=$(make_primary_dir "$TMP_ROOT/harness-depth")
@@ -797,6 +816,44 @@ test_turnend_guard_agy_session_start_ask_guard_window_expired() {
   pass "fm-turnend-guard-agy: an expired startup window falls through to ordinary parking"
 }
 
+test_turnend_guard_agy_retired_conversation_fence() {
+  local dir payload out decision reason
+  dir=$(make_primary_dir "$TMP_ROOT/stop-retired")
+  : > "$dir/state/task1.meta"
+  write_arm_fixture "$dir" actionable
+  printf 'c-active\n' > "$dir/state/.agy-active-conversation"
+  payload='{"sessionId":"s-1","conversationId":"c-retired","executionNum":1,"terminationReason":"NO_TOOL_CALL"}'
+
+  out=$(run_agy_stop "$dir" "$payload")
+  decision=$(printf '%s' "$out" | jq -r '.decision // empty' 2>/dev/null)
+  reason=$(printf '%s' "$out" | jq -r '.reason // empty' 2>/dev/null)
+  assert_equals "continue" "$decision" "the first Stop from a retired conversation must return decision=continue"
+  assert_contains "$reason" "CONVERSATION RETIRED" "the retirement notice must name the retirement"
+  assert_contains "$reason" "Remote Control" "the retirement notice must reach Remote Control"
+  assert_contains "$reason" "newest conversation" "the retirement notice must tell the captain to switch conversations"
+  assert_contains "$reason" "c-active" "the retirement notice must name the active conversation"
+  [ -e "$dir/state/.agy-retired-conversation.c-retired" ] \
+    || fail "the first retired Stop must record a per-conversation retirement marker"
+  [ ! -e "$dir/state/.agy-park-owner" ] || fail "a retired conversation must never claim state/.agy-park-owner"
+  [ ! -e "$dir/state/arm-ran" ] || fail "a retired conversation must never park on the watcher"
+
+  out=$(run_agy_stop "$dir" "$payload")
+  assert_equals "{}" "$out" "every later Stop from a retired conversation must allow_stop"
+  [ ! -e "$dir/state/.agy-park-owner" ] || fail "a later retired Stop must never claim state/.agy-park-owner"
+  [ ! -e "$dir/state/arm-ran" ] || fail "a later retired Stop must never park on the watcher"
+
+  dir=$(make_primary_dir "$TMP_ROOT/stop-active")
+  : > "$dir/state/task1.meta"
+  write_arm_fixture "$dir" actionable
+  printf 'c-active\n' > "$dir/state/.agy-active-conversation"
+  payload='{"sessionId":"s-1","conversationId":"c-active","executionNum":1,"terminationReason":"NO_TOOL_CALL"}'
+  out=$(run_agy_stop "$dir" "$payload")
+  reason=$(printf '%s' "$out" | jq -r '.reason // empty' 2>/dev/null)
+  assert_contains "$reason" "signal: state/task1.status" "the active conversation must park and deliver its wake"
+  [ -e "$dir/state/arm-ran" ] || fail "the active conversation must still park on the watcher"
+  pass "fm-turnend-guard-agy: a retired conversation notices once and never parks; the active one parks normally"
+}
+
 # --- 4. PreToolUse seatbelts (--agy mode) ------------------------------------
 
 test_arm_pretool_check_agy() {
@@ -933,6 +990,7 @@ fm_test_run \
   test_agents_hooks_json_registration_and_cwd_contract \
   test_sessionstart_agy_primary_secondmate_and_worktree_scope \
   test_sessionstart_agy_dedupes_a_mid_conversation_refire \
+  test_sessionstart_agy_records_active_conversation \
   test_agy_hook_transport_depth_resolves_agy \
   test_turnend_guard_agy_actionable_wake_followup \
   test_turnend_guard_agy_supervision_host_park \
@@ -950,6 +1008,7 @@ fm_test_run \
   test_turnend_guard_agy_session_start_ask_guard_bound \
   test_turnend_guard_agy_session_start_ask_guard_interim_then_recap \
   test_turnend_guard_agy_session_start_ask_guard_window_expired \
+  test_turnend_guard_agy_retired_conversation_fence \
   test_arm_pretool_check_agy \
   test_cd_pretool_check_agy \
   test_subagent_pretool_check_agy \

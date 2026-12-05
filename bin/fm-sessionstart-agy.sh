@@ -17,10 +17,34 @@
 # session whose completed startup already served that same conversation. A new
 # conversation gets the full digest.
 #
+# The authoritative active conversation for this home is recorded in
+# state/.agy-active-conversation whenever a fresh session start delivers a
+# digest while this process owns the home lock. The Stop guard reads that file
+# to retire an older conversation after /clear: see bin/fm-turnend-guard-agy.sh.
+# A malformed or missing id never writes, so a foreign or crewmate session
+# cannot claim the home's active conversation.
+#
 # Every path exits 0 and prints valid JSON.
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+FM_ROOT="${FM_ROOT_OVERRIDE:-$(cd "$SCRIPT_DIR/.." && pwd)}"
+FM_HOME="${FM_HOME:-${FM_ROOT_OVERRIDE:-$FM_ROOT}}"
+STATE="${FM_STATE_OVERRIDE:-$FM_HOME/state}"
+ACTIVE_CONVERSATION_FILE="$STATE/.agy-active-conversation"
+
+# Write the active conversation id atomically: a same-directory temp file
+# renamed over the target. Only a well-formed id is accepted, so the value can
+# also key the Stop guard's per-conversation retirement marker.
+record_active_conversation() {  # <conversation-id>
+  local id=$1 tmp
+  case "$id" in ''|*[!A-Za-z0-9._-]*) return 0 ;; esac
+  mkdir -p "$STATE" 2>/dev/null || return 0
+  tmp="$ACTIVE_CONVERSATION_FILE.tmp.$$"
+  if printf '%s\n' "$id" > "$tmp" 2>/dev/null; then
+    mv -f "$tmp" "$ACTIVE_CONVERSATION_FILE" 2>/dev/null || rm -f "$tmp" 2>/dev/null
+  fi
+}
 
 # Print the first string value for key $2 in the JSON payload $1. Parsed without
 # jq so routing and dedupe still happen on a host that lacks it (output then
@@ -64,6 +88,25 @@ if [ -z "$DIGEST" ] || ! command -v jq >/dev/null 2>&1; then
   printf '{}\n'
   exit 0
 fi
+
+# This open delivered a digest, so its conversation is the newest one. Record
+# it as authoritative only when this process proves it owns the home lock;
+# a read-only, foreign, or crewmate session never overwrites it. A resumed or
+# forked session is not a new conversation (its open delegates to the nudge
+# wrapper), so it never claims the fence.
+case "${SOURCE:-startup}" in
+  resume|reload|fork) ;;
+  *)
+    if [ -n "$CONVERSATION_ID" ] && [ -f "$SCRIPT_DIR/fm-session-lock-lib.sh" ]; then
+      # shellcheck source=bin/fm-session-lock-lib.sh
+      . "$SCRIPT_DIR/fm-session-lock-lib.sh"
+      if command -v fm_session_lock_owned_by_self >/dev/null 2>&1 &&
+         fm_session_lock_owned_by_self "$STATE"; then
+        record_active_conversation "$CONVERSATION_ID"
+      fi
+    fi
+    ;;
+esac
 
 jq -cn --arg msg "$DIGEST" '{injectSteps:[{systemMessage:{systemMessage:$msg}}]}'
 exit 0

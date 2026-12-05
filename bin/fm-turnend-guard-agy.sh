@@ -148,12 +148,42 @@ fi
 
 EXEC_NUM=$(printf '%s' "$PAYLOAD" | jq -r 'if (.executionNum | type) == "number" then (.executionNum | floor | tostring) else "" end' 2>/dev/null || true)
 
+CONV_ID=$(printf '%s' "$PAYLOAD" | jq -r '.conversationId // empty' 2>/dev/null || true)
+case "$CONV_ID" in
+  ''|*[!A-Za-z0-9._-]*) CONV_ID= ;;
+esac
+
 if ! fm_session_lock_owned_by_self "$STATE"; then
   LOCK_PID=$(cat "$STATE/.lock" 2>/dev/null || true)
   fm_session_pid_valid "$LOCK_PID" || allow_stop
   fm_harness_pid_alive "$LOCK_PID" && allow_stop
   "$SCRIPT_DIR/fm-lock.sh" >/dev/null 2>&1 || allow_stop
   fm_session_lock_owned_by_self "$STATE" || allow_stop
+fi
+
+# Active-conversation fence: /clear makes a new conversation but the old one
+# stays alive in the same agy process, sharing this home lock. A Stop from a
+# conversation that is no longer the home's authoritative active one is
+# retired: it must never park, claim state/.agy-park-owner, or drain wakes.
+# Give the first Stop one retirement notice (reaching Remote Control), then
+# allow every later Stop so the stranded conversation cannot keep acting.
+ACTIVE_CONV_FILE="$STATE/.agy-active-conversation"
+if [ -n "$CONV_ID" ] && [ -f "$ACTIVE_CONV_FILE" ] && [ ! -L "$ACTIVE_CONV_FILE" ]; then
+  ACTIVE_CONV=$(cat "$ACTIVE_CONV_FILE" 2>/dev/null || true)
+  case "$ACTIVE_CONV" in
+    ''|*[!A-Za-z0-9._-]*) ACTIVE_CONV= ;;
+  esac
+  if [ -n "$ACTIVE_CONV" ] && [ "$CONV_ID" != "$ACTIVE_CONV" ]; then
+    RETIRED_MARKER="$STATE/.agy-retired-conversation.$CONV_ID"
+    if [ -e "$RETIRED_MARKER" ]; then
+      allow_stop
+    fi
+    mkdir -p "$STATE" 2>/dev/null || allow_stop
+    if printf '%s\n' "$(date +%s)" > "$RETIRED_MARKER" 2>/dev/null; then
+      continue_turn "FIRSTMATE CONVERSATION RETIRED - this Antigravity conversation ($CONV_ID) is no longer the active one; /clear created newer conversation $ACTIVE_CONV. On Remote Control, switch to the newest conversation now. From this retired conversation do NOT drain wakes, spawn, steer, merge, or acknowledge anything. This is the only retirement notice for this conversation; every later turn here is allowed to stop without supervision."
+    fi
+    allow_stop
+  fi
 fi
 
 # Away mode owns the watcher and its own triage; never park and never wake.

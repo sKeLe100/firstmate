@@ -164,6 +164,12 @@ In primary and secondmate homes, watcher commands are classified by the shared a
 Supervision continuity uses synchronous Stop-hook parking via `bin/fm-turnend-guard-agy.sh`, running `bin/fm-watch-arm.sh` (or the supervision host) which waits under the 28800s hook timeout until woken by an incoming event (bounded only when the optional `FM_AGY_PARK_TIMEOUT` is set) and falls back to bounded repair nagging via `bin/fm-turnend-guard.sh --agy`.
 Session lock verification recognizes `agy` process ancestry via `bin/fm-session-lock-lib.sh`.
 
+The home's authoritative active conversation is recorded in `state/.agy-active-conversation`.
+`bin/fm-sessionstart-agy.sh` writes it atomically (a same-directory temp file renamed over the target) on a fresh session start whose payload carries a well-formed `conversationId` and whose process owns `state/.lock`; the home's private auto-clear driver rewrites it once a `/clear` confirms the new conversation.
+On every Stop, `bin/fm-turnend-guard-agy.sh` compares the payload's `conversationId` to that record.
+A conversation whose id differs, in a lock-owning session, is retired: its first Stop returns one `continue` notice telling the captain to move Remote Control to the newest conversation and instructing this session not to drain wakes, spawn, steer, merge, or acknowledge, and every later Stop is a plain `allow_stop` that never parks or claims `state/.agy-park-owner`.
+`tests/fm-agy-primary.test.sh` pins the session-start write and both retirement Stops.
+
 ## Stop payload and transcript schema for the session-start ask guard
 
 A Stop payload carries the conversation in `conversationId` and the absolute log path in `transcriptPath`, which points at `~/.gemini/antigravity-cli/brain/<conversationId>/.system_generated/logs/transcript.jsonl`; a silent turn ends with `terminationReason: "NO_TOOL_CALL"`.
