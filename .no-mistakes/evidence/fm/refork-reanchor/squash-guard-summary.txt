@@ -1,0 +1,60 @@
+
+########## A. default squash over an upstream merge is refused
+command: bin/fm-pr-merge.sh task-x1 https://github.com/example/repo/pull/9 
+exit: 1
+  error: refusing to squash https://github.com/example/repo/pull/9: this pull request lands a merge from an upstream ref, and that merge method would drop its upstream ancestry; pass -- --merge to land it as a true merge
+  update-branch: none
+
+########## B. explicit --squash over an upstream merge is refused
+command: bin/fm-pr-merge.sh task-x1 https://github.com/example/repo/pull/9 -- --squash
+exit: 1
+  error: refusing to squash https://github.com/example/repo/pull/9: this pull request lands a merge from an upstream ref, and that merge method would drop its upstream ancestry; pass -- --merge to land it as a true merge
+  update-branch: none
+
+########## C. --rebase over an upstream merge is refused
+command: bin/fm-pr-merge.sh task-x1 https://github.com/example/repo/pull/9 -- --rebase
+exit: 1
+  error: refusing to rebase https://github.com/example/repo/pull/9: this pull request lands a merge from an upstream ref, and that merge method would drop its upstream ancestry; pass -- --merge to land it as a true merge
+  update-branch: none
+
+########## D. -- --merge over an upstream merge proceeds
+command: bin/fm-pr-merge.sh task-x1 https://github.com/example/repo/pull/9 -- --merge
+exit: 0
+  forge write: pr merge 9 --repo example/repo --match-head-commit 1d06c52eeca72dca3e838dd02134fcd44ce4c291 --merge
+  update-branch: none
+
+########## E. fork-only merge still squashes (no false refusal)
+command: bin/fm-pr-merge.sh task-x1 https://github.com/example/repo/pull/9 
+exit: 0
+  forge write: pr merge 9 --repo example/repo --match-head-commit 5c735f2dfe1de021fc6c112e69863d158400fa33 --squash
+  update-branch: none
+
+########## F. forge head absent from checkout but fetchable from origin is refused
+command: bin/fm-pr-merge.sh task-x1 https://github.com/example/repo/pull/9 
+exit: 1
+  error: refusing to squash https://github.com/example/repo/pull/9: this pull request lands a merge from an upstream ref, and that merge method would drop its upstream ancestry; pass -- --merge to land it as a true merge
+  update-branch: none
+
+########## G. behind PR: refusal precedes the --update-branch write
+command: bin/fm-pr-merge.sh task-x1 https://github.com/example/repo/pull/9 --update-branch
+exit: 1
+  error: refusing to squash https://github.com/example/repo/pull/9: this pull request lands a merge from an upstream ref, and that merge method would drop its upstream ancestry; pass -- --merge to land it as a true merge
+  update-branch: none
+
+########## H. stale local base: landed sync merge is not blamed on this PR
+command: bin/fm-pr-merge.sh task-x1 https://github.com/example/repo/pull/9 
+exit: 0
+  forge write: pr merge 9 --repo example/repo --match-head-commit fbdd0722c5d190b102a688df97a4b8f7398a3820 --squash
+  update-branch: none
+
+########## I. no upstream remote or ref: guard steps aside and squashes
+command: bin/fm-pr-merge.sh task-x1 https://github.com/example/repo/pull/9 
+exit: 0
+  forge write: pr merge 9 --repo example/repo --match-head-commit 119a0da023c0cde921486c5e45a2d94afc59c628 --squash
+  update-branch: none
+
+########## J. upstream source present but head unreadable: fail closed
+command: bin/fm-pr-merge.sh task-x1 https://github.com/example/repo/pull/9 
+exit: 1
+  error: refusing to squash https://github.com/example/repo/pull/9: could not check whether this pull request lands a merge from an upstream ref (the pull request head could not be fetched from origin); pass -- --merge to land it as a true merge
+  update-branch: none

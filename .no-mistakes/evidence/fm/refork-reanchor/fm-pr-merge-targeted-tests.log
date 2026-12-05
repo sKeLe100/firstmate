@@ -1,0 +1,36 @@
+# Targeted suite: tests/fm-pr-merge.test.sh (exit 0, full file)
+# Guard cases selected from the full TAP output:
+ok - fm-pr-merge refuses a squash (default or explicit) that would drop upstream ancestry
+ok - fm-pr-merge lands an upstream merge as a true merge when asked with -- --merge
+ok - fm-pr-merge still squashes a PR whose merge brings in only fork commits
+ok - fm-pr-merge refuses a squash when the forge head is absent but fetchable from origin
+ok - fm-pr-merge refuses squash method spellings and rebase when an upstream merge is present
+ok - fm-pr-merge steps aside when no upstream remote or upstream ref exists
+ok - fm-pr-merge steps aside without fetching when no upstream source exists and origin is unusable
+ok - fm-pr-merge still squashes an absent head when no upstream source exists
+ok - fm-pr-merge measures the squash guard from the live base, not a stale local ref
+ok - fm-pr-merge refuses when an upstream remote exists but no upstream ref can be compared
+ok - fm-pr-merge refuses rather than silently squashing when an upstream source makes an unreadable head undecidable
+ok - fm-pr-merge refuses a squash over an upstream merge before updating a behind branch
+
+# Full-file tail:
+ok - fm-pr-merge still squashes a PR whose merge brings in only fork commits
+ok - fm-pr-merge refuses a squash when the forge head is absent but fetchable from origin
+ok - fm-pr-merge refuses squash method spellings and rebase when an upstream merge is present
+ok - fm-pr-merge steps aside when no upstream remote or upstream ref exists
+ok - fm-pr-merge steps aside without fetching when no upstream source exists and origin is unusable
+ok - fm-pr-merge still squashes an absent head when no upstream source exists
+ok - fm-pr-merge measures the squash guard from the live base, not a stale local ref
+ok - fm-pr-merge refuses when an upstream remote exists but no upstream ref can be compared
+ok - fm-pr-merge refuses rather than silently squashing when an upstream source makes an unreadable head undecidable
+ok - fm-pr-merge refuses a squash over an upstream merge before updating a behind branch
+ok - fm-pr-merge checks gitignored paths before the branch update and again on the updated head
+ok - fm-pr-merge fetches an absent head from origin and refuses one it cannot read
+ok - fm-pr-merge applies the gitignored-path guard to GitLab diffs
+ok - fm-pr-merge applies the gitignored-path guard to every Forgejo file page
+ok - fm-pr-merge squash-merges with the PR title and only its What Changed section when opted in
+ok - fm-pr-merge reads the What Changed section from a CRLF PR body
+ok - fm-pr-merge keeps the repository's squash text when not opted in, the section is absent or empty, the PR text is unreadable, or the method is merge or rebase
+ok - fm-pr-merge never adds the PR summary when the caller passed its own subject or body
+ok - fm-pr-merge leaves GitLab and Forgejo merges unchanged under the squash-summary opt-in
+ok - fm-pr-merge ignores headings inside fenced code, and treats a backtick run holding a backtick as inline code, when reading the What Changed section

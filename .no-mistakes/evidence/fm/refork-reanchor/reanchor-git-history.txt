@@ -1,0 +1,38 @@
+# Re-anchor commit recorded on the task branch (intent step 1)
+# Surface: the persisted git history of the run worktree, inspected with git.
+
+$ git rev-list --parents -n 1 7b234520
+7b234520bf0bc2404fbf8bbce7d1669a1a919f00 c036696dfb54f102bc10fc034ddfdb10e52dc331 427056c4181c41074ad24f051f79919330df0fa5
+
+$ git show -s --format="commit %H%nparents %P%ntree %T%nsubject %s" 7b234520
+commit 7b234520bf0bc2404fbf8bbce7d1669a1a919f00
+parents c036696dfb54f102bc10fc034ddfdb10e52dc331 427056c4181c41074ad24f051f79919330df0fa5
+tree 3b8676b4059c427686d2fcddbfd71e5d7f5d2409
+subject Re-anchor upstream ancestry from PR #322 (tree unchanged)
+
+$ git rev-parse 7b234520^{tree} <first-parent>^{tree}
+re-anchor tree: 3b8676b4059c427686d2fcddbfd71e5d7f5d2409
+first-parent tree: 3b8676b4059c427686d2fcddbfd71e5d7f5d2409
+
+$ git diff --stat <first-parent> 7b234520   # empty proves no file changed
+(no output above means the re-anchor changed no files)
+
+$ git diff --exit-code <first-parent> 7b234520; echo $?
+exit=0
+
+$ git merge-base HEAD 427056c4
+427056c4181c41074ad24f051f79919330df0fa5
+
+$ git merge-base --is-ancestor 427056c4 HEAD; echo $?
+exit=0
+
+$ git log --oneline --decorate -4
+ce1a9b2a (HEAD) no-mistakes(review): Fix sync-merge guard base and fetch order
+807ea42b no-mistakes(review): Fix sync-merge guard ordering, fetch, and tests
+2021671d (fm/refork-reanchor) Merge remote-tracking branch 'origin/main' into fm/refork-reanchor
+b0e6937d fix(bin): refuse squash-merging sync PRs with upstream merge commits
+
+# Note: this worktree has no upstream remote or refs/remotes/upstream/*,
+# so the named upstream/main tip cannot be read here. The recorded second
+# parent of the re-anchor merge is exactly 427056c4, and it is now an
+# ancestor of HEAD, which is the locally observable re-anchor contract.

@@ -1,0 +1,132 @@
+# Manual end-to-end run of bin/fm-pr-merge.sh against disposable local git fixtures.
+# GitHub is the suite boundary mock (fakebin/gh); the product script itself is real.
+# Exit codes, stderr diagnostics, and recorded forge-write invocations are shown.
+# Repeated "WATCHER DOWN" supervision banner lines were removed for readability.
+
+===== sync-merge squash guard: manual end-to-end run =====
+
+########## A. default squash over an upstream merge is refused
+command: bin/fm-pr-merge.sh task-x1 https://github.com/example/repo/pull/9 
+exit: 1
+--- stderr ---
+verified: https://github.com/example/repo/pull/9 is open and mergeable, with every unwaived required check reported and every unwaived check green at head 1da80d19ab411921e365aea6d5008c467c0dcfa2
+error: refusing to squash https://github.com/example/repo/pull/9: this pull request lands a merge from an upstream ref, and that merge method would drop its upstream ancestry; pass -- --merge to land it as a true merge
+--- gh invocations (mock forge boundary; empty means no forge write) ---
+api repos/example/repo/branches/main
+api --paginate repos/example/repo/rules/branches/main
+--- update-branch invocations ---
+(none)
+
+########## B. explicit --squash over an upstream merge is refused
+command: bin/fm-pr-merge.sh task-x1 https://github.com/example/repo/pull/9 -- --squash
+exit: 1
+--- stderr ---
+verified: https://github.com/example/repo/pull/9 is open and mergeable, with every unwaived required check reported and every unwaived check green at head 58fa158a72ae770441c00251db7cb4e178bbab47
+error: refusing to squash https://github.com/example/repo/pull/9: this pull request lands a merge from an upstream ref, and that merge method would drop its upstream ancestry; pass -- --merge to land it as a true merge
+--- gh invocations (mock forge boundary; empty means no forge write) ---
+api repos/example/repo/branches/main
+api --paginate repos/example/repo/rules/branches/main
+--- update-branch invocations ---
+(none)
+
+########## C. --rebase over an upstream merge is refused
+command: bin/fm-pr-merge.sh task-x1 https://github.com/example/repo/pull/9 -- --rebase
+exit: 1
+--- stderr ---
+verified: https://github.com/example/repo/pull/9 is open and mergeable, with every unwaived required check reported and every unwaived check green at head 08fc50c8c9c3fc580e7a8a57834f3434bae00c6d
+error: refusing to rebase https://github.com/example/repo/pull/9: this pull request lands a merge from an upstream ref, and that merge method would drop its upstream ancestry; pass -- --merge to land it as a true merge
+--- gh invocations (mock forge boundary; empty means no forge write) ---
+api repos/example/repo/branches/main
+api --paginate repos/example/repo/rules/branches/main
+--- update-branch invocations ---
+(none)
+
+########## D. -- --merge over an upstream merge proceeds
+command: bin/fm-pr-merge.sh task-x1 https://github.com/example/repo/pull/9 -- --merge
+exit: 0
+--- stderr ---
+verified: https://github.com/example/repo/pull/9 is open and mergeable, with every unwaived required check reported and every unwaived check green at head 1d06c52eeca72dca3e838dd02134fcd44ce4c291
+--- gh invocations (mock forge boundary; empty means no forge write) ---
+api repos/example/repo/branches/main
+api --paginate repos/example/repo/rules/branches/main
+pr merge 9 --repo example/repo --match-head-commit 1d06c52eeca72dca3e838dd02134fcd44ce4c291 --merge
+api graphql -f query=query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$number){state merged isInMergeQueue baseRefName}}} -F owner=example -F repo=repo -F number=9 --jq .data.repository.pullRequest | "state=" + (.state // ""), "merged=" + (.merged | tostring), "queued=" + (.isInMergeQueue | tostring), "base=" + (.baseRefName // "")
+--- update-branch invocations ---
+(none)
+
+########## E. fork-only merge still squashes (no false refusal)
+command: bin/fm-pr-merge.sh task-x1 https://github.com/example/repo/pull/9 
+exit: 0
+--- stderr ---
+verified: https://github.com/example/repo/pull/9 is open and mergeable, with every unwaived required check reported and every unwaived check green at head 5c735f2dfe1de021fc6c112e69863d158400fa33
+--- gh invocations (mock forge boundary; empty means no forge write) ---
+api repos/example/repo/branches/main
+api --paginate repos/example/repo/rules/branches/main
+pr merge 9 --repo example/repo --match-head-commit 5c735f2dfe1de021fc6c112e69863d158400fa33 --squash
+api graphql -f query=query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$number){state merged isInMergeQueue baseRefName}}} -F owner=example -F repo=repo -F number=9 --jq .data.repository.pullRequest | "state=" + (.state // ""), "merged=" + (.merged | tostring), "queued=" + (.isInMergeQueue | tostring), "base=" + (.baseRefName // "")
+--- update-branch invocations ---
+(none)
+
+########## F. forge head absent from checkout but fetchable from origin is refused
+command: bin/fm-pr-merge.sh task-x1 https://github.com/example/repo/pull/9 
+exit: 1
+--- stderr ---
+verified: https://github.com/example/repo/pull/9 is open and mergeable, with every unwaived required check reported and every unwaived check green at head 7af5d0995c902a21beb5ae9bad3eec8f8439274d
+error: refusing to squash https://github.com/example/repo/pull/9: this pull request lands a merge from an upstream ref, and that merge method would drop its upstream ancestry; pass -- --merge to land it as a true merge
+--- gh invocations (mock forge boundary; empty means no forge write) ---
+api repos/example/repo/branches/main
+api --paginate repos/example/repo/rules/branches/main
+--- update-branch invocations ---
+(none)
+
+########## G. behind PR: refusal precedes the --update-branch write
+command: bin/fm-pr-merge.sh task-x1 https://github.com/example/repo/pull/9 --update-branch
+exit: 1
+--- stderr ---
+verified: https://github.com/example/repo/pull/9 is open and mergeable, with every unwaived required check reported and every unwaived check green at head 4a3e2951d38cc1279214876e7d857c734692ac3f
+error: refusing to squash https://github.com/example/repo/pull/9: this pull request lands a merge from an upstream ref, and that merge method would drop its upstream ancestry; pass -- --merge to land it as a true merge
+--- gh invocations (mock forge boundary; empty means no forge write) ---
+api repos/example/repo/branches/main
+api --paginate repos/example/repo/rules/branches/main
+--- update-branch invocations ---
+(none)
+
+########## H. stale local base: landed sync merge is not blamed on this PR
+command: bin/fm-pr-merge.sh task-x1 https://github.com/example/repo/pull/9 
+exit: 0
+--- stderr ---
+verified: https://github.com/example/repo/pull/9 is open and mergeable, with every unwaived required check reported and every unwaived check green at head fbdd0722c5d190b102a688df97a4b8f7398a3820
+--- gh invocations (mock forge boundary; empty means no forge write) ---
+api repos/example/repo/branches/main
+api --paginate repos/example/repo/rules/branches/main
+pr merge 9 --repo example/repo --match-head-commit fbdd0722c5d190b102a688df97a4b8f7398a3820 --squash
+api graphql -f query=query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$number){state merged isInMergeQueue baseRefName}}} -F owner=example -F repo=repo -F number=9 --jq .data.repository.pullRequest | "state=" + (.state // ""), "merged=" + (.merged | tostring), "queued=" + (.isInMergeQueue | tostring), "base=" + (.baseRefName // "")
+--- update-branch invocations ---
+(none)
+
+########## I. no upstream remote or ref: guard steps aside and squashes
+command: bin/fm-pr-merge.sh task-x1 https://github.com/example/repo/pull/9 
+exit: 0
+--- stderr ---
+verified: https://github.com/example/repo/pull/9 is open and mergeable, with every unwaived required check reported and every unwaived check green at head 119a0da023c0cde921486c5e45a2d94afc59c628
+--- gh invocations (mock forge boundary; empty means no forge write) ---
+api repos/example/repo/branches/main
+api --paginate repos/example/repo/rules/branches/main
+pr merge 9 --repo example/repo --match-head-commit 119a0da023c0cde921486c5e45a2d94afc59c628 --squash
+api graphql -f query=query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$number){state merged isInMergeQueue baseRefName}}} -F owner=example -F repo=repo -F number=9 --jq .data.repository.pullRequest | "state=" + (.state // ""), "merged=" + (.merged | tostring), "queued=" + (.isInMergeQueue | tostring), "base=" + (.baseRefName // "")
+--- update-branch invocations ---
+(none)
+
+########## J. upstream source present but head unreadable: fail closed
+command: bin/fm-pr-merge.sh task-x1 https://github.com/example/repo/pull/9 
+exit: 1
+--- stderr ---
+verified: https://github.com/example/repo/pull/9 is open and mergeable, with every unwaived required check reported and every unwaived check green at head e4561c3d49023ccdb6c3bf97e48268520e101ad0
+error: refusing to squash https://github.com/example/repo/pull/9: could not check whether this pull request lands a merge from an upstream ref (the pull request head could not be fetched from origin); pass -- --merge to land it as a true merge
+--- gh invocations (mock forge boundary; empty means no forge write) ---
+api repos/example/repo/branches/main
+api --paginate repos/example/repo/rules/branches/main
+--- update-branch invocations ---
+(none)
+
+===== done =====
