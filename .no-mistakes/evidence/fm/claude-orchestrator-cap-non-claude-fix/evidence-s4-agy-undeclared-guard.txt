@@ -1,0 +1,8 @@
+Captain, here is the full verbatim output from running `bash /tmp/lab-guard.sh` ([lab-guard.sh](file:///tmp/lab-guard.sh)):
+
+```text
+DETECTED_PRIMARY=agy
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: this Claude launch would run on ~/.claude, the orchestrator account reserved by /var/tmp/nm-mirror-tmp/fm-lab.6Zlw2Q/config/claude-orchestrator-account; declare it in config/claude-accounts to run up to one worker beside the orchestrator, choose another account, or remove /var/tmp/nm-mirror-tmp/fm-lab.6Zlw2Q/config/claude-orchestrator-account
+SPAWN_RC=1
+```

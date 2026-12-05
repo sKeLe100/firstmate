@@ -1,0 +1,8 @@
+Captain, here is the verbatim output from `bash /tmp/lab-relaunch.sh agy-smoke1`:
+
+```
+DETECTED_PRIMARY=agy
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+relaunched agy-smoke1 harness=claude from=claude model=default effort=default backend=tmux endpoint=drive:fm-agy-smoke1 worktree=~/.treehouse/project-d85a14/1/project
+CONTROL_RC=0
+```

@@ -1,0 +1,13 @@
+# Targeted suites driving bin/fm-spawn.sh / bin/fm-control.sh against the changed cap
+
+== nm-test-worker-account.log
+ok - a non-Claude orchestrator does not apply the orchestrator-account one-worker cap
+ok - an unknown orchestrator keeps the conservative orchestrator-account one-worker cap
+# all fm-worker-account tests passed
+
+== nm-test-relaunch-account.log
+ok - fm-spawn relaunch: moving onto the orchestrator account obeys the worker cap; staying on it is admitted
+# all fm-control-relaunch-account tests passed
+
+== nm-test-claude-runway.log
+# all fm-spawn-claude-runway tests passed

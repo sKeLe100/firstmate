@@ -1,0 +1,4 @@
+DETECTED_PRIMARY=unknown
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+deferred: Claude account ~/.claude is the orchestrator account and admits at most 1 worker beside the orchestrator (agy-smoke1, agy-smoke2 already holds its place); task unknown-probe4 was not launched and its backlog item stays queued - dispatch it on another declared account or again once that worker finishes
+SPAWN_RC=75

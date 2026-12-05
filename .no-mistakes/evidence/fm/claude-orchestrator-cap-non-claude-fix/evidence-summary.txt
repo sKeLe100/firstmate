@@ -1,0 +1,23 @@
+# Live validation of the harness-aware Claude orchestrator-account worker cap
+
+Surface: bin/fm-spawn.sh (direct ship/scout order) and bin/fm-control.sh relaunch,
+driven with the real bin/fm-harness.sh detection (no FM_TEST_SEAM) inside a
+disposable lab FM_HOME (bin/fm-lab-home.sh) on a private tmux socket.
+
+Lab: config/claude-accounts = "ordinary", "~/.claude-secondary";
+config/claude-orchestrator-account = ~/.claude (the one signed-in
+Claude root here - ~/.claude-secondary reports loggedIn:false, so the
+reserved account under test is the signed-in default root rather than claude#2).
+Two live Claude workers (agy-smoke1, agy-smoke2) were recorded on it.
+
+| scenario | orchestrator detected | result |
+|---|---|---|
+| second direct spawn on the reserved orchestrator account | agy (real agy tool subprocess) | admitted, SPAWN_RC=0, worker fm-agy-smoke2 launched + recorded |
+| second direct spawn on the reserved orchestrator account | claude (real claude -p tool subprocess) | deferred, SPAWN_RC=75, no record, no launch |
+| second direct spawn on the reserved orchestrator account | unknown (clean env, no harness in ancestry) | deferred, SPAWN_RC=75, no record |
+| undeclared reserved account whose list omits it | agy | refused by the orchestrator-account guard, SPAWN_RC=1 |
+| fm-control relaunch --account <reserved> | claude | deferred by the cap, CONTROL_RC=1, old agent untouched |
+| fm-control relaunch --account <reserved> | agy | relaunched, CONTROL_RC=0 |
+
+Only the detected orchestrator harness changed between the admitted and the
+deferred rows; the state, the account list, and the reserved root were identical.

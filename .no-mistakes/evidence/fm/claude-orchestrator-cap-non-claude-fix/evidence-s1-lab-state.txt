@@ -1,0 +1,58 @@
+# Lab: /var/tmp/nm-mirror-tmp/fm-lab.6Zlw2Q (disposable FM_HOME, private tmux socket /var/tmp/nm-mirror-tmp/fm-lab.6Zlw2Q/tmux)
+# config/claude-accounts:
+  ordinary
+  ~/.claude-secondary
+# config/claude-orchestrator-account:
+  ~/.claude
+
+## Lab tmux windows (drive = control pane, fm-* = launched Claude workers)
+0: bash* (1 panes) [80x24] [layout b25d,80x24,0,0,0] @0 (active)
+1: fm-agy-smoke1 (1 panes) [80x24] [layout b25e,80x24,0,0,1] @1
+2: fm-agy-smoke2 (1 panes) [80x24] [layout b25f,80x24,0,0,2] @2
+
+## state records on the reserved orchestrator account
+-- agy-smoke1.meta
+window=drive:fm-agy-smoke1
+endpoint_task_id=agy-smoke1
+worktree=~/.treehouse/project-d85a14/1/project
+project=/var/tmp/nm-mirror-tmp/fm-lab.6Zlw2Q/project
+harness=claude
+approval_mode=bypass
+kind=scout
+tasktmp=/tmp/fm-agy-smoke1
+model=default
+effort=default
+account=ordinary
+busy_gen=g1796478424.3633877.5256
+spawn_gen=s1796478424.3632769.8253
+purpose=unspecified
+
+-- agy-smoke2.meta
+window=drive:fm-agy-smoke2
+endpoint_task_id=agy-smoke2
+worktree=~/.treehouse/project-d85a14/2/project
+project=/var/tmp/nm-mirror-tmp/fm-lab.6Zlw2Q/project
+harness=claude
+approval_mode=bypass
+kind=scout
+tasktmp=/tmp/fm-agy-smoke2
+model=default
+effort=default
+account=ordinary
+busy_gen=g1796478783.3988651.20019
+spawn_gen=s1796478784.3981009.23828
+purpose=unspecified
+
+## second worker pane (fm-agy-smoke2) launched under the agy orchestrator
+ Adding a new directory:
+ /var/tmp/nm-mirror-tmp/fm-lab.6Zlw2Q/state/operational-inbox
+ This session hasn't worked here before. Is this a directory you created or one
+ you trust?
+ Claude Code'll be able to read, edit, and execute files here. Its skills,
+ commands, and agents load and can run commands, and so can the git settings of
+ its repository. Your answer holds for this session.
+ Security guide
+ ❯ No, exit
+   Yes, add it
+ Enter to confirm · Esc to cancel
+

@@ -1,0 +1,9 @@
+The script ran and exited with code 1, so agy-smoke1 was not launched. Full stdout:
+
+```
+DETECTED_PRIMARY=claude
+error: deferred: Claude account ~/.claude is the orchestrator account and admits at most 1 worker beside the orchestrator (agy-smoke2 already holds its place); task agy-smoke1 was not launched and its backlog item stays queued - dispatch it on another declared account or again once that worker finishes
+CONTROL_RC=1
+```
+
+The orchestrator account allows only one worker besides itself, and agy-smoke2 already has that place. The agy-smoke1 task is still queued. To run it, either dispatch it on another declared account or rerun the script once agy-smoke2 finishes.
