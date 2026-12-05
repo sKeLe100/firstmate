@@ -72,10 +72,8 @@
 # one worker beside the orchestrator: the launch guard above admits that root
 # only because the list declares it, and bin/fm-spawn.sh defers a second live
 # worker on it. Without the declaration the guard keeps refusing the reserved
-# account outright. The one-worker cap applies while the primary orchestrator
-# is Claude or its harness could not be identified (`unknown`); under a
-# positively detected non-Claude orchestrator (agy, codex, pi, ...) that account
-# hosts no Claude orchestrator, so a second worker on it is allowed.
+# account outright. That cap is harness-aware;
+# fm_worker_account_orchestrator_cap_check below owns when it applies and why.
 
 # shellcheck source=bin/fm-timeout-lib.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/fm-timeout-lib.sh"

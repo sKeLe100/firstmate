@@ -2264,7 +2264,7 @@ When it is present, a Claude launch whose effective config root equals that path
 The effective root is the `config/claude-account` pin, else `$CLAUDE_CONFIG_DIR` (including one set in the launch command), else `$HOME/.claude`; `ordinary` resolves to `$HOME/.claude`.
 A malformed file refuses too.
 Without the file, launches are unchanged.
-The one exception is a home that also declares that same account in [`config/claude-accounts`](#several-claude-accounts-configclaude-accounts), which opts in to one worker beside the orchestrator instead of the refusal; that section owns the cap, which applies while the primary orchestrator is Claude or its harness could not be identified (`unknown`); a positively detected non-Claude orchestrator is not capped.
+The one exception is a home that also declares that same account in [`config/claude-accounts`](#several-claude-accounts-configclaude-accounts), which opts in to one worker beside the orchestrator instead of the refusal; that section owns the cap and the primary-harness condition it applies under.
 
 The same file is the orchestrator's own account pin: a Claude primary launch from `bin/fm-primary-herdr.sh` exports that absolute root into the pane as `CLAUDE_CONFIG_DIR` before starting the agent, so the boot launch runs on the orchestrator account rather than an ambient or worker login.
 It never reads `config/claude-account`, which pins workers away from this account.
@@ -2299,7 +2299,7 @@ Declaring it there is the explicit opt-in to run one worker beside the orchestra
 That one-worker cap applies while the primary orchestrator is Claude or its harness could not be identified (`unknown`), since dropping the cap on unknown evidence would fail open; under a positively detected non-Claude orchestrator (`agy`, `codex`, `pi`, ...) the account hosts no Claude orchestrator, so it is not capped and may run additional workers.
 The cap counts this home's other live non-secondmate Claude tasks recorded on that account, excluding any with a recorded PR handoff.
 A fresh spawn and a relaunch that moves a task onto the account with `--account` are both gated, and `bin/fm-control.sh <id> relaunch` runs the same check before it stops the running worker; a relaunch that keeps the task on its recorded account is not re-gated.
-The allowance is derived from `config/claude-orchestrator-account`, not hardcoded to a file position or a host: whichever account that file names carries the one-worker cap while a Claude or unidentified harness orchestrates, so a swap day changes both the orchestrator and its allowance at once.
+The allowance is derived from `config/claude-orchestrator-account`, not hardcoded to a file position or a host: whichever account that file names carries the one-worker cap, so a swap day changes both the orchestrator and its allowance at once.
 A list that omits the orchestrator account leaves the reserved-account refusal in place.
 
 While the list is present, every Claude ship or scout spawn must name one declared entry with `--account <entry>`.
