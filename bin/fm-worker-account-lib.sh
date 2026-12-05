@@ -72,7 +72,10 @@
 # one worker beside the orchestrator: the launch guard above admits that root
 # only because the list declares it, and bin/fm-spawn.sh defers a second live
 # worker on it. Without the declaration the guard keeps refusing the reserved
-# account outright.
+# account outright. The one-worker cap applies only while the primary
+# orchestrator is a Claude harness; under a non-Claude orchestrator (agy, codex,
+# pi, ...) that account hosts no Claude orchestrator, so a second worker on it
+# is allowed.
 
 # shellcheck source=bin/fm-timeout-lib.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/fm-timeout-lib.sh"
@@ -352,20 +355,42 @@ fm_worker_account_root() {
   fi
 }
 
+# fm_worker_account_orchestrator_harness
+# Prints the harness of the agent orchestrating this home: the process running
+# fm-spawn/fm-control. bin/fm-harness.sh owns process-tree detection and the
+# supervision branch's primary pin, so it answers here too; under the test seam
+# FM_TEST_HARNESS pins the answer for a hermetic case. An undetected harness
+# prints "unknown", which is never claude, so the orchestrator-account cap
+# applies only to an actual Claude orchestration.
+fm_worker_account_orchestrator_harness() {
+  local harness=
+  if [ "${FM_TEST_SEAM:-}" = 1 ]; then
+    harness=${FM_TEST_HARNESS:-}
+  fi
+  if [ -z "$harness" ]; then
+    harness=$("$(dirname "${BASH_SOURCE[0]}")/fm-harness.sh" 2>/dev/null) || harness=
+  fi
+  [ -n "$harness" ] || harness=unknown
+  printf '%s\n' "$harness"
+}
+
 # fm_worker_account_orchestrator_cap_check <state-dir> <config-dir> <root> <task-id>
 # The launch of <task-id> onto Claude config root <root> (empty selects
-# $HOME/.claude). The orchestrator account admits at most one other live lane
-# (captain 2026-11-23: "Account 1 can handle 1 worker at a time alongside
-# orch"). Returns 0 when the root is not that account or has room; prints the
-# deferral reason and returns 1 when it is held; returns 2 on a malformed
-# config/claude-orchestrator-account. Counts this home's non-secondmate Claude
-# records on the root, minus a recorded PR handoff and the task's own record,
-# advisory under concurrent launches.
+# $HOME/.claude). Only while a Claude harness is the primary orchestrator does
+# that account admit at most one other live lane (captain 2026-11-23: "Account 1
+# can handle 1 worker at a time alongside orch"); under a non-Claude orchestrator
+# (agy, codex, pi, ...) the account hosts no Claude orchestrator, so it is not
+# capped (captain 2026-12-04). Returns 0 when the root is not that account, has
+# room, or the orchestrator is not claude; prints the deferral reason and returns
+# 1 when it is held; returns 2 on a malformed config/claude-orchestrator-account.
+# Counts this home's non-secondmate Claude records on the root, minus a recorded
+# PR handoff and the task's own record, advisory under concurrent launches.
 fm_worker_account_orchestrator_cap_check() {
   local state=$1 config=$2 root=${3:-${HOME:-}/.claude} id=$4
   local cap=1 reserved count=0 holders='' meta account
   reserved=$(fm_worker_account_orchestrator_root "$config") || return 2
   [ -n "$reserved" ] || return 0
+  [ "$(fm_worker_account_orchestrator_harness)" = claude ] || return 0
   reserved=$(realpath -m -- "$reserved" 2>/dev/null || printf '%s\n' "$reserved")
   root=$(realpath -m -- "$root" 2>/dev/null || printf '%s\n' "$root")
   [ "$reserved" = "$root" ] || return 0

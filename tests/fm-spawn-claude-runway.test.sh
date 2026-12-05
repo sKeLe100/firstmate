@@ -11,6 +11,11 @@ set -u
 # shellcheck source=tests/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
+# The orchestrator-account cap is harness-aware: it applies only when the
+# primary orchestrator is claude. Pin that for this suite; tests/lib.sh already
+# arms FM_TEST_SEAM.
+export FM_TEST_HARNESS=claude
+
 SPAWN="$ROOT/bin/fm-spawn.sh"
 TMP_ROOT=$(fm_test_tmproot fm-spawn-claude-runway)
 
