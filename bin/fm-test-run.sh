@@ -1009,7 +1009,7 @@ tests/fm-bootstrap.test.sh 136154
 tests/fm-branch-supervision.test.sh 30691
 tests/fm-busy-adapter-wiring.test.sh 182930
 tests/fm-busy-state.test.sh 12748
-tests/fm-calm-claude-mod-live-e2e.test.sh 399
+tests/fm-calm-claude-mod-live-e2e.test.sh 879
 tests/fm-calm-claude-mod-plugin.test.sh 449
 tests/fm-calm-claude-mod.test.sh 4211
 tests/fm-calm-pi-extension.test.sh 56463
@@ -1082,7 +1082,7 @@ tests/fm-guard-stale-banner.test.sh 38780
 tests/fm-haiku-alarm-hook.test.sh 1245
 tests/fm-haiku-builder-example.test.sh 3542
 tests/fm-handoff-guard-hook.test.sh 1935
-tests/fm-harness-adapter-instructions-live-e2e.test.sh 451
+tests/fm-harness-adapter-instructions-live-e2e.test.sh 874
 tests/fm-harness-adapter-references.test.sh 599
 tests/fm-harness-liveness-drift-live-e2e.test.sh 1309
 tests/fm-harness-precedence.test.sh 6533
