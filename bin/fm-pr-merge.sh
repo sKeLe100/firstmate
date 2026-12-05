@@ -21,6 +21,15 @@
 #
 # Merge method on GitHub defaults to --squash when the caller passes none of
 # --squash, --merge, --rebase, or --method after the optional -- separator.
+# A GitHub squash merge is refused when the pull request adds a merge commit
+# whose non-first parent is reachable from an upstream/* ref or from the git
+# remote named upstream in the task's project checkout: squashing would drop
+# that upstream ancestry from the base branch and make the next upstream sync
+# re-conflict on work already present in the tree. The refusal names the fix:
+# repeat the request with `-- --merge`. A linear pull request, or one that only
+# merges fork branches, is unaffected. When the head or the upstream refs cannot
+# be read the guard steps aside; the independent head-read and gitignore
+# preflights still refuse an unreadable head.
 # With the opt-in config/pr-squash-summary presence flag, a GitHub squash merge
 # whose caller passed no subject or body takes the PR title and the body's
 # "## What Changed" section as its commit text; github_add_squash_summary owns it.
@@ -1678,6 +1687,120 @@ fm_pr_gitignore_preflight() {
   return "$status"
 }
 
+# Print a merge commit the PR adds (one in the range from its base) whose
+# non-first parent is reachable from an upstream/* ref or the configured
+# upstream remote. Returns 0 and prints that commit when one exists, 1 when the
+# PR adds no such merge, and 2 when the head, base, or repository cannot be
+# read. The project checkout normally holds both the task branch and the
+# upstream refs; when it lacks the head, the head and base are fetched into a
+# throwaway repository from origin and the upstream branches from the upstream
+# remote, so no checkout is ever written.
+fm_pr_head_upstream_merge() {
+  local project=$1 head=$2 base=$3
+  local repo=$project temp='' origin='' upstream_url='' base_ref='' merge_base=''
+  local merges='' rc=1 cand merge parent upstream i
+  local -a upstream_refs=() parents=()
+
+  if [ -z "$project" ] || ! git -C "$project" rev-parse --git-dir >/dev/null 2>&1; then
+    return 2
+  fi
+  if ! git -C "$project" cat-file -e "$head^{commit}" 2>/dev/null; then
+    origin=$(git -C "$project" remote get-url origin 2>/dev/null || true)
+    case "$origin" in
+      ''|/*|*:*) ;;
+      *) origin="$project/$origin" ;;
+    esac
+    upstream_url=$(git -C "$project" remote get-url upstream 2>/dev/null || true)
+    case "$upstream_url" in
+      ''|/*|*:*) ;;
+      *) upstream_url="$project/$upstream_url" ;;
+    esac
+    [ -n "$origin" ] || return 2
+    temp=$(mktemp -d "${TMPDIR:-/tmp}/fm-pr-upstream.XXXXXX" 2>/dev/null) || return 2
+    if ! git init -q --template= "$temp" >/dev/null 2>&1 \
+      || ! git -C "$temp" fetch --quiet --no-tags "$origin" \
+        "refs/pull/$PR_NUMBER/head:refs/fm/pr-head" \
+        "refs/heads/$base:refs/remotes/origin/$base" >/dev/null 2>&1; then
+      rm -rf "$temp"
+      return 2
+    fi
+    if [ -n "$upstream_url" ] \
+      && ! git -C "$temp" fetch --quiet --no-tags "$upstream_url" \
+        '+refs/heads/*:refs/remotes/upstream/*' >/dev/null 2>&1; then
+      rm -rf "$temp"
+      return 2
+    fi
+    repo=$temp
+  fi
+
+  for cand in "refs/remotes/origin/$base" "refs/heads/$base" "$base"; do
+    if git -C "$repo" rev-parse --verify --quiet "$cand^{commit}" >/dev/null 2>&1; then
+      base_ref=$cand
+      break
+    fi
+  done
+  if [ -z "$base_ref" ]; then
+    [ -z "$temp" ] || rm -rf "$temp"
+    return 2
+  fi
+  merge_base=$(git -C "$repo" merge-base "$head" "$base_ref" 2>/dev/null) || {
+    [ -z "$temp" ] || rm -rf "$temp"
+    return 2
+  }
+  merges=$(git -C "$repo" rev-list --merges "$merge_base..$head" 2>/dev/null) || {
+    [ -z "$temp" ] || rm -rf "$temp"
+    return 2
+  }
+  while IFS= read -r cand; do
+    [ -n "$cand" ] && upstream_refs+=("$cand")
+  done < <(git -C "$repo" for-each-ref --format='%(refname)' \
+    'refs/remotes/upstream/' 'refs/heads/upstream/' 2>/dev/null)
+  if [ "${#upstream_refs[@]}" -eq 0 ] || [ -z "$merges" ]; then
+    [ -z "$temp" ] || rm -rf "$temp"
+    return 1
+  fi
+
+  while IFS= read -r merge; do
+    [ -n "$merge" ] || continue
+    parents=()
+    read -r -a parents < <(git -C "$repo" rev-list --parents -n 1 "$merge" 2>/dev/null) || continue
+    # parents[0] is the merge itself and parents[1] its first parent; every
+    # later entry is a non-first (merged-in) parent.
+    for ((i = 2; i < ${#parents[@]}; i++)); do
+      parent=${parents[$i]}
+      for upstream in "${upstream_refs[@]}"; do
+        if git -C "$repo" merge-base --is-ancestor "$parent" "$upstream" 2>/dev/null; then
+          printf '%s\n' "$merge"
+          rc=0
+          break 2
+        fi
+      done
+    done
+  done <<EOF
+$merges
+EOF
+
+  [ -z "$temp" ] || rm -rf "$temp"
+  return "$rc"
+}
+
+# Refuse a squash (including the default squash) when the PR lands an upstream
+# merge, so the ancestry squashing would drop is never lost. Returns 0 to
+# proceed and 1 after printing the refusal; an undeterminable head or missing
+# upstream refs step aside and leave the existing preflights in charge.
+github_refuse_squash_over_upstream_merge() {
+  local method
+  method=$(caller_merge_method "$@")
+  case "$method" in
+    ''|[sS][qQ][uU][aA][sS][hH]) ;;
+    *) return 0 ;;
+  esac
+  [ -n "$FM_PR_GITHUB_BASE" ] && [ -n "$FM_PR_MERGE_HEAD" ] || return 0
+  fm_pr_head_upstream_merge "$PROJECT_DIR" "$FM_PR_MERGE_HEAD" "$FM_PR_GITHUB_BASE" >/dev/null || return 0
+  echo "error: refusing to squash $URL: this pull request lands a merge from an upstream ref, and squashing would drop that upstream ancestry; pass -- --merge to land it as a true merge" >&2
+  return 1
+}
+
 FM_PR_MERGE_AUTHORITY=
 # The authority read. bin/fm-merge-authority-lib.sh owns what the away-posture
 # record's presence means; this function owns what a merge run may do about it,
@@ -2007,6 +2130,7 @@ case "$PROVIDER" in
       github_update_behind_branch || exit 1
       fm_pr_gitignore_preflight || exit 1
     fi
+    github_refuse_squash_over_upstream_merge "$@" || exit 1
     merge_status=0
     merge_output=$(gh pr merge "$PR_NUMBER" --repo "$PR_OWNER/$PR_REPO" \
       --match-head-commit "$FM_PR_MERGE_HEAD" \

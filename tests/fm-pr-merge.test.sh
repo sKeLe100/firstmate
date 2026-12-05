@@ -6031,7 +6031,112 @@ test_forgejo_gitignored_paths() {
   pass "fm-pr-merge applies the gitignored-path guard to every Forgejo file page"
 }
 
+# make_upstream_merge_case <name>: a project checkout whose forge head is a
+# merge commit that brings in a commit named by refs/remotes/upstream/main, so
+# the squash guard can see upstream ancestry the squash would drop.
+make_upstream_merge_case() {
+  local case_dir project head
+  case_dir=$(make_case "$1")
+  mkdir -p "$case_dir/wt"
+  project="$case_dir/project"
+  git -C "$project" checkout -q -b upstream-side
+  printf 'upstream\n' > "$project/upstream.txt"
+  git -C "$project" add upstream.txt
+  git -C "$project" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' \
+    commit -qm upstream-commit
+  git -C "$project" update-ref refs/remotes/upstream/main HEAD
+  git -C "$project" checkout -q main
+  git -C "$project" checkout -q -b pr-head
+  git -C "$project" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' \
+    merge -q --no-ff upstream-side -m 'merge upstream'
+  head=$(git -C "$project" rev-parse HEAD)
+  add_gh_mocks "$case_dir" "$head"
+  : > "$case_dir/gh-axi.log"
+  printf '%s\n' "$case_dir"
+}
+
+# make_fork_merge_case <name>: like make_upstream_merge_case, but the merge
+# brings in a fork-only commit while upstream/main stays at the base, so the
+# guard must not treat a fork merge as upstream ancestry.
+make_fork_merge_case() {
+  local case_dir project head
+  case_dir=$(make_case "$1")
+  mkdir -p "$case_dir/wt"
+  project="$case_dir/project"
+  git -C "$project" update-ref refs/remotes/upstream/main "$(git -C "$project" rev-parse main)"
+  git -C "$project" checkout -q -b fork-side
+  printf 'fork\n' > "$project/fork.txt"
+  git -C "$project" add fork.txt
+  git -C "$project" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' \
+    commit -qm fork-commit
+  git -C "$project" checkout -q main
+  git -C "$project" checkout -q -b pr-head
+  git -C "$project" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' \
+    merge -q --no-ff fork-side -m 'merge fork'
+  head=$(git -C "$project" rev-parse HEAD)
+  add_gh_mocks "$case_dir" "$head"
+  : > "$case_dir/gh-axi.log"
+  printf '%s\n' "$case_dir"
+}
+
+test_squash_of_upstream_merge_is_refused() {
+  local case_dir rc
+  case_dir=$(make_upstream_merge_case squash-over-upstream)
+  set +e
+  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/9 \
+    > "$case_dir/stdout" 2> "$case_dir/stderr"
+  rc=$?
+  set -e
+  [ "$rc" -ne 0 ] || fail "squash-over-upstream: fm-pr-merge squashed a PR that lands an upstream merge"
+  assert_grep 'pass -- --merge' "$case_dir/stderr" \
+    "squash-over-upstream: the refusal did not name the -- --merge fix"
+  assert_no_grep 'pr merge' "$case_dir/gh.log" \
+    "squash-over-upstream: gh pr merge ran after the refusal"
+
+  case_dir=$(make_upstream_merge_case squash-over-upstream-explicit)
+  set +e
+  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/9 \
+    -- --squash > "$case_dir/stdout" 2> "$case_dir/stderr"
+  rc=$?
+  set -e
+  [ "$rc" -ne 0 ] || fail "squash-over-upstream-explicit: an explicit squash of an upstream merge was allowed"
+  assert_grep 'pass -- --merge' "$case_dir/stderr" \
+    "squash-over-upstream-explicit: the refusal did not name the -- --merge fix"
+  assert_no_grep 'pr merge' "$case_dir/gh.log" \
+    "squash-over-upstream-explicit: gh pr merge ran after the refusal"
+  pass "fm-pr-merge refuses a squash (default or explicit) that would drop upstream ancestry"
+}
+
+test_true_merge_of_upstream_merge_succeeds() {
+  local case_dir rc
+  case_dir=$(make_upstream_merge_case true-merge-over-upstream)
+  set +e
+  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/9 \
+    -- --merge > "$case_dir/stdout" 2> "$case_dir/stderr"
+  rc=$?
+  set -e
+  expect_code 0 "$rc" "true-merge-over-upstream: fm-pr-merge should land the upstream merge as --merge"
+  assert_logged_gh_merge "$case_dir" 9 example/repo --merge
+  pass "fm-pr-merge lands an upstream merge as a true merge when asked with -- --merge"
+}
+
+test_squash_of_fork_merge_is_allowed() {
+  local case_dir rc
+  case_dir=$(make_fork_merge_case squash-over-fork)
+  set +e
+  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/9 \
+    > "$case_dir/stdout" 2> "$case_dir/stderr"
+  rc=$?
+  set -e
+  expect_code 0 "$rc" "squash-over-fork: a fork-only merge should still squash"
+  assert_logged_gh_merge "$case_dir" 9 example/repo --squash
+  pass "fm-pr-merge still squashes a PR whose merge brings in only fork commits"
+}
+
 test_github_gitignored_paths
+test_squash_of_upstream_merge_is_refused
+test_true_merge_of_upstream_merge_succeeds
+test_squash_of_fork_merge_is_allowed
 test_gitignore_check_surrounds_the_branch_update
 test_gitignore_absent_head_is_fetched_or_refused
 test_gitlab_gitignored_paths
