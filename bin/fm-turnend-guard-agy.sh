@@ -42,6 +42,14 @@
 #   - At executionNum == the loop ceiling (default 180, overridable via
 #     FM_AGY_TURNEND_LOOP_CEILING) with supervision still needed, return one
 #     loud ceiling notice; past the ceiling, pass through with {}.
+#   - Retire a conversation that is no longer the home's authoritative active
+#     one. state/.agy-active-conversation records the lock-owner pid and the
+#     conversation id of the newest open; a Stop from another conversation is
+#     retired so it never parks, claims state/.agy-park-owner, or drains wakes,
+#     and a fence whose pid no longer matches the state/.lock owner is stale
+#     and ignored. The same comparison runs while a park is waiting and again
+#     when its child exits, with the same marker and one-time notice, so a
+#     /clear during a park retires that conversation identically.
 #   - Record a unique claim in state/.agy-park-owner before parking and yield
 #     cleanly with {} if a newer Stop hook superseded this park while waiting.
 set -u
@@ -148,6 +156,11 @@ fi
 
 EXEC_NUM=$(printf '%s' "$PAYLOAD" | jq -r 'if (.executionNum | type) == "number" then (.executionNum | floor | tostring) else "" end' 2>/dev/null || true)
 
+CONV_ID=$(printf '%s' "$PAYLOAD" | jq -r '.conversationId // empty' 2>/dev/null || true)
+case "$CONV_ID" in
+  ''|*[!A-Za-z0-9._-]*) CONV_ID= ;;
+esac
+
 if ! fm_session_lock_owned_by_self "$STATE"; then
   LOCK_PID=$(cat "$STATE/.lock" 2>/dev/null || true)
   fm_session_pid_valid "$LOCK_PID" || allow_stop
@@ -155,6 +168,52 @@ if ! fm_session_lock_owned_by_self "$STATE"; then
   "$SCRIPT_DIR/fm-lock.sh" >/dev/null 2>&1 || allow_stop
   fm_session_lock_owned_by_self "$STATE" || allow_stop
 fi
+
+# Active-conversation fence: /clear makes a new conversation but the old one
+# stays alive in the same agy process, sharing this home lock. A Stop from a
+# conversation that is no longer the home's authoritative active one is
+# retired: it must never park, claim state/.agy-park-owner, or drain wakes.
+# The record is "<lock-owner-pid> <conversation-id>", so a fence written by an
+# agy process that no longer holds state/.lock is stale and never retires the
+# live conversation that reclaimed the lock.
+ACTIVE_CONV_FILE="$STATE/.agy-active-conversation"
+
+# Print the conversation id the fence names when the home's current lock owner
+# wrote it, or return 1 when the fence is absent, malformed, or stale.
+active_conversation_id() {
+  local fence_pid='' fence_conv='' lock_pid
+  [ -f "$ACTIVE_CONV_FILE" ] && [ ! -L "$ACTIVE_CONV_FILE" ] || return 1
+  IFS=' ' read -r fence_pid fence_conv < "$ACTIVE_CONV_FILE" 2>/dev/null || true
+  case "$fence_pid" in ''|*[!A-Za-z0-9._:-]*) return 1 ;; esac
+  case "$fence_conv" in ''|*[!A-Za-z0-9._-]*) return 1 ;; esac
+  lock_pid=$(cat "$STATE/.lock" 2>/dev/null || true)
+  [ "$fence_pid" = "$lock_pid" ] || return 1
+  printf '%s' "$fence_conv"
+}
+
+# Give a conversation the fence no longer names one retirement notice
+# (reaching Remote Control) plus its state/.agy-retired-conversation.<id>
+# marker, then allow every later turn here to stop so the stranded
+# conversation cannot keep acting. Once the marker exists the conversation can
+# never be recorded as active again, so this is the one retirement path for
+# both a Stop and a park that /clear retires.
+retire_superseded_conversation() {
+  local active marker
+  [ -n "$CONV_ID" ] || return 0
+  active=$(active_conversation_id) || return 0
+  [ "$CONV_ID" != "$active" ] || return 0
+  marker="$STATE/.agy-retired-conversation.$CONV_ID"
+  if [ -e "$marker" ]; then
+    allow_stop
+  fi
+  mkdir -p "$STATE" 2>/dev/null || allow_stop
+  if printf '%s\n' "$(date +%s)" > "$marker" 2>/dev/null; then
+    continue_turn "FIRSTMATE CONVERSATION RETIRED - this Antigravity conversation ($CONV_ID) is no longer the active one; /clear created newer conversation $active. On Remote Control, switch to the newest conversation now. From this retired conversation do NOT drain wakes, spawn, steer, merge, or acknowledge anything. This is the only retirement notice for this conversation; every later turn here is allowed to stop without supervision."
+  fi
+  allow_stop
+}
+
+retire_superseded_conversation
 
 # Away mode owns the watcher and its own triage; never park and never wake.
 [ -e "$STATE/.afk" ] && allow_stop
@@ -254,7 +313,9 @@ while [ "$attempt" -lt "$ARM_ATTEMPTS" ]; do
   ARM_PID=$!
   while kill -0 "$ARM_PID" 2>/dev/null; do
     # Stand down when a newer Stop claimed the baton, the session lock moved,
-    # or away mode started and its daemon now owns the watcher.
+    # or away mode started and its daemon now owns the watcher; a conversation
+    # /clear retired is retired here exactly as at a Stop.
+    retire_superseded_conversation
     if ! park_still_ours || ! fm_session_lock_owned_by_self "$STATE" || [ -e "$STATE/.afk" ]; then
       allow_stop
     fi
@@ -271,6 +332,7 @@ while [ "$attempt" -lt "$ARM_ATTEMPTS" ]; do
   ARM_PID=
 
   park_still_ours || allow_stop
+  retire_superseded_conversation
   [ -e "$STATE/.afk" ] && allow_stop
 
   if grep -Eq "$ACTIONABLE_RE" "$ARM_OUT" 2>/dev/null; then
