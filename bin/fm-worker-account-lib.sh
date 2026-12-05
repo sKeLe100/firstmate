@@ -72,10 +72,13 @@
 # one worker beside the orchestrator: the launch guard above admits that root
 # only because the list declares it, and bin/fm-spawn.sh defers a second live
 # worker on it. Without the declaration the guard keeps refusing the reserved
-# account outright.
+# account outright. That cap is harness-aware;
+# fm_worker_account_orchestrator_cap_check below owns when it applies and why.
 
 # shellcheck source=bin/fm-timeout-lib.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/fm-timeout-lib.sh"
+# shellcheck source=bin/fm-supervision-engine-lib.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/fm-supervision-engine-lib.sh"
 
 FM_WORKER_ACCOUNT_CHECK_SECONDS=${FM_WORKER_ACCOUNT_CHECK_SECONDS:-30}
 
@@ -354,13 +357,19 @@ fm_worker_account_root() {
 
 # fm_worker_account_orchestrator_cap_check <state-dir> <config-dir> <root> <task-id>
 # The launch of <task-id> onto Claude config root <root> (empty selects
-# $HOME/.claude). The orchestrator account admits at most one other live lane
-# (captain 2026-11-23: "Account 1 can handle 1 worker at a time alongside
-# orch"). Returns 0 when the root is not that account or has room; prints the
-# deferral reason and returns 1 when it is held; returns 2 on a malformed
-# config/claude-orchestrator-account. Counts this home's non-secondmate Claude
-# records on the root, minus a recorded PR handoff and the task's own record,
-# advisory under concurrent launches.
+# $HOME/.claude). While the primary orchestrator is Claude or its harness could
+# not be identified (`unknown`), that account admits at most one other live lane
+# (captain 2026-11-23: "Account 1 can handle 1 worker at a time alongside orch").
+# An undetected harness (for example a manual launch from a plain terminal) is
+# treated like claude, because dropping the cap on unknown evidence would fail
+# open and silently oversubscribe the account. Under a positively detected
+# non-Claude orchestrator (agy, codex, pi, ...) the account hosts no Claude
+# orchestrator, so it is not capped (captain 2026-12-04). Returns 0 when the root
+# is not that account, has room, or a non-Claude orchestrator is positively
+# detected; prints the deferral reason and returns 1 when it is held; returns 2
+# on a malformed config/claude-orchestrator-account.
+# Counts this home's non-secondmate Claude records on the root, minus a recorded
+# PR handoff and the task's own record, advisory under concurrent launches.
 fm_worker_account_orchestrator_cap_check() {
   local state=$1 config=$2 root=${3:-${HOME:-}/.claude} id=$4
   local cap=1 reserved count=0 holders='' meta account
@@ -369,6 +378,10 @@ fm_worker_account_orchestrator_cap_check() {
   reserved=$(realpath -m -- "$reserved" 2>/dev/null || printf '%s\n' "$reserved")
   root=$(realpath -m -- "$root" 2>/dev/null || printf '%s\n' "$root")
   [ "$reserved" = "$root" ] || return 0
+  case "$(fm_supervision_host_primary)" in
+  claude | unknown) ;;
+  *) return 0 ;;
+  esac
   for meta in "$state"/*.meta; do
     [ -f "$meta" ] && [ ! -L "$meta" ] || continue
     [ "$meta" != "$state/$id.meta" ] || continue

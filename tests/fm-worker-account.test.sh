@@ -18,6 +18,11 @@ set -u
 TMP_ROOT=$(fm_test_tmproot fm-worker-account)
 unset LAVISH_AXI_HOST ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN PI_CODING_AGENT_DIR OPENAI_API_KEY
 
+# The orchestrator-account cap is harness-aware: it applies when the primary
+# orchestrator is claude or unknown. Pin claude as the suite default; the cases
+# below switch the pin to agy and to unknown. tests/lib.sh already arms FM_TEST_SEAM.
+export FM_TEST_HARNESS=claude
+
 # make_account_fakes <fakebin> <case-dir>
 # The fakes cannot read test variables during a sign-in check, which runs with
 # a cleared environment, so their log paths are written into them here.
@@ -703,6 +708,47 @@ test_account_list_caps_the_orchestrator_account_at_one_worker() {
   pass "a declared account list caps the orchestrator account at one worker beside the orchestrator"
 }
 
+test_non_claude_orchestrator_does_not_cap_the_account() {
+  local out rc id=acct-list-agy
+  new_case list-orchestrator-agy claude
+  signed_in_claude_root "$CASE/first"
+  signed_in_claude_root "$CASE/reserved"
+  declare_accounts "$CASE/first" "$CASE/reserved"
+  printf '%s\n' "$CASE/reserved" > "$HOME_DIR/config/claude-orchestrator-account"
+  # Gemini (agy) orchestrates, so the reserved account hosts no Claude
+  # orchestrator and the one-worker cap must not apply to it.
+  export FM_TEST_HARNESS=agy
+  out=$(spawn_ship "$id-one" --account "$CASE/reserved"); rc=$?
+  expect_code 0 "$rc" "the first worker on the reserved account should launch under agy: $out"
+  assert_contains "$out" "account=$CASE/reserved" "the launch should name the chosen account"
+  out=$(spawn_ship "$id-two" --account "$CASE/reserved"); rc=$?
+  expect_code 0 "$rc" "a second worker on the reserved account must launch under agy: $out"
+  assert_contains "$out" "account=$CASE/reserved" "the second launch should name the chosen account"
+  assert_grep "account=$CASE/reserved" "$HOME_DIR/state/$id-two.meta" "the second task record should carry the chosen account"
+  export FM_TEST_HARNESS=claude
+  pass "a non-Claude orchestrator does not apply the orchestrator-account one-worker cap"
+}
+
+test_unknown_orchestrator_still_applies_the_cap() {
+  local out rc id=acct-list-unknown
+  new_case list-orchestrator-unknown claude
+  signed_in_claude_root "$CASE/first"
+  signed_in_claude_root "$CASE/reserved"
+  declare_accounts "$CASE/first" "$CASE/reserved"
+  printf '%s\n' "$CASE/reserved" > "$HOME_DIR/config/claude-orchestrator-account"
+  # An undetected harness must not fail open: keep the conservative cap.
+  export FM_TEST_HARNESS=unknown
+  out=$(spawn_ship "$id-one" --account "$CASE/reserved"); rc=$?
+  expect_code 0 "$rc" "the first worker on the reserved account should launch under an unknown orchestrator: $out"
+  assert_contains "$out" "account=$CASE/reserved" "the launch should name the chosen account"
+  out=$(spawn_ship "$id-two" --account "$CASE/reserved"); rc=$?
+  expect_code 75 "$rc" "an unknown orchestrator must still defer a second worker"
+  assert_refused_before_launch "$id-two" "$out" "is the orchestrator account and admits at most 1 worker beside the orchestrator"
+  assert_contains "$out" "$id-one already holds its place" "the deferral should name the live worker"
+  export FM_TEST_HARNESS=claude
+  pass "an unknown orchestrator keeps the conservative orchestrator-account one-worker cap"
+}
+
 test_secondmate_account_override
 test_secondmate_account_refusals
 test_remote_secondmate_account_override_refuses_locally
@@ -726,5 +772,7 @@ test_account_list_launches_the_named_entry
 test_account_list_refusals
 test_account_list_secondmate_needs_its_own_pin
 test_account_list_caps_the_orchestrator_account_at_one_worker
+test_non_claude_orchestrator_does_not_cap_the_account
+test_unknown_orchestrator_still_applies_the_cap
 
 echo "# all fm-worker-account tests passed"

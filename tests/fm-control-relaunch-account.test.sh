@@ -10,6 +10,11 @@ FM_RELAUNCH_LIB_ONLY=1
 # shellcheck source=tests/fm-control-relaunch.test.sh
 . "$(dirname "${BASH_SOURCE[0]}")/fm-control-relaunch.test.sh"
 
+# The orchestrator-account cap applies only when the primary orchestrator is
+# claude; pin that here so the relaunch cap is exercised deterministically.
+# tests/lib.sh (sourced by the file above) already arms FM_TEST_SEAM.
+export FM_TEST_HARNESS=claude
+
 # add_listed_task <case-dir> <id> <recorded-account>: a live Claude ship
 # recorded on <recorded-account> in a home declaring two signed-in accounts,
 # first and second, plus a signed-out one.
