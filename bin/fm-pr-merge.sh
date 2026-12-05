@@ -22,16 +22,16 @@
 # Merge method on GitHub defaults to --squash when the caller passes none of
 # --squash, --merge, --rebase, or --method after the optional -- separator.
 # A GitHub squash or rebase merge is refused when the pull request adds a merge
-# commit whose non-first parent is reachable from an upstream/* ref or from the
-# git remote named upstream in the task's project checkout: either method would
-# drop that upstream ancestry from the base branch and make the next upstream
-# sync re-conflict on work already present in the tree. The refusal names the
-# fix: repeat the request with `-- --merge`, which is the only method allowed
-# when such an upstream merge is present. A linear pull request, or one that
-# only merges fork branches, is unaffected. When the head cannot be read or the
-# upstream refs cannot be compared, the guard refuses too if the project
-# checkout has an upstream remote or upstream refs, naming what failed; it steps
-# aside only when no upstream remote is configured and no upstream ref exists.
+# commit whose non-first parent is reachable from an upstream/* ref in the task's
+# project checkout: either method would drop that upstream ancestry from the
+# base branch and make the next upstream sync re-conflict on work already
+# present in the tree. The refusal names the fix: repeat the request with
+# `-- --merge`, which is the only method allowed when such an upstream merge is
+# present. A linear pull request, or one that only merges fork branches, is
+# unaffected. When the head cannot be read or the upstream refs cannot be
+# compared, the guard refuses too if the project checkout has an upstream
+# remote or upstream refs, naming what failed; it steps aside only when no
+# upstream remote is configured and no upstream ref exists.
 # The merge range is measured from the live base fetched from origin, not a
 # stale local ref, and the guard steps aside without fetching when the checkout
 # has no upstream source. The guard runs before any --update-branch write, so a
@@ -1694,10 +1694,10 @@ fm_pr_gitignore_preflight() {
 }
 
 # Print a merge commit the PR adds (one in the range from its base) whose
-# non-first parent is reachable from an upstream/* ref or the configured
-# upstream remote. Returns 0 and prints that commit when one exists, 1 when the
-# PR adds no such merge, and 2 when the head, base, or repository cannot be
-# read; on 2 FM_PR_UPSTREAM_MERGE_ERROR names the failed step. The project
+# non-first parent is reachable from an upstream/* ref in the project checkout.
+# Returns 0 and prints that commit when one exists, 1 when the PR adds no such
+# merge, and 2 when the head, base, or repository cannot be read; on 2
+# FM_PR_UPSTREAM_MERGE_ERROR names the failed step. The project
 # checkout normally holds both the task branch and the upstream refs. A
 # throwaway repository borrowing that checkout's objects fetches the live base
 # from origin, and the head too when the checkout lacks it, so no checkout is
