@@ -2010,6 +2010,58 @@ test_printed_outcome_then_captain_prose_prints_once() {
   pass "captain-facing prose after a printed outcome is presented once"
 }
 
+# A captain-relevant line that neither is a recognized event nor the last one
+# printed is still something the backstop would print on its own. The signal
+# annotation prints it first, so its receipt must cover that line and the same
+# drain's backstop must stay silent, leaving one presentation and no repeat.
+test_annotated_captain_prose_printed_once_by_its_drain() {
+  make_world annotated-captain-prose
+  write_child "$MAIN" child 'done: PR https://example.test/owner/repo/pull/1 checks green'
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain.out" 2> "$WORLD/drain.err"
+  grep -F 'child done: PR' "$WORLD/drain.out" >/dev/null \
+    || { cat "$WORLD/drain.out"; fail "fixture: the first drain did not print the child's terminal line"; }
+  printf 'cleanup finished; checks green pending handoff\n' >> "$MAIN/state/child.status"
+  printf '%s\t1\tsignal\tchild.status\tsignal:%s/state/child.status\n' \
+    "$(date +%s)" "$MAIN" >> "$MAIN/state/.wake-queue"
+  printf '1\n' > "$MAIN/state/.wake-queue.seq"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain2.out" 2> "$WORLD/drain2.err"
+  grep -F 'wake annotation:' "$WORLD/drain2.out" | grep -F 'child.status: cleanup finished; checks green pending handoff' >/dev/null \
+    || { cat "$WORLD/drain2.out"; fail "fixture: the signal annotation did not print the captain-facing prose line"; }
+  [ "$(grep -cF 'child cleanup finished; checks green pending handoff' "$WORLD/drain2.out")" = 0 ] \
+    || fail "the outcome backstop repeated the line this drain's annotation already printed: $(cat "$WORLD/drain2.out")"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain3.out" 2> "$WORLD/drain3.err"
+  ! grep -F 'cleanup finished; checks green pending handoff' "$WORLD/drain3.out" >/dev/null \
+    || fail "a later drain repeated a captain-facing prose line its annotation had printed: $(cat "$WORLD/drain3.out")"
+  pass "captain-facing prose printed by an annotation is recorded and not repeated"
+}
+
+# The backstop's byte budget can omit the captain-relevant line the annotation
+# printed. The annotation's receipt, not the omitted backstop line, is what keeps
+# the next drain from presenting it again.
+test_annotated_captain_prose_receipt_survives_omitted_backstop() {
+  make_world annotated-captain-prose-omitted
+  write_child "$MAIN" child 'done: PR https://example.test/owner/repo/pull/1 checks green'
+  saturate_outcome_backstop "$MAIN"
+  printf 'cleanup finished; checks green pending handoff\n' >> "$MAIN/state/child.status"
+  printf '%s\t1\tsignal\tchild.status\tsignal:%s/state/child.status\n' \
+    "$(date +%s)" "$MAIN" >> "$MAIN/state/.wake-queue"
+  printf '1\n' > "$MAIN/state/.wake-queue.seq"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain.out" 2> "$WORLD/drain.err"
+  grep -F 'wake annotation:' "$WORLD/drain.out" | grep -F 'child.status: cleanup finished; checks green pending handoff' >/dev/null \
+    || { cat "$WORLD/drain.out"; fail "fixture: the signal annotation did not print the captain-facing prose line"; }
+  grep -F 'more omitted (byte cap)' "$WORLD/drain.out" >/dev/null \
+    || fail "fixture: the outcome backstop was not saturated: $(cat "$WORLD/drain.out")"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" \
+    > "$WORLD/drain2.out" 2> "$WORLD/drain2.err"
+  ! grep -F 'cleanup finished; checks green pending handoff' "$WORLD/drain2.out" >/dev/null \
+    || fail "a captain-facing line omitted by the byte cap was presented again after its annotation printed it: $(cat "$WORLD/drain2.out")"
+  pass "an annotated captain-facing line omitted by the byte cap stays recorded"
+}
+
 # A verbless routine-prose line is not a status event, so last_status_line still
 # reports the earlier terminal outcome. The signal annotation prints that prose
 # line, but recording the physically-last line as presented must not let the
@@ -2228,6 +2280,8 @@ test_cursor_passed_queued_signal_does_not_suppress_inactive_outcome
 test_non_terminal_last_line_does_not_absorb_terminal_outcome
 test_printed_outcome_followed_by_verbless_prose_absorbs
 test_printed_outcome_then_captain_prose_prints_once
+test_annotated_captain_prose_printed_once_by_its_drain
+test_annotated_captain_prose_receipt_survives_omitted_backstop
 test_prose_after_unprinted_outcome_does_not_absorb_terminal_outcome
 test_backstop_prose_after_unprinted_outcome_does_not_absorb_terminal_outcome
 test_paused_last_line_does_not_absorb_run_step_outcome

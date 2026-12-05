@@ -341,9 +341,9 @@ EOF
   BRANCH_OUTCOME_INDEX_IDENT=$ident
 }
 
-print_status_outcome_backstop_section() {  # <task-and-endpoint-snapshot>
-  local snapshot=$1 task endpoint ident event event_endpoint line verb key receipt store lock ready
-  local output='' used=0 shown=0 omitted=0 bytes item_bytes=220 global_bytes=4000 rc=0
+print_status_outcome_backstop_section() {  # <task-and-endpoint-snapshot> [<annotation-recorded-lines>]
+  local snapshot=$1 annotation_acks=${2:-} task endpoint ident event event_endpoint line verb key receipt store lock ready
+  local ack_task ack_endpoint output='' used=0 shown=0 omitted=0 bytes item_bytes=220 global_bytes=4000 rc=0
   [ "$ACTOR" = main ] || return 0
 
   store="$STATE/branch-outcomes.jsonl"
@@ -372,6 +372,15 @@ print_status_outcome_backstop_section() {  # <task-and-endpoint-snapshot>
   while IFS=$(printf '\t') read -r task endpoint ident; do
     [ -n "$task" ] || continue
     receipt=$(status_outcome_backstop_cursor_offset "$STATE/$task.status") || { rc=1; break; }
+    if [ -n "$annotation_acks" ]; then
+      while IFS=$(printf '\t') read -r ack_task ack_endpoint; do
+        [ "$ack_task" = "$task" ] || continue
+        case "$ack_endpoint" in ''|*[!0-9]*) continue ;; esac
+        [ "$ack_endpoint" -le "$receipt" ] || receipt=$ack_endpoint
+      done <<EOF
+$annotation_acks
+EOF
+    fi
     [ "$receipt" -lt "$endpoint" ] || continue
     status_snapshot_latest_event "$STATE/$task.status" "$endpoint" "$ident" || continue
     event=$FM_STATUS_SNAPSHOT_EVENT_LINE
@@ -895,6 +904,7 @@ record_open_decisions_presented() {  # <rows>
 
 print_status_sections() {
   local snapshot=${1:-} fully_presented=${2:-} acknowledged prepared backstop_acks='' task endpoint offset receipt ident task_last
+  local ack_start ack_endpoint span
   if [ -z "$snapshot" ]; then snapshot=$(status_presentation_snapshot "$STATE") || return 1; fi
   if [ -z "$snapshot" ]; then
     record_open_decisions_presented ''
@@ -902,13 +912,14 @@ print_status_sections() {
   fi
   acknowledged=$(status_acknowledge_presented_snapshot "$STATE" "$snapshot" "$fully_presented") || return 1
   # A direct signal annotation is a presentation too: it prints the lines the
-  # snapshot it was handed captured. Record that last recognized event in the
-  # outcome backstop receipt so a later backstop pass - and
-  # bin/fm-inactive-reconcile.sh, which reads that receipt as proof a terminal
-  # line reached main - does not present a line main already saw, including when
-  # the backstop's own byte budget omitted it. An event that starts behind the
-  # cursor was not printed by this annotation, so it is never recorded as shown
-  # (docs/pi-supervision-branch.md "Lost-wake outcome backstop").
+  # snapshot it was handed captured. Record the last line of that print a later
+  # backstop pass would present in the outcome backstop receipt so that pass -
+  # and bin/fm-inactive-reconcile.sh, which reads that receipt as proof a
+  # terminal line reached main - does not present a line main already saw,
+  # including when the backstop's own byte budget omitted it. A line that starts
+  # behind the cursor was not printed by this annotation, so it is never
+  # recorded as shown (docs/pi-supervision-branch.md "Lost-wake outcome
+  # backstop").
   if supervisor_visible_presentation && [ -n "$fully_presented" ]; then
     while IFS=$(printf '\t') read -r task endpoint ident; do
       [ -n "$task" ] || continue
@@ -920,19 +931,24 @@ $fully_presented
       status_prefix_latest_event "$STATE/$task.status" "$endpoint" "$ident" || continue
       task_last=$FM_STATUS_PREFIX_EVENT_LINE
       [ -n "$task_last" ] || continue
-      # The annotation prints every unread line, but the receipt may only advance
-      # to a line that is the task's last recognized status event. Routine prose
-      # appended after that event is not captain-relevant and is never printed by
-      # the backstop, so the event's own endpoint is still the right receipt. A
-      # newer captain-relevant line stays the backstop's to record.
+      # The receipt records the last printed line a later backstop pass could
+      # present: the task's last recognized status event, or - when the newest
+      # line is captain-relevant without being an event - that newest line's own
+      # endpoint, which is exactly what the backstop would print and ack.
+      # Routine prose appended after the event never reaches the backstop, so the
+      # event's own endpoint stays the receipt there.
+      ack_start=$FM_STATUS_PREFIX_EVENT_START
+      ack_endpoint=$FM_STATUS_PREFIX_EVENT_ENDPOINT
       if [ "$FM_STATUS_PREFIX_NEWEST_LINE" != "$task_last" ] \
         && status_is_captain_relevant "$FM_STATUS_PREFIX_NEWEST_LINE"; then
-        continue
+        span=$(status_line_span "$STATE/$task.status" "$FM_STATUS_PREFIX_NEWEST_LINE" "$endpoint") || continue
+        ack_start=${span%%$'\t'*}
+        ack_endpoint=${span#*$'\t'}
       fi
-      [ "$FM_STATUS_PREFIX_EVENT_START" -ge "$offset" ] || continue
-      [ "$FM_STATUS_PREFIX_EVENT_ENDPOINT" -le "$endpoint" ] || continue
-      [ "$FM_STATUS_PREFIX_EVENT_ENDPOINT" -gt "$receipt" ] || continue
-      backstop_acks="$backstop_acks$task"$'\t'"$FM_STATUS_PREFIX_EVENT_ENDPOINT"$'\n'
+      [ "$ack_start" -ge "$offset" ] || continue
+      [ "$ack_endpoint" -le "$endpoint" ] || continue
+      [ "$ack_endpoint" -gt "$receipt" ] || continue
+      backstop_acks="$backstop_acks$task"$'\t'"$ack_endpoint"$'\n'
     done <<EOF
 $snapshot
 EOF
@@ -940,7 +956,7 @@ EOF
   prepared=$(mktemp "$STATE/.status-presentation.prepared.XXXXXX") || return 1
   if ! {
     print_unread_status_section "$snapshot" \
-      && print_status_outcome_backstop_section "$snapshot" \
+      && print_status_outcome_backstop_section "$snapshot" "$backstop_acks" \
       && print_open_decisions_section "$snapshot" \
       && print_record_divergence_section \
       && print_stalled_waits_section
