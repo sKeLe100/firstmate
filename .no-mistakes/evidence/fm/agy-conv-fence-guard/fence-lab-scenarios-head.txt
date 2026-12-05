@@ -1,0 +1,64 @@
+--- scenario: retired conversation Stop (lab /var/tmp/nm-mirror-tmp/fm-lab.9S7IOD)
+stop#1 -> {"decision":"continue","reason":"FIRSTMATE CONVERSATION RETIRED - this Antigravity conversation (c-retired) is no longer the active one; /clear created newer conversation c-active. On Remote Control, switch to the newest conversation now. From this retired conversation do NOT drain wakes, spawn, steer, merge, or acknowledge anything. This is the only retirement notice for this conversation; every later turn here is allowed to stop without supervision."}
+PASS  first Stop from the superseded conversation returns decision=continue
+PASS  the retirement notice names the retirement
+PASS  the retirement notice reaches Remote Control
+PASS  the retirement notice names the newest conversation
+PASS  the retirement wrote state/.agy-retired-conversation.c-retired
+PASS  the retired conversation never claimed state/.agy-park-owner
+PASS  the retired conversation never parked on the watcher
+stop#2 -> {}
+PASS  a later Stop from the retired conversation is a plain allow_stop
+PASS  the later retired Stop still never parked on the watcher
+fixture state:
+. .. .agy-active-conversation .agy-retired-conversation.c-retired .lock err1 err2 stop1.json stop2.json task1.meta 
+--- scenario: active conversation still parks (lab /var/tmp/nm-mirror-tmp/fm-lab.Fs95Z0)
+stop -> {"decision":"continue","reason":"firstmate watcher wake - one supervision event needs a handling turn now.\nsignal: state/task1.status\n\nRun bin/fm-wake-drain.sh first, handle the wake, then run its exact WAKE_ACK_REQUIRED --ack-through command. Until that post-handling acknowledgement, interruption leaves the wake durable for idempotent re-handling. This Stop hook owns watcher continuity: when the handling turn ends, the next needed cycle parks automatically - do NOT run bin/fm-watch-arm.sh after an ordinary wake."}
+PASS  the active conversation gets the supervision wake turn
+PASS  the wake names the watcher signal
+PASS  the wake tells the session to drain wakes
+PASS  the active conversation parked on the watcher
+PASS  the active conversation claimed state/.agy-park-owner
+PASS  the active conversation was not retired
+--- scenario: /clear retires a park that is already waiting (lab /var/tmp/nm-mirror-tmp/fm-lab.MHSENX)
+park waiting (arm pid 3497625)
+parking Stop -> {"decision":"continue","reason":"FIRSTMATE CONVERSATION RETIRED - this Antigravity conversation (c-old) is no longer the active one; /clear created newer conversation c-new. On Remote Control, switch to the newest conversation now. From this retired conversation do NOT drain wakes, spawn, steer, merge, or acknowledge anything. This is the only retirement notice for this conversation; every later turn here is allowed to stop without supervision."}
+PASS  the park that /clear retired returns the retirement notice
+PASS  the park retirement names the retirement
+PASS  the park retirement names the newest conversation
+PASS  the retired park never delivers a wake into the retired conversation
+PASS  the park retirement wrote the retired marker
+PASS  the fence still names the newest conversation
+PASS  the retired park stopped its arm child
+second Stop from c-old in the same process -> {}
+PASS  a later Stop from the park-retired conversation only allows stop
+PASS  the park-retired conversation armed the watcher exactly once
+--- scenario: stale fence from an exited agy pid (lab /var/tmp/nm-mirror-tmp/fm-lab.DFPgiy, dead pid 3497950)
+stop -> {"decision":"continue","reason":"firstmate watcher wake - one supervision event needs a handling turn now.\nsignal: state/task1.status\n\nRun bin/fm-wake-drain.sh first, handle the wake, then run its exact WAKE_ACK_REQUIRED --ack-through command. Until that post-handling acknowledgement, interruption leaves the wake durable for idempotent re-handling. This Stop hook owns watcher continuity: when the handling turn ends, the next needed cycle parks automatically - do NOT run bin/fm-watch-arm.sh after an ordinary wake."}
+PASS  the live resumed conversation still gets its wake
+PASS  the live resumed conversation parked
+PASS  a stale fence never records a retirement marker for the live conversation
+PASS  the stale fence is left untouched
+--- scenario: retired conversation's SessionStart re-fire cannot reclaim the fence (lab /var/tmp/nm-mirror-tmp/fm-lab.kpxCVc)
+sessionstart(c-1)   -> {"injectSteps":[{"systemMessage":{"systemMessage":"firstmate session-start digest for --source new --conversation-id c-1"}}]}
+Stop(c-9)           -> {"decision":"continue","reason":"FIRSTMATE CONVERSATION RETIRED - this Antigravity conversation (c-9) is no longer the active one; /clear created newer conversation c-1. On Remote Control, switch to the newest conversation now. From this retired conversation do NOT drain wakes, spawn, steer, merge, or acknowledge anything. This is the only retirement notice for this conversation; every later turn here is allowed to stop without supervision."}
+sessionstart(c-9)   -> {"injectSteps":[{"systemMessage":{"systemMessage":"firstmate session-start digest for --source new --conversation-id c-9"}}]}
+Stop(c-9) again     -> {}
+PASS  the fresh session start delivered a digest
+PASS  the fresh session start recorded itself as the active conversation
+PASS  the superseded conversation is told it was retired
+PASS  the retirement recorded the marker the re-fire must honour
+PASS  the mid-conversation re-fire still delivered its digest
+PASS  a retired conversation can never be recorded as active again
+PASS  the retired conversation cannot park after its re-fire
+PASS  the retired conversation never armed the watcher
+--- scenario: fence write refusals (lab /var/tmp/nm-mirror-tmp/fm-lab.IShHFk)
+PASS  malformed-id startup still delivered a digest (so the refusal is meaningful)
+PASS  a malformed conversation id never writes the fence
+PASS  the resumed open delivered a digest (so the refusal is meaningful)
+PASS  a resumed open never claims the fence
+PASS  the foreign-lock startup delivered a digest (so the refusal is meaningful)
+PASS  a session that does not own state/.lock never writes the fence
+PASS  the non-owned run leaves the foreign lock owner in place
+
+checks run: 43   failures: 0

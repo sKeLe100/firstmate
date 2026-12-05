@@ -1,0 +1,24 @@
+--- scenario: real agy CLI writes the fence at SessionStart and its own Stop is not retired (lab /var/tmp/nm-mirror-tmp/fm-lab.hQQQ61)
+agy exit=0
+agy stdout: AGY_FENCE_OK
+agy stderr: 
+SessionStart payload: 
+Stop payload:         
+lock owner:    
+fence:         
+SessionStart out: 
+Stop out:         
+PASS  the real agy print run completed
+FAIL  the real SessionStart hook fired with a conversationId
+FAIL  the real SessionStart delivered its digest
+FAIL  the real Stop hook fired with a conversationId
+FAIL  the fence records the real agy conversation under the real lock owner
+      expected:  
+      actual:   
+PASS  the real Stop payload names the conversation the fence records
+FAIL  the real agy conversation is not retired (its Stop allows stop)
+      expected: {}
+      actual:   
+PASS  no retirement marker was written for the real conversation
+
+checks run: 8   failures: 5

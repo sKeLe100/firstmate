@@ -1,0 +1,87 @@
+# Same scenarios driven against the BASE commit (15384722) scripts - regression oracle
+--- scenario: retired conversation Stop (lab /var/tmp/nm-mirror-tmp/fm-lab.aYCN1D)
+stop#1 -> {"decision":"continue","reason":"firstmate watcher wake - one supervision event needs a handling turn now.\nsignal: state/task1.status\n\nRun bin/fm-wake-drain.sh first, handle the wake, then run its exact WAKE_ACK_REQUIRED --ack-through command. Until that post-handling acknowledgement, interruption leaves the wake durable for idempotent re-handling. This Stop hook owns watcher continuity: when the handling turn ends, the next needed cycle parks automatically - do NOT run bin/fm-watch-arm.sh after an ordinary wake."}
+PASS  first Stop from the superseded conversation returns decision=continue
+FAIL  the retirement notice names the retirement
+      missing: CONVERSATION RETIRED
+      in:      firstmate watcher wake - one supervision event needs a handling turn now.
+signal: state/task1.status
+
+Run bin/fm-wake-drain.sh first, handle the wake, then run its exact WAKE_ACK_REQUIRED --ack-through command. Until that post-handling acknowledgement, interruption leaves the wake durable for idempotent re-handling. This Stop hook owns watcher continuity: when the handling turn ends, the next needed cycle parks automatically - do NOT run bin/fm-watch-arm.sh after an ordinary wake.
+FAIL  the retirement notice reaches Remote Control
+      missing: Remote Control
+      in:      firstmate watcher wake - one supervision event needs a handling turn now.
+signal: state/task1.status
+
+Run bin/fm-wake-drain.sh first, handle the wake, then run its exact WAKE_ACK_REQUIRED --ack-through command. Until that post-handling acknowledgement, interruption leaves the wake durable for idempotent re-handling. This Stop hook owns watcher continuity: when the handling turn ends, the next needed cycle parks automatically - do NOT run bin/fm-watch-arm.sh after an ordinary wake.
+FAIL  the retirement notice names the newest conversation
+      missing: c-active
+      in:      firstmate watcher wake - one supervision event needs a handling turn now.
+signal: state/task1.status
+
+Run bin/fm-wake-drain.sh first, handle the wake, then run its exact WAKE_ACK_REQUIRED --ack-through command. Until that post-handling acknowledgement, interruption leaves the wake durable for idempotent re-handling. This Stop hook owns watcher continuity: when the handling turn ends, the next needed cycle parks automatically - do NOT run bin/fm-watch-arm.sh after an ordinary wake.
+FAIL  the retirement wrote state/.agy-retired-conversation.c-retired
+FAIL  the retired conversation never claimed state/.agy-park-owner
+FAIL  the retired conversation never parked on the watcher
+stop#2 -> {"decision":"continue","reason":"firstmate watcher wake - one supervision event needs a handling turn now.\nsignal: state/task1.status\n\nRun bin/fm-wake-drain.sh first, handle the wake, then run its exact WAKE_ACK_REQUIRED --ack-through command. Until that post-handling acknowledgement, interruption leaves the wake durable for idempotent re-handling. This Stop hook owns watcher continuity: when the handling turn ends, the next needed cycle parks automatically - do NOT run bin/fm-watch-arm.sh after an ordinary wake."}
+FAIL  a later Stop from the retired conversation is a plain allow_stop
+      expected: {}
+      actual:   {"decision":"continue","reason":"firstmate watcher wake - one supervision event needs a handling turn now.\nsignal: state/task1.status\n\nRun bin/fm-wake-drain.sh first, handle the wake, then run its exact WAKE_ACK_REQUIRED --ack-through command. Until that post-handling acknowledgement, interruption leaves the wake durable for idempotent re-handling. This Stop hook owns watcher continuity: when the handling turn ends, the next needed cycle parks automatically - do NOT run bin/fm-watch-arm.sh after an ordinary wake."}
+FAIL  the later retired Stop still never parked on the watcher
+fixture state:
+. .. .agy-active-conversation .agy-park-owner .lock arm-ran err1 err2 stop1.json stop2.json task1.meta 
+
+checks run: 9   failures: 8
+--- scenario: /clear retires a park that is already waiting (lab /var/tmp/nm-mirror-tmp/fm-lab.gA1iuO)
+park waiting (arm pid 3500594)
+parking Stop -> {"decision":"continue","reason":"firstmate watcher wake - one supervision event needs a handling turn now.\nsignal: state/task1.status\n\nRun bin/fm-wake-drain.sh first, handle the wake, then run its exact WAKE_ACK_REQUIRED --ack-through command. Until that post-handling acknowledgement, interruption leaves the wake durable for idempotent re-handling. This Stop hook owns watcher continuity: when the handling turn ends, the next needed cycle parks automatically - do NOT run bin/fm-watch-arm.sh after an ordinary wake."}
+PASS  the park that /clear retired returns the retirement notice
+FAIL  the park retirement names the retirement
+      missing: CONVERSATION RETIRED
+      in:      firstmate watcher wake - one supervision event needs a handling turn now.
+signal: state/task1.status
+
+Run bin/fm-wake-drain.sh first, handle the wake, then run its exact WAKE_ACK_REQUIRED --ack-through command. Until that post-handling acknowledgement, interruption leaves the wake durable for idempotent re-handling. This Stop hook owns watcher continuity: when the handling turn ends, the next needed cycle parks automatically - do NOT run bin/fm-watch-arm.sh after an ordinary wake.
+FAIL  the park retirement names the newest conversation
+      missing: c-new
+      in:      firstmate watcher wake - one supervision event needs a handling turn now.
+signal: state/task1.status
+
+Run bin/fm-wake-drain.sh first, handle the wake, then run its exact WAKE_ACK_REQUIRED --ack-through command. Until that post-handling acknowledgement, interruption leaves the wake durable for idempotent re-handling. This Stop hook owns watcher continuity: when the handling turn ends, the next needed cycle parks automatically - do NOT run bin/fm-watch-arm.sh after an ordinary wake.
+FAIL  the retired park never delivers a wake into the retired conversation
+      unexpectedly present: bin/fm-wake-drain.sh
+      in: {"decision":"continue","reason":"firstmate watcher wake - one supervision event needs a handling turn now.\nsignal: state/task1.status\n\nRun bin/fm-wake-drain.sh first, handle the wake, then run its exact WAKE_ACK_REQUIRED --ack-through command. Until that post-handling acknowledgement, interruption leaves the wake durable for idempotent re-handling. This Stop hook owns watcher continuity: when the handling turn ends, the next needed cycle parks automatically - do NOT run bin/fm-watch-arm.sh after an ordinary wake."}
+FAIL  the park retirement wrote the retired marker
+PASS  the fence still names the newest conversation
+PASS  the retired park stopped its arm child
+second Stop from c-old in the same process -> {"decision":"continue","reason":"firstmate watcher wake - one supervision event needs a handling turn now.\nsignal: state/task1.status\n\nRun bin/fm-wake-drain.sh first, handle the wake, then run its exact WAKE_ACK_REQUIRED --ack-through command. Until that post-handling acknowledgement, interruption leaves the wake durable for idempotent re-handling. This Stop hook owns watcher continuity: when the handling turn ends, the next needed cycle parks automatically - do NOT run bin/fm-watch-arm.sh after an ordinary wake."}
+FAIL  a later Stop from the park-retired conversation only allows stop
+      expected: {}
+      actual:   {"decision":"continue","reason":"firstmate watcher wake - one supervision event needs a handling turn now.\nsignal: state/task1.status\n\nRun bin/fm-wake-drain.sh first, handle the wake, then run its exact WAKE_ACK_REQUIRED --ack-through command. Until that post-handling acknowledgement, interruption leaves the wake durable for idempotent re-handling. This Stop hook owns watcher continuity: when the handling turn ends, the next needed cycle parks automatically - do NOT run bin/fm-watch-arm.sh after an ordinary wake."}
+FAIL  the park-retired conversation armed the watcher exactly once
+      expected: 1
+      actual:   2
+
+checks run: 9   failures: 6
+--- scenario: retired conversation's SessionStart re-fire cannot reclaim the fence (lab /var/tmp/nm-mirror-tmp/fm-lab.rZJ9kb)
+sessionstart(c-1)   -> {"injectSteps":[{"systemMessage":{"systemMessage":"firstmate session-start digest for --source new --conversation-id c-1"}}]}
+Stop(c-9)           -> {"decision":"continue","reason":"firstmate watcher wake - one supervision event needs a handling turn now.\nsignal: state/task1.status\n\nRun bin/fm-wake-drain.sh first, handle the wake, then run its exact WAKE_ACK_REQUIRED --ack-through command. Until that post-handling acknowledgement, interruption leaves the wake durable for idempotent re-handling. This Stop hook owns watcher continuity: when the handling turn ends, the next needed cycle parks automatically - do NOT run bin/fm-watch-arm.sh after an ordinary wake."}
+sessionstart(c-9)   -> {"injectSteps":[{"systemMessage":{"systemMessage":"firstmate session-start digest for --source new --conversation-id c-9"}}]}
+Stop(c-9) again     -> {"decision":"continue","reason":"firstmate watcher wake - one supervision event needs a handling turn now.\nsignal: state/task1.status\n\nRun bin/fm-wake-drain.sh first, handle the wake, then run its exact WAKE_ACK_REQUIRED --ack-through command. Until that post-handling acknowledgement, interruption leaves the wake durable for idempotent re-handling. This Stop hook owns watcher continuity: when the handling turn ends, the next needed cycle parks automatically - do NOT run bin/fm-watch-arm.sh after an ordinary wake."}
+PASS  the fresh session start delivered a digest
+FAIL  the fresh session start recorded itself as the active conversation
+      expected: 3501075 c-1
+      actual:   
+PASS  the superseded conversation is told it was retired
+FAIL  the retirement recorded the marker the re-fire must honour
+PASS  the mid-conversation re-fire still delivered its digest
+cat: /var/tmp/nm-mirror-tmp/fm-lab.rZJ9kb/state/.agy-active-conversation: No such file or directory
+FAIL  a retired conversation can never be recorded as active again
+      expected: 3501075 c-1
+      actual:   
+FAIL  the retired conversation cannot park after its re-fire
+      expected: {}
+      actual:   {"decision":"continue","reason":"firstmate watcher wake - one supervision event needs a handling turn now.\nsignal: state/task1.status\n\nRun bin/fm-wake-drain.sh first, handle the wake, then run its exact WAKE_ACK_REQUIRED --ack-through command. Until that post-handling acknowledgement, interruption leaves the wake durable for idempotent re-handling. This Stop hook owns watcher continuity: when the handling turn ends, the next needed cycle parks automatically - do NOT run bin/fm-watch-arm.sh after an ordinary wake."}
+FAIL  the retired conversation never armed the watcher
+
+checks run: 8   failures: 5
