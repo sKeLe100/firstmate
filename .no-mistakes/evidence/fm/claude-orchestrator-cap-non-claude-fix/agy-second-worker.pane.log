@@ -1,0 +1,20 @@
+[?2004hsean_@SeansDesktop:/tmp/fm-lab.agy.rIGOsv/project$ '{run-worktree}/bin/fm-harness.sh'; printf 'HARNESSRC-%s=%s\n' H2805729891 $?
+[?2004lagy
+HARNESSRC-H2805729891=0
+[?2004hsean_@SeansDesktop:/tmp/fm-lab.agy.rIGOsv/project$ '/tmp/fm-lab.agy.rIGOsv/base/bin/fm-harness.sh'; printf 'BASEHARNESSRC-%s=%s\n' H2805729891 $?
+[?2004lagy
+BASEHARNESSRC-H2805729891=0
+[?2004hsean_@SeansDesktop:/tmp/fm-lab.agy.rIGOsv/project$ env -u NO_MISTAKES_GATE -u FM_GATE_REFUSE_BYPASS -u FM_ROOT_OVERRIDE -u FM_STATE_OVERRIDE -u FM_DATA_OVERRIDE -u FM_CONFIG_OVERRIDE -u FM_PROJECTS_OVERRIDE -u FM_TEST_SEAM -u FM_TEST_HARNESS FM_DISPATCH_QUOTA_JSON='/tmp/fm-lab.agy.rIGOsv/quota.json' FM_HOME='/tmp/fm-lab.agy.rIGOsv' HOME='/tmp/fm-lab.agy.rIGOsv/user-home' CLAUDE_CONFIG_DIR= '{run-worktree}/bin/fm-spawn.sh' 'one' '/tmp/fm-lab.agy.rIGOsv/project' --mode no-mistakes --yolo off --account '/tmp/fm-lab.agy.rIGOsv/accounts/reserved'; printf 'SPAWNRC-%s=%s\n' R381813703 $?
+[?2004lwarning: /tmp/fm-lab.agy.rIGOsv/data/one/launch-brief.md records no ship branch; defaulting to legacy branch fm/one
+warning: /tmp/fm-lab.agy.rIGOsv/data/one/launch-brief.md records no delivery contract line (scaffolded before ship briefs recorded one); launching on the explicit --mode no-mistakes - confirm its definition of done matches
+spawned one harness=claude kind=ship mode=no-mistakes yolo=off window=firstmate:fm-one worktree=/tmp/fm-lab.agy.rIGOsv/wt account=/tmp/fm-lab.agy.rIGOsv/accounts/reserved
+SPAWNRC-R381813703=0
+[?2004hsean_@SeansDesktop:/tmp/fm-lab.agy.rIGOsv/project$ env -u NO_MISTAKES_GATE -u FM_GATE_REFUSE_BYPASS -u FM_ROOT_OVERRIDE -u FM_STATE_OVERRIDE -u FM_DATA_OVERRIDE -u FM_CONFIG_OVERRIDE -u FM_PROJECTS_OVERRIDE -u FM_TEST_SEAM -u FM_TEST_HARNESS FM_DISPATCH_QUOTA_JSON='/tmp/fm-lab.agy.rIGOsv/quota.json' FM_HOME='/tmp/fm-lab.agy.rIGOsv' HOME='/tmp/fm-lab.agy.rIGOsv/user-home' CLAUDE_CONFIG_DIR= '/tmp/fm-lab.agy.rIGOsv/base/bin/fm-spawn.sh' 'two' '/tmp/fm-lab.agy.rIGOsv/project' --mode no-mistakes --yolo off --account '/tmp/fm-lab.agy.rIGOsv/accounts/reserved'; printf 'SPAWNRC-%s=%s\n' R1637825008 $?
+[?2004ldeferred: Claude account /tmp/fm-lab.agy.rIGOsv/accounts/reserved is the orchestrator account and admits at most 1 worker beside the orchestrator (one already holds its place); task two was not launched and its backlog item stays queued - dispatch it on another declared account or again once that worker finishes
+SPAWNRC-R1637825008=75
+[?2004hsean_@SeansDesktop:/tmp/fm-lab.agy.rIGOsv/project$ env -u NO_MISTAKES_GATE -u FM_GATE_REFUSE_BYPASS -u FM_ROOT_OVERRIDE -u FM_STATE_OVERRIDE -u FM_DATA_OVERRIDE -u FM_CONFIG_OVERRIDE -u FM_PROJECTS_OVERRIDE -u FM_TEST_SEAM -u FM_TEST_HARNESS FM_DISPATCH_QUOTA_JSON='/tmp/fm-lab.agy.rIGOsv/quota.json' FM_HOME='/tmp/fm-lab.agy.rIGOsv' HOME='/tmp/fm-lab.agy.rIGOsv/user-home' CLAUDE_CONFIG_DIR= '{run-worktree}/bin/fm-spawn.sh' 'two' '/tmp/fm-lab.agy.rIGOsv/project' --mode no-mistakes --yolo off --account '/tmp/fm-lab.agy.rIGOsv/accounts/reserved'; printf 'SPAWNRC-%s=%s\n' R770428428 $?
+[?2004lwarning: /tmp/fm-lab.agy.rIGOsv/data/two/launch-brief.md records no ship branch; defaulting to legacy branch fm/two
+warning: /tmp/fm-lab.agy.rIGOsv/data/two/launch-brief.md records no delivery contract line (scaffolded before ship briefs recorded one); launching on the explicit --mode no-mistakes - confirm its definition of done matches
+spawned two harness=claude kind=ship mode=no-mistakes yolo=off window=firstmate:fm-two worktree=/tmp/fm-lab.agy.rIGOsv/wt account=/tmp/fm-lab.agy.rIGOsv/accounts/reserved
+SPAWNRC-R770428428=0
+[?2004hsean_@SeansDesktop:/tmp/fm-lab.agy.rIGOsv/project$ 

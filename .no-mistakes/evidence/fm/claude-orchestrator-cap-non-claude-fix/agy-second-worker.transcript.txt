@@ -1,0 +1,67 @@
+LAB=/tmp/fm-lab.agy.rIGOsv (real tmux on a private socket; orchestrator pane shell comm=agy)
+
+agy
+
+--- spawn one on claude#2 (code under validation, agy orchestrator) ---
+sean_@SeansDesktop:/tmp/fm-lab.agy.rIGOsv/project$ env -u NO_MISTAKES_GATE -u FM_GATE_REFUSE_BYPASS -u FM_ROOT_OVERRIDE -u FM_STATE_OVERRIDE -u FM_DATA_OVERRIDE -u FM_CONFIG_OVERRIDE -u FM_PROJECTS_OVERRIDE -u FM_TEST_SEAM -u FM_TEST_HARNESS FM_DISPATCH_QUOTA_JSON='/tmp/fm-lab.agy.rIGOsv/quota.json' FM_HOME='/tmp/fm-lab.agy.rIGOsv' HOME='/tmp/fm-lab.agy.rIGOsv/user-home' CLAUDE_CONFIG_DIR= '{run-worktree}/bin/fm-spawn.sh' 'one' '/tmp/fm-lab.agy.rIGOsv/project' --mode no-mistakes --yolo off --account '/tmp/fm-lab.agy.rIGOsv/accounts/reserved'; printf 'SPAWNRC-%s=%s\n' R381813703 $?
+warning: /tmp/fm-lab.agy.rIGOsv/data/one/launch-brief.md records no ship branch; defaulting to legacy branch fm/one
+warning: /tmp/fm-lab.agy.rIGOsv/data/one/launch-brief.md records no delivery contract line (scaffolded before ship briefs recorded one); launching on the explicit --mode no-mistakes - confirm its definition of done matches
+spawned one harness=claude kind=ship mode=no-mistakes yolo=off window=firstmate:fm-one worktree=/tmp/fm-lab.agy.rIGOsv/wt account=/tmp/fm-lab.agy.rIGOsv/accounts/reserved
+SPAWNRC-R381813703=0
+sean_@SeansDesktop:/tmp/fm-lab.agy.rIGOsv/project$ 
+--- spawn two on claude#2 via BASE code 15384722a227632b29a3de2bf047cff8454a4cb0 (agy orchestrator) ---
+sean_@SeansDesktop:/tmp/fm-lab.agy.rIGOsv/project$ env -u NO_MISTAKES_GATE -u FM_GATE_REFUSE_BYPASS -u FM_ROOT_OVERRIDE -u FM_STATE_OVERRIDE -u FM_DATA_OVERRIDE -u FM_CONFIG_OVERRIDE -u FM_PROJECTS_OVERRIDE -u FM_TEST_SEAM -u FM_TEST_HARNESS FM_DISPATCH_QUOTA_JSON='/tmp/fm-lab.agy.rIGOsv/quota.json' FM_HOME='/tmp/fm-lab.agy.rIGOsv' HOME='/tmp/fm-lab.agy.rIGOsv/user-home' CLAUDE_CONFIG_DIR= '/tmp/fm-lab.agy.rIGOsv/base/bin/fm-spawn.sh' 'two' '/tmp/fm-lab.agy.rIGOsv/project' --mode no-mistakes --yolo off --account '/tmp/fm-lab.agy.rIGOsv/accounts/reserved'; printf 'SPAWNRC-%s=%s\n' R1637825008 $?
+deferred: Claude account /tmp/fm-lab.agy.rIGOsv/accounts/reserved is the orchestrator account and admits at most 1 worker beside the orchestrator (one already holds its place); task two was not launched and its backlog item stays queued - dispatch it on another declared account or again once that worker finishes
+SPAWNRC-R1637825008=75
+sean_@SeansDesktop:/tmp/fm-lab.agy.rIGOsv/project$ 
+--- spawn two on claude#2 via FIXED code (agy orchestrator) ---
+sean_@SeansDesktop:/tmp/fm-lab.agy.rIGOsv/project$ env -u NO_MISTAKES_GATE -u FM_GATE_REFUSE_BYPASS -u FM_ROOT_OVERRIDE -u FM_STATE_OVERRIDE -u FM_DATA_OVERRIDE -u FM_CONFIG_OVERRIDE -u FM_PROJECTS_OVERRIDE -u FM_TEST_SEAM -u FM_TEST_HARNESS FM_DISPATCH_QUOTA_JSON='/tmp/fm-lab.agy.rIGOsv/quota.json' FM_HOME='/tmp/fm-lab.agy.rIGOsv' HOME='/tmp/fm-lab.agy.rIGOsv/user-home' CLAUDE_CONFIG_DIR= '{run-worktree}/bin/fm-spawn.sh' 'two' '/tmp/fm-lab.agy.rIGOsv/project' --mode no-mistakes --yolo off --account '/tmp/fm-lab.agy.rIGOsv/accounts/reserved'; printf 'SPAWNRC-%s=%s\n' R770428428 $?
+warning: /tmp/fm-lab.agy.rIGOsv/data/two/launch-brief.md records no ship branch; defaulting to legacy branch fm/two
+warning: /tmp/fm-lab.agy.rIGOsv/data/two/launch-brief.md records no delivery contract line (scaffolded before ship briefs recorded one); launching on the explicit --mode no-mistakes - confirm its definition of done matches
+spawned two harness=claude kind=ship mode=no-mistakes yolo=off window=firstmate:fm-two worktree=/tmp/fm-lab.agy.rIGOsv/wt account=/tmp/fm-lab.agy.rIGOsv/accounts/reserved
+SPAWNRC-R770428428=0
+sean_@SeansDesktop:/tmp/fm-lab.agy.rIGOsv/project$ 
+--- tmux windows after the fixed launch ---
+agy
+fm-one
+fm-two
+
+--- state records ---
+home-summary.json
+llm-usage-write-errors.log
+one.busy-gen
+one.busy-state
+one.git-hooks
+one.inbox
+one.meta
+operational-inbox
+two.busy-gen
+two.busy-state
+two.git-hooks
+two.inbox
+two.meta
+
+--- claude worker launches (config root each worker started with) ---
+CLAUDE_CONFIG_DIR=/tmp/fm-lab.agy.rIGOsv/accounts/reserved
+cwd=/tmp/fm-lab.agy.rIGOsv/wt
+CLAUDE_CONFIG_DIR=/tmp/fm-lab.agy.rIGOsv/accounts/reserved
+cwd=/tmp/fm-lab.agy.rIGOsv/wt
+
+--- task two record ---
+window=firstmate:fm-two
+endpoint_task_id=two
+worktree=/tmp/fm-lab.agy.rIGOsv/wt
+project=/tmp/fm-lab.agy.rIGOsv/project
+harness=claude
+approval_mode=bypass
+kind=ship
+mode=no-mistakes
+yolo=off
+branch=fm/two
+tasktmp=/tmp/fm-two
+model=default
+effort=default
+account=/tmp/fm-lab.agy.rIGOsv/accounts/reserved
+busy_gen=g1796441421.2078218.1794
+spawn_gen=s1796441421.2077294.14273
+purpose=unspecified

@@ -1,0 +1,24 @@
+[?2004hsean_@SeansDesktop:/tmp/fm-lab.codex.xnuDRZ/project$ '{run-worktree}/bin/fm-harness.sh'; printf 'HARNESSRC-%s=%s\n' H1268521205 $?
+[?2004lcodex
+HARNESSRC-H1268521205=0
+[?2004hsean_@SeansDesktop:/tmp/fm-lab.codex.xnuDRZ/project$ '/tmp/fm-lab.codex.xnuDRZ/base/bin/fm-harness.sh'; printf 'BASEHARNESSRC-%s=%s\n' H1268521205 $?
+[?2004lcodex
+BASEHARNESSRC-H1268521205=0
+[?2004hsean_@SeansDesktop:/tmp/fm-lab.codex.xnuDRZ/project$ env -u NO_MISTAKES_GATE -u FM_GATE_REFUSE_BYPASS -u FM_ROOT_OVERRIDE -u FM_STATE_OVERRIDE -u FM_DATA_OVERRIDE -u FM_CONFIG_OVERRIDE -u FM_PROJECTS_OVERRIDE -u FM_TEST_SEAM -u FM_TEST_HARNESS FM_DISPATCH_QUOTA_JSON='/tmp/fm-lab.codex.xnuDRZ/quota.json' FM_HOME='/tmp/fm-lab.codex.xnuDRZ' HOME='/tmp/fm-lab.codex.xnuDRZ/user-home' CLAUDE_CONFIG_DIR= '{run-worktree}/bin/fm-spawn.sh' 'one' '/tmp/fm-lab.codex.xnuDRZ/project' --mode no-mistakes --yolo off --account '/tmp/fm-lab.codex.xnuDRZ/accounts/reserved'; printf 'SPAWNRC-%s=%s\n' R182034481 $?
+[?2004lwarning: /tmp/fm-lab.codex.xnuDRZ/data/one/launch-brief.md records no ship branch; defaulting to legacy branch fm/one
+warning: /tmp/fm-lab.codex.xnuDRZ/data/one/launch-brief.md records no delivery contract line (scaffolded before ship briefs recorded one); launching on the explicit --mode no-mistakes - confirm its definition of done matches
+spawned one harness=claude kind=ship mode=no-mistakes yolo=off window=firstmate:fm-one worktree=/tmp/fm-lab.codex.xnuDRZ/wt account=/tmp/fm-lab.codex.xnuDRZ/accounts/reserved
+SPAWNRC-R182034481=0
+[?2004hsean_@SeansDesktop:/tmp/fm-lab.codex.xnuDRZ/project$ env -u NO_MISTAKES_GATE -u FM_GATE_REFUSE_BYPASS -u FM_ROOT_OVERRIDE -u FM_STATE_OVERRIDE -u FM_DATA_OVERRIDE -u FM_CONFIG_OVERRIDE -u FM_PROJECTS_OVERRIDE -u FM_TEST_SEAM -u FM_TEST_HARNESS FM_DISPATCH_QUOTA_JSON='/tmp/fm-lab.codex.xnuDRZ/quota.json' FM_HOME='/tmp/fm-lab.codex.xnuDRZ' HOME='/tmp/fm-lab.codex.xnuDRZ/user-home' CLAUDE_CONFIG_DIR= '{run-worktree}/bin/fm-spawn.sh' 'two' '/tmp/fm-lab.codex.xnuDRZ/project' --mode no-mistakes --yolo off --account '/tmp/fm-lab.codex.xnuDRZ/accounts/reserved'; printf 'SPAWNRC-%s=%s\n' R340424790 $?
+[?2004l●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no live watcher process holds this home lock (last beat: 7s ago).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the guarded operation WILL still run.
+●  repair missing watcher supervision with a foreground checkpoint: bin/fm-watch-checkpoint.sh --seconds 180.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+warning: /tmp/fm-lab.codex.xnuDRZ/data/two/launch-brief.md records no ship branch; defaulting to legacy branch fm/two
+warning: /tmp/fm-lab.codex.xnuDRZ/data/two/launch-brief.md records no delivery contract line (scaffolded before ship briefs recorded one); launching on the explicit --mode no-mistakes - confirm its definition of done matches
+spawned two harness=claude kind=ship mode=no-mistakes yolo=off window=firstmate:fm-two worktree=/tmp/fm-lab.codex.xnuDRZ/wt account=/tmp/fm-lab.codex.xnuDRZ/accounts/reserved
+SPAWNRC-R340424790=0
+[?2004hsean_@SeansDesktop:/tmp/fm-lab.codex.xnuDRZ/project$ 

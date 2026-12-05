@@ -1,0 +1,12 @@
+LAB=/tmp/fm-lab.agycfg.60H9O4 (orchestrator pane comm=agy)
+
+--- malformed config/claude-orchestrator-account, spawn bad-one ---
+sean_@SeansDesktop:/tmp/fm-lab.agycfg.60H9O4/project$ env -u NO_MISTAKES_GATE -u FM_GATE_REFUSE_BYPASS -u FM_ROOT_OVERRIDE -u FM_STATE_OVERRIDE -u FM_DATA_OVERRIDE -u FM_CONFIG_OVERRIDE -u FM_PROJECTS_OVERRIDE -u FM_TEST_SEAM -u FM_TEST_HARNESS FM_DISPATCH_QUOTA_JSON='/tmp/fm-lab.agycfg.60H9O4/quota.json' FM_HOME='/tmp/fm-lab.agycfg.60H9O4' HOME='/tmp/fm-lab.agycfg.60H9O4/user-home' CLAUDE_CONFIG_DIR= '{run-worktree}/bin/fm-spawn.sh' 'bad-one' '/tmp/fm-lab.agycfg.60H9O4/project' --mode no-mistakes --yolo off --account '/tmp/fm-lab.agycfg.60H9O4/accounts/reserved'; printf 'SPAWNRC-%s=%s\n' R298865933 $?
+error: config/claude-orchestrator-account must hold one absolute path on a single line: /tmp/fm-lab.agycfg.60H9O4/config/claude-orchestrator-account
+SPAWNRC-R298865933=1
+sean_@SeansDesktop:/tmp/fm-lab.agycfg.60H9O4/project$ 
+--- reserved account omitted from config/claude-accounts, spawn bad-two ---
+sean_@SeansDesktop:/tmp/fm-lab.agycfg.60H9O4/project$ env -u NO_MISTAKES_GATE -u FM_GATE_REFUSE_BYPASS -u FM_ROOT_OVERRIDE -u FM_STATE_OVERRIDE -u FM_DATA_OVERRIDE -u FM_CONFIG_OVERRIDE -u FM_PROJECTS_OVERRIDE -u FM_TEST_SEAM -u FM_TEST_HARNESS FM_DISPATCH_QUOTA_JSON='/tmp/fm-lab.agycfg.60H9O4/quota.json' FM_HOME='/tmp/fm-lab.agycfg.60H9O4' HOME='/tmp/fm-lab.agycfg.60H9O4/user-home' CLAUDE_CONFIG_DIR= '{run-worktree}/bin/fm-spawn.sh' 'bad-two' '/tmp/fm-lab.agycfg.60H9O4/project' --mode no-mistakes --yolo off --account '/tmp/fm-lab.agycfg.60H9O4/accounts/reserved'; printf 'SPAWNRC-%s=%s\n' R1482725188 $?
+error: account '/tmp/fm-lab.agycfg.60H9O4/accounts/reserved' is not declared in config/claude-accounts; name a declared entry with --account
+SPAWNRC-R1482725188=1
+sean_@SeansDesktop:/tmp/fm-lab.agycfg.60H9O4/project$ 
