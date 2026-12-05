@@ -18,11 +18,13 @@
 # conversation gets the full digest.
 #
 # The authoritative active conversation for this home is recorded in
-# state/.agy-active-conversation whenever a fresh session start delivers a
-# digest while this process owns the home lock. The Stop guard reads that file
-# to retire an older conversation after /clear: see bin/fm-turnend-guard-agy.sh.
-# A malformed or missing id never writes, so a foreign or crewmate session
-# cannot claim the home's active conversation.
+# state/.agy-active-conversation as one line, "<lock-owner-pid> <conversation-id>",
+# whenever a fresh session start delivers a digest while this process owns the
+# home lock. The Stop guard reads that file to retire an older conversation
+# after /clear: see bin/fm-turnend-guard-agy.sh, which also treats a record
+# whose pid is no longer the state/.lock owner as stale. A malformed or missing
+# id never writes, so a foreign or crewmate session cannot claim the home's
+# active conversation.
 #
 # Every path exits 0 and prints valid JSON.
 set -u
@@ -33,15 +35,19 @@ FM_HOME="${FM_HOME:-${FM_ROOT_OVERRIDE:-$FM_ROOT}}"
 STATE="${FM_STATE_OVERRIDE:-$FM_HOME/state}"
 ACTIVE_CONVERSATION_FILE="$STATE/.agy-active-conversation"
 
-# Write the active conversation id atomically: a same-directory temp file
-# renamed over the target. Only a well-formed id is accepted, so the value can
-# also key the Stop guard's per-conversation retirement marker.
+# Write the active conversation atomically as "<lock-owner-pid> <id>": a
+# same-directory temp file renamed over the target. Only a well-formed id and
+# the pid this session proved it owns the lock with are accepted, so the value
+# can also key the Stop guard's per-conversation retirement marker, and the
+# guard can tell this record from one left by an exited agy process.
 record_active_conversation() {  # <conversation-id>
-  local id=$1 tmp
+  local id=$1 owner tmp
   case "$id" in ''|*[!A-Za-z0-9._-]*) return 0 ;; esac
+  owner=$(cat "$STATE/.lock" 2>/dev/null || true)
+  case "$owner" in ''|*[!A-Za-z0-9._:-]*) return 0 ;; esac
   mkdir -p "$STATE" 2>/dev/null || return 0
   tmp="$ACTIVE_CONVERSATION_FILE.tmp.$$"
-  if printf '%s\n' "$id" > "$tmp" 2>/dev/null; then
+  if printf '%s %s\n' "$owner" "$id" > "$tmp" 2>/dev/null; then
     mv -f "$tmp" "$ACTIVE_CONVERSATION_FILE" 2>/dev/null || rm -f "$tmp" 2>/dev/null
   fi
 }

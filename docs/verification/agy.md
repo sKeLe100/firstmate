@@ -164,11 +164,13 @@ In primary and secondmate homes, watcher commands are classified by the shared a
 Supervision continuity uses synchronous Stop-hook parking via `bin/fm-turnend-guard-agy.sh`, running `bin/fm-watch-arm.sh` (or the supervision host) which waits under the 28800s hook timeout until woken by an incoming event (bounded only when the optional `FM_AGY_PARK_TIMEOUT` is set) and falls back to bounded repair nagging via `bin/fm-turnend-guard.sh --agy`.
 Session lock verification recognizes `agy` process ancestry via `bin/fm-session-lock-lib.sh`.
 
-The home's authoritative active conversation is recorded in `state/.agy-active-conversation`.
-`bin/fm-sessionstart-agy.sh` writes it atomically (a same-directory temp file renamed over the target) on a fresh session start whose payload carries a well-formed `conversationId` and whose process owns `state/.lock`; the home's private auto-clear driver rewrites it once a `/clear` confirms the new conversation.
-On every Stop, `bin/fm-turnend-guard-agy.sh` compares the payload's `conversationId` to that record.
-A conversation whose id differs, in a lock-owning session, is retired: its first Stop returns one `continue` notice telling the captain to move Remote Control to the newest conversation and instructing this session not to drain wakes, spawn, steer, merge, or acknowledge, and every later Stop is a plain `allow_stop` that never parks or claims `state/.agy-park-owner`.
-`tests/fm-agy-primary.test.sh` pins the session-start write and both retirement Stops.
+The home's authoritative active conversation is recorded in `state/.agy-active-conversation`, one line: `<lock-owner-pid> <conversation-id>`.
+That file is replaced atomically (a same-directory temp file renamed over the target), so a reader never sees a partial record.
+`bin/fm-sessionstart-agy.sh` writes it on a fresh session start whose payload carries a well-formed `conversationId` and whose process owns `state/.lock`, recording that lock owner's pid; the home's private auto-clear driver rewrites it after a confirmed `/clear` with the new conversation id in the same `pid id` format.
+On every Stop, and on every park poll, `bin/fm-turnend-guard-agy.sh` compares the payload's `conversationId` to that record, and treats a record whose pid is not the current `state/.lock` owner as stale and ignores it, so a resumed agy process that reclaimed a dead session's lock is never retired by the fence the dead process left.
+A conversation whose id differs, under the lock owner's pid, is retired: its first Stop returns one `continue` notice telling the captain to move Remote Control to the newest conversation and instructing this session not to drain wakes, spawn, steer, merge, or acknowledge, and every later Stop is a plain `allow_stop` that never parks or claims `state/.agy-park-owner`.
+A park already waiting when the fence changes ends with `{}` instead of delivering its wake to the retired conversation.
+`tests/fm-agy-primary.test.sh` pins the session-start write and its refusals, both retirement Stops, and the park that `/clear` retires.
 
 ## Stop payload and transcript schema for the session-start ask guard
 
