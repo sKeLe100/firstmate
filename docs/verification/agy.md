@@ -170,7 +170,8 @@ That file is replaced atomically (a same-directory temp file renamed over the ta
 On every Stop, and on every park poll, `bin/fm-turnend-guard-agy.sh` compares the payload's `conversationId` to that record, and treats a record whose pid is not the current `state/.lock` owner as stale and ignores it, so a resumed agy process that reclaimed a dead session's lock is never retired by the fence the dead process left.
 A conversation whose id differs, under the lock owner's pid, is retired: its first Stop returns one `continue` notice telling the captain to move Remote Control to the newest conversation and instructing this session not to drain wakes, spawn, steer, merge, or acknowledge, and every later Stop is a plain `allow_stop` that never parks or claims `state/.agy-park-owner`.
 A park already waiting when the fence changes ends with `{}` instead of delivering its wake to the retired conversation.
-`tests/fm-agy-primary.test.sh` pins the session-start write and its refusals, both retirement Stops, and the park that `/clear` retires.
+The guard marks each conversation it retires in `state/.agy-retired-conversation.<id>`, and `bin/fm-sessionstart-agy.sh` never records an id carrying that marker, so the mid-conversation `SessionStart` re-fire a retirement notice triggers cannot make the retired conversation active again.
+`tests/fm-agy-primary.test.sh` pins the session-start write and its refusals, both retirement Stops, the park that `/clear` retires, and the retired conversation that cannot reclaim the fence.
 
 ## Stop payload and transcript schema for the session-start ask guard
 

@@ -490,6 +490,40 @@ SH
   pass "fm-sessionstart-agy: a malformed id, a resumed open, and a foreign lock owner never write the active-conversation fence"
 }
 
+test_sessionstart_agy_retired_conversation_cannot_reclaim_fence() {
+  local dir payload refire stop out_refire out_stop
+  dir=$(make_primary_dir "$TMP_ROOT/session-retired-refire")
+  install_digest_fixture "$dir"
+  : > "$dir/state/task1.meta"
+  write_arm_fixture "$dir" actionable
+
+  payload=$(printf '{"sessionId":"s-1","conversationId":"c-1","workspacePaths":["%s"],"source":"new"}' "$dir")
+  refire=$(printf '{"sessionId":"s-1","conversationId":"c-9","workspacePaths":["%s"],"source":"new"}' "$dir")
+  stop='{"sessionId":"s-1","conversationId":"c-9","executionNum":1,"terminationReason":"NO_TOOL_CALL"}'
+  # The retirement notice is a continue turn, so agy re-fires SessionStart for
+  # the retired conversation c-9 under the same lock-owning agy process.
+  AGY_CHILD_CMD='
+    h="$FM_HOME/bin/fm-sessionstart-agy.sh"
+    printf "%s" "$P_NEW" | "$h" > "$FM_HOME/state/out-new"
+    : > "$FM_HOME/state/.agy-retired-conversation.c-9"
+    printf "%s" "$P_REFIRE" | "$h" > "$FM_HOME/state/out-refire"
+    printf "%s" "$P_STOP" | "$FM_HOME/bin/fm-turnend-guard-agy.sh" > "$FM_HOME/state/out-stop"
+  '
+  printf '' | run_under_agy FM_HOME="$dir" FM_AGY_PARK_POLL=1 \
+    P_NEW="$payload" P_REFIRE="$refire" P_STOP="$stop" 2>/dev/null
+
+  out_refire=$(cat "$dir/state/out-refire" 2>/dev/null)
+  printf '%s' "$out_refire" | jq -e '.injectSteps[0].systemMessage.systemMessage | length > 0' >/dev/null 2>&1 \
+    || fail "the mid-conversation re-fire delivered no digest, so its refusal proves nothing: $out_refire"
+  [ "$(cat "$dir/state/.agy-active-conversation" 2>/dev/null)" = "$(cat "$dir/state/.lock") c-1" ] \
+    || fail "a retired conversation must never be recorded as active again: $(cat "$dir/state/.agy-active-conversation" 2>/dev/null)"
+  out_stop=$(cat "$dir/state/out-stop" 2>/dev/null)
+  assert_equals "{}" "$out_stop" \
+    "a retired conversation must not park or drain wakes after its SessionStart re-fire"
+  [ ! -e "$dir/state/arm-ran" ] || fail "a retired conversation must never park on the watcher"
+  pass "fm-sessionstart-agy: a retired conversation cannot reclaim the fence through its SessionStart re-fire, so it never parks"
+}
+
 test_agy_hook_transport_depth_resolves_agy() {
   local dir out
   dir=$(make_primary_dir "$TMP_ROOT/harness-depth")
@@ -1101,6 +1135,7 @@ fm_test_run \
   test_sessionstart_agy_dedupes_a_mid_conversation_refire \
   test_sessionstart_agy_records_active_conversation \
   test_sessionstart_agy_fence_refusals \
+  test_sessionstart_agy_retired_conversation_cannot_reclaim_fence \
   test_agy_hook_transport_depth_resolves_agy \
   test_turnend_guard_agy_actionable_wake_followup \
   test_turnend_guard_agy_supervision_host_park \

@@ -23,8 +23,10 @@
 # home lock. The Stop guard reads that file to retire an older conversation
 # after /clear: see bin/fm-turnend-guard-agy.sh, which also treats a record
 # whose pid is no longer the state/.lock owner as stale. A malformed or missing
-# id never writes, so a foreign or crewmate session cannot claim the home's
-# active conversation.
+# id never writes, and neither does a conversation the Stop guard already
+# retired (state/.agy-retired-conversation.<id>), so a foreign or crewmate
+# session cannot claim the home's active conversation and a retired one can
+# never take it back through agy's mid-conversation re-fire.
 #
 # Every path exits 0 and prints valid JSON.
 set -u
@@ -43,6 +45,9 @@ ACTIVE_CONVERSATION_FILE="$STATE/.agy-active-conversation"
 record_active_conversation() {  # <conversation-id>
   local id=$1 owner tmp
   case "$id" in ''|*[!A-Za-z0-9._-]*) return 0 ;; esac
+  if [ -e "$STATE/.agy-retired-conversation.$id" ]; then
+    return 0
+  fi
   owner=$(cat "$STATE/.lock" 2>/dev/null || true)
   case "$owner" in ''|*[!A-Za-z0-9._:-]*) return 0 ;; esac
   mkdir -p "$STATE" 2>/dev/null || return 0
