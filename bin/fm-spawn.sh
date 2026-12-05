@@ -566,9 +566,9 @@
 #   relaunch reuses the recorded entry unless --account moves it. Without the
 #   list, --account refuses and nothing else changes. The list may declare the
 #   orchestrator account (config/claude-orchestrator-account), which then admits
-#   at most one worker beside the orchestrator; a second is deferred (exit
-#   75) before any endpoint exists. docs/configuration.md "Several Claude
-#   accounts" owns the contract.
+#   at most one worker beside the orchestrator while a Claude harness is the
+#   primary orchestrator; a second is deferred (exit 75) before any endpoint
+#   exists. docs/configuration.md "Several Claude accounts" owns the contract.
 #   --over-pace <reason> is the captain's explicit approval to launch ONE fresh
 #   Claude ship or scout over its account's five-hour pace projection. The
 #   runway reading is still taken, and only the projected-exhaustion deferral is
