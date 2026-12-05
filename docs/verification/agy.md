@@ -164,14 +164,9 @@ In primary and secondmate homes, watcher commands are classified by the shared a
 Supervision continuity uses synchronous Stop-hook parking via `bin/fm-turnend-guard-agy.sh`, running `bin/fm-watch-arm.sh` (or the supervision host) which waits under the 28800s hook timeout until woken by an incoming event (bounded only when the optional `FM_AGY_PARK_TIMEOUT` is set) and falls back to bounded repair nagging via `bin/fm-turnend-guard.sh --agy`.
 Session lock verification recognizes `agy` process ancestry via `bin/fm-session-lock-lib.sh`.
 
-The home's authoritative active conversation is recorded in `state/.agy-active-conversation`, one line: `<lock-owner-pid> <conversation-id>`.
-That file is replaced atomically (a same-directory temp file renamed over the target), so a reader never sees a partial record.
-`bin/fm-sessionstart-agy.sh` writes it on a fresh session start whose payload carries a well-formed `conversationId` and whose process owns `state/.lock`, recording that lock owner's pid; the home's private auto-clear driver rewrites it after a confirmed `/clear` with the new conversation id in the same `pid id` format.
-On every Stop, and on every park poll, `bin/fm-turnend-guard-agy.sh` compares the payload's `conversationId` to that record, and treats a record whose pid is not the current `state/.lock` owner as stale and ignores it, so a resumed agy process that reclaimed a dead session's lock is never retired by the fence the dead process left.
-A conversation whose id differs, under the lock owner's pid, is retired: its first Stop returns one `continue` notice telling the captain to move Remote Control to the newest conversation and instructing this session not to drain wakes, spawn, steer, merge, or acknowledge, and every later Stop is a plain `allow_stop` that never parks or claims `state/.agy-park-owner`.
-A park already waiting when the fence changes retires the same way: it delivers no wake, records the same marker, and returns that same one-time notice, after which every later park for that conversation stops with `{}`.
-The guard marks each conversation it retires, whether at a Stop or inside a park, in `state/.agy-retired-conversation.<id>`, and `bin/fm-sessionstart-agy.sh` never records an id carrying that marker, so the mid-conversation `SessionStart` re-fire a retirement notice triggers cannot make the retired conversation active again.
-`tests/fm-agy-primary.test.sh` pins the session-start write and its refusals, both retirement Stops, the park that `/clear` retires, the Stop after that park, and the retired conversation that cannot reclaim the fence.
+The active-conversation fence and its per-conversation retirement markers are specified in [`configuration.md`](../configuration.md), and the retirement behavior in [`turnend-guard.md`](../turnend-guard.md); this record covers the evidence for that guarantee, which is still only portable-test evidence ([what is still unproven](#what-is-still-unproven)).
+`tests/fm-agy-primary.test.sh` pins the session-start write and its refusals (malformed id, resumed open, foreign lock owner), a retirement's one notice and the later `{}`, the stale fence a dead agy pid left behind, the park that `/clear` retires, the Stop after that park, and the retired conversation that cannot reclaim the fence through its `SessionStart` re-fire.
+Each retirement path writes the conversation's marker and gives it one `continue` notice; every later Stop from it returns `{}` without parking on the watcher or claiming `state/.agy-park-owner`.
 
 ## Stop payload and transcript schema for the session-start ask guard
 
@@ -219,6 +214,8 @@ The unauthenticated failure mode was never observed; this host's agy runs signed
 No slash-skill invocation form was verified, so skill invocation stays natural language.
 `--continue` and `--conversation` resume were never exercised; recovery uses deterministic relaunch from the brief on disk.
 A live `session start: PLAN` turn was never observed being held by the session-start ask guard; its decision logic is proven only against the transcript fixtures recorded above, so an agy change to that transcript schema would leave the guard silently inert instead of failing loudly.
+The active-conversation fence is proven only against synthetic payloads and the portable hook tests; no real `agy` hook payload was exercised for it, because a real `agy` print run evaluated neither `SessionStart` nor `Stop` and the TUI lab launch stopped at first-run onboarding.
+The `/clear` that moves the fence - a new conversation whose own `SessionStart` rewrites the file - was therefore never observed on the real harness, so an agy change to hook evaluation or to `/clear` semantics would leave the fence silently inert instead of failing loudly.
 
 ## Refreshing this record
 
