@@ -218,9 +218,13 @@
 # share a machine. This script owns <n>: a lane whose <n> disagrees with the
 # configured shard count is refused, so a CI matrix cannot silently drop a shard.
 # --check-coverage also reports serial_max_ms (largest packed hint sum, including
-# default weights) and serial_budget_ms (the 20-minute packing target), refusing
-# a split above that target. Neither figure is an execution timeout or proof of
-# observed headroom: refresh growing files from CI measurements.
+# default weights), serial_budget_ms (PORTABLE_SERIAL_MAX_WEIGHT_MS, the packing
+# target it refuses a split above), and portable_serial_timeout_secs (the
+# per-script hang tripwire a portable-serial lane derives from the hint table,
+# clamped below the CI job cap by PORTABLE_SERIAL_JOB_TIMEOUT_SECS and
+# PORTABLE_SERIAL_JOB_RESERVE_SECS). None of these figures is an execution
+# timeout or proof of observed headroom: refresh growing files from CI
+# measurements.
 # --changed combines curated broad mappings for shared infrastructure with
 # per-script reference closure for leaf sources and test helpers. Production
 # comments do not create consumer edges. Unmapped live sources fail closed.
@@ -1635,7 +1639,7 @@ run_coverage_guard() {
   parallel_imbalance_ms=$((p1_ms - p2_ms))
   [ "$parallel_imbalance_ms" -ge 0 ] || parallel_imbalance_ms=$((-parallel_imbalance_ms))
 
-  printf 'FM_TEST_COVERAGE ok total=%s parallel=%s parallel_max_ms=%s parallel_imbalance_ms=%s parallel_unhinted=%s serial=%s serial_shards=%s serial_unhinted=%s serial_max_ms=%s serial_budget_ms=%s herdr=%s\n' \
+  printf 'FM_TEST_COVERAGE ok total=%s parallel=%s parallel_max_ms=%s parallel_imbalance_ms=%s parallel_unhinted=%s serial=%s serial_shards=%s serial_unhinted=%s serial_max_ms=%s serial_budget_ms=%s portable_serial_timeout_secs=%s herdr=%s\n' \
     "$(wc -l <"$tmp/all" | tr -d ' ')" \
     "$(wc -l <"$tmp/shards_union" | tr -d ' ')" \
     "$parallel_max_ms" \
@@ -1646,6 +1650,7 @@ run_coverage_guard() {
     "$unhinted" \
     "$serial_max_ms" \
     "$PORTABLE_SERIAL_MAX_WEIGHT_MS" \
+    "$(portable_serial_default_timeout_secs)" \
     "$(wc -l <"$tmp/herdr" | tr -d ' ')"
   rm -rf "$tmp"
   return 0

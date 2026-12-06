@@ -1790,7 +1790,7 @@ test_portable_serial_hint_coverage_is_reported_and_bounded() {
   [ "$budget" -eq 1850000 ] || fail "packing budget must match PORTABLE_SERIAL_MAX_WEIGHT_MS (1850000)"
   [ "$max" -gt 0 ] && [ "$max" -le "$budget" ] \
     || fail "largest serial shard packs ${max}ms above the ${budget}ms target"
-  pass "coverage guard bounds the unmeasured share and serial packing within twenty minutes"
+  pass "coverage guard bounds the unmeasured share and keeps serial packing inside its budget"
 }
 
 test_portable_serial_shard_lane_refusals() {
@@ -2158,6 +2158,29 @@ SH
 # red main). A portable-serial lane must derive its own hang tripwire from the
 # hint table instead, at PORTABLE_SERIAL_TIMEOUT_MULTIPLIER times the slowest
 # hint, and an explicit --per-script-timeout-secs must still override it.
+test_portable_serial_bound_fires_before_the_ci_job_cap() {
+  # The clamp's job cap and setup reserve mirror .github/workflows/ci.yml's
+  # tests-portable-serial timeout-minutes. Read that cap as YAML and compare it
+  # with the bound the runner reports, so lowering the job cap without moving
+  # the mirror fails here rather than quietly disarming the tripwire again.
+  if ! command -v ruby >/dev/null 2>&1; then
+    echo "skip: ruby not found (required to parse .github/workflows/ci.yml as YAML)"
+    return 0
+  fi
+  local cap_minutes bound
+  cap_minutes=$(ruby -ryaml -e 'puts YAML.load_file(ARGV[0]).fetch("jobs").fetch("tests-portable-serial").fetch("timeout-minutes")' \
+    "$ROOT/.github/workflows/ci.yml") \
+    || fail "could not read the tests-portable-serial job cap from the workflow"
+  case "$cap_minutes" in ''|*[!0-9]*) fail "tests-portable-serial cap is not whole minutes, got $cap_minutes" ;; esac
+  bound=$(printf '%s\n' "$COVERAGE_REPORT" | sed -n 's/.*portable_serial_timeout_secs=\([0-9][0-9]*\).*/\1/p')
+  [ -n "$bound" ] \
+    || fail "coverage summary must report the derived per-script bound: $COVERAGE_REPORT"
+  [ "$bound" -gt 0 ] || fail "the derived per-script bound must be positive, got ${bound}s"
+  [ "$bound" -lt "$((cap_minutes * 60))" ] \
+    || fail "derived per-script bound ${bound}s must fire before the ${cap_minutes}-minute tests-portable-serial cap"
+  pass "the portable-serial per-script bound stays below the CI job cap its mirror names"
+}
+
 test_portable_serial_lane_clamps_derived_timeout_below_job_cap() {
   local tmp repo runner hang rc began ended
   tmp=$(mktemp -d "${TMPDIR:-/tmp}/fm-test-run-lane-clamp.XXXXXX")
@@ -3568,6 +3591,7 @@ test_per_script_timeout_bounds_a_hang
 test_changed_bound_gives_slow_watcher_suites_headroom
 test_portable_serial_lane_derives_per_script_timeout_from_hints
 test_portable_serial_lane_clamps_derived_timeout_below_job_cap
+test_portable_serial_bound_fires_before_the_ci_job_cap
 test_max_wall_ms_is_a_result_not_advice
 test_jobs_parallel_scheduler_and_failure_propagation
 test_herdr_ci_family_run_has_a_step_timeout

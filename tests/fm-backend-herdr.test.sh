@@ -344,8 +344,8 @@ herdr_env() {  # <name>
 # and tool checks, per-home workspace labels, session targeting, client
 # selection, stale agent registrations, the bound agent session reference,
 # launcher identity, workspace and container placement, and restored-layout husk
-# replacement. Sourced by tests/fm-backend-herdr.test.sh after its fakes and
-# helpers, which also runs every case.
+# replacement. Inlined after the fakes and helpers above, which every case here
+# uses; the case list at the end runs them.
 
 # --- version_check / tool_check ----------------------------------------------
 
@@ -4221,8 +4221,8 @@ test_projection_recovery_is_read_only_and_refuses_live_duplicate_risk() {
 # tests/fm-backend-herdr-input-part.sh - fake-herdr-CLI cases for workspace_find
 # and list_live scoping, target parsing, capture and key delivery, busy_state,
 # composer_state, wait_for_working, send_text_submit, and the never-idle cursor
-# harness. Sourced by tests/fm-backend-herdr.test.sh after its fakes and
-# helpers, which also runs every case.
+# harness. Inlined after the fakes and helpers above, which every case here
+# uses; the case list at the end runs them.
 
 # --- workspace_find: scoped to THIS home's own label, not just any match ----
 

@@ -9,12 +9,6 @@
 # mocks, and no-mistakes mocks. Inlined here; no case runs until the case list at
 # the end of this file.
 
-# Idempotent guard
-if [ -n "${FM_TEARDOWN_LIB_SOURCED:-}" ]; then
-  return 0
-fi
-FM_TEARDOWN_LIB_SOURCED=1
-
 TEARDOWN="$ROOT/bin/fm-teardown.sh"
 export PR_CHECK="$ROOT/bin/fm-pr-check.sh"
 TMP_ROOT=$(fm_test_tmproot fm-teardown-tests)
@@ -1132,19 +1126,7 @@ set -u
 
 fm_git_identity fmtest fmtest@example.invalid
 
-# Source all split test files (each defines test_* functions only).
 # --- inlined from fm-teardown-landed-work.sh ---
-# Tests for bin/fm-teardown.sh -- split from fm-teardown.test.sh.
-#
-# Sourced by fm-teardown.test.sh which runs the full suite.
-# Each file contains a logical group of test cases that were extracted
-# from the original 3546-line file to reduce per-script test timeout.
-
-# shellcheck source=tests/lib.sh
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-set -u
-
-fm_git_identity fmtest fmtest@example.invalid
 
 test_teardown_emits_mistakes_ledger_advisory() {
   local case_dir rc
@@ -2465,17 +2447,6 @@ test_scout_ignored_files_survive_scratch_clean() {
 
 # --- end fm-teardown-landed-work.sh ---
 # --- inlined from fm-teardown-pr-check.sh ---
-# Tests for bin/fm-teardown.sh -- split from fm-teardown.test.sh.
-#
-# Sourced by fm-teardown.test.sh which runs the full suite.
-# Each file contains a logical group of test cases that were extracted
-# from the original 3546-line file to reduce per-script test timeout.
-
-# shellcheck source=tests/lib.sh
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-set -u
-
-fm_git_identity fmtest fmtest@example.invalid
 
 test_teardown_closes_the_backlog_item_itself() {
   local case_dir out
@@ -2641,17 +2612,6 @@ test_secondmate_pr_registration_publishes_ready_line() {
 
 # --- end fm-teardown-pr-check.sh ---
 # --- inlined from fm-teardown-backlog-close.sh ---
-# Tests for bin/fm-teardown.sh -- split from fm-teardown.test.sh.
-#
-# Sourced by fm-teardown.test.sh which runs the full suite.
-# Each file contains a logical group of test cases that were extracted
-# from the original 3546-line file to reduce per-script test timeout.
-
-# shellcheck source=tests/lib.sh
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-set -u
-
-fm_git_identity fmtest fmtest@example.invalid
 
 test_legacy_record_teardown_completes_when_landed_and_endpoint_dead() {
   local case_dir out
@@ -2977,17 +2937,6 @@ SH
 
 # --- end fm-teardown-backlog-close.sh ---
 # --- inlined from fm-teardown-legacy-records.sh ---
-# Tests for bin/fm-teardown.sh -- split from fm-teardown.test.sh.
-#
-# Sourced by fm-teardown.test.sh which runs the full suite.
-# Each file contains a logical group of test cases that were extracted
-# from the original 3546-line file to reduce per-script test timeout.
-
-# shellcheck source=tests/lib.sh
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-set -u
-
-fm_git_identity fmtest fmtest@example.invalid
 
 test_legacy_record_without_the_flag_refuses() {
   local case_dir rc
@@ -3437,17 +3386,6 @@ test_teardown_leaves_polytoken_layer_for_other_harnesses() {
 
 # --- end fm-teardown-legacy-records.sh ---
 # --- inlined from fm-teardown-index-lock.sh ---
-# Tests for bin/fm-teardown.sh -- split from fm-teardown.test.sh.
-#
-# Sourced by fm-teardown.test.sh which runs the full suite.
-# Each file contains a logical group of test cases that were extracted
-# from the original 3546-line file to reduce per-script test timeout.
-
-# shellcheck source=tests/lib.sh
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-set -u
-
-fm_git_identity fmtest fmtest@example.invalid
 
 test_index_lock_mtime_read_failure_refuses() {
   local case_dir rc lock
@@ -3634,17 +3572,6 @@ test_fractional_legacy_retry_wait_refuses_without_arithmetic_error() {
 
 # --- end fm-teardown-index-lock.sh ---
 # --- inlined from fm-teardown-secondmate.sh ---
-# Tests for bin/fm-teardown.sh -- split from fm-teardown.test.sh.
-#
-# Sourced by fm-teardown.test.sh which runs the full suite.
-# Each file contains a logical group of test cases that were extracted
-# from the original 3546-line file to reduce per-script test timeout.
-
-# shellcheck source=tests/lib.sh
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-set -u
-
-fm_git_identity fmtest fmtest@example.invalid
 
 test_secondmate_home_teardown_delivers_final_line_or_refuses() {
   local case_dir rc channel wt_head err seq generation
@@ -3919,17 +3846,6 @@ test_forced_secondmate_herdr_child_retains_records_when_close_unconfirmed() {
 
 # --- end fm-teardown-secondmate.sh ---
 # --- inlined from fm-teardown-herdr.sh ---
-# Tests for bin/fm-teardown.sh -- split from fm-teardown.test.sh.
-#
-# Sourced by fm-teardown.test.sh which runs the full suite.
-# Each file contains a logical group of test cases that were extracted
-# from the original 3546-line file to reduce per-script test timeout.
-
-# shellcheck source=tests/lib.sh
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-set -u
-
-fm_git_identity fmtest fmtest@example.invalid
 
 test_forced_secondmate_teardown_holds_descendant_lifecycle_locks() {
   local case_dir home lock ready release holder_pid rc waited=0 child
@@ -4456,13 +4372,6 @@ test_herdr_teardown_presentation_lock_namespace_is_per_account() {
 
 # --- end fm-teardown-herdr.sh ---
 # --- inlined from fm-teardown-pipeline-spend.sh ---
-# Pipeline-spend teardown tests split from fm-teardown.test.sh.
-
-# shellcheck source=tests/lib.sh
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-set -u
-
-fm_git_identity fmtest fmtest@example.invalid
 
 test_teardown_records_the_task_pipeline_spend() {
   local case_dir rc=0 ledger
@@ -4548,17 +4457,6 @@ test_teardown_records_unavailable_spend_for_a_gone_worktree() {
 
 # --- end fm-teardown-pipeline-spend.sh ---
 # --- inlined from fm-teardown-parked-run.sh ---
-# Tests for bin/fm-teardown.sh -- split from fm-teardown.test.sh.
-#
-# Sourced by fm-teardown.test.sh which runs the full suite.
-# Each file contains a logical group of test cases that were extracted
-# from the original 3546-line file to reduce per-script test timeout.
-
-# shellcheck source=tests/lib.sh
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-set -u
-
-fm_git_identity fmtest fmtest@example.invalid
 
 test_parked_own_run_is_aborted_before_teardown() {
   local case_dir rc head
@@ -4886,17 +4784,6 @@ automatic_skips: "publication skipped: no-mistakes.yaml pr.enabled=false"' \
 
 # --- end fm-teardown-parked-run.sh ---
 # --- inlined from fm-teardown-parked-run-edge.sh ---
-# Tests for bin/fm-teardown.sh -- split from fm-teardown.test.sh.
-#
-# Sourced by fm-teardown.test.sh which runs the full suite.
-# Each file contains a logical group of test cases that were extracted
-# from the original 3546-line file to reduce per-script test timeout.
-
-# shellcheck source=tests/lib.sh
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-set -u
-
-fm_git_identity fmtest fmtest@example.invalid
 
 test_parked_run_terminal_newest_row_at_own_head_is_never_aborted() {
   local case_dir rc advanced_short anchor_short
@@ -5142,17 +5029,6 @@ test_own_autonomous_run_is_left_alone() {
 
 # --- end fm-teardown-parked-run-edge.sh ---
 # --- inlined from fm-teardown-process-reap.sh ---
-# Tests for bin/fm-teardown.sh -- split from fm-teardown.test.sh.
-#
-# Sourced by fm-teardown.test.sh which runs the full suite.
-# Each file contains a logical group of test cases that were extracted
-# from the original 3546-line file to reduce per-script test timeout.
-
-# shellcheck source=tests/lib.sh
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-set -u
-
-fm_git_identity fmtest fmtest@example.invalid
 
 test_leaked_worktree_process_is_reaped() {
   local case_dir rc pid
@@ -5660,7 +5536,7 @@ SH
 
 # --- end fm-teardown-process-reap.sh ---
 # --- inlined from fm-teardown-source-guards.sh ---
-# Upstream startup-source safety cases, sourced by fm-teardown.test.sh.
+# Upstream startup-source safety cases.
 
 
 prepare_teardown_source_copy() {  # <case-dir>
