@@ -5,7 +5,6 @@ set -eu
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 TEARDOWN="$ROOT/bin/fm-teardown.sh"
 TMP_ROOT=$(fm_test_tmproot fm-teardown-browsers-tests)
-REAL_GIT=$(command -v git)
 make_case() {
   local name=$1 case_dir fakebin
   case_dir="$TMP_ROOT/$name"

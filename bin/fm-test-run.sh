@@ -1078,7 +1078,7 @@ tests/fm-git-strip-ai-trailers.test.sh 5733
 tests/fm-gitignore-config.test.sh 76
 tests/fm-gotmp.test.sh 3439
 tests/fm-grok-continuity-live-e2e.test.sh 322
-tests/fm-grok-stop-live-e2e.test.sh 400
+tests/fm-grok-stop-live-e2e.test.sh 680
 tests/fm-guard-stale-banner.test.sh 38780
 tests/fm-haiku-alarm-hook.test.sh 1245
 tests/fm-haiku-builder-example.test.sh 3542
@@ -1217,7 +1217,7 @@ tests/fm-secondmate-restart.test.sh 77562
 tests/fm-secondmate-safety.test.sh 92093
 tests/fm-secondmate-sync.test.sh 75456
 tests/fm-self-repo-role.test.sh 12838
-tests/fm-send-agy-confirm.test.sh 5752
+tests/fm-send-agy-confirm.test.sh 8977
 tests/fm-send-cache-stale-guard.test.sh 20398
 tests/fm-send-inbox-doorbell-live-e2e.test.sh 422
 tests/fm-send-inbox.test.sh 50042
