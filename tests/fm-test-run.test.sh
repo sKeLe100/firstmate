@@ -2164,10 +2164,8 @@ test_portable_serial_bound_fires_before_the_ci_job_cap() {
   # tests-portable-serial timeout-minutes. Read that cap as YAML and compare it
   # with the bound the runner reports, so lowering the job cap without moving
   # the mirror fails here rather than quietly disarming the tripwire again.
-  if ! command -v ruby >/dev/null 2>&1; then
-    echo "skip: ruby not found (required to parse .github/workflows/ci.yml as YAML)"
-    return 0
-  fi
+  command -v ruby >/dev/null 2>&1 \
+    || fail "ruby is required to parse .github/workflows/ci.yml as YAML"
   local cap_minutes ci_cov bound reserve
   cap_minutes=$(ruby -ryaml -e 'puts YAML.load_file(ARGV[0]).fetch("jobs").fetch("tests-portable-serial").fetch("timeout-minutes")' \
     "$ROOT/.github/workflows/ci.yml") \
@@ -2206,10 +2204,11 @@ echo "ok - fixture slept 10s"
 SH
   chmod +x "$repo/$hang"
 
-  # A consolidated suite's hint can exceed the lane's whole job budget once it
-  # is multiplied, so this isolated copy carries the real 1790401 ms figure and
-  # a shrunken job cap: the derived bound must be the cap less its reserve (2s),
-  # not 2x the hint (3581s), which could never fire before the job cap cancels.
+  # A suite whose hint dwarfs the lane's whole job budget makes the multiplied
+  # bound unable to fire before the cap, so this isolated copy plants a synthetic
+  # 1790401 ms hint and a shrunken job cap: the derived bound must be the cap
+  # less its reserve (2s), not 2x the hint (3581s), which could never fire before
+  # the job cap cancels.
   python3 - "$runner" <<'PY'
 import re
 import sys
@@ -2673,10 +2672,8 @@ test_herdr_ci_family_run_has_a_step_timeout() {
   # The required Herdr lane's hang tripwire is the family-run *step* bound, not
   # the 75-minute job cap. Parse the workflow as YAML so nested `with.name`
   # artifact keys cannot masquerade as the step contract.
-  if ! command -v ruby >/dev/null 2>&1; then
-    echo "skip: ruby not found (required to parse .github/workflows/ci.yml as YAML)"
-    return 0
-  fi
+  command -v ruby >/dev/null 2>&1 \
+    || fail "ruby is required to parse .github/workflows/ci.yml as YAML"
   local json job_timeout step_timeout
   json=$(ruby -ryaml -rjson -e '
 doc = YAML.load_file(ARGV[0])
