@@ -1150,8 +1150,6 @@ fm_git_identity fmtest fmtest@example.invalid
 
 # shellcheck source=tests/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-# shellcheck source=tests/fm-teardown-lib.sh
-. "$(dirname "${BASH_SOURCE[0]}")/fm-teardown-lib.sh"
 set -u
 
 fm_git_identity fmtest fmtest@example.invalid
@@ -2483,8 +2481,6 @@ test_scout_ignored_files_survive_scratch_clean() {
 
 # shellcheck source=tests/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-# shellcheck source=tests/fm-teardown-lib.sh
-. "$(dirname "${BASH_SOURCE[0]}")/fm-teardown-lib.sh"
 set -u
 
 fm_git_identity fmtest fmtest@example.invalid
@@ -2661,8 +2657,6 @@ test_secondmate_pr_registration_publishes_ready_line() {
 
 # shellcheck source=tests/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-# shellcheck source=tests/fm-teardown-lib.sh
-. "$(dirname "${BASH_SOURCE[0]}")/fm-teardown-lib.sh"
 set -u
 
 fm_git_identity fmtest fmtest@example.invalid
@@ -2999,8 +2993,6 @@ SH
 
 # shellcheck source=tests/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-# shellcheck source=tests/fm-teardown-lib.sh
-. "$(dirname "${BASH_SOURCE[0]}")/fm-teardown-lib.sh"
 set -u
 
 fm_git_identity fmtest fmtest@example.invalid
@@ -3461,8 +3453,6 @@ test_teardown_leaves_polytoken_layer_for_other_harnesses() {
 
 # shellcheck source=tests/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-# shellcheck source=tests/fm-teardown-lib.sh
-. "$(dirname "${BASH_SOURCE[0]}")/fm-teardown-lib.sh"
 set -u
 
 fm_git_identity fmtest fmtest@example.invalid
@@ -3660,8 +3650,6 @@ test_fractional_legacy_retry_wait_refuses_without_arithmetic_error() {
 
 # shellcheck source=tests/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-# shellcheck source=tests/fm-teardown-lib.sh
-. "$(dirname "${BASH_SOURCE[0]}")/fm-teardown-lib.sh"
 set -u
 
 fm_git_identity fmtest fmtest@example.invalid
@@ -3947,8 +3935,6 @@ test_forced_secondmate_herdr_child_retains_records_when_close_unconfirmed() {
 
 # shellcheck source=tests/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-# shellcheck source=tests/fm-teardown-lib.sh
-. "$(dirname "${BASH_SOURCE[0]}")/fm-teardown-lib.sh"
 set -u
 
 fm_git_identity fmtest fmtest@example.invalid
@@ -4482,8 +4468,6 @@ test_herdr_teardown_presentation_lock_namespace_is_per_account() {
 
 # shellcheck source=tests/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-# shellcheck source=tests/fm-teardown-lib.sh
-. "$(dirname "${BASH_SOURCE[0]}")/fm-teardown-lib.sh"
 set -u
 
 fm_git_identity fmtest fmtest@example.invalid
@@ -4580,8 +4564,6 @@ test_teardown_records_unavailable_spend_for_a_gone_worktree() {
 
 # shellcheck source=tests/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-# shellcheck source=tests/fm-teardown-lib.sh
-. "$(dirname "${BASH_SOURCE[0]}")/fm-teardown-lib.sh"
 set -u
 
 fm_git_identity fmtest fmtest@example.invalid
@@ -4920,8 +4902,6 @@ automatic_skips: "publication skipped: no-mistakes.yaml pr.enabled=false"' \
 
 # shellcheck source=tests/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-# shellcheck source=tests/fm-teardown-lib.sh
-. "$(dirname "${BASH_SOURCE[0]}")/fm-teardown-lib.sh"
 set -u
 
 fm_git_identity fmtest fmtest@example.invalid
@@ -5178,8 +5158,6 @@ test_own_autonomous_run_is_left_alone() {
 
 # shellcheck source=tests/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-# shellcheck source=tests/fm-teardown-lib.sh
-. "$(dirname "${BASH_SOURCE[0]}")/fm-teardown-lib.sh"
 set -u
 
 fm_git_identity fmtest fmtest@example.invalid

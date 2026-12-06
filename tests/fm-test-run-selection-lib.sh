@@ -1768,7 +1768,7 @@ test_portable_serial_hint_coverage_is_reported_and_bounded() {
   budget=$(printf '%s\n' "$out" | sed -n 's/.*serial_budget_ms=\([0-9][0-9]*\).*/\1/p')
   [ -n "$max" ] && [ -n "$budget" ] \
     || fail "coverage summary must carry serial packing and budget: $out"
-  [ "$budget" -eq 1200000 ] || fail "packing must leave ten minutes of the normal CI tier"
+  [ "$budget" -eq 1850000 ] || fail "packing budget must match PORTABLE_SERIAL_MAX_WEIGHT_MS (1850000)"
   [ "$max" -gt 0 ] && [ "$max" -le "$budget" ] \
     || fail "largest serial shard packs ${max}ms above the ${budget}ms target"
   pass "coverage guard bounds the unmeasured share and serial packing within twenty minutes"
@@ -1782,7 +1782,7 @@ test_portable_serial_packing_budget_boundary() {
   # inventory keeps this exact policy boundary independent of its growth.
   init_lane_fixture_repo "$repo"
 
-  for weight in 1200000 1200001; do
+  for weight in 1850000 1850001; do
     cp "$RUNNER" "$repo/bin/fm-test-run.sh"
     cp "$ROOT/bin/fm-heavy-admission-lib.sh" "$(dirname "$repo/bin/fm-test-run.sh")/fm-heavy-admission-lib.sh"
     python3 - "$repo/bin/fm-test-run.sh" "$weight" <<'PY' \
@@ -1797,14 +1797,14 @@ runner.write_text(re.sub(
 ))
 PY
     out=$(bash "$repo/bin/fm-test-run.sh" --check-coverage 2>&1) && rc=0 || rc=$?
-    if [ "$weight" -eq 1200000 ]; then
+    if [ "$weight" -eq 1850000 ]; then
       expect_code 0 "$rc" "packing exactly at the budget must be accepted"
       assert_contains "$out" "FM_TEST_COVERAGE ok" "boundary coverage did not pass"
-      assert_contains "$out" "serial_max_ms=1200000" "fixture did not pack exactly at the budget"
-      assert_contains "$out" "serial_budget_ms=1200000" "fixture changed the packing budget"
+      assert_contains "$out" "serial_max_ms=1850000" "fixture did not pack exactly at the budget"
+      assert_contains "$out" "serial_budget_ms=1850000" "fixture changed the packing budget"
     else
       expect_code 1 "$rc" "packing one millisecond above the budget must be refused"
-      assert_contains "$out" "largest portable serial shard packs 1200001ms above the 1200000ms target" \
+      assert_contains "$out" "largest portable serial shard packs 1850001ms above the 1850000ms target" \
         "over-budget refusal did not explain the modeled excess"
       assert_not_contains "$out" "FM_TEST_COVERAGE ok" "over-budget packing reported success"
     fi

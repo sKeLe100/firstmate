@@ -1187,6 +1187,48 @@ EOF
   echo "FMX: X mode on - relay poll armed via state/x-watch.check.sh; 30s watcher cadence in config/x-mode.env"
 }
 
+# Upstream autosync (opt-in): with the inherited config/upstream-autosync flag
+# present, the periodic upstream sync has a schedule of its own instead of
+# waiting for someone to arm it by hand:
+#   local half   - arms state/upstream-drift.check.sh (idempotent; the same
+#                  bytes bin/fm-upstream-behind-check.sh arm writes) so every
+#                  watcher poll drives the once-daily drift check, which files
+#                  or refreshes the bounded `upstream-sync` item.
+#   network half - runs that drift check once per session start, so a home
+#                  whose fleet was idle (no watcher) still checks on the daily
+#                  cadence and never lets a whole week of upstream pile up
+#                  unnoticed. The check's own once-daily gate makes a repeat
+#                  session start a no-op, and the only network it touches is
+#                  the fetch of upstream's remote-tracking refs.
+# Absent the flag it is a complete no-op: a home that armed the check by hand
+# keeps it, and nothing is disarmed here. Failures print one line and never
+# stop the rest of bootstrap; the upstream-sync item then simply waits for the
+# watcher's next poll or a manual `bin/fm-upstream-behind-check.sh arm`.
+upstream_autosync_setup() {
+  local gate shim line
+  gate="$CONFIG/upstream-autosync"
+  [ -f "$gate" ] || return 0
+  shim="$STATE/upstream-drift.check.sh"
+  if local_phase; then
+    if [ ! -f "$shim" ]; then
+      if FM_HOME="$FM_HOME" "$SCRIPT_DIR/fm-upstream-behind-check.sh" arm >/dev/null 2>&1; then
+        echo "BOOTSTRAP_INFO: upstream autosync armed state/upstream-drift.check.sh (config/upstream-autosync present)"
+      else
+        echo "BOOTSTRAP_INFO: upstream autosync could not arm state/upstream-drift.check.sh; run bin/fm-upstream-behind-check.sh arm"
+      fi
+    else
+      FM_HOME="$FM_HOME" "$SCRIPT_DIR/fm-upstream-behind-check.sh" arm >/dev/null 2>&1 || true
+    fi
+  fi
+  if network_phase && network_sweep_authorized 'upstream drift poll'; then
+    # Silent unless news; the one line it may print names the gap and confirms
+    # the bounded sync item was filed or refreshed for the dispatch pass.
+    line=$(FM_HOME="$FM_HOME" "$SCRIPT_DIR/fm-upstream-behind-check.sh" check 2>/dev/null) || line=
+    [ -z "$line" ] || echo "BOOTSTRAP_INFO: $line"
+  fi
+  return 0
+}
+
 crew_dispatch_validate() {
   local file err rc
   file="$CONFIG/crew-dispatch.json"
@@ -1752,6 +1794,9 @@ if [ "${FM_BOOTSTRAP_DETECT_ONLY:-0}" != 1 ]; then
   fi
   # x_mode_setup writes local Relay artifacts only and never leaves the machine.
   local_phase && x_mode_setup
+  __fm_timing_stamp=$(fm_timing_now_ms)
+  upstream_autosync_setup
+  fm_timing_record phase upstream-autosync "$__fm_timing_stamp"
   # Adopt existing durable contribution links without making a network call.
   # Detection-only startup must never publish a check registration.
   if local_phase && command -v jq >/dev/null 2>&1 \

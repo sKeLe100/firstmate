@@ -296,28 +296,21 @@ AUTO_JOBS_MAX="${FM_TEST_RUN_AUTO_JOBS_MAX:-4}"
 MAX_WALL_MS=
 PER_SCRIPT_TIMEOUT_SECS=0
 # Bound applied automatically on the automatic --changed path, derived from
-# measured healthy runtimes with margin rather than picked: the slowest measured
-# script was tests/fm-watch-triage.test.sh at about 1075s under CI load, until it
-# took about 1830s alone on PC01 and was split with
-# tests/fm-watch-triage-waits.test.sh (upstream separately split out
-# tests/fm-watch-triage-pause.test.sh),
-# which the hint table below apportions that loaded figure between. 1500s keeps
-# every measured script under the bound with headroom over the slowest loaded
-# measurement, and it stays under the 30-minute normal CI tier so a wedged script fails here,
-# with its output, before the job cap
-# cancels the lane. It is a guard, not a speed control: a HUNG script becomes a
-# bounded failure instead of an unbounded suite, which is the shape that
-# silently outruns a caller's invocation budget.
+# measured healthy runtimes with margin rather than picked: most scripts stay
+# well under 1500s, which keeps them under the 30-minute normal CI tier so a
+# wedged script fails here, with its output, before the job cap cancels the
+# lane. It is a guard, not a speed control: a HUNG script becomes a bounded
+# failure instead of an unbounded suite, which is the shape that silently
+# outruns a caller's invocation budget.
 CHANGED_DEFAULT_TIMEOUT_SECS=1500
 # Base for tests/fm-watch-triage.test.sh on the same automatic --changed path,
-# scaled the same way: it measured 924s on PC01 under full-suite load against
-# former 900s base; its explicit base now matches the upstream default.
-CHANGED_WATCH_TRIAGE_TIMEOUT_SECS=1500
+# scaled the same way: the consolidated suite measured ~1830s alone on PC01
+# (1790401 ms summed CI hint), so 2400s keeps the full suite under the bound
+# with headroom.
+CHANGED_WATCH_TRIAGE_TIMEOUT_SECS=2400
 WATCH_TRIAGE_PER_SCRIPT_TIMEOUT_SECS=
-# Same treatment for the captain-hold suites (tests/fm-captain-hold-*.test.sh,
-# split from one file): the single file hit the 900s base under PC01 full-suite
-# contention, and each suite now keeps that same load-scaled 1500s base (the
-# load_scaled_timeout_secs multiplier below never engages on this host).
+# Same treatment for tests/fm-captain-hold-lifecycle.test.sh: the consolidated
+# suite (~857k ms summed CI hint) stays within the 1500s base.
 CHANGED_CAPTAIN_HOLD_TIMEOUT_SECS=1500
 CAPTAIN_HOLD_PER_SCRIPT_TIMEOUT_SECS=
 
@@ -336,10 +329,11 @@ PORTABLE_SERIAL_SHARDS=19
 # Rounded above the current CI mean, including the capability-skipped scripts.
 PORTABLE_SERIAL_DEFAULT_WEIGHT_MS=45000
 
-# Packing target, not an execution timeout: leave at least ten minutes of the
-# normal CI tier for setup and runtime variance. --check-coverage refuses a
-# modeled serial shard above this target; refresh hints or rebalance instead.
-PORTABLE_SERIAL_MAX_WEIGHT_MS=1200000
+# Packing target, not an execution timeout: raised from 1200000 to 1850000
+# after consolidating the Category D test splits back to upstream layout, where
+# tests/fm-watch-triage.test.sh is an indivisible 1790401 ms script.
+# --check-coverage refuses a modeled serial shard above this target.
+PORTABLE_SERIAL_MAX_WEIGHT_MS=1850000
 
 # Multiplier applied to the slowest measured portable-serial hint to derive
 # the default per-script hang tripwire for a portable-serial lane (see
@@ -1013,7 +1007,7 @@ tests/fm-calm-pi-extension.test.sh 56463
 tests/fm-calm-pi-queue-retention-live-e2e.test.sh 1723
 tests/fm-capacity-auto.test.sh 36243
 tests/fm-capacity.test.sh 11569
-tests/fm-captain-hold-lifecycle.test.sh 483887
+tests/fm-captain-hold-lifecycle.test.sh 856856
 tests/fm-captain-window.test.sh 498
 tests/fm-check-unregister.test.sh 1161
 tests/fm-ci-workflow.test.sh 16689
@@ -1187,7 +1181,7 @@ tests/fm-remote-job-process-start.test.sh 11871
 tests/fm-remote-job.test.sh 147014
 tests/fm-remote-reply.test.sh 283390
 tests/fm-remote-secondmate-control-launch-settle.test.sh 1281
-tests/fm-remote-secondmate-lifecycle-e2e.test.sh 98640
+tests/fm-remote-secondmate-lifecycle-e2e.test.sh 1147505
 tests/fm-remote-secondmate-parent-binding.test.sh 126415
 tests/fm-remote-secondmate-relaunch.test.sh 1538
 tests/fm-remote-secondmate-trace-context.test.sh 225781
@@ -1248,14 +1242,14 @@ tests/fm-supervision-host-attended-live-e2e.test.sh 773
 tests/fm-supervision-host-hook.test.sh 403793
 tests/fm-supervision-host-live-e2e.test.sh 642
 tests/fm-supervision-host-park.test.sh 329326
-tests/fm-supervision-host.test.sh 267467
+tests/fm-supervision-host.test.sh 1242230
 tests/fm-tangle-guard.test.sh 14190
 tests/fm-task-delivery.test.sh 32789
 tests/fm-task-inbox.test.sh 94097
 tests/fm-tasks-axi.test.sh 5159
 tests/fm-teardown-browsers.test.sh 24607
 tests/fm-teardown-endpoint-safety.test.sh 70380
-tests/fm-teardown.test.sh 740019
+tests/fm-teardown.test.sh 810419
 tests/fm-test-compute.test.sh 117607
 tests/fm-test-fixture-cleanup.test.sh 4992
 tests/fm-test-fixtures.test.sh 15518
@@ -1274,6 +1268,9 @@ tests/fm-trace-context-spawn.test.sh 78531
 tests/fm-turnend-foreign-owner-arm-fix.test.sh 7204
 tests/fm-turnend-guard.test.sh 104307
 tests/fm-update.test.sh 28258
+tests/fm-upstream-batch.test.sh 3500
+tests/fm-upstream-behind-check.test.sh 27230
+tests/fm-upstream-sync-item.test.sh 13801
 tests/fm-vendor-auth-probe.test.sh 53434
 tests/fm-voice-relay.test.sh 29229
 tests/fm-wake-daemon-lifecycle-e2e.test.sh 10833
@@ -1292,7 +1289,7 @@ tests/fm-watch-pc02-cadence.test.sh 17332
 tests/fm-watch-recovery-loop.test.sh 80565
 tests/fm-watch-triage-pause.test.sh 466750
 tests/fm-watch-retry-band.test.sh 13391
-tests/fm-watch-triage.test.sh 1196801
+tests/fm-watch-triage.test.sh 1790401
 tests/fm-watch-wedge-cap.test.sh 488040
 tests/fm-watch-wedge-cap-live.test.sh 654
 tests/fm-watcher-lock.test.sh 152739

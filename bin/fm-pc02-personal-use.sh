@@ -24,7 +24,7 @@
 # The flag lives on PC02 itself, not on PC01, because the captain's own
 # no-terminal Windows desktop toggle (installed by `install-toggle` below)
 # must be able to flip it without any PC01/firstmate involvement.
-# docs/pc02-outage-runbook.md documents both the desktop toggle and this
+# data/pc02-outage-runbook.md documents both the desktop toggle and this
 # script for the captain.
 #
 # Usage:

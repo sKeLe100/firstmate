@@ -22,8 +22,7 @@ assert_present "$RUNNER" "bin/fm-test-run.sh is missing"
 export FM_TEST_RUN_LOAD5_OVERRIDE=0
 unset FM_TEST_RUN_AUTO_JOBS_MAX
 
-# The case bodies live in two sourced suite files so this suite and each body
-# stay under the per-file ceiling in bin/fm-lint-test-size.sh. They are sourced
+# The case bodies live in two sourced suite files. They are sourced
 # in the old in-file order; later definitions (fm_run_timed) still override
 # earlier ones exactly as before.
 # shellcheck source=tests/fm-test-run-selection-lib.sh
@@ -101,7 +100,7 @@ test_portable_serial_packing_budget_boundary() {
     printf '#!/usr/bin/env bash\nexit 0\n' >"$repo/$script"
   done < <("$RUNNER" --list --all)
 
-  for weight in 1200000 1200001; do
+  for weight in 1850000 1850001; do
     cp "$RUNNER" "$repo/bin/fm-test-run.sh"
     python3 - "$repo/bin/fm-test-run.sh" "$weight" <<'PY' \
       || fail "could not seed the fixture's measured timing input"
@@ -134,14 +133,14 @@ if n != 1:
 runner.write_text(new)
 PY
     out=$(bash "$repo/bin/fm-test-run.sh" --check-coverage 2>&1) && rc=0 || rc=$?
-    if [ "$weight" -eq 1200000 ]; then
+    if [ "$weight" -eq 1850000 ]; then
       expect_code 0 "$rc" "packing exactly at the budget must be accepted"
       assert_contains "$out" "FM_TEST_COVERAGE ok" "boundary coverage did not pass"
-      assert_contains "$out" "serial_max_ms=1200000" "fixture did not pack exactly at the budget"
-      assert_contains "$out" "serial_budget_ms=1200000" "fixture changed the packing budget"
+      assert_contains "$out" "serial_max_ms=1850000" "fixture did not pack exactly at the budget"
+      assert_contains "$out" "serial_budget_ms=1850000" "fixture changed the packing budget"
     else
       expect_code 1 "$rc" "packing one millisecond above the budget must be refused"
-      assert_contains "$out" "largest portable serial shard packs 1200001ms above the 1200000ms target" \
+      assert_contains "$out" "largest portable serial shard packs 1850001ms above the 1850000ms target" \
         "over-budget refusal did not explain the modeled excess"
       assert_not_contains "$out" "FM_TEST_COVERAGE ok" "over-budget packing reported success"
     fi

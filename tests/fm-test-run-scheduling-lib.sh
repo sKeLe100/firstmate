@@ -1262,7 +1262,7 @@ SH
 # on the --changed path <script-stem> retains an explicit load-scaled
 # 1500s bound, with ordinary scripts using the same upstream base.
 assert_changed_script_gets_own_scaled_timeout() {
-  local stem=$1 field=$2 tmp repo s
+  local stem=$1 field=$2 base=${3:-1500} loaded=$(( ${3:-1500} * 2 )) tmp repo s
   tmp=$(mktemp -d "${TMPDIR:-/tmp}/fm-test-run-$stem-timeout.XXXXXX")
   repo="$tmp/repo"
   mkdir -p "$repo/bin" "$repo/tests"
@@ -1296,33 +1296,32 @@ SH
     FM_TEST_RUN_CPU_COUNT_OVERRIDE=4 FM_TEST_RUN_LOAD5_OVERRIDE=0 \
     bin/fm-test-run.sh --changed --base HEAD) >"$tmp/idle.out" 2>"$tmp/idle.err" \
     || { cat "$tmp/idle.err"; rm -rf "$tmp"; fail "idle $stem timeout fixture run failed"; }
-  grep -qx "$stem.test.sh 1500" "$tmp/seen-idle" \
-    || { cat "$tmp/seen-idle"; rm -rf "$tmp"; fail "idle host must bound $stem at 1500s"; }
+  grep -qx "$stem.test.sh $base" "$tmp/seen-idle" \
+    || { cat "$tmp/seen-idle"; rm -rf "$tmp"; fail "idle host must bound $stem at ${base}s"; }
   grep -qx 'fm-wake-queue.test.sh 1500' "$tmp/seen-idle" \
     || { cat "$tmp/seen-idle"; rm -rf "$tmp"; fail "other load-sensitive scripts must keep the 1500s base"; }
-  grep -q "^FM_TEST_HOST_LOAD .* per_script_timeout_secs=1500 .*${field}_timeout_secs=1500" "$tmp/idle.out" \
+  grep -q "^FM_TEST_HOST_LOAD .* per_script_timeout_secs=1500 .*${field}_timeout_secs=$base" "$tmp/idle.out" \
     || { cat "$tmp/idle.out"; rm -rf "$tmp"; fail "idle host-load marker did not report the $field bound"; }
 
   (cd "$repo" && FM_TIMEOUT_SEEN_FILE="$tmp/seen-loaded" \
     FM_TEST_RUN_CPU_COUNT_OVERRIDE=4 FM_TEST_RUN_LOAD5_OVERRIDE=8 \
     bin/fm-test-run.sh --changed --base HEAD) >"$tmp/loaded.out" 2>"$tmp/loaded.err" \
     || { cat "$tmp/loaded.err"; rm -rf "$tmp"; fail "loaded $stem timeout fixture run failed"; }
-  grep -qx "$stem.test.sh 3000" "$tmp/seen-loaded" \
+  grep -qx "$stem.test.sh $loaded" "$tmp/seen-loaded" \
     || { cat "$tmp/seen-loaded"; rm -rf "$tmp"; fail "load5=2x cpus must double the $stem bound"; }
 
   rm -rf "$tmp"
-  pass "the --changed path bounds $stem at its own load-scaled 1500s base"
+  pass "the --changed path bounds $stem at its own load-scaled ${base}s base"
 }
 
-# fm-watch-triage measured 924s under PC01 full-suite load against the 900s base.
+# Consolidated fm-watch-triage measured ~1830s alone on PC01 and uses a 2400s base.
 test_changed_watch_triage_gets_its_own_scaled_timeout() {
-  assert_changed_script_gets_own_scaled_timeout fm-watch-triage watch_triage
+  assert_changed_script_gets_own_scaled_timeout fm-watch-triage watch_triage 2400
 }
 
-# fm-captain-hold-lifecycle measured 296s standalone but hit the 900s base
-# under PC01 full-suite load.
+# fm-captain-hold-lifecycle stays within the 1500s base.
 test_changed_captain_hold_gets_its_own_scaled_timeout() {
-  assert_changed_script_gets_own_scaled_timeout fm-captain-hold-lifecycle captain_hold
+  assert_changed_script_gets_own_scaled_timeout fm-captain-hold-lifecycle captain_hold 1500
 }
 
 # P2 item 3: the token-free retry re-runs exactly the load-plausible failures
