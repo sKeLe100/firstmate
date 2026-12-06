@@ -6377,6 +6377,85 @@ make_multi_merge_base_case() {
   printf '%s\n' "$case_dir"
 }
 
+# make_configured_upstream_fetch_case <name> [tracked|excluded]: an upstream
+# remote whose fetch refspecs exclude the release branch the PR head merges, so
+# only the branches the remote tracks count as upstream history. The tracked mode
+# tracks only refs/heads/main and the head merges a new main commit instead, so
+# the live fetch of that tracked branch must still see it.
+make_configured_upstream_fetch_case() {
+  local case_dir project upstream_repo upstream_work base mode branch upstream head
+  case_dir=$(make_case "$1")
+  mode=${2:-untracked}
+  mkdir -p "$case_dir/wt"
+  project="$case_dir/project"
+  git -C "$project" remote add origin "$project"
+  base=$(git -C "$project" rev-parse main)
+  upstream_repo="$case_dir/upstream"
+  git init -q --bare "$upstream_repo"
+  git -C "$upstream_repo" symbolic-ref HEAD refs/heads/main
+  git -C "$project" push -q "$upstream_repo" main:refs/heads/main
+  git -C "$project" remote add upstream "$upstream_repo"
+  if [ "$mode" = excluded ]; then
+    git -C "$project" config --replace-all remote.upstream.fetch \
+      '+refs/heads/*:refs/remotes/upstream/*'
+    git -C "$project" config --add remote.upstream.fetch '^refs/heads/release'
+  else
+    git -C "$project" config --replace-all remote.upstream.fetch \
+      '+refs/heads/main:refs/remotes/upstream/main'
+  fi
+  git -C "$project" fetch -q upstream
+  upstream_work="$case_dir/upstream-work"
+  git clone -q --no-local "$upstream_repo" "$upstream_work"
+  if [ "$mode" = tracked ]; then
+    branch=main
+  else
+    branch=release
+    git -C "$upstream_work" checkout -q -b release
+  fi
+  printf '%s\n' "$branch" > "$upstream_work/$branch.txt"
+  git -C "$upstream_work" add "$branch.txt"
+  git -C "$upstream_work" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' \
+    commit -qm "$branch-commit"
+  git -C "$upstream_work" push -q origin "$branch"
+  upstream=$(git -C "$upstream_work" rev-parse HEAD)
+  git -C "$project" fetch -q "$upstream_repo" "refs/heads/$branch"
+  [ "$(git -C "$project" for-each-ref --format='%(objectname)' refs/remotes/upstream/ \
+    | sort -u)" = "$base" ] \
+    || fail "$1: fixture upstream refs are not all stale"
+  git -C "$project" checkout -q -b pr-head main
+  git -C "$project" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' \
+    merge -q --no-ff "$upstream" -m "merge $branch"
+  head=$(git -C "$project" rev-parse HEAD)
+  add_gh_mocks "$case_dir" "$head"
+  : > "$case_dir/gh-axi.log"
+  printf '%s\n' "$case_dir"
+}
+
+# make_unreadable_upstream_history_case <name>: refs/remotes/upstream/main names
+# a commit whose parent object is missing, so the upstream history cannot be
+# walked and the guard must refuse instead of reading that as no ancestry.
+make_unreadable_upstream_history_case() {
+  local case_dir project tree bogus head
+  case_dir=$(make_case "$1")
+  mkdir -p "$case_dir/wt"
+  project="$case_dir/project"
+  git -C "$project" remote add origin "$project"
+  git -C "$project" checkout -q -b pr-head main
+  printf 'pr\n' > "$project/pr.txt"
+  git -C "$project" add pr.txt
+  git -C "$project" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' \
+    commit -qm pr-commit
+  head=$(git -C "$project" rev-parse HEAD)
+  tree=$(git -C "$project" write-tree)
+  bogus=$(printf 'tree %s\nparent %s\nauthor Firstmate Tests <tests@example.invalid> 0 +0000\ncommitter Firstmate Tests <tests@example.invalid> 0 +0000\n\nunreadable upstream\n' \
+    "$tree" 1111111111111111111111111111111111111111 \
+    | git -C "$project" hash-object -t commit -w --stdin)
+  git -C "$project" update-ref refs/remotes/upstream/main "$bogus"
+  add_gh_mocks "$case_dir" "$head"
+  : > "$case_dir/gh-axi.log"
+  printf '%s\n' "$case_dir"
+}
+
 assert_upstream_merge_detected() {
   local case_dir=$1 label=$2
   assert_grep 'brings upstream history the base branch does not contain' "$case_dir/stderr" \
@@ -6636,6 +6715,56 @@ test_squash_refuses_when_any_merge_base_is_uncontained() {
   pass "fm-pr-merge refuses a squash when any merge base with upstream is missing from the base"
 }
 
+test_squash_fetches_only_the_configured_upstream_branches() {
+  local case_dir rc
+  case_dir=$(make_configured_upstream_fetch_case squash-upstream-untracked-branch)
+  rc=0
+  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/9 \
+    > "$case_dir/stdout" 2> "$case_dir/stderr" || rc=$?
+  expect_code 0 "$rc" "squash-upstream-untracked-branch: $(cat "$case_dir/stderr")"
+  assert_logged_gh_merge "$case_dir" 9 example/repo --squash
+  assert_no_grep 'brings upstream history the base branch does not contain' "$case_dir/stderr" \
+    "squash-upstream-untracked-branch: an untracked upstream branch was compared"
+
+  case_dir=$(make_configured_upstream_fetch_case squash-upstream-excluded-branch excluded)
+  rc=0
+  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/9 \
+    > "$case_dir/stdout" 2> "$case_dir/stderr" || rc=$?
+  expect_code 0 "$rc" "squash-upstream-excluded-branch: $(cat "$case_dir/stderr")"
+  assert_logged_gh_merge "$case_dir" 9 example/repo --squash
+  assert_no_grep 'brings upstream history the base branch does not contain' "$case_dir/stderr" \
+    "squash-upstream-excluded-branch: a branch excluded by config was compared"
+
+  case_dir=$(make_configured_upstream_fetch_case squash-upstream-tracked-branch tracked)
+  rc=0
+  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/9 \
+    > "$case_dir/stdout" 2> "$case_dir/stderr" || rc=$?
+  expect_code 1 "$rc" "squash-upstream-tracked-branch: $(cat "$case_dir/stderr")"
+  assert_upstream_merge_detected "$case_dir" "squash-upstream-tracked-branch"
+  assert_grep 'pass -- --merge' "$case_dir/stderr" \
+    "squash-upstream-tracked-branch: the refusal did not name the -- --merge fix"
+  assert_no_grep 'pr merge' "$case_dir/gh.log" \
+    "squash-upstream-tracked-branch: gh pr merge ran after the refusal"
+  pass "fm-pr-merge fetches only the upstream branches the remote's fetch refspecs track"
+}
+
+test_squash_refuses_when_upstream_history_cannot_be_walked() {
+  local case_dir rc
+  case_dir=$(make_unreadable_upstream_history_case squash-upstream-unwalkable)
+  rc=0
+  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/9 \
+    > "$case_dir/stdout" 2> "$case_dir/stderr" || rc=$?
+  expect_code 1 "$rc" "squash-upstream-unwalkable: $(cat "$case_dir/stderr")"
+  assert_upstream_guard_failed_closed "$case_dir" "squash-upstream-unwalkable"
+  assert_grep 'the merge base of the pull request head and upstream could not be read' \
+    "$case_dir/stderr" "squash-upstream-unwalkable: the refusal did not name the failed comparison"
+  assert_grep 'pass -- --merge' "$case_dir/stderr" \
+    "squash-upstream-unwalkable: the refusal did not name the -- --merge fix"
+  assert_no_grep 'pr merge' "$case_dir/gh.log" \
+    "squash-upstream-unwalkable: gh pr merge ran after the refusal"
+  pass "fm-pr-merge refuses rather than squashing when the upstream history cannot be walked"
+}
+
 test_github_gitignored_paths
 test_squash_of_upstream_merge_is_refused
 test_true_merge_of_upstream_merge_succeeds
@@ -6653,6 +6782,8 @@ test_squash_of_first_parent_upstream_sync_is_refused
 test_squash_of_upstream_merge_base_already_has_is_allowed
 test_squash_fetches_upstream_remote_live
 test_squash_refuses_when_any_merge_base_is_uncontained
+test_squash_fetches_only_the_configured_upstream_branches
+test_squash_refuses_when_upstream_history_cannot_be_walked
 test_gitignore_check_surrounds_the_branch_update
 test_gitignore_absent_head_is_fetched_or_refused
 test_gitlab_gitignored_paths

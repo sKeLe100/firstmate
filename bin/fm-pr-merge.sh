@@ -31,14 +31,15 @@
 # such upstream ancestry is present. A pull request that brings no such ancestry,
 # one that only merges fork branches, and one whose upstream merges the live base
 # already contains are all unaffected. The upstream refs are read live from the
-# configured upstream remote when one is set, so a stale project ref cannot hide
-# the ancestry, and the base is measured from the live base fetched from origin,
-# not a stale local ref. When the head cannot be read, the upstream remote cannot
-# be fetched, or the upstream refs cannot be compared, the guard refuses too if
-# the project checkout has an upstream remote or upstream refs, naming what
-# failed; it steps aside only when no upstream remote is configured and no
-# upstream ref exists. The guard runs before any --update-branch write, so a
-# refusal never moves the source branch or starts new checks.
+# configured upstream remote when one is set, for the branches that remote's fetch
+# refspecs track, so a stale project ref cannot hide the ancestry, and the base is
+# measured from the live base fetched from origin, not a stale local ref. When the
+# head cannot be read, the upstream remote cannot be fetched, or the upstream refs
+# cannot be compared, the guard refuses too if the project checkout has an
+# upstream remote or upstream refs, naming what failed; it steps aside only when
+# no upstream remote is configured and no upstream ref exists. The guard runs
+# before any --update-branch write, so a refusal never moves the source branch or
+# starts new checks.
 # With the opt-in config/pr-squash-summary presence flag, a GitHub squash merge
 # whose caller passed no subject or body takes the PR title and the body's
 # "## What Changed" section as its commit text; github_add_squash_summary owns it.
@@ -1706,14 +1707,14 @@ fm_pr_gitignore_preflight() {
 # holds the task branch and the upstream refs. A throwaway repository borrowing
 # that checkout's objects fetches the live base from origin, and the head too
 # when the checkout lacks it, so no checkout is written and a stale local base
-# ref is never used. The configured upstream remote is fetched live, every head
-# it carries, so a stale project ref cannot hide the ancestry; the checkout's own
-# refs are read only when no upstream remote is configured.
+# ref is never used. The branches the configured upstream remote's fetch refspecs
+# track are fetched live, so a stale project ref cannot hide the ancestry; the
+# checkout's own refs are read only when no upstream remote is configured.
 fm_pr_head_upstream_merge() {
   local project=$1 head=$2 base=$3
   local temp='' origin='' upstream_url='' base_sha='' objects='' head_present=false
-  local rc=1 cand merge_base upstream
-  local -a upstream_refs=() project_upstream_refs=()
+  local rc=1 cand merge_base merge_bases mb_rc upstream refspec src
+  local -a upstream_refs=() project_upstream_refs=() upstream_refspecs=()
 
   FM_PR_UPSTREAM_MERGE_ERROR=
   if [ -z "$project" ] || ! git -C "$project" rev-parse --git-dir >/dev/null 2>&1; then
@@ -1770,9 +1771,9 @@ fm_pr_head_upstream_merge() {
     return 2
   fi
 
-  # Fetch the configured upstream remote live, every head it carries, so a stale
-  # project ref cannot hide the ancestry; a fetch that fails refuses rather than
-  # falling back to those stale refs.
+  # Fetch the configured upstream remote live, the branches its fetch refspecs
+  # track, so a stale project ref cannot hide the ancestry; a fetch that fails
+  # refuses rather than falling back to those stale refs.
   upstream_url=$(git -C "$project" remote get-url upstream 2>/dev/null || true)
   case "$upstream_url" in
     ''|/*|*:*) ;;
@@ -1780,8 +1781,21 @@ fm_pr_head_upstream_merge() {
   esac
   project_upstream_refs=(refs/remotes/upstream/ refs/heads/upstream/)
   if [ -n "$upstream_url" ]; then
+    while IFS= read -r refspec; do
+      case "$refspec" in
+        '+'*) refspec=${refspec#+} ;;
+      esac
+      src=${refspec%%:*}
+      case "$src" in
+        '^'*) upstream_refspecs+=("$refspec") ;;
+        refs/heads/*) upstream_refspecs+=("+$src:refs/fm/upstream/${src#refs/heads/}") ;;
+      esac
+    done < <(git -C "$project" config --get-all remote.upstream.fetch 2>/dev/null)
+    if [ "${#upstream_refspecs[@]}" -eq 0 ]; then
+      upstream_refspecs=('+refs/heads/*:refs/fm/upstream/*')
+    fi
     if ! git -C "$temp" fetch --quiet --no-tags "$upstream_url" \
-      '+refs/heads/*:refs/fm/upstream/*' >/dev/null 2>&1; then
+      "${upstream_refspecs[@]}" >/dev/null 2>&1; then
       rm -rf "$temp"
       FM_PR_UPSTREAM_MERGE_ERROR="the configured upstream remote could not be fetched"
       return 2
@@ -1803,6 +1817,17 @@ fm_pr_head_upstream_merge() {
   fi
 
   for upstream in "${upstream_refs[@]}"; do
+    mb_rc=0
+    merge_bases=$(git -C "$temp" merge-base --all "$head" "$upstream" 2>/dev/null) || mb_rc=$?
+    case "$mb_rc" in
+      0) ;;
+      1) continue ;;
+      *)
+        rm -rf "$temp"
+        FM_PR_UPSTREAM_MERGE_ERROR="the merge base of the pull request head and upstream could not be read"
+        return 2
+        ;;
+    esac
     while IFS= read -r merge_base; do
       [ -n "$merge_base" ] || continue
       if ! git -C "$temp" merge-base --is-ancestor "$merge_base" "$base_sha" 2>/dev/null; then
@@ -1810,7 +1835,7 @@ fm_pr_head_upstream_merge() {
         rc=0
         break 2
       fi
-    done < <(git -C "$temp" merge-base --all "$head" "$upstream" 2>/dev/null)
+    done <<<"$merge_bases"
   done
 
   rm -rf "$temp"
