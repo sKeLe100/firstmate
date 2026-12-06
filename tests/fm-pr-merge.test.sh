@@ -6346,7 +6346,7 @@ make_stale_upstream_ref_case() {
 # an upstream commit the base lacks. A single merge base could be the one the base
 # already contains while the other is dropped by the squash.
 make_multi_merge_base_case() {
-  local case_dir project base upstream_side upstream head
+  local case_dir project base upstream head
   case_dir=$(make_case "$1")
   mkdir -p "$case_dir/wt"
   project="$case_dir/project"
@@ -6356,7 +6356,6 @@ make_multi_merge_base_case() {
   git -C "$project" add upstream.txt
   git -C "$project" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' \
     commit -qm upstream-commit
-  upstream_side=$(git -C "$project" rev-parse HEAD)
   git -C "$project" checkout -q main
   printf 'fork\n' > "$project/fork.txt"
   git -C "$project" add fork.txt
