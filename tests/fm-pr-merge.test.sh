@@ -6302,10 +6302,11 @@ make_upstream_merge_base_has_case() {
   printf '%s\n' "$case_dir"
 }
 
-# make_stale_upstream_ref_case <name>: a project refs/remotes/upstream/main that
-# is stale at the fork base while the configured upstream remote has advanced to
-# the commit the PR head merges, so only a live fetch of the upstream remote can
-# see the ancestry the squash would drop.
+# make_stale_upstream_ref_case <name>: a project whose refs/remotes/upstream/*,
+# including the upstream/HEAD that `git fetch upstream` records, are stale at the
+# fork base while the configured upstream remote has advanced to the commit the
+# PR head merges, so only a live fetch of the upstream remote can see the
+# ancestry the squash would drop.
 make_stale_upstream_ref_case() {
   local case_dir project upstream_repo upstream_work base upstream head
   case_dir=$(make_case "$1")
@@ -6317,6 +6318,8 @@ make_stale_upstream_ref_case() {
   git init -q --bare "$upstream_repo"
   git -C "$upstream_repo" symbolic-ref HEAD refs/heads/main
   git -C "$project" push -q "$upstream_repo" main:refs/heads/main
+  git -C "$project" remote add upstream "$upstream_repo"
+  git -C "$project" fetch -q upstream
   upstream_work="$case_dir/upstream-work"
   git clone -q --no-local "$upstream_repo" "$upstream_work"
   printf 'upstream\n' > "$upstream_work/upstream.txt"
@@ -6325,12 +6328,49 @@ make_stale_upstream_ref_case() {
     commit -qm upstream-commit
   git -C "$upstream_work" push -q origin main
   upstream=$(git -C "$upstream_work" rev-parse HEAD)
-  git -C "$project" update-ref refs/remotes/upstream/main "$base"
-  git -C "$project" remote add upstream "$upstream_repo"
   git -C "$project" fetch -q "$upstream_repo" refs/heads/main
+  [ "$(git -C "$project" for-each-ref --format='%(objectname)' refs/remotes/upstream/ \
+    | sort -u)" = "$base" ] \
+    || fail "$1: fixture upstream refs are not all stale"
   git -C "$project" checkout -q -b pr-head main
   git -C "$project" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' \
     merge -q --no-ff "$upstream" -m 'merge upstream'
+  head=$(git -C "$project" rev-parse HEAD)
+  add_gh_mocks "$case_dir" "$head"
+  : > "$case_dir/gh-axi.log"
+  printf '%s\n' "$case_dir"
+}
+
+# make_multi_merge_base_case <name>: the PR head and the upstream tip each merge
+# the other's tip, so they share two merge bases, the fork commit on the base and
+# an upstream commit the base lacks. A single merge base could be the one the base
+# already contains while the other is dropped by the squash.
+make_multi_merge_base_case() {
+  local case_dir project base upstream_side upstream head
+  case_dir=$(make_case "$1")
+  mkdir -p "$case_dir/wt"
+  project="$case_dir/project"
+  git -C "$project" remote add origin "$project"
+  git -C "$project" checkout -q -b upstream-side main
+  printf 'upstream\n' > "$project/upstream.txt"
+  git -C "$project" add upstream.txt
+  git -C "$project" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' \
+    commit -qm upstream-commit
+  upstream_side=$(git -C "$project" rev-parse HEAD)
+  git -C "$project" checkout -q main
+  printf 'fork\n' > "$project/fork.txt"
+  git -C "$project" add fork.txt
+  git -C "$project" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' \
+    commit -qm 'fork advance'
+  base=$(git -C "$project" rev-parse HEAD)
+  git -C "$project" checkout -q -b upstream-tip upstream-side
+  git -C "$project" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' \
+    merge -q --no-ff main -m 'upstream merge'
+  upstream=$(git -C "$project" rev-parse HEAD)
+  git -C "$project" update-ref refs/remotes/upstream/main "$upstream"
+  git -C "$project" checkout -q -b pr-head "$base"
+  git -C "$project" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' \
+    merge -q --no-ff upstream-side -m 'merge upstream into side'
   head=$(git -C "$project" rev-parse HEAD)
   add_gh_mocks "$case_dir" "$head"
   : > "$case_dir/gh-axi.log"
@@ -6462,21 +6502,37 @@ test_squash_uses_live_base_not_stale_local_ref() {
 
 test_squash_refuses_when_upstream_source_cannot_be_compared() {
   local case_dir rc
-  case_dir=$(make_fork_merge_case squash-upstream-uncompared)
+  case_dir=$(make_fork_merge_case squash-upstream-unfetched)
   git -C "$case_dir/project" update-ref -d refs/remotes/upstream/main
-  git -C "$case_dir/project" remote add upstream "$case_dir/project"
+  git -C "$case_dir/project" remote add upstream "$case_dir/missing"
   rc=0
   run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/9 \
     > "$case_dir/stdout" 2> "$case_dir/stderr" || rc=$?
-  expect_code 1 "$rc" "squash-upstream-uncompared: $(cat "$case_dir/stderr")"
-  assert_upstream_guard_failed_closed "$case_dir" "squash-upstream-uncompared"
-  assert_grep 'no upstream/* refs are available' "$case_dir/stderr" \
-    "squash-upstream-uncompared: the refusal did not name the failed comparison"
+  expect_code 1 "$rc" "squash-upstream-unfetched: $(cat "$case_dir/stderr")"
+  assert_upstream_guard_failed_closed "$case_dir" "squash-upstream-unfetched"
+  assert_grep 'the configured upstream remote could not be fetched' "$case_dir/stderr" \
+    "squash-upstream-unfetched: the refusal did not name the failed upstream fetch"
   assert_grep 'pass -- --merge' "$case_dir/stderr" \
-    "squash-upstream-uncompared: the refusal did not name the -- --merge fix"
+    "squash-upstream-unfetched: the refusal did not name the -- --merge fix"
   assert_no_grep 'pr merge' "$case_dir/gh.log" \
-    "squash-upstream-uncompared: gh pr merge ran after the refusal"
-  pass "fm-pr-merge refuses when an upstream remote exists but no upstream ref can be compared"
+    "squash-upstream-unfetched: gh pr merge ran after the refusal"
+
+  case_dir=$(make_fork_merge_case squash-upstream-no-refs)
+  git -C "$case_dir/project" update-ref -d refs/remotes/upstream/main
+  git init -q --bare "$case_dir/upstream-empty"
+  git -C "$case_dir/project" remote add upstream "$case_dir/upstream-empty"
+  rc=0
+  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/9 \
+    > "$case_dir/stdout" 2> "$case_dir/stderr" || rc=$?
+  expect_code 1 "$rc" "squash-upstream-no-refs: $(cat "$case_dir/stderr")"
+  assert_upstream_guard_failed_closed "$case_dir" "squash-upstream-no-refs"
+  assert_grep 'no upstream/* refs are available' "$case_dir/stderr" \
+    "squash-upstream-no-refs: the refusal did not name the failed comparison"
+  assert_grep 'pass -- --merge' "$case_dir/stderr" \
+    "squash-upstream-no-refs: the refusal did not name the -- --merge fix"
+  assert_no_grep 'pr merge' "$case_dir/gh.log" \
+    "squash-upstream-no-refs: gh pr merge ran after the refusal"
+  pass "fm-pr-merge refuses when the upstream remote cannot be fetched or carries no ref to compare"
 }
 
 test_squash_refuses_when_upstream_head_cannot_be_read() {
@@ -6561,6 +6617,25 @@ test_squash_fetches_upstream_remote_live() {
   pass "fm-pr-merge fetches the configured upstream remote live instead of trusting a stale ref"
 }
 
+test_squash_refuses_when_any_merge_base_is_uncontained() {
+  local case_dir rc head
+  case_dir=$(make_multi_merge_base_case squash-multi-merge-base)
+  head=$(cat "$case_dir/github-head")
+  [ "$(git -C "$case_dir/project" merge-base --all "$head" refs/remotes/upstream/main \
+    | wc -l)" -ge 2 ] \
+    || fail "squash-multi-merge-base: fixture does not have two merge bases"
+  rc=0
+  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/9 \
+    > "$case_dir/stdout" 2> "$case_dir/stderr" || rc=$?
+  expect_code 1 "$rc" "squash-multi-merge-base: $(cat "$case_dir/stderr")"
+  assert_upstream_merge_detected "$case_dir" "squash-multi-merge-base"
+  assert_grep 'pass -- --merge' "$case_dir/stderr" \
+    "squash-multi-merge-base: the refusal did not name the -- --merge fix"
+  assert_no_grep 'pr merge' "$case_dir/gh.log" \
+    "squash-multi-merge-base: gh pr merge ran after the refusal"
+  pass "fm-pr-merge refuses a squash when any merge base with upstream is missing from the base"
+}
+
 test_github_gitignored_paths
 test_squash_of_upstream_merge_is_refused
 test_true_merge_of_upstream_merge_succeeds
@@ -6577,6 +6652,7 @@ test_squash_guard_precedes_the_branch_update
 test_squash_of_first_parent_upstream_sync_is_refused
 test_squash_of_upstream_merge_base_already_has_is_allowed
 test_squash_fetches_upstream_remote_live
+test_squash_refuses_when_any_merge_base_is_uncontained
 test_gitignore_check_surrounds_the_branch_update
 test_gitignore_absent_head_is_fetched_or_refused
 test_gitlab_gitignored_paths
