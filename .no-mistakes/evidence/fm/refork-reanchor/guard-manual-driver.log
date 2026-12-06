@@ -1,0 +1,90 @@
+=== MANUAL-DRIVER-MARKER ===
+1..5
+
+[A default squash over an upstream merge] exit=1
+  stderr| ●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  stderr| ●  WATCHER DOWN - SUPERVISION IS OFF
+  stderr| ●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+  stderr| ●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+  stderr| ●  This is a supervision warning only; the guarded operation WILL still run.
+  stderr| ●  repair a missing or failed watcher cycle with the Pi tool fm_watch_arm_pi, or restart Pi with -e {run-worktree}/.pi/extensions/fm-primary-turnend-guard.ts -e {run-worktree}/.pi/extensions/fm-primary-pi-watch.ts if the extensions are not loaded.
+  stderr| ●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  stderr| verified: https://github.com/example/repo/pull/9 is open and mergeable, with every unwaived required check reported and every unwaived check green at head 5464997fc0d598bceb6b7e80784407015e1d9bf4
+  stderr| error: refusing to squash https://github.com/example/repo/pull/9: this pull request lands a merge from an upstream ref, and that merge method would drop its upstream ancestry; pass -- --merge to land it as a true merge
+  forge-write log:
+
+[B -- --merge over the same upstream merge] exit=0
+  stderr| ●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  stderr| ●  WATCHER DOWN - SUPERVISION IS OFF
+  stderr| ●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+  stderr| ●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+  stderr| ●  This is a supervision warning only; the guarded operation WILL still run.
+  stderr| ●  repair a missing or failed watcher cycle with the Pi tool fm_watch_arm_pi, or restart Pi with -e {run-worktree}/.pi/extensions/fm-primary-turnend-guard.ts -e {run-worktree}/.pi/extensions/fm-primary-pi-watch.ts if the extensions are not loaded.
+  stderr| ●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  stderr| verified: https://github.com/example/repo/pull/9 is open and mergeable, with every unwaived required check reported and every unwaived check green at head d9fc6f84d4ae80e68a913dc1f5d8c6a04e6d6974
+  forge-write log:
+  gh| pr merge 9 --repo example/repo --match-head-commit d9fc6f84d4ae80e68a913dc1f5d8c6a04e6d6974 --merge
+ok - manual: default squash refusal and true-merge allow path, with the real CLI transcript
+
+[C upstream merge known only through refs/heads/upstream/main] exit=1
+  stderr| ●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  stderr| ●  WATCHER DOWN - SUPERVISION IS OFF
+  stderr| ●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+  stderr| ●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+  stderr| ●  This is a supervision warning only; the guarded operation WILL still run.
+  stderr| ●  repair a missing or failed watcher cycle with the Pi tool fm_watch_arm_pi, or restart Pi with -e {run-worktree}/.pi/extensions/fm-primary-turnend-guard.ts -e {run-worktree}/.pi/extensions/fm-primary-pi-watch.ts if the extensions are not loaded.
+  stderr| ●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  stderr| verified: https://github.com/example/repo/pull/9 is open and mergeable, with every unwaived required check reported and every unwaived check green at head 39b1c8b3249f986955fb046935c3aa9e898a0eff
+  stderr| error: refusing to squash https://github.com/example/repo/pull/9: this pull request lands a merge from an upstream ref, and that merge method would drop its upstream ancestry; pass -- --merge to land it as a true merge
+  forge-write log:
+ok - manual: guard reads upstream ancestry from a local refs/heads/upstream/* ref too
+
+[D linear head, head present, stale local origin/main] exit=0
+  stderr| ●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  stderr| ●  WATCHER DOWN - SUPERVISION IS OFF
+  stderr| ●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+  stderr| ●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+  stderr| ●  This is a supervision warning only; the guarded operation WILL still run.
+  stderr| ●  repair a missing or failed watcher cycle with the Pi tool fm_watch_arm_pi, or restart Pi with -e {run-worktree}/.pi/extensions/fm-primary-turnend-guard.ts -e {run-worktree}/.pi/extensions/fm-primary-pi-watch.ts if the extensions are not loaded.
+  stderr| ●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  stderr| verified: https://github.com/example/repo/pull/9 is open and mergeable, with every unwaived required check reported and every unwaived check green at head ee23bafa3930d683dbb3ffd1b696979a94565d86
+  forge-write log:
+  gh| pr merge 9 --repo example/repo --match-head-commit ee23bafa3930d683dbb3ffd1b696979a94565d86 --squash
+ok - manual: with the head present in the checkout, a stale local origin/main does not cause a false refusal
+
+[E real PR 386 head bb4349a3aae60f9e4bf218da3406a7426027a9f5, live origin/main d8a3600a3d6ccbd815b1bad0f579f091c76f9df0, upstream/main 427056c4181c41074ad24f051f79919330df0fa5]
+
+[E the real re-anchor pull request head, live base from GitHub] exit=1
+  stderr| ●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  stderr| ●  WATCHER DOWN - SUPERVISION IS OFF
+  stderr| ●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+  stderr| ●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+  stderr| ●  This is a supervision warning only; the guarded operation WILL still run.
+  stderr| ●  repair a missing or failed watcher cycle with the Pi tool fm_watch_arm_pi, or restart Pi with -e {run-worktree}/.pi/extensions/fm-primary-turnend-guard.ts -e {run-worktree}/.pi/extensions/fm-primary-pi-watch.ts if the extensions are not loaded.
+  stderr| ●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  stderr| verified: https://github.com/sKeLe100/firstmate/pull/386 is open and mergeable, with every unwaived required check reported and every unwaived check green at head bb4349a3aae60f9e4bf218da3406a7426027a9f5
+  stderr| error: refusing to squash https://github.com/sKeLe100/firstmate/pull/386: this pull request lands a merge from an upstream ref, and that merge method would drop its upstream ancestry; pass -- --merge to land it as a true merge
+  forge-write log:
+ok - manual: the real PR 386 head that re-anchors 427056c4 is refused a squash against the live GitHub base
+
+[F feature branch that merges the live fork main tip] exit=0
+  stderr| ●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  stderr| ●  WATCHER DOWN - SUPERVISION IS OFF
+  stderr| ●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+  stderr| ●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+  stderr| ●  This is a supervision warning only; the guarded operation WILL still run.
+  stderr| ●  repair a missing or failed watcher cycle with the Pi tool fm_watch_arm_pi, or restart Pi with -e {run-worktree}/.pi/extensions/fm-primary-turnend-guard.ts -e {run-worktree}/.pi/extensions/fm-primary-pi-watch.ts if the extensions are not loaded.
+  stderr| ●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  stderr| verified: https://github.com/sKeLe100/firstmate/pull/9 is open and mergeable, with every unwaived required check reported and every unwaived check green at head ffd5e118ab45306746cd681f881d0676924bc077
+  forge-write log:
+  gh| pr merge 9 --repo sKeLe100/firstmate --match-head-commit ffd5e118ab45306746cd681f881d0676924bc077 --squash
+ok - manual: a pull request that merges the fork's own live main is still squashed against real upstream refs
+FM_TEST_COMPLETE
+
+# Run metadata (appended after the run)
+# Command: bash tests/.tmp-guard-manual-driver.sh > guard-manual-driver.log 2>&1
+# (temporary copy of tests/fm-pr-merge.test.sh with its dispatch list removed, plus the
+#  five manual scenario functions; kept as guard-manual-driver.sh)
+# Exit status reported by the wrapper: 0. TAP plan 1..5, all five ok, FM_TEST_COMPLETE.
+# Scenario B/D/F stderr shows the real CLI refusal/merge text; the "WATCHER DOWN"
+# supervision banner lines are emitted by the harness environment, not the guard.

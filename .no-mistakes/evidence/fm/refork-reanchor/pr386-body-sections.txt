@@ -1,0 +1,37 @@
+# PR #386 body: sections and the intent item 3 (38-commit list) check
+
+Read with: gh pr view 386 --json body (read-only, real GitHub)
+
+## Section headings in the live body
+1:## Intent
+14:## What Changed
+20:## Risk Assessment
+24:## Testing
+54:# Manual end-to-end run of bin/fm-pr-merge.sh against disposable local git fixtures.
+55:# GitHub is the suite boundary mock (fakebin/gh); the product script itself is real.
+56:# Exit codes, stderr diagnostics, and recorded forge-write invocations are shown.
+57:# Repeated "WATCHER DOWN" supervision banner lines were removed for readability.
+266:# Targeted suite: tests/fm-pr-merge.test.sh (exit 0, full file)
+267:# Guard cases selected from the full TAP output:
+281:# Full-file tail:
+312:# Configured test command (completed run):
+313:# bin/fm-test-run.sh --changed --exclude-family real-herdr-gated --exclude-quarantined --pc02-if-idle
+314:# exit=0
+356:# Re-anchor commit recorded on the task branch (intent step 1)
+357:# Surface: the persisted git history of the run worktree, inspected with git.
+390:# Note: this worktree has no upstream remote or refs/remotes/upstream/*,
+391:# so the named upstream/main tip cannot be read here. The recorded second
+392:# parent of the re-anchor merge is exactly 427056c4, and it is now an
+393:# ancestor of HEAD, which is the locally observable re-anchor contract.
+399:## Pipeline
+
+## Occurrences of the intent item-3 markers
+upstream-pending       3
+in_pr322_squash_range  1
+catchup-plan           1
+partial                3
+absent                 34
+
+## Verdict
+The only occurrences of the 38-commit requirement are the quoted Intent text itself (lines 10) and the Testing note
+saying it is untested. There is no list of the 38 upstream commits in the live PR body.
