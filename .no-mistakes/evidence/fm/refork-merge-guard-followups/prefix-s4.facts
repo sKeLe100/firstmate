@@ -1,0 +1,18 @@
+## project refs (head/base presence)
+refs/heads/main 2db57378b758d9d736e2b99261131c0d8b6c1dc1
+refs/remotes/origin/HEAD 2db57378b758d9d736e2b99261131c0d8b6c1dc1
+refs/remotes/origin/main 2db57378b758d9d736e2b99261131c0d8b6c1dc1
+refs/remotes/origin/upstream-side 6a3c1b137acbef9bb788e68608e2e40dd6691a61
+refs/remotes/upstream/main 6a3c1b137acbef9bb788e68608e2e40dd6691a61
+## origin refs
+refs/heads/main 2db57378b758d9d736e2b99261131c0d8b6c1dc1
+refs/heads/upstream-side 6a3c1b137acbef9bb788e68608e2e40dd6691a61
+refs/pull/9/head fab14bccbc7a7ab77948ec242547ce3fdfa05af4
+refs/remotes/origin/HEAD 2db57378b758d9d736e2b99261131c0d8b6c1dc1
+refs/remotes/origin/main 2db57378b758d9d736e2b99261131c0d8b6c1dc1
+refs/remotes/origin/pr-head fab14bccbc7a7ab77948ec242547ce3fdfa05af4
+refs/remotes/origin/upstream-side 6a3c1b137acbef9bb788e68608e2e40dd6691a61
+## forge head
+fab14bccbc7a7ab77948ec242547ce3fdfa05af4
+## project holds forge head?
+no

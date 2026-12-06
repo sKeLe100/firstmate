@@ -1,0 +1,17 @@
+## project refs (head/base presence)
+refs/heads/main 3e5b3b6265d102346ef51933637ffa3bc93acfa8
+refs/remotes/origin/HEAD 3e5b3b6265d102346ef51933637ffa3bc93acfa8
+refs/remotes/origin/main 3e5b3b6265d102346ef51933637ffa3bc93acfa8
+refs/remotes/origin/upstream-side 4744c0476613eff2fc659a22fa9cda8f585c2184
+refs/remotes/upstream/main 4744c0476613eff2fc659a22fa9cda8f585c2184
+## origin refs
+refs/heads/main 3e5b3b6265d102346ef51933637ffa3bc93acfa8
+refs/heads/upstream-side 4744c0476613eff2fc659a22fa9cda8f585c2184
+refs/remotes/origin/HEAD 3e5b3b6265d102346ef51933637ffa3bc93acfa8
+refs/remotes/origin/main 3e5b3b6265d102346ef51933637ffa3bc93acfa8
+refs/remotes/origin/pr-head 0641a2d786123046159a7bdc402ce5afd7953989
+refs/remotes/origin/upstream-side 4744c0476613eff2fc659a22fa9cda8f585c2184
+## forge head
+0641a2d786123046159a7bdc402ce5afd7953989
+## project holds forge head?
+no

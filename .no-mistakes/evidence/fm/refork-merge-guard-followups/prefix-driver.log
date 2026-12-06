@@ -1,0 +1,35 @@
+### scenario s1 (2026-12-06T13:15:56Z)
+### scenario s2 (2026-12-06T13:15:59Z)
+### scenario s3 (2026-12-06T13:16:01Z)
+### scenario s4 (2026-12-06T13:16:05Z)
+### scenario s5 (2026-12-06T13:16:07Z)
+
+## summary
+PASS	s1: refusal exit status
+PASS	s1: guard reported it could not decide
+FAIL	s1: refusal names the base branch that failed (missing 'base branch main could not be fetched from origin' in prefix-s1.stderr)
+FAIL	s1: refusal does not misname the pull request head (unexpected 'pull request head' in prefix-s1.stderr)
+PASS	s1: refusal names the -- --merge remedy
+PASS	s1: no forge merge ran
+PASS	s2: refusal exit status
+PASS	s2: guard reported it could not decide
+PASS	s2: refusal names the pull request head that failed
+PASS	s2: refusal does not misname the base branch
+PASS	s2: no forge merge ran
+PASS	s3: premise - forge head is present in the project checkout
+PASS	s3: premise - checkout's origin/main ref is stale against origin
+PASS	s3: premise - PR adds no merge commit measured from the live base
+PASS	s3: squash lands (exit status)
+PASS	s3: forge received the squash merge for PR 9
+PASS	s3: no false upstream-merge refusal
+PASS	s3: guard did not fail closed
+PASS	s4: refusal exit status
+PASS	s4: refusal names the landed upstream merge
+PASS	s4: refusal is not a failed check
+PASS	s4: refusal names the -- --merge remedy
+PASS	s4: no forge merge ran
+PASS	s5: premise - forge head is present in the project checkout
+PASS	s5: refusal exit status
+PASS	s5: refusal names the landed upstream merge
+PASS	s5: no forge merge ran
+FAILED_CHECKS=2

@@ -1,0 +1,10 @@
+## project refs (head/base presence)
+refs/heads/main 3a76a1f32ee90b90c04e63e60472c9630c13afd2
+refs/heads/pr-head b63c86aaf25bb7c86e8c7bdf400682f79915a401
+refs/heads/upstream-side 5949470c10083bd0b675510a6047b59ad6f12614
+refs/remotes/upstream/main 5949470c10083bd0b675510a6047b59ad6f12614
+## origin refs
+## forge head
+b63c86aaf25bb7c86e8c7bdf400682f79915a401
+## project holds forge head?
+yes
