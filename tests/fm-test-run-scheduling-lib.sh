@@ -57,7 +57,7 @@ init_lane_fixture_repo() {
     scripts+=("${script##*/}")
   done < <("$RUNNER" --list --proven-isolated)
   scripts+=(
-    fm-watch-triage.test.sh fm-watch-triage-waits.test.sh
+    fm-watch-triage.test.sh
     fm-session-lock-ancestry.test.sh fm-task-inbox.test.sh fm-daemon.test.sh
     fm-watch-arm.test.sh fm-wake-queue.test.sh fm-watcher-lock.test.sh
     fm-watch-checkpoint.test.sh fm-inactive-reconcile.test.sh

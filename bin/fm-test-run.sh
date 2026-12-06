@@ -494,7 +494,7 @@ load_scaled_timeout_secs() {
 # stays deliberate.
 is_load_sensitive_script() {
   case "$(basename "$1")" in
-    fm-watch-triage.test.sh | fm-watch-triage-waits.test.sh | fm-wake-queue.test.sh | \
+    fm-watch-triage.test.sh | fm-wake-queue.test.sh | \
       fm-watcher-lock.test.sh | fm-watch-checkpoint.test.sh | fm-inactive-reconcile.test.sh | \
       fm-wake-daemon-lifecycle-e2e.test.sh | fm-task-inbox.test.sh)
       return 0
@@ -521,7 +521,6 @@ family_for_basename() {
     fm-classify-decision-key.test.sh|\
     fm-composer-ghost.test.sh|fm-composer-lib.test.sh|fm-primary-herdr.test.sh|\
     fm-crew-state.test.sh|fm-crew-state-ci.test.sh|fm-captain-hold-lifecycle.test.sh|\
-    fm-captain-hold-reconcile.test.sh|fm-captain-hold-merge-teardown.test.sh|\
     fm-documentation-audiences.test.sh|fm-ensure-agents-md.test.sh|fm-forge-detect.test.sh|fm-grok-harness.test.sh|\
     fm-fork-free-helpers.test.sh|\
     fm-harness-precedence.test.sh|fm-install-herdr.test.sh|\
@@ -553,7 +552,7 @@ family_for_basename() {
     fm-wake-queue.test.sh|fm-watch-arm.test.sh|fm-watch-checkpoint.test.sh|fm-watch-recovery-loop.test.sh|\
     fm-codex-stop-park.test.sh|\
     fm-watch-inbox-meta.test.sh|fm-watch-open-decisions.test.sh|\
-    fm-watch-triage.test.sh|fm-watch-triage-waits.test.sh|fm-watch-triage-pause.test.sh|\
+    fm-watch-triage.test.sh|fm-watch-triage-pause.test.sh|\
     fm-watch-retry-band.test.sh|fm-task-inbox.test.sh|\
     fm-watcher-lock.test.sh|fm-inactive-reconcile.test.sh|fm-watch-wedge-cap.test.sh)
       printf '%s\n' watcher-wake-lock
@@ -574,8 +573,6 @@ family_for_basename() {
     fm-remote-doctor.test.sh|fm-remote-herdr-guard.test.sh|fm-remote-job.test.sh|fm-remote-job-orphan-reap.test.sh|fm-remote-job-process-start.test.sh|\
     fm-remote-transport-lanes.test.sh|\
     fm-remote-reply.test.sh|fm-remote-secondmate-lifecycle-e2e.test.sh|\
-    fm-remote-secondmate-lifecycle-inherit-e2e.test.sh|\
-    fm-remote-secondmate-lifecycle-supervision-e2e.test.sh|\
     fm-remote-secondmate-trace-context.test.sh|\
     fm-secondmate-harness.test.sh|fm-secondmate-lifecycle-e2e.test.sh|\
     fm-secondmate-liveness.test.sh|fm-secondmate-reconcile.test.sh|\
@@ -647,11 +644,11 @@ family_for_basename() {
       ;;
     fm-check-unregister.test.sh|fm-park.test.sh|fm-pipeline-spend.test.sh|fm-pr-check-security.test.sh|\
     fm-pr-health.test.sh|fm-pr-merge.test.sh|fm-pr-reviewers.test.sh|fm-pr-state.test.sh|\
-    fm-review-diff.test.sh|fm-teardown.test.sh|fm-teardown-browsers.test.sh|fm-teardown-*.sh|fm-x-mode.test.sh)
+    fm-review-diff.test.sh|fm-teardown.test.sh|fm-teardown-browsers.test.sh|fm-x-mode.test.sh)
       printf '%s\n' pr-forge
       ;;
     fm-afk-contract.test.sh|fm-afk-inject-e2e.test.sh|fm-afk-return.test.sh|\
-    fm-supervision-host.test.sh|fm-supervision-host-2.test.sh|\
+    fm-supervision-host.test.sh|\
     fm-supervision-host-hook.test.sh|fm-supervision-host-park.test.sh|\
     fm-host-mirror.test.sh)
       printf '%s\n' afk
@@ -1017,8 +1014,6 @@ tests/fm-calm-pi-queue-retention-live-e2e.test.sh 1723
 tests/fm-capacity-auto.test.sh 36243
 tests/fm-capacity.test.sh 11569
 tests/fm-captain-hold-lifecycle.test.sh 483887
-tests/fm-captain-hold-merge-teardown.test.sh 185796
-tests/fm-captain-hold-reconcile.test.sh 187173
 tests/fm-captain-window.test.sh 498
 tests/fm-check-unregister.test.sh 1161
 tests/fm-ci-workflow.test.sh 16689
@@ -1110,7 +1105,6 @@ tests/fm-lane-vitals.test.sh 5077
 tests/fm-launch-prompt-signals-live-e2e.test.sh 207
 tests/fm-lavish-url.test.sh 30000
 tests/fm-lint-nomistakes-config.test.sh 1133
-tests/fm-lint-test-size.test.sh 3652
 tests/fm-lint-workflows.test.sh 2629
 tests/fm-live-gate.test.sh 29439
 tests/fm-live-lab-isolation.test.sh 6459
@@ -1194,8 +1188,6 @@ tests/fm-remote-job.test.sh 147014
 tests/fm-remote-reply.test.sh 283390
 tests/fm-remote-secondmate-control-launch-settle.test.sh 1281
 tests/fm-remote-secondmate-lifecycle-e2e.test.sh 98640
-tests/fm-remote-secondmate-lifecycle-inherit-e2e.test.sh 374937
-tests/fm-remote-secondmate-lifecycle-supervision-e2e.test.sh 673928
 tests/fm-remote-secondmate-parent-binding.test.sh 126415
 tests/fm-remote-secondmate-relaunch.test.sh 1538
 tests/fm-remote-secondmate-trace-context.test.sh 225781
@@ -1252,7 +1244,6 @@ tests/fm-stow-guard.test.sh 30000
 tests/fm-subagent-context.test.sh 401
 tests/fm-subagent-pretool-check.test.sh 2125
 tests/fm-supervision-events.test.sh 1992
-tests/fm-supervision-host-2.test.sh 974763
 tests/fm-supervision-host-attended-live-e2e.test.sh 773
 tests/fm-supervision-host-hook.test.sh 403793
 tests/fm-supervision-host-live-e2e.test.sh 642
@@ -1262,18 +1253,8 @@ tests/fm-tangle-guard.test.sh 14190
 tests/fm-task-delivery.test.sh 32789
 tests/fm-task-inbox.test.sh 94097
 tests/fm-tasks-axi.test.sh 5159
-tests/fm-teardown-backlog-close.sh 5700
 tests/fm-teardown-browsers.test.sh 24607
 tests/fm-teardown-endpoint-safety.test.sh 70380
-tests/fm-teardown-herdr.sh 5100
-tests/fm-teardown-index-lock.sh 5500
-tests/fm-teardown-landed-work.sh 9200
-tests/fm-teardown-legacy-records.sh 5500
-tests/fm-teardown-parked-run-edge.sh 7400
-tests/fm-teardown-parked-run.sh 7700
-tests/fm-teardown-pr-check.sh 4800
-tests/fm-teardown-process-reap.sh 11300
-tests/fm-teardown-secondmate.sh 8200
 tests/fm-teardown.test.sh 740019
 tests/fm-test-compute.test.sh 117607
 tests/fm-test-fixture-cleanup.test.sh 4992
@@ -1293,9 +1274,6 @@ tests/fm-trace-context-spawn.test.sh 78531
 tests/fm-turnend-foreign-owner-arm-fix.test.sh 7204
 tests/fm-turnend-guard.test.sh 104307
 tests/fm-update.test.sh 28258
-tests/fm-upstream-batch.test.sh 3500
-tests/fm-upstream-behind-check.test.sh 27230
-tests/fm-upstream-sync-item.test.sh 13801
 tests/fm-vendor-auth-probe.test.sh 53434
 tests/fm-voice-relay.test.sh 29229
 tests/fm-wake-daemon-lifecycle-e2e.test.sh 10833
@@ -1314,8 +1292,7 @@ tests/fm-watch-pc02-cadence.test.sh 17332
 tests/fm-watch-recovery-loop.test.sh 80565
 tests/fm-watch-triage-pause.test.sh 466750
 tests/fm-watch-retry-band.test.sh 13391
-tests/fm-watch-triage-waits.test.sh 1196801
-tests/fm-watch-triage.test.sh 593600
+tests/fm-watch-triage.test.sh 1196801
 tests/fm-watch-wedge-cap.test.sh 488040
 tests/fm-watch-wedge-cap-live.test.sh 654
 tests/fm-watcher-lock.test.sh 152739
@@ -2263,50 +2240,17 @@ families_for_changed_path() {
     tests/fm-teardown-browsers.test.sh)
       printf '%s\n' __script__:fm-teardown-browsers.test.sh
       ;;
-    tests/fm-teardown-*.sh)
-      # Split teardown test files are sourced by fm-teardown.test.sh; changes
-      # to any split must re-run the wrapper that calls all tests in order.
-      printf '%s\n' "__script__:fm-teardown.test.sh"
-      ;;
     tests/fm-crew-state-lib.sh)
       # Shared harness sourced by both crew-state test files; a change to it
       # must re-run both suites.
       printf '%s\n' "__script__:fm-crew-state.test.sh"
       printf '%s\n' "__script__:fm-crew-state-ci.test.sh"
       ;;
-    tests/fm-watch-triage-lib.sh)
-      # Shared cases sourced by both watch-triage test files, which each run
-      # part of them; a change to it must re-run both.
-      printf '%s\n' "__script__:fm-watch-triage.test.sh"
-      printf '%s\n' "__script__:fm-watch-triage-waits.test.sh"
-      ;;
-    tests/fm-remote-secondmate-lifecycle-lib.sh)
-      # Shared fixture sourced by the three remote lifecycle test files, which
-      # each run one stretch of the lifecycle; a change to it must re-run all.
-      printf '%s\n' "__script__:fm-remote-secondmate-lifecycle-e2e.test.sh"
-      printf '%s\n' "__script__:fm-remote-secondmate-lifecycle-inherit-e2e.test.sh"
-      printf '%s\n' "__script__:fm-remote-secondmate-lifecycle-supervision-e2e.test.sh"
-      ;;
     tests/fm-hold-diagnostics-lib.sh)
       # Shared diagnostics harness sourced by the captain-hold suites and its own
       # behavioral test; a change to it must re-run all of them.
       printf '%s\n' "__script__:fm-hold-diagnostics.test.sh"
       printf '%s\n' "__script__:fm-captain-hold-lifecycle.test.sh"
-      printf '%s\n' "__script__:fm-captain-hold-reconcile.test.sh"
-      printf '%s\n' "__script__:fm-captain-hold-merge-teardown.test.sh"
-      ;;
-    tests/fm-captain-hold-lib.sh)
-      # Shared harness sourced by every captain-hold suite; a change to it must
-      # re-run each of them.
-      printf '%s\n' "__script__:fm-captain-hold-lifecycle.test.sh"
-      printf '%s\n' "__script__:fm-captain-hold-reconcile.test.sh"
-      printf '%s\n' "__script__:fm-captain-hold-merge-teardown.test.sh"
-      ;;
-    tests/fm-supervision-host-lib.sh)
-      # Shared harness sourced by both supervision-host suites; a change to it
-      # must re-run each of them.
-      printf '%s\n' "__script__:fm-supervision-host.test.sh"
-      printf '%s\n' "__script__:fm-supervision-host-2.test.sh"
       ;;
     tests/fm-composer-matrix-live-e2e.test.sh)
       # The live guard's own script plus the synthetic-harness suite that proves
@@ -2411,7 +2355,6 @@ families_for_changed_path() {
       ;;
     bin/fm-context-usage.sh)
       printf '%s\n' __script__:fm-watch-triage.test.sh
-      printf '%s\n' __script__:fm-watch-triage-waits.test.sh
       ;;
     bin/fm-watch.sh|bin/fm-classify-lib.sh)
       # Shared loop/classification changes retain broad watcher coverage, plus
@@ -2546,7 +2489,6 @@ families_for_changed_path() {
       printf '%s\n' __script__:fm-wake-queue.test.sh
       printf '%s\n' __script__:fm-pi-primary-types.test.sh
       printf '%s\n' __script__:fm-supervision-host.test.sh
-      printf '%s\n' __script__:fm-supervision-host-2.test.sh
       printf '%s\n' __script__:fm-supervision-host-hook.test.sh
       printf '%s\n' __script__:fm-supervision-host-park.test.sh
       # Whether an arriving outcome still lets the captain type is a fact only
@@ -2812,12 +2754,6 @@ families_for_changed_path() {
       # Keep readers of a removed source; an unconsumed retirement is empty.
       # An existing tracked source falls back to the broad mapping.
       reference_or_broad_fallback "$path"
-      ;;
-    tests/fm-lint-test-size-allowlist.txt)
-      # bin/fm-lint-test-size.sh's grandfathering data, read by its own
-      # contract test and exercised end-to-end by fm-lint.test.sh.
-      printf '%s\n' "__script__:fm-lint-test-size.test.sh"
-      printf '%s\n' "__script__:fm-lint.test.sh"
       ;;
     tests/fm-test-quarantine.tsv)
       # --exclude-quarantined's tracked list, whose format and runner

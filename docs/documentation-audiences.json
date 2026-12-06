@@ -526,22 +526,6 @@
       "audience": "operator-current"
     },
     {
-      "path": "docs/pc02-duty-officer-prompt.txt",
-      "audience": "agent-runtime"
-    },
-    {
-      "path": "docs/pc02-duty-officer.md",
-      "audience": "operator-current"
-    },
-    {
-      "path": "docs/pc02-outage-runbook.md",
-      "audience": "operator-current"
-    },
-    {
-      "path": "docs/pc02-qwen38-bartowski-optimization-2026-09-07.md",
-      "audience": "maintainer-verification"
-    },
-    {
       "path": "docs/paseo-backend.md",
       "audience": "operator-current"
     },
@@ -746,20 +730,12 @@
       "audience": "operator-current"
     },
     {
-      "path": "docs/windows-post-update-autorecovery.md",
-      "audience": "operator-current"
-    },
-    {
       "path": "docs/zellij-backend.md",
       "audience": "operator-current"
     },
     {
       "path": "skills/stow/SKILL.md",
       "audience": "public-product"
-    },
-    {
-      "path": "tests/fm-lint-test-size-allowlist.txt",
-      "audience": "maintainer-architecture"
     },
     {
       "path": "tests/captures/no-mistakes-v1.70.1/README.md",

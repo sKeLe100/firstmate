@@ -758,8 +758,6 @@ test_zero_changed_files_exits_clean() {
   assert_contains "$out" "no changed lint targets" "zero-changed run did not note the empty target set"
   assert_contains "$out" "workflow files valid" \
     "zero-changed run skipped workflow YAML validation"
-  assert_contains "$out" "sizes ok" \
-    "zero-changed run skipped the test-file size guard"
   assert_contains "$out" ".no-mistakes.yaml ok" \
     "zero-changed run skipped the .no-mistakes.yaml regression-pattern guard"
   pass "fm-lint.sh exits 0 with a note when the local branch has no changed lint targets"
@@ -1011,7 +1009,7 @@ test_changed_mode_hides_cross_file_codes_that_ci_still_sees() {
   cp "$LINT" "$lint"
   cp "$ROOT/bin/fm-heavy-admission-lib.sh" "$(dirname "$lint")/fm-heavy-admission-lib.sh"
   cp "$ROOT/bin/fm-lint-workflows.sh" "$test_root/bin/"
-  cp "$ROOT/bin/fm-lint-test-size.sh" "$ROOT/bin/fm-lint-nomistakes-config.sh" "$test_root/bin/"
+  cp "$ROOT/bin/fm-lint-nomistakes-config.sh" "$test_root/bin/"
   cp "$ROOT"/.github/workflows/* "$test_root/.github/workflows/"
   printf '#!/usr/bin/env bash\nexit 0\n' > "$test_root/bin/backends/noop.sh"
   fixture="$test_root/tests/fm-lint-local-exclude-fixture.test.sh"
@@ -1070,7 +1068,7 @@ test_partition_no_source_audit_fails_closed() {
   cp "$LINT" "$repo/bin/"
   cp "$ROOT/bin/fm-heavy-admission-lib.sh" "$repo/bin/fm-heavy-admission-lib.sh"
   # Unrelated lint owners and roots are not the subject of this tiny fixture.
-  for helper in fm-lint-workflows.sh fm-lint-test-size.sh fm-lint-nomistakes-config.sh; do
+  for helper in fm-lint-workflows.sh fm-lint-nomistakes-config.sh; do
     printf '#!/usr/bin/env bash\nexit 0\n' > "$repo/bin/$helper"
     chmod +x "$repo/bin/$helper"
   done
@@ -1395,7 +1393,7 @@ test_rejects_direct_beads_cli_invocations() {
   lint_copy="$tmp/repo/bin/fm-lint.sh"
   cp "$LINT" "$lint_copy"
   cp "$ROOT/bin/fm-heavy-admission-lib.sh" "$(dirname "$lint_copy")/fm-heavy-admission-lib.sh"
-  cp "$ROOT/bin/fm-lint-test-size.sh" "$ROOT/bin/fm-lint-nomistakes-config.sh" "$tmp/repo/bin/"
+  cp "$ROOT/bin/fm-lint-nomistakes-config.sh" "$tmp/repo/bin/"
   cat > "$tmp/repo/bin/fm-lint-workflows.sh" <<'SH'
 #!/usr/bin/env bash
 exit 0
@@ -2134,7 +2132,7 @@ test_sidecar_result_exit_reflects_final_status() {
   cp "$LINT" "$tmp/repo/bin/fm-lint.sh"
   cp "$ROOT/bin/fm-heavy-admission-lib.sh" "$(dirname "$tmp/repo/bin/fm-lint.sh")/fm-heavy-admission-lib.sh"
   cp "$ROOT/bin/fm-timeout-lib.sh" "$tmp/repo/bin/fm-timeout-lib.sh"
-  cp "$ROOT/bin/fm-lint-test-size.sh" "$ROOT/bin/fm-lint-nomistakes-config.sh" "$tmp/repo/bin/"
+  cp "$ROOT/bin/fm-lint-nomistakes-config.sh" "$tmp/repo/bin/"
   cat > "$tmp/repo/bin/fm-lint-workflows.sh" <<'SH'
 #!/usr/bin/env bash
 exit 0

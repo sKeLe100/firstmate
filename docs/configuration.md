@@ -169,7 +169,6 @@ config/herdr-session  named Herdr session for the primary launcher (absent → d
 config/trace-context  W3C trace-context propagation flag; inherited; see "Trace context propagation (config/trace-context / FM_TRACE_CONTEXT)"
 config/lavish-axi-host  per-machine Lavish server address exported into every worker launch; LOCAL, gitignored; inherited; see "Lavish server address (config/lavish-axi-host)"
 config/repowise  opted-in project names and embedding endpoint for worker briefs; LOCAL, gitignored; NOT inherited; see "RepoWise project opt-in (config/repowise)"
-config/upstream-autosync  upstream autosync auto-dispatch eligibility flag; inherited; see "Upstream autosync (config/upstream-autosync)"
 config/turnend-churn-absorb  opt-in absorb of bare turn-end wakes on pane churn; NOT inherited; see "Turn-end pane-churn absorb (config/turnend-churn-absorb)"
 config/wedge-defer-parked-gate  opt-in deferral of a wedge escalation for a lane parked at a validation gate awaiting the supervisor's own still-open decision; NOT inherited; see "Parked-gate wait deferral (config/wedge-defer-parked-gate)"
 config/primary-continuity  OPTS OUT of primary continuity watchdog (inverted polarity); inherited; see "Primary continuity watchdog"
@@ -1423,7 +1422,7 @@ Missing tools and browser startup failures are recorded as data and do not chang
 
 The captain's personal-use switch is the only thing that stops PC02 testing: while it is on, every offload routes to PC01 at once, and an offload already in flight stops itself, releases its slot, and reports a no-verdict `stopped: personal use` rather than a test failure.
 A live PC02 model worker (`pc02-llamaswap/*`) and a loaded llama-swap are not test-offload occupancy. PC02 is sized to serve a model and run its test slots together, so the offload never probes the model lane, llama-swap, or host CPU/GPU load, and the per-slot locks below are the only occupancy signal.
-`bin/fm-pc02-personal-use.sh` owns the switch on PC01; [docs/pc02-outage-runbook.md](pc02-outage-runbook.md) owns the captain's no-terminal Windows desktop toggle for the same flag.
+`bin/fm-pc02-personal-use.sh` owns the switch on PC01; the private `data/pc02-outage-runbook.md` runbook owns the captain's no-terminal Windows desktop toggle for the same flag.
 
 [`bin/fm-pc02-test-offload.sh`](../bin/fm-pc02-test-offload.sh)'s header owns remote admission, the atomic per-slot locks, cleanup, parallel execution, and timeout mechanics; `tests/fm-pc02-test-offload.test.sh` exercises those guarantees without contacting PC02.
 The one slot count is PC02's own `${XDG_CONFIG_HOME:-$HOME/.config}/firstmate/pc02-offload-slots` file, read there by every claim; the script header and `--help` own its validation, and the `FM_PC02_OFFLOAD_SLOT_WAIT_SECS` and interval wait contract.
@@ -1443,7 +1442,7 @@ Before a slot is claimed, the offload reads PC02 `MemAvailable`, `/tmp` free spa
 A low reading routes the run local naming the resource, the observed value and the floor; an unreadable reading also routes local rather than treating PC02 as free, and the pre-claim gate never removes another run's root.
 The per-run mirror carries the working tree as git sees it (tracked plus untracked-but-not-ignored files) along with the worktree's git stores; git-ignored content such as `data/`, `projects/`, tool caches and `node_modules` stays on PC01, because the suite never reads it and a whole-tree transfer of it both risks the sync bound and would move private data to PC02.
 An offloaded run places its runner `TMPDIR` inside the per-run PC02 mirror, so its own mirror cleanup reaps the run's temp root on the normal, interrupt and timeout paths, restoring owner write first.
-[`bin/fm-pc02-hygiene.sh`](../bin/fm-pc02-hygiene.sh) exposes those readings plus the stale-root and old-process inventory as a cheap read-only report for firstmate's heartbeat host check: `MemAvailable`, `/tmp` and disk use, the count and size of stale test roots with the first 50 counted paths named (`stale_test_root=`), and test processes older than the idle bound. The capacity readings are the pre-claim floors; the stale-root and old-process counts gate only this report, not the offload's slot claim. It never kills a process or removes a test root, and exits 1 with a named `pressure=` list when a bound is crossed; [docs/pc02-outage-runbook.md](pc02-outage-runbook.md) owns the manual reclamation sequence.
+[`bin/fm-pc02-hygiene.sh`](../bin/fm-pc02-hygiene.sh) exposes those readings plus the stale-root and old-process inventory as a cheap read-only report for firstmate's heartbeat host check: `MemAvailable`, `/tmp` and disk use, the count and size of stale test roots with the first 50 counted paths named (`stale_test_root=`), and test processes older than the idle bound. The capacity readings are the pre-claim floors; the stale-root and old-process counts gate only this report, not the offload's slot claim. It never kills a process or removes a test root, and exits 1 with a named `pressure=` list when a bound is crossed; the private `data/pc02-outage-runbook.md` runbook owns the manual reclamation sequence.
 [`bin/fm-pc02-hygiene-lib.sh`](../bin/fm-pc02-hygiene-lib.sh) owns the readings, floor and stale-root rules, and the offload's header lists every override; `tests/fm-pc02-test-offload.test.sh` and `tests/fm-pc02-hygiene.test.sh` pin them without contacting PC02.
 
 ## Validation host routing (config/validation-hosts)
@@ -1769,18 +1768,7 @@ Like the context bands, callers act on the reported band rather than re-deriving
 The two sensors share one actuator and cannot fight: the context band owns restart timing, the retry band owns the note content and the relaunch-versus-hold choice, and `restart` plus `halt` resolves to checkpoint-then-hold rather than another relaunch.
 The file is inherited by secondmate homes through `FM_INHERITABLE_CONFIG` (`bin/fm-config-inherit-lib.sh`), like its sibling.
 
-## Upstream autosync (config/upstream-autosync)
-
-`config/upstream-autosync` is an optional local, gitignored presence flag that opts this home in to automatic upstream sync dispatch. Its absence leaves the default ask-only behavior unchanged. The flag is inherited by secondmate homes through `FM_INHERITABLE_CONFIG`.
-
-When present, `bin/fm-upstream-sync-item.sh` files or refreshes a single stable-id (`upstream-sync`) ship task in the backlog whenever the armed drift check (`bin/fm-upstream-behind-check.sh` `check` action) reports the fork at or beyond the dispatch threshold. Auto-dispatch eligibility requires both the presence flag and one of:
-
-- `behind >= FM_UPSTREAM_AUTOSYNC_COMMIT_THRESHOLD` (default 5 commits behind upstream), or
-- `days_behind >= FM_UPSTREAM_AUTOSYNC_DAYS_THRESHOLD` (default 7 days since the oldest unmerged upstream commit).
-
-The filed task carries a **bounded batch** from `bin/fm-upstream-batch.sh` (at most `FM_UPSTREAM_AUTOSYNC_BATCH_MAX` first-parent commits, default 20), so the sync merges exactly that batch's target with a true merge and leaves the rest for the next periodic dispatch. A plan that cannot be computed is stated in the note rather than silently leaving the sync unbounded.
-
-The merge always needs the captain's word; firstmate never merges an upstream sync on its own. The brief enforces the bounded-batch gate (the worker plans the batch before merging anything). A landing via true merge brings `behind` back down, which the drift check's baseline mechanism uses to silence the armed trigger until the next threshold-sized block of new drift accumulates.
+## Test quarantine (tests/fm-test-quarantine.tsv)
 
 Quarantine dispositions live in `tests/fm-test-quarantine.tsv`; `bin/fm-test-run.sh --help` owns the row format, validation, and diagnostic flags.
 Each disposition names a follow-up owner and records base/head outcomes, host context, failure signature, and the last successful reproduction of that failure.
@@ -4315,16 +4303,6 @@ FM_TOOL_UPDATE_INTERVAL=900   # seconds between watched-tool probe sweeps; 0 pro
 FM_TOOL_UPDATE_PROBE_SECS=5   # 1..30 seconds allowed for one version or git probe
 FM_TOOL_UPDATE_BUDGET_SECS=20   # 1..120 seconds allowed for a whole watched-tool sweep; cut to fit FM_CHECK_TIMEOUT, and the cut is reported
 FM_TOOL_UPDATE_NOW=     # test override for the watched-tool sweep clock; the sweep budget still uses real time
-FM_UPSTREAM_CHECK_INTERVAL=86400   # seconds between real upstream behind/ahead checks; in between, the cached report is reprinted
-FM_UPSTREAM_CHECK_TIMEOUT=20   # seconds bounding the upstream fetch; under the armed drift check it is cut, never raised, to fit FM_CHECK_TIMEOUT, down to skipping the probe
-FM_UPSTREAM_SKILLS_SHOWN=12    # changed upstream skill names listed in the report before it discloses how many were cut
-FM_UPSTREAM_DRIFT_THRESHOLD=5   # commits behind upstream that make the armed upstream-drift check ask for a sync task; matches FM_UPSTREAM_AUTOSYNC_COMMIT_THRESHOLD's default so filing never lags dispatch eligibility; see bin/fm-upstream-behind-check.sh
-FM_UPSTREAM_DRIFT_RETRY_COOLDOWN_SECONDS=14400   # seconds an unfiled drift episode stays quiet before repeating its report; see "Upstream autosync"
-FM_UPSTREAM_AUTOSYNC_COMMIT_THRESHOLD=5    # commits behind that make the filed upstream-sync item auto-dispatch eligible, only with config/upstream-autosync present
-FM_UPSTREAM_AUTOSYNC_DAYS_THRESHOLD=7      # age in days of the oldest unmerged upstream commit that makes that item eligible on the same gate (the weekly cadence)
-FM_UPSTREAM_AUTOSYNC_BATCH_MAX=20          # first-parent upstream commits one sync task may merge; bin/fm-upstream-batch.sh plans the exact target and the rest waits for the next periodic sync
-FM_UPSTREAM_AUTOSYNC_OVERLAP_SHOWN=20      # conflict-risk overlap paths listed in the filed item before an "... and N more" line
-FM_UPSTREAM_AUTOSYNC_DELTA_SHOWN=20        # pending upstream commits listed in the filed item before an "... and N more" line
 FM_PROCEVENT_MAX_OUTPUT_BYTES=1048576   # bound on one captured process-to-event result
 FM_PROCEVENT_CLAIM_ROOT=                # machine-wide source claim root; default $XDG_STATE_HOME/firstmate/procevent-claims
 FM_PROCEVENT_SIGNAL_DEFER_GRACE=300     # seconds a status signal may stay deferred behind an unacknowledged process-event generation before it is delivered anyway

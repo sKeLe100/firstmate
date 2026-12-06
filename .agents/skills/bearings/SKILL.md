@@ -35,8 +35,6 @@ For a contribution wake or linked-issue filing, go directly to Contribution foll
 1. **Gather live fleet state with one deterministic command.**
    Run `bin/fm-bearings-snapshot.sh` at invocation time and read its compact output.
    In the same gather step, also run `bin/fm-context-usage.sh` to read this session's real context usage; its output is the only context-usage source the digest may report, because the live token countdown can stick and is never trusted alone.
-   In the same gather step, also run `bin/fm-upstream-behind-check.sh` to refresh this home's cached position relative to its `upstream` remote; it is read-only, bounded, does real work at most once per day, and degrades quietly, so calling it here adds no meaningful cost.
-   Do not read its output directly - `fm-bearings-snapshot.sh`'s own `upstream` field is the only source the digest may report, since that field reads the same cached file locally with no network call.
    It is the single bounded, deterministic fleet-state source for Bearings and renders TOON by default.
    Do not create or consult a second fleet-state reader, parser contract, status-event-tail interpretation, visible-session recap, ad-hoc project probe, or ad-hoc `gh-axi`/`gh` query.
    The command's header and `--help` output own its exact fields, bounds, opt-ins, and output contract.

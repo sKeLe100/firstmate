@@ -1,6 +1,6 @@
 # Quarantine dispositions, not proof that every case fails on the fork base.
 # Format and diagnostics: bin/fm-test-run.sh --help (eight TSV fields).
-# Policy: docs/configuration.md "Upstream autosync".
+# Policy: docs/configuration.md "Test quarantine".
 # "unrecorded" marks missing historical evidence and requires owner follow-up;
 # it never substitutes an inferred date or a new reproduction claim.
 # No entry is retired without a pass of its original failing case/context.

@@ -852,7 +852,6 @@ test_changed_real_inventory_selection_bounds() {
     || fail "context-usage leaf expected 1-40 scripts (target 20-40 for a typical leaf), got $count: $listed"
   assert_contains "$listed" tests/fm-context-usage.test.sh "context-usage leaf retains its behavior suite"
   assert_contains "$listed" tests/fm-watch-triage.test.sh "context-usage leaf retains its watch-triage reader"
-  assert_contains "$listed" tests/fm-watch-triage-waits.test.sh "context-usage leaf retains its waits reader"
   git -C "$repo" checkout -q -- bin/fm-context-usage.sh
 
   # Shared harnesses stop the walk, so a leaf stays bounded even when it is
@@ -940,7 +939,7 @@ test_changed_real_inventory_selection_bounds() {
   # tests that read these files.
   [ "$count" -ge 25 ] && [ "$count" -le 132 ] \
     || fail "recorded feature expected 25-132 scripts, below the original 196 and 306: got $count: $listed"
-  for path in fm-context-usage fm-crew-state fm-primary-watchdog fm-returning-session-check fm-watch-triage fm-watch-triage-waits; do
+  for path in fm-context-usage fm-crew-state fm-primary-watchdog fm-returning-session-check fm-watch-triage; do
     assert_contains "$listed" "tests/$path.test.sh" "recorded feature retains $path behavior"
   done
   pass "real inventory selection stays bounded for docs, skills, leaves, a watcher, a shared lib, and the recorded feature"
