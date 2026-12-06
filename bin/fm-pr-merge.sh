@@ -1708,8 +1708,9 @@ fm_pr_gitignore_preflight() {
 # that checkout's objects fetches the live base from origin, and the head too
 # when the checkout lacks it, so no checkout is written and a stale local base
 # ref is never used. The branches the configured upstream remote's fetch refspecs
-# track are fetched live, so a stale project ref cannot hide the ancestry; the
-# checkout's own refs are read only when no upstream remote is configured.
+# track are fetched live, so a stale project ref cannot hide the ancestry; its
+# refs/remotes/upstream/* refs are compared only when no upstream remote is
+# configured, though its own local upstream/* branches are always compared.
 fm_pr_head_upstream_merge() {
   local project=$1 head=$2 base=$3
   local temp='' origin='' upstream_url='' base_sha='' objects='' head_present=false
