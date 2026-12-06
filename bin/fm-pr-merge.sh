@@ -1741,21 +1741,19 @@ fm_pr_head_upstream_merge() {
     FM_PR_UPSTREAM_MERGE_ERROR="a temporary repository could not be prepared"
     return 2
   fi
-  if [ "$head_present" = true ]; then
-    if ! git -C "$temp" fetch --quiet --no-tags "$origin" \
-      "refs/heads/$base:refs/fm/base" >/dev/null 2>&1; then
-      rm -rf "$temp"
-      FM_PR_UPSTREAM_MERGE_ERROR="base branch $base could not be fetched from origin"
-      return 2
-    fi
-  else
-    if ! git -C "$temp" fetch --quiet --no-tags "$origin" \
-      "refs/pull/$PR_NUMBER/head:refs/fm/pr-head" \
-      "refs/heads/$base:refs/fm/base" >/dev/null 2>&1; then
-      rm -rf "$temp"
-      FM_PR_UPSTREAM_MERGE_ERROR="the pull request head could not be fetched from origin"
-      return 2
-    fi
+  # Base and head are fetched separately so a failure names the ref that failed.
+  if ! git -C "$temp" fetch --quiet --no-tags "$origin" \
+    "refs/heads/$base:refs/fm/base" >/dev/null 2>&1; then
+    rm -rf "$temp"
+    FM_PR_UPSTREAM_MERGE_ERROR="base branch $base could not be fetched from origin"
+    return 2
+  fi
+  if [ "$head_present" = false ] \
+    && ! git -C "$temp" fetch --quiet --no-tags "$origin" \
+      "refs/pull/$PR_NUMBER/head:refs/fm/pr-head" >/dev/null 2>&1; then
+    rm -rf "$temp"
+    FM_PR_UPSTREAM_MERGE_ERROR="the pull request head could not be fetched from origin"
+    return 2
   fi
   base_sha=$(git -C "$temp" rev-parse --verify --quiet "refs/fm/base^{commit}" 2>/dev/null) || base_sha=
   if [ -z "$base_sha" ]; then

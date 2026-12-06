@@ -6193,12 +6193,14 @@ make_behind_upstream_merge_case() {
   printf '%s\n' "$case_dir"
 }
 
-# make_stale_base_upstream_case <name>: an ordinary linear head based on a live
-# base that already contains a true upstream merge, while the project's local
-# origin/<base> ref is still the older commit. The guard must measure from the
-# live base from origin, or it mistakes the landed sync merge for this PR's.
+# make_stale_base_upstream_case <name> [head-present]: an ordinary linear head
+# based on a live base that already contains a true upstream merge, while the
+# project's local origin/<base> ref is still the older commit. The guard must
+# measure from the live base from origin, or it mistakes the landed sync merge
+# for this PR's. The head is absent from the project checkout unless the second
+# argument is head-present, which covers the path that fetches only the base.
 make_stale_base_upstream_case() {
-  local case_dir project origin old_base upstream head
+  local case_dir project origin old_base upstream head head_mode=${2:-}
   case_dir=$(make_case "$1")
   mkdir -p "$case_dir/wt"
   project="$case_dir/project"
@@ -6236,6 +6238,9 @@ make_stale_base_upstream_case() {
   git -C "$project" checkout -q -B main "$old_base"
   git -C "$project" update-ref refs/remotes/origin/main "$old_base"
   git -C "$project" update-ref refs/remotes/upstream/main "$upstream"
+  if [ "$head_mode" = head-present ]; then
+    git -C "$project" fetch -q origin "refs/pull/9/head:refs/heads/pr-head"
+  fi
   : > "$case_dir/no-head-alias"
   add_gh_mocks "$case_dir" "$head"
   : > "$case_dir/gh-axi.log"
@@ -6365,6 +6370,24 @@ test_squash_uses_live_base_not_stale_local_ref() {
   pass "fm-pr-merge measures the squash guard from the live base, not a stale local ref"
 }
 
+test_squash_uses_live_base_when_head_is_present() {
+  local case_dir rc
+  case_dir=$(make_stale_base_upstream_case squash-live-base-present-head head-present)
+  git -C "$case_dir/project" cat-file -e "$(cat "$case_dir/github-head")^{commit}" 2>/dev/null \
+    || fail "squash-live-base-present-head: fixture head is not present"
+  [ "$(git -C "$case_dir/project" rev-parse refs/remotes/origin/main)" \
+    != "$(git -C "$case_dir/origin" rev-parse refs/heads/main)" ] \
+    || fail "squash-live-base-present-head: fixture base ref is not stale"
+  rc=0
+  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/9 \
+    > "$case_dir/stdout" 2> "$case_dir/stderr" || rc=$?
+  expect_code 0 "$rc" "squash-live-base-present-head: $(cat "$case_dir/stderr")"
+  assert_logged_gh_merge "$case_dir" 9 example/repo --squash
+  assert_no_grep 'lands a merge from an upstream ref' "$case_dir/stderr" \
+    "squash-live-base-present-head: a landed sync merge was treated as added by this PR"
+  pass "fm-pr-merge measures the squash guard from the live base when the head is already present"
+}
+
 test_squash_refuses_when_upstream_source_cannot_be_compared() {
   local case_dir rc
   case_dir=$(make_fork_merge_case squash-upstream-uncompared)
@@ -6402,6 +6425,36 @@ test_squash_refuses_when_upstream_head_cannot_be_read() {
   pass "fm-pr-merge refuses rather than silently squashing when an upstream source makes an unreadable head undecidable"
 }
 
+test_squash_refusal_names_the_ref_that_failed_to_fetch() {
+  local case_dir rc
+  case_dir=$(make_absent_upstream_merge_case squash-absent-head-missing-base)
+  git -C "$case_dir/origin" update-ref -d refs/heads/main
+  rc=0
+  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/9 \
+    > "$case_dir/stdout" 2> "$case_dir/stderr" || rc=$?
+  expect_code 1 "$rc" "squash-absent-head-missing-base: $(cat "$case_dir/stderr")"
+  assert_upstream_guard_failed_closed "$case_dir" "squash-absent-head-missing-base"
+  assert_grep 'base branch main could not be fetched from origin' "$case_dir/stderr" \
+    "squash-absent-head-missing-base: the refusal did not name the base ref that failed"
+  assert_no_grep 'pull request head could not be fetched' "$case_dir/stderr" \
+    "squash-absent-head-missing-base: a base-ref failure was reported as a head failure"
+  assert_no_grep 'pr merge' "$case_dir/gh.log" \
+    "squash-absent-head-missing-base: gh pr merge ran after the refusal"
+
+  case_dir=$(make_absent_upstream_merge_case squash-absent-head-missing-head)
+  git -C "$case_dir/origin" update-ref -d refs/pull/9/head
+  rc=0
+  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/9 \
+    > "$case_dir/stdout" 2> "$case_dir/stderr" || rc=$?
+  expect_code 1 "$rc" "squash-absent-head-missing-head: $(cat "$case_dir/stderr")"
+  assert_upstream_guard_failed_closed "$case_dir" "squash-absent-head-missing-head"
+  assert_grep 'the pull request head could not be fetched from origin' "$case_dir/stderr" \
+    "squash-absent-head-missing-head: the refusal did not name the head ref that failed"
+  assert_no_grep 'pr merge' "$case_dir/gh.log" \
+    "squash-absent-head-missing-head: gh pr merge ran after the refusal"
+  pass "fm-pr-merge names whether the base or the pull request head failed to fetch for an absent head"
+}
+
 test_squash_guard_precedes_the_branch_update() {
   local case_dir rc
   case_dir=$(make_behind_upstream_merge_case squash-before-update)
@@ -6429,8 +6482,10 @@ test_squash_steps_aside_without_upstream_source
 test_squash_steps_aside_when_origin_cannot_be_fetched_without_upstream
 test_squash_steps_aside_when_upstream_source_is_gone_and_head_is_absent
 test_squash_uses_live_base_not_stale_local_ref
+test_squash_uses_live_base_when_head_is_present
 test_squash_refuses_when_upstream_source_cannot_be_compared
 test_squash_refuses_when_upstream_head_cannot_be_read
+test_squash_refusal_names_the_ref_that_failed_to_fetch
 test_squash_guard_precedes_the_branch_update
 test_gitignore_check_surrounds_the_branch_update
 test_gitignore_absent_head_is_fetched_or_refused
