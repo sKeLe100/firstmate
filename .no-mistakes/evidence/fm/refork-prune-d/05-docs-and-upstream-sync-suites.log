@@ -1,0 +1,124 @@
+FM_TEST_ENV_RECORD v=1
+shell=bash version=5.3.9(1)-release flags=ehuB argv0=fm-test-run.sh pid=851106 ppid=851105
+runner_login_shell=no
+path_entries=~/.pi/agent/bin:~/.local/bin:~/.local/bin:~/.npm-global/bin:~/bin:~/.npm-global/bin:~/.local/bin:~/.local/bin:~/go/bin:~/.cargo/bin:~/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/local/sbin:/usr/bin:/bin:/usr/sbin:/sbin:/snap/bin:
+shell_options=braceexpand,errexit,hashall,interactive-comments,nounset
+os=Linux kernel=6.18.33.2-microsoft-standard-WSL2 machine=x86_64
+process_model=pid=851106 ppid=851105 pgid=851105 sid=851105 subreaper=not-exposed-by-procfs
+tmpdir_fs=ext4
+ulimit=real-time non-blocking time  (microseconds, -R) unlimited
+ulimit=core file size              (blocks, -c) 0
+ulimit=data seg size               (kbytes, -d) unlimited
+ulimit=scheduling priority                 (-e) 0
+ulimit=file size                   (blocks, -f) unlimited
+ulimit=pending signals                     (-i) 88019
+ulimit=max locked memory           (kbytes, -l) 65536
+ulimit=max memory size             (kbytes, -m) unlimited
+ulimit=open files                          (-n) 1048576
+ulimit=pipe size                (512 bytes, -p) 8
+ulimit=POSIX message queues         (bytes, -q) 819200
+ulimit=real-time priority                  (-r) 0
+ulimit=stack size                  (kbytes, -s) 8192
+ulimit=cpu time                   (seconds, -t) unlimited
+ulimit=max user processes                  (-u) 88019
+ulimit=virtual memory              (kbytes, -v) unlimited
+ulimit=file locks                          (-x) unlimited
+tool=bash path=/usr/bin/bash version=GNU bash, version 5.3.9(1)-release (x86_64-pc-linux-gnu)
+tool=node path=~/.local/bin/node version=v26.14.0
+tool=pi path=~/.npm-global/bin/pi version=1.6.0
+tool=tasks-axi path=~/.npm-global/bin/tasks-axi version=0.2.6
+tool=timeout path=/usr/bin/timeout version=timeout (GNU coreutils) 9.7
+tool=git path=/usr/bin/git version=git version 2.53.0
+tool=herdr path=~/.local/bin/herdr version=herdr 0.9.5
+tool=tmux path=/usr/bin/tmux version=tmux 3.6
+tool=rsync path=/usr/bin/rsync version=rsync  version 3.5.2  protocol version 33
+tool=no-mistakes path=~/.local/bin/no-mistakes version=no-mistakes version v1.106.1 (5732d1e) 2026-10-31T05:16:02Z
+chrome_startup=missing
+FM_TEST_ENV_RECORD_END
+FM_TEST_HOST_LOAD load5=1.38 cpus=16 jobs=1 per_script_timeout_secs=0 watch_triage_timeout_secs=0 captain_hold_timeout_secs=0
+FM_TEST_BEGIN 2026-12-06T20:51:07Z tests/fm-documentation-audiences.test.sh family=pure-contract-unit expected_gate_skip=none
+ok - documentation inventory classifies every maintained prose surface exactly once
+ok - classification, setup routing, and maintained-prose scope fail safely
+ok - required documentation owner pointers cannot silently disappear
+ok - local links resolve while dates, versions, commands, and incident prose remain semantically reviewed
+FM_TEST_END 2026-12-06T20:51:09Z tests/fm-documentation-audiences.test.sh exit=0 duration_ms=2758 gate_skip=false
+FM_TEST_BEGIN 2026-12-06T20:51:09Z tests/fm-upstream-batch.test.sh family=unclassified expected_gate_skip=none
+ok - a delta larger than the bound is cut to exactly batch_max oldest commits with the remainder disclosed
+ok - a delta within the bound targets upstream's tip with nothing remaining
+ok - --max wins over FM_UPSTREAM_AUTOSYNC_BATCH_MAX, and an unusable bound falls back to the default
+ok - the batch is cut between upstream PR merges, never inside one
+ok - no remote, no upstream ref, and a level fork each report status=unknown with a reason
+ok - planning a batch is read-only
+ok - usage errors exit non-zero and --help prints the contract
+FM_TEST_END 2026-12-06T20:51:15Z tests/fm-upstream-batch.test.sh exit=0 duration_ms=5957 gate_skip=false
+FM_TEST_BEGIN 2026-12-06T20:51:15Z tests/fm-upstream-behind-check.test.sh family=unclassified expected_gate_skip=none
+ok - reports behind/ahead counts and newest upstream date without mutating the repo
+ok - a missing upstream remote degrades quietly to status=unknown
+ok - an unreachable upstream remote degrades quietly to status=unknown
+ok - does real work at most once per day and refreshes once the interval elapses
+ok - groups pending upstream drift by area and names changed skills, bounded with a detail pointer
+ok - bounds the skill list and discloses how many were cut
+ok - a reachable upstream without the default branch reports no-default-branch
+ok - files directly under .agents/skills are counted but never named as skills
+ok - a degrade preserves the last-known-good counts and leaves the gate open for a retry
+ok - the drift trigger reports one threshold-sized block of new drift at a time, re-baselining each firing
+ok - a failed sync-item write leaves the episode baseline so the next poll retries
+ok - a persistent filing failure reports once per cooldown while still retrying every poll
+ok - an episode that cannot file says why on the next line it fires
+ok - a landed sync closes the episode and the next drift episode fires again
+ok - the drift baseline tracks a shrinking gap downward so the next report is not delayed
+ok - check skips the network probe and still stamps the gate when no bound fits the watcher's budget
+ok - the drift check degrades silently offline and a degrade never opens or closes an episode
+ok - arm registers a drift poll shim the watcher accepts and disarm removes every artifact
+ok - a failed filing surfaces its own classification, not the child's trailing stderr line
+FM_TEST_END 2026-12-06T20:51:37Z tests/fm-upstream-behind-check.test.sh exit=0 duration_ms=21910 gate_skip=false
+FM_TEST_BEGIN 2026-12-06T20:51:37Z tests/fm-upstream-sync-item.test.sh family=unclassified expected_gate_skip=none
+ok - filing twice for one open episode refreshes the item in place, never duplicates it
+ok - below-threshold drift with the gate present stays queued, not eligible
+ok - at-threshold drift with the gate present reports eligible
+ok - at-threshold drift with the gate absent stays not eligible, i.e. unchanged from today
+ok - the tasks-axi backend carries the full payload and refreshes the title in place
+ok - an unknown newest-upstream date reports unknown rather than a definite zero
+ok - the autosync gate is inherited by a secondmate home, as documented
+ok - a new drift episode reopens the completed sync item so it is dispatchable again
+ok - a refresh leaves an in-flight sync item in flight
+ok - days behind measures the oldest unmerged upstream commit, not upstream's tip
+ok - the commit delta is capped and discloses the omitted count
+ok - the overlap list is capped and discloses the omitted count, like the delta
+ok - a zero-shown overlap still discloses the omitted count, like the delta
+ok - the filed item carries the --upstream-sync scaffolding instruction
+ok - the filed item carries the bounded batch target, size, and remainder
+ok - a sync item with no plannable batch says so instead of leaving the sync unbounded
+ok - the days rule defaults to the weekly cadence
+FM_TEST_END 2026-12-06T20:51:52Z tests/fm-upstream-sync-item.test.sh exit=0 duration_ms=14789 gate_skip=false
+FM_TEST_BEGIN 2026-12-06T20:51:52Z tests/fm-ci-workflow.test.sh family=unclassified expected_gate_skip=none
+ok - CI matrices cover every executable serial lane and canonical lint root exactly once
+ok - a newer push to one PR supersedes that PR's in-flight CI
+ok - distinct PRs get distinct concurrency groups
+ok - close main pushes keep only the newest run, apart from every PR group
+ok - only the full-ci label joins and supersedes the PR's group; other labels cancel nothing
+ok - an unlabelled outside PR runs only the quick checks and a failing Full suite naming full-ci
+ok - the full-ci label and later pushes run every job, and the verdict follows the lanes
+ok - main pushes, own branches and write-access authors still run every job and pass the verdict
+ok - an unrelated label runs no job on a waiting, labelled or owner PR
+ok - a late-finishing unrelated label run leaves a full-ci pass visible
+ok - an unrelated label after a failed or waiting suite leaves every earlier check as it was
+ok - the fork retains macOS removal and skips only push jobs when opted in
+ok - the timing aggregate still runs after a failed lane unless the push run is skipped
+ok - the Lint aggregate runs after any partition outcome and passes only when every partition succeeded
+ok - each lint partition warns at 50% and fails at 70% of the lint job cap, even after lint findings
+ok - every ci.yml job carries a finite timeout
+ok - every ci.yml job belongs to one of the three timeout tiers or a named fork override
+ok - the fork's measured normal-tier overrides keep their caps
+ok - fast tier jobs share one 5 minute tripwire
+ok - normal tier jobs share one 30 minute budget
+ok - each heavy lane keeps a 20 minute step tripwire under a 75 minute job backstop
+FM_TEST_END 2026-12-06T20:52:10Z tests/fm-ci-workflow.test.sh exit=0 duration_ms=17886 gate_skip=false
+FM_TEST_SUMMARY total=5 failed=0 skipped_gate=0 duration_ms=64082
+FM_TEST_SUMMARY_FAMILY family=pure-contract-unit count=1 duration_ms=2758 failed=0
+FM_TEST_SUMMARY_FAMILY family=unclassified count=4 duration_ms=60542 failed=0
+FM_TEST_SLOWEST rank=1 script=tests/fm-upstream-behind-check.test.sh duration_ms=21910
+FM_TEST_SLOWEST rank=2 script=tests/fm-ci-workflow.test.sh duration_ms=17886
+FM_TEST_SLOWEST rank=3 script=tests/fm-upstream-sync-item.test.sh duration_ms=14789
+FM_TEST_SLOWEST rank=4 script=tests/fm-upstream-batch.test.sh duration_ms=5957
+FM_TEST_SLOWEST rank=5 script=tests/fm-documentation-audiences.test.sh duration_ms=2758

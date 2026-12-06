@@ -1,0 +1,26 @@
+== --changed --list against base ca6ac765 (branch diff)
+rc=0
+selected: 137
+stderr:
+
+unmapped lines: 0
+unmapped detail:
+NONE
+
+sample of selected suites (consolidated parents + preserved splits):
+tests/fm-lint-workflows.test.sh
+tests/fm-lint.test.sh
+tests/fm-test-run.test.sh
+tests/fm-captain-hold-lifecycle.test.sh
+tests/fm-lint-nomistakes-config.test.sh
+tests/fm-test-run-stop.test.sh
+tests/fm-teardown-browsers.test.sh
+tests/fm-teardown.test.sh
+tests/fm-backend-herdr-launcher-workspace-e2e.test.sh
+tests/fm-backend-herdr-presentation-e2e.test.sh
+tests/fm-backend-herdr-workspace-per-home-e2e.test.sh
+tests/fm-teardown-endpoint-safety.test.sh
+tests/fm-backend-herdr.test.sh
+tests/fm-control-relaunch.test.sh
+tests/fm-watch-triage.test.sh
+tests/fm-watch-triage-waits.test.sh

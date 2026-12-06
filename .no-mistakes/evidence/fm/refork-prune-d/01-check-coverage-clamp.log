@@ -1,0 +1,6 @@
+## local (no CI)
+FM_TEST_COVERAGE ok total=429 parallel=26 parallel_max_ms=791206 parallel_imbalance_ms=26780 parallel_unhinted=0 serial=387 serial_shards=19 serial_unhinted=48 serial_max_ms=1196801 serial_budget_ms=1200000 portable_serial_timeout_secs=2394 portable_serial_reserve_secs=420 herdr=16
+## CI=1
+FM_TEST_COVERAGE ok total=429 parallel=26 parallel_max_ms=791206 parallel_imbalance_ms=26780 parallel_unhinted=0 serial=387 serial_shards=19 serial_unhinted=48 serial_max_ms=1196801 serial_budget_ms=1200000 portable_serial_timeout_secs=1980 portable_serial_reserve_secs=420 herdr=16
+## CI=true
+FM_TEST_COVERAGE ok total=429 parallel=26 parallel_max_ms=791206 parallel_imbalance_ms=26780 parallel_unhinted=0 serial=387 serial_shards=19 serial_unhinted=48 serial_max_ms=1196801 serial_budget_ms=1200000 portable_serial_timeout_secs=1980 portable_serial_reserve_secs=420 herdr=16

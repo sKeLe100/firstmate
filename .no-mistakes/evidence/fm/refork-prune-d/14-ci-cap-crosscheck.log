@@ -1,0 +1,4 @@
+ci.yml tests-portable-serial timeout-minutes=40
+runner (CI=1) derived bound+reserve:
+portable_serial_timeout_secs=1980
+portable_serial_reserve_secs=420

@@ -1,0 +1,63 @@
+FM_TEST_ENV_RECORD v=1
+shell=bash version=5.3.9(1)-release flags=ehuB argv0=fm-test-run.sh pid=532930 ppid=532929
+runner_login_shell=no
+path_entries=~/.pi/agent/bin:~/.local/bin:~/.local/bin:~/.npm-global/bin:~/bin:~/.npm-global/bin:~/.local/bin:~/.local/bin:~/go/bin:~/.cargo/bin:~/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/local/sbin:/usr/bin:/bin:/usr/sbin:/sbin:/snap/bin:
+shell_options=braceexpand,errexit,hashall,interactive-comments,nounset
+os=Linux kernel=6.18.33.2-microsoft-standard-WSL2 machine=x86_64
+process_model=pid=532930 ppid=532929 pgid=532929 sid=532929 subreaper=not-exposed-by-procfs
+tmpdir_fs=ext4
+ulimit=real-time non-blocking time  (microseconds, -R) unlimited
+ulimit=core file size              (blocks, -c) 0
+ulimit=data seg size               (kbytes, -d) unlimited
+ulimit=scheduling priority                 (-e) 0
+ulimit=file size                   (blocks, -f) unlimited
+ulimit=pending signals                     (-i) 88019
+ulimit=max locked memory           (kbytes, -l) 65536
+ulimit=max memory size             (kbytes, -m) unlimited
+ulimit=open files                          (-n) 1048576
+ulimit=pipe size                (512 bytes, -p) 8
+ulimit=POSIX message queues         (bytes, -q) 819200
+ulimit=real-time priority                  (-r) 0
+ulimit=stack size                  (kbytes, -s) 8192
+ulimit=cpu time                   (seconds, -t) unlimited
+ulimit=max user processes                  (-u) 88019
+ulimit=virtual memory              (kbytes, -v) unlimited
+ulimit=file locks                          (-x) unlimited
+tool=bash path=/usr/bin/bash version=GNU bash, version 5.3.9(1)-release (x86_64-pc-linux-gnu)
+tool=node path=~/.local/bin/node version=v26.14.0
+tool=pi path=~/.npm-global/bin/pi version=1.6.0
+tool=tasks-axi path=~/.npm-global/bin/tasks-axi version=0.2.6
+tool=timeout path=/usr/bin/timeout version=timeout (GNU coreutils) 9.7
+tool=git path=/usr/bin/git version=git version 2.53.0
+tool=herdr path=~/.local/bin/herdr version=herdr 0.9.5
+tool=tmux path=/usr/bin/tmux version=tmux 3.6
+tool=rsync path=/usr/bin/rsync version=rsync  version 3.5.2  protocol version 33
+tool=no-mistakes path=~/.local/bin/no-mistakes version=no-mistakes version v1.106.1 (5732d1e) 2026-10-31T05:16:02Z
+chrome_startup=missing
+FM_TEST_ENV_RECORD_END
+FM_TEST_HOST_LOAD load5=5.41 cpus=16 jobs=1 per_script_timeout_secs=1200 watch_triage_timeout_secs=1200 captain_hold_timeout_secs=1200
+FM_TEST_BEGIN 2026-12-06T22:18:32Z tests/fm-remote-secondmate-lifecycle-supervision-e2e.test.sh family=secondmate expected_gate_skip=none
+ok - startup repairs remote readiness before probing without relaunching
+ok - watch liveness: a dead remote secondmate is auto-relaunched on its own host with one wake
+ok - watch liveness: an unreachable remote secondmate is probed, preserved, and never failed over
+ok - the host-local state read steps around a stale shadowing herdr client
+ok - startup reports alive legacy backends without changing their routes
+ok - remote secondmate backend selection is strict on both sides of the boundary
+ok - the remote control plane launches, states, and reports a rex route
+error: remote secondmate ios endpoint is recorded on Rex server 'tcp://127.0.0.1:7299', which is not a local unix:// endpoint; refusing access until it is explicitly migrated
+ok - a key reaches a remote rex secondmate through its recorded endpoint
+ok - liveness recovery relaunches a remote rex secondmate on rex
+ok - remote rex control-plane probes never start a stopped server, and recovery follows a persistent start
+ok - rex retirement refuses server drift and unreadable or unreachable identity without closing or deleting
+ok - a remote secondmate may run on rex with strict route validation both ways
+ok - unreachable no-ledger remote state remains explicit with no local respawn or failover
+ok - remote retirement refuses child work, then removes only its own endpoint while a shared-session sibling survives
+ok - remote retirement archives the complete parent-side status log when enabled
+ok - remote retirement commits parent-side metadata, status, and inbox records before cleanup
+ok - remote missing-status retirement remains lock-free with archival enabled
+ok - an absent remote home retires only with the dispatcher's arguments and is never recreated
+ALL TESTS PASSED
+FM_TEST_END 2026-12-06T22:31:37Z tests/fm-remote-secondmate-lifecycle-supervision-e2e.test.sh exit=0 duration_ms=785209 gate_skip=false
+FM_TEST_SUMMARY total=1 failed=0 skipped_gate=0 duration_ms=785775
+FM_TEST_SUMMARY_FAMILY family=secondmate count=1 duration_ms=785209 failed=0
+FM_TEST_SLOWEST rank=1 script=tests/fm-remote-secondmate-lifecycle-supervision-e2e.test.sh duration_ms=785209

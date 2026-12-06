@@ -1,0 +1,22 @@
+== quarantine rows in tsv:
+17
+== rows in FM_TEST_QUARANTINED output:
+16
+
+== preserved scripts in portable-serial inventory (unexcluded):
+tests/fm-remote-secondmate-lifecycle-inherit-e2e.test.sh
+tests/fm-remote-secondmate-lifecycle-supervision-e2e.test.sh
+tests/fm-supervision-host-2.test.sh
+tests/fm-watch-triage-waits.test.sh
+
+== preserved scripts after --exclude-quarantined:
+tests/fm-remote-secondmate-lifecycle-inherit-e2e.test.sh
+tests/fm-remote-secondmate-lifecycle-supervision-e2e.test.sh
+tests/fm-supervision-host-2.test.sh
+tests/fm-watch-triage-waits.test.sh
+
+== former split files still in inventory? (expect none):
+NONE
+
+== quarantine tsv unchanged vs base:
+(empty above means unchanged)
