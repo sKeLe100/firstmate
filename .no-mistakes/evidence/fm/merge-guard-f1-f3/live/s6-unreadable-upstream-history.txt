@@ -1,0 +1,9 @@
+case: s6-unreadable-upstream-history
+exit: 1
+guard: refused
+gh pr merge: none
+stale-vs-live upstream: 2cef07e7022f1d9a5e3bdf94468706a0295235e8 / f06d7cd6d16c31a7ba1c8fb6efb4417d9ba9d414
+--- product stderr (supervision banner omitted) ---
+verified: https://github.com/example/repo/pull/9 is open and mergeable, with every unwaived required check reported and every unwaived check green at head 5397ca401053e9becaceeed0fbff1809829ff648
+error: refusing to squash https://github.com/example/repo/pull/9: could not check whether this pull request brings upstream history the base branch does not contain (the merge base of the pull request head and upstream could not be read); pass -- --merge to land it as a true merge
+

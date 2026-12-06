@@ -1,0 +1,11 @@
+case: s1-first-parent-upstream-sync
+exit: 1
+guard: allowed
+gh pr merge: pr merge 9 --repo example/repo --match-head-commit 82e3b5f3f78a5f3823265628b2c3cf7a4df43cfd --squash
+stale-vs-live upstream: 82e3b5f3f78a5f3823265628b2c3cf7a4df43cfd / 82e3b5f3f78a5f3823265628b2c3cf7a4df43cfd
+--- product stderr (supervision banner omitted) ---
+verified: https://github.com/example/repo/pull/9 is open and mergeable, with every unwaived required check reported and every unwaived check green at head 82e3b5f3f78a5f3823265628b2c3cf7a4df43cfd
+error: could not read the GitHub pull request outcome after the merge attempt: the gh read failed and the gh-axi view could not prove the outcome either; PR metadata and merge poll remain recorded
+error: the merge command's own output follows, quoted; it is the forge CLI's report, not this script's verdict:
+error: > merged
+

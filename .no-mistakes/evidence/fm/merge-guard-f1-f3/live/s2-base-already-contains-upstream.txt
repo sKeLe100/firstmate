@@ -1,0 +1,11 @@
+case: s2-base-already-contains-upstream
+exit: 1
+guard: allowed
+gh pr merge: pr merge 9 --repo example/repo --match-head-commit 4c4c6dc11b3fd8cba815af90ff1719d7dfa29bbc --squash
+stale-vs-live upstream: 3d1e7a400a6b06653fc4c9e694036c8f97ae6b03 / 3d1e7a400a6b06653fc4c9e694036c8f97ae6b03
+--- product stderr (supervision banner omitted) ---
+verified: https://github.com/example/repo/pull/9 is open and mergeable, with every unwaived required check reported and every unwaived check green at head 4c4c6dc11b3fd8cba815af90ff1719d7dfa29bbc
+error: could not read the GitHub pull request outcome after the merge attempt: the gh read failed and the gh-axi view could not prove the outcome either; PR metadata and merge poll remain recorded
+error: the merge command's own output follows, quoted; it is the forge CLI's report, not this script's verdict:
+error: > merged
+

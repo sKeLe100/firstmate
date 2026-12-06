@@ -1,0 +1,13 @@
+case: s4-only-tracked-branches-fetched
+exit: 1
+guard: allowed
+gh pr merge: pr merge 9 --repo example/repo --match-head-commit e21481d168205461ae50c0fee6552af436f7bb37 --squash
+stale-vs-live upstream: bbb8bfb93907e1c7b1a7b250ff10ac4218866bb1 / c6195c7e92ad56748f0dd5d5eb22afa483e10b08
+--- product stderr (supervision banner omitted) ---
+verified: https://github.com/example/repo/pull/9 is open and mergeable, with every unwaived required check reported and every unwaived check green at head e21481d168205461ae50c0fee6552af436f7bb37
+error: could not read the GitHub pull request outcome after the merge attempt: the gh read failed and the gh-axi view could not prove the outcome either; PR metadata and merge poll remain recorded
+error: the merge command's own output follows, quoted; it is the forge CLI's report, not this script's verdict:
+error: > merged
+
+  fetch command line the product ran: fetch --quiet --no-tags /var/tmp/nm-mirror-tmp/fm-live-cases.c0Orug/s4-only-tracked-branches-fetched/origin.git refs/heads/main:refs/fm/base fetch --quiet --no-tags /var/tmp/nm-mirror-tmp/fm-live-cases.c0Orug/s4-only-tracked-branches-fetched/upstream.git +refs/heads/main:refs/fm/upstream/main 
+  inside its throwaway repo it fetched: refs/fm/upstream/ refs/fm/upstream/main 

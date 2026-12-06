@@ -1,0 +1,9 @@
+case: s3-stale-tracking-refs
+exit: 1
+guard: refused
+gh pr merge: none
+stale-vs-live upstream: 9aa4c0bdcc4261613aec8d33295aee5e995f681f / 0bcc575b9fcd8e919ab4c1e49fdbd490ac0f4b2b
+--- product stderr (supervision banner omitted) ---
+verified: https://github.com/example/repo/pull/9 is open and mergeable, with every unwaived required check reported and every unwaived check green at head 4ff78b910eba5416e8a9dfd5896c16a8fb036048
+error: refusing to squash https://github.com/example/repo/pull/9: this pull request brings upstream history the base branch does not contain, and that merge method would drop its upstream ancestry; pass -- --merge to land it as a true merge
+

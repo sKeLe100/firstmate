@@ -1,0 +1,57 @@
+oracle: head=b850abc9540e9cba565ab6f59c8178020d3d1926 merge-base(head,upstream/main)=b850abc9540e9cba565ab6f59c8178020d3d1926, base=4fa39fb7a470b4c3ea721a86e83050afb54da4ee
+case: s1-first-parent-upstream-sync
+exit: 1
+guard: refused
+gh pr merge: none
+stale-vs-live upstream: b850abc9540e9cba565ab6f59c8178020d3d1926 / b850abc9540e9cba565ab6f59c8178020d3d1926
+--- product stderr (supervision banner omitted) ---
+verified: https://github.com/example/repo/pull/9 is open and mergeable, with every unwaived required check reported and every unwaived check green at head b850abc9540e9cba565ab6f59c8178020d3d1926
+error: refusing to squash https://github.com/example/repo/pull/9: this pull request brings upstream history the base branch does not contain, and that merge method would drop its upstream ancestry; pass -- --merge to land it as a true merge
+
+  -- --merge exit: 1; gh pr merge: pr merge 9 --repo example/repo --match-head-commit b850abc9540e9cba565ab6f59c8178020d3d1926 --merge
+oracle: merge-base(head,upstream/main)=3d1e7a400a6b06653fc4c9e694036c8f97ae6b03 is ancestor of base origin/main: yes
+case: s2-base-already-contains-upstream
+exit: 1
+guard: allowed
+gh pr merge: pr merge 9 --repo example/repo --match-head-commit 4c4c6dc11b3fd8cba815af90ff1719d7dfa29bbc --squash
+stale-vs-live upstream: 3d1e7a400a6b06653fc4c9e694036c8f97ae6b03 / 3d1e7a400a6b06653fc4c9e694036c8f97ae6b03
+--- product stderr (supervision banner omitted) ---
+verified: https://github.com/example/repo/pull/9 is open and mergeable, with every unwaived required check reported and every unwaived check green at head 4c4c6dc11b3fd8cba815af90ff1719d7dfa29bbc
+error: could not read the GitHub pull request outcome after the merge attempt: the gh read failed and the gh-axi view could not prove the outcome either; PR metadata and merge poll remain recorded
+error: the merge command's own output follows, quoted; it is the forge CLI's report, not this script's verdict:
+error: > merged
+
+oracle: project refs/remotes/upstream/* = HEAD=9aa4c0bdcc4261613aec8d33295aee5e995f681f main=9aa4c0bdcc4261613aec8d33295aee5e995f681f ; live upstream main = 0bcc575b9fcd8e919ab4c1e49fdbd490ac0f4b2b
+case: s3-stale-tracking-refs
+exit: 1
+guard: refused
+gh pr merge: none
+stale-vs-live upstream: 9aa4c0bdcc4261613aec8d33295aee5e995f681f / 0bcc575b9fcd8e919ab4c1e49fdbd490ac0f4b2b
+--- product stderr (supervision banner omitted) ---
+verified: https://github.com/example/repo/pull/9 is open and mergeable, with every unwaived required check reported and every unwaived check green at head 4ff78b910eba5416e8a9dfd5896c16a8fb036048
+error: refusing to squash https://github.com/example/repo/pull/9: this pull request brings upstream history the base branch does not contain, and that merge method would drop its upstream ancestry; pass -- --merge to land it as a true merge
+
+oracle: project tracking refs = HEAD=f1c232ba1acf4e14d9df35aeb4db615ab2fe1d87 main=f1c232ba1acf4e14d9df35aeb4db615ab2fe1d87 release=351f6c7d0c3207e59882c5c28561a0c74f0ded47 ; live upstream branches = main 
+case: s3b-stale-ref-for-deleted-branch
+exit: 1
+guard: refused
+gh pr merge: none
+stale-vs-live upstream: f1c232ba1acf4e14d9df35aeb4db615ab2fe1d87 / f1c232ba1acf4e14d9df35aeb4db615ab2fe1d87
+--- product stderr (supervision banner omitted) ---
+verified: https://github.com/example/repo/pull/9 is open and mergeable, with every unwaived required check reported and every unwaived check green at head b678d661a06b90b8967ed6a74d7a8d93a8fa6975
+error: refusing to squash https://github.com/example/repo/pull/9: this pull request brings upstream history the base branch does not contain, and that merge method would drop its upstream ancestry; pass -- --merge to land it as a true merge
+
+oracle: remote.upstream.fetch = +refs/heads/main:refs/remotes/upstream/main ; merges untracked release 489d74e5fd8d07fe574d84b4ae0280d29b8daef2
+case: s4-only-tracked-branches-fetched
+exit: 1
+guard: allowed
+gh pr merge: pr merge 9 --repo example/repo --match-head-commit e21481d168205461ae50c0fee6552af436f7bb37 --squash
+stale-vs-live upstream: bbb8bfb93907e1c7b1a7b250ff10ac4218866bb1 / c6195c7e92ad56748f0dd5d5eb22afa483e10b08
+--- product stderr (supervision banner omitted) ---
+verified: https://github.com/example/repo/pull/9 is open and mergeable, with every unwaived required check reported and every unwaived check green at head e21481d168205461ae50c0fee6552af436f7bb37
+error: could not read the GitHub pull request outcome after the merge attempt: the gh read failed and the gh-axi view could not prove the outcome either; PR metadata and merge poll remain recorded
+error: the merge command's own output follows, quoted; it is the forge CLI's report, not this script's verdict:
+error: > merged
+
+  fetch command line the product ran: fetch --quiet --no-tags /var/tmp/nm-mirror-tmp/fm-live-cases.c0Orug/s4-only-tracked-branches-fetched/origin.git refs/heads/main:refs/fm/base fetch --quiet --no-tags /var/tmp/nm-mirror-tmp/fm-live-cases.c0Orug/s4-only-tracked-branches-fetched/upstream.git +refs/heads/main:refs/fm/upstream/main 
+  inside its throwaway repo it fetched: refs/fm/upstream/ refs/fm/upstream/main 

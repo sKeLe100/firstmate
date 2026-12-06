@@ -1,0 +1,36 @@
+oracle: head=82e3b5f3f78a5f3823265628b2c3cf7a4df43cfd merge-base(head,upstream/main)=82e3b5f3f78a5f3823265628b2c3cf7a4df43cfd, base=3047cfa4518c983d10cd2d18ed1e2358bc0208ef
+case: s1-first-parent-upstream-sync
+exit: 1
+guard: allowed
+gh pr merge: pr merge 9 --repo example/repo --match-head-commit 82e3b5f3f78a5f3823265628b2c3cf7a4df43cfd --squash
+stale-vs-live upstream: 82e3b5f3f78a5f3823265628b2c3cf7a4df43cfd / 82e3b5f3f78a5f3823265628b2c3cf7a4df43cfd
+--- product stderr (supervision banner omitted) ---
+verified: https://github.com/example/repo/pull/9 is open and mergeable, with every unwaived required check reported and every unwaived check green at head 82e3b5f3f78a5f3823265628b2c3cf7a4df43cfd
+error: could not read the GitHub pull request outcome after the merge attempt: the gh read failed and the gh-axi view could not prove the outcome either; PR metadata and merge poll remain recorded
+error: the merge command's own output follows, quoted; it is the forge CLI's report, not this script's verdict:
+error: > merged
+
+oracle: project refs/remotes/upstream/* = HEAD=ab7f799cb56e6439dbfdbe457981fd738a01720f main=ab7f799cb56e6439dbfdbe457981fd738a01720f ; live upstream main = 652253a5adbf8c9c538be928541339f5698c517b
+case: s3-stale-tracking-refs
+exit: 1
+guard: allowed
+gh pr merge: pr merge 9 --repo example/repo --match-head-commit f62652df3e645c3180ee2161bedecd6441313aa7 --squash
+stale-vs-live upstream: ab7f799cb56e6439dbfdbe457981fd738a01720f / 652253a5adbf8c9c538be928541339f5698c517b
+--- product stderr (supervision banner omitted) ---
+verified: https://github.com/example/repo/pull/9 is open and mergeable, with every unwaived required check reported and every unwaived check green at head f62652df3e645c3180ee2161bedecd6441313aa7
+error: could not read the GitHub pull request outcome after the merge attempt: the gh read failed and the gh-axi view could not prove the outcome either; PR metadata and merge poll remain recorded
+error: the merge command's own output follows, quoted; it is the forge CLI's report, not this script's verdict:
+error: > merged
+
+oracle: merge-base(head,upstream/main)=1ed9dbf96a4dcb2091e1dae83bf2c2bf6054b820 is ancestor of base origin/main: yes
+case: s2-base-already-contains-upstream
+exit: 1
+guard: allowed
+gh pr merge: pr merge 9 --repo example/repo --match-head-commit 421501000671dd5d93744a4191440910cf6c5139 --squash
+stale-vs-live upstream: 1ed9dbf96a4dcb2091e1dae83bf2c2bf6054b820 / 1ed9dbf96a4dcb2091e1dae83bf2c2bf6054b820
+--- product stderr (supervision banner omitted) ---
+verified: https://github.com/example/repo/pull/9 is open and mergeable, with every unwaived required check reported and every unwaived check green at head 421501000671dd5d93744a4191440910cf6c5139
+error: could not read the GitHub pull request outcome after the merge attempt: the gh read failed and the gh-axi view could not prove the outcome either; PR metadata and merge poll remain recorded
+error: the merge command's own output follows, quoted; it is the forge CLI's report, not this script's verdict:
+error: > merged
+

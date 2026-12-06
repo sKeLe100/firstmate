@@ -1,0 +1,9 @@
+case: s8-unfetchable-upstream-remote
+exit: 1
+guard: refused
+gh pr merge: none
+stale-vs-live upstream: 556cbbd2c12126e2ec8e6fda5589be36f2b05fbc / 556cbbd2c12126e2ec8e6fda5589be36f2b05fbc
+--- product stderr (supervision banner omitted) ---
+verified: https://github.com/example/repo/pull/9 is open and mergeable, with every unwaived required check reported and every unwaived check green at head dccc7ad8d9880b01b93993f262f9a2b3224de620
+error: refusing to squash https://github.com/example/repo/pull/9: could not check whether this pull request brings upstream history the base branch does not contain (the configured upstream remote could not be fetched); pass -- --merge to land it as a true merge
+

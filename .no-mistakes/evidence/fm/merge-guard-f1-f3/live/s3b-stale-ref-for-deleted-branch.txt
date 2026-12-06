@@ -1,0 +1,9 @@
+case: s3b-stale-ref-for-deleted-branch
+exit: 1
+guard: refused
+gh pr merge: none
+stale-vs-live upstream: f1c232ba1acf4e14d9df35aeb4db615ab2fe1d87 / f1c232ba1acf4e14d9df35aeb4db615ab2fe1d87
+--- product stderr (supervision banner omitted) ---
+verified: https://github.com/example/repo/pull/9 is open and mergeable, with every unwaived required check reported and every unwaived check green at head b678d661a06b90b8967ed6a74d7a8d93a8fa6975
+error: refusing to squash https://github.com/example/repo/pull/9: this pull request brings upstream history the base branch does not contain, and that merge method would drop its upstream ancestry; pass -- --merge to land it as a true merge
+

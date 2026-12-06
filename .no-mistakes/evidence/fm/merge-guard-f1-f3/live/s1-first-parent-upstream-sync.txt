@@ -1,0 +1,10 @@
+case: s1-first-parent-upstream-sync
+exit: 1
+guard: refused
+gh pr merge: none
+stale-vs-live upstream: b850abc9540e9cba565ab6f59c8178020d3d1926 / b850abc9540e9cba565ab6f59c8178020d3d1926
+--- product stderr (supervision banner omitted) ---
+verified: https://github.com/example/repo/pull/9 is open and mergeable, with every unwaived required check reported and every unwaived check green at head b850abc9540e9cba565ab6f59c8178020d3d1926
+error: refusing to squash https://github.com/example/repo/pull/9: this pull request brings upstream history the base branch does not contain, and that merge method would drop its upstream ancestry; pass -- --merge to land it as a true merge
+
+  -- --merge exit: 1; gh pr merge: pr merge 9 --repo example/repo --match-head-commit b850abc9540e9cba565ab6f59c8178020d3d1926 --merge

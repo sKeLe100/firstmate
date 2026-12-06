@@ -1,0 +1,11 @@
+case: s3-stale-tracking-refs
+exit: 1
+guard: allowed
+gh pr merge: pr merge 9 --repo example/repo --match-head-commit f62652df3e645c3180ee2161bedecd6441313aa7 --squash
+stale-vs-live upstream: ab7f799cb56e6439dbfdbe457981fd738a01720f / 652253a5adbf8c9c538be928541339f5698c517b
+--- product stderr (supervision banner omitted) ---
+verified: https://github.com/example/repo/pull/9 is open and mergeable, with every unwaived required check reported and every unwaived check green at head f62652df3e645c3180ee2161bedecd6441313aa7
+error: could not read the GitHub pull request outcome after the merge attempt: the gh read failed and the gh-axi view could not prove the outcome either; PR metadata and merge poll remain recorded
+error: the merge command's own output follows, quoted; it is the forge CLI's report, not this script's verdict:
+error: > merged
+

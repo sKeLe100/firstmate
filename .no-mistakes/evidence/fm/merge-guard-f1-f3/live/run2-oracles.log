@@ -1,0 +1,43 @@
+oracle: merge bases of head and live upstream = 82cf2cf5391a18fc937da076cb1bf43dafc9271b 92477420e659feb5ebcb30d2baade46c73224354 
+case: s5-multi-merge-base
+exit: 1
+guard: refused
+gh pr merge: none
+stale-vs-live upstream: 511ec012d4545f2c108f2b21dcac86b7beb8a367 / 511ec012d4545f2c108f2b21dcac86b7beb8a367
+--- product stderr (supervision banner omitted) ---
+verified: https://github.com/example/repo/pull/9 is open and mergeable, with every unwaived required check reported and every unwaived check green at head 2487acdaac28c90988bf6b5d3fe821477ab33359
+error: refusing to squash https://github.com/example/repo/pull/9: this pull request brings upstream history the base branch does not contain, and that merge method would drop its upstream ancestry; pass -- --merge to land it as a true merge
+
+oracle: refs/remotes/upstream/main=2cef07e7022f1d9a5e3bdf94468706a0295235e8 has a missing parent; git merge-base --is-ancestor exit=128
+case: s6-unreadable-upstream-history
+exit: 1
+guard: refused
+gh pr merge: none
+stale-vs-live upstream: 2cef07e7022f1d9a5e3bdf94468706a0295235e8 / f06d7cd6d16c31a7ba1c8fb6efb4417d9ba9d414
+--- product stderr (supervision banner omitted) ---
+verified: https://github.com/example/repo/pull/9 is open and mergeable, with every unwaived required check reported and every unwaived check green at head 5397ca401053e9becaceeed0fbff1809829ff648
+error: refusing to squash https://github.com/example/repo/pull/9: could not check whether this pull request brings upstream history the base branch does not contain (the merge base of the pull request head and upstream could not be read); pass -- --merge to land it as a true merge
+
+oracle: upstream remote=none upstream refs=0
+case: s7-no-upstream-source-steps-aside
+exit: 1
+guard: allowed
+gh pr merge: pr merge 9 --repo example/repo --match-head-commit 71e1949d2227c2fcc4a976c57b8448f615a84089 --squash
+stale-vs-live upstream: refs/remotes/upstream/main
+none / 461c51ec22dfe799298eb3390bd76dafdb3d143e
+--- product stderr (supervision banner omitted) ---
+verified: https://github.com/example/repo/pull/9 is open and mergeable, with every unwaived required check reported and every unwaived check green at head 71e1949d2227c2fcc4a976c57b8448f615a84089
+error: could not read the GitHub pull request outcome after the merge attempt: the gh read failed and the gh-axi view could not prove the outcome either; PR metadata and merge poll remain recorded
+error: the merge command's own output follows, quoted; it is the forge CLI's report, not this script's verdict:
+error: > merged
+
+oracle: upstream url = /var/tmp/nm-mirror-tmp/fm-live-cases.eLUVOj/s8-unfetchable-upstream-remote/not-a-remote.git resolves: no; stale refs/remotes/upstream/main=556cbbd2c12126e2ec8e6fda5589be36f2b05fbc
+case: s8-unfetchable-upstream-remote
+exit: 1
+guard: refused
+gh pr merge: none
+stale-vs-live upstream: 556cbbd2c12126e2ec8e6fda5589be36f2b05fbc / 556cbbd2c12126e2ec8e6fda5589be36f2b05fbc
+--- product stderr (supervision banner omitted) ---
+verified: https://github.com/example/repo/pull/9 is open and mergeable, with every unwaived required check reported and every unwaived check green at head dccc7ad8d9880b01b93993f262f9a2b3224de620
+error: refusing to squash https://github.com/example/repo/pull/9: could not check whether this pull request brings upstream history the base branch does not contain (the configured upstream remote could not be fetched); pass -- --merge to land it as a true merge
+

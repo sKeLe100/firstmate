@@ -1,0 +1,9 @@
+case: s5-multi-merge-base
+exit: 1
+guard: refused
+gh pr merge: none
+stale-vs-live upstream: 511ec012d4545f2c108f2b21dcac86b7beb8a367 / 511ec012d4545f2c108f2b21dcac86b7beb8a367
+--- product stderr (supervision banner omitted) ---
+verified: https://github.com/example/repo/pull/9 is open and mergeable, with every unwaived required check reported and every unwaived check green at head 2487acdaac28c90988bf6b5d3fe821477ab33359
+error: refusing to squash https://github.com/example/repo/pull/9: this pull request brings upstream history the base branch does not contain, and that merge method would drop its upstream ancestry; pass -- --merge to land it as a true merge
+

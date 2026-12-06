@@ -1,0 +1,12 @@
+case: s7-no-upstream-source-steps-aside
+exit: 1
+guard: allowed
+gh pr merge: pr merge 9 --repo example/repo --match-head-commit 71e1949d2227c2fcc4a976c57b8448f615a84089 --squash
+stale-vs-live upstream: refs/remotes/upstream/main
+none / 461c51ec22dfe799298eb3390bd76dafdb3d143e
+--- product stderr (supervision banner omitted) ---
+verified: https://github.com/example/repo/pull/9 is open and mergeable, with every unwaived required check reported and every unwaived check green at head 71e1949d2227c2fcc4a976c57b8448f615a84089
+error: could not read the GitHub pull request outcome after the merge attempt: the gh read failed and the gh-axi view could not prove the outcome either; PR metadata and merge poll remain recorded
+error: the merge command's own output follows, quoted; it is the forge CLI's report, not this script's verdict:
+error: > merged
+
