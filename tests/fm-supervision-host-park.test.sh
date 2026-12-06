@@ -131,13 +131,23 @@ test_tagged_lock_holder_reaches_the_engine_whole() {
   home=$(make_home tagged-holder away)
   echo hold-lease > "$home/stub-mode"
   # A Windows/Git Bash home: uname reports MINGW and ps -W lists the session
-  # harness the lock names as win:7204; every other ps question is the real one.
+  # harness the lock names as win:7204. The POSIX ancestry reads are masked to a
+  # non-harness command: on Cygwin the parent link cannot cross to the Windows
+  # harness, so the walk must find nothing here even when the suite itself runs
+  # below a real harness (a gate agent under Pi), otherwise that ambient
+  # ancestor would outrank the bridge. Every other ps question is the real one.
   printf '#!/usr/bin/env bash\nprintf "%%s\\n" MINGW64_NT-10.0-26200\n' > "$home/fakebin/uname"
   cat > "$home/fakebin/ps" <<'SH'
 #!/usr/bin/env bash
-[ "$*" = -W ] || exec /bin/ps "$@"
-printf '%s\n' '      PID    PPID    PGID     WINPID   TTY         UID    STIME COMMAND'
-printf '%s\n' '  4201508       0       0       7204  ?              0 22:24:48 C:\Users\u\.local\bin\claude.exe'
+case "$*" in
+  -W)
+    printf '%s\n' '      PID    PPID    PGID     WINPID   TTY         UID    STIME COMMAND'
+    printf '%s\n' '  4201508       0       0       7204  ?              0 22:24:48 C:\Users\u\.local\bin\claude.exe'
+    exit 0
+    ;;
+  *"-o comm="*|*"-o args="*) printf '%s\n' bash; exit 0 ;;
+esac
+exec /bin/ps "$@"
 SH
   chmod +x "$home/fakebin/uname" "$home/fakebin/ps"
   printf 'win:7204\n' > "$home/state/.lock"

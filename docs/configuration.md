@@ -1327,6 +1327,11 @@ With the flag absent the wedge timer spends no current-state read for it and kee
 The flag is a home-local supervision-noise preference and is not inherited by secondmate homes.
 [`architecture.md`](architecture.md) owns the deferral contract, and `bin/fm-classify-lib.sh`'s `crew_run_is_validating` and `crew_run_awaits_merge` own which verdicts count.
 
+Evidence keeps the default off: in one measured six-hour window a busy primary home delivered 62 wakes, 22 of them (35%) stale possible-wedge escalations of panes whose attributed no-mistakes run was live.
+That home had not armed this flag, so arming it is what would have deferred those 22, and the run-state predicate those deferrals read is shared with the ladder rather than owned by this default, so widening it to the queued, pending, CI, and green-awaiting-merge verdicts landed as its own fix and arming the flag stays a separate, home-local act.
+The window's other wake classes are not evidence for this flag and keep their own paths: 6 further stale wakes recorded alongside the 22, 10 `check: rearm-resurface` wakes from the downtime-resurface bound ([`watcher-continuity.md`](watcher-continuity.md) "Resurface bound"), and one `check: inactive-outcome` for a done PR the signal path had already presented.
+Flipping the default would change every home's escalation schedule, including homes that run no multi-lane no-mistakes validation and homes whose live-but-idle run record is not proof of progress, so the flag remains opt-in and absent-flag behavior is unchanged.
+
 ## Pause ceiling (config/pause-ceiling)
 
 The optional local, gitignored `config/pause-ceiling` presence flag opts this home into a default-off ceiling on declared `paused:` waits.
