@@ -6242,12 +6242,107 @@ make_stale_base_upstream_case() {
   printf '%s\n' "$case_dir"
 }
 
+# make_first_parent_upstream_sync_case <name>: a PR head cut from the upstream
+# tip that then merges a newer fork base, so the upstream commit sits on the
+# head's first-parent chain rather than arriving through a merge parent. A squash
+# would still drop that upstream ancestry.
+make_first_parent_upstream_sync_case() {
+  local case_dir project old_base upstream head
+  case_dir=$(make_case "$1")
+  mkdir -p "$case_dir/wt"
+  project="$case_dir/project"
+  git -C "$project" remote add origin "$project"
+  old_base=$(git -C "$project" rev-parse main)
+  printf 'fork\n' > "$project/fork.txt"
+  git -C "$project" add fork.txt
+  git -C "$project" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' \
+    commit -qm 'fork advance'
+  git -C "$project" checkout -q -b upstream-side "$old_base"
+  printf 'upstream\n' > "$project/upstream.txt"
+  git -C "$project" add upstream.txt
+  git -C "$project" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' \
+    commit -qm upstream-commit
+  upstream=$(git -C "$project" rev-parse HEAD)
+  git -C "$project" update-ref refs/remotes/upstream/main "$upstream"
+  git -C "$project" checkout -q -b pr-head "$upstream"
+  git -C "$project" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' \
+    merge -q --no-ff main -m 'merge fork base'
+  head=$(git -C "$project" rev-parse HEAD)
+  add_gh_mocks "$case_dir" "$head"
+  : > "$case_dir/gh-axi.log"
+  printf '%s\n' "$case_dir"
+}
+
+# make_upstream_merge_base_has_case <name>: the fork base already contains the
+# upstream commit the PR head merges (a side branch cut before the sync, then
+# merged with upstream), so a squash loses no ancestry and must be allowed.
+make_upstream_merge_base_has_case() {
+  local case_dir project old_base upstream head
+  case_dir=$(make_case "$1")
+  mkdir -p "$case_dir/wt"
+  project="$case_dir/project"
+  git -C "$project" remote add origin "$project"
+  old_base=$(git -C "$project" rev-parse main)
+  git -C "$project" checkout -q -b upstream-side "$old_base"
+  printf 'upstream\n' > "$project/upstream.txt"
+  git -C "$project" add upstream.txt
+  git -C "$project" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' \
+    commit -qm upstream-commit
+  upstream=$(git -C "$project" rev-parse HEAD)
+  git -C "$project" update-ref refs/remotes/upstream/main "$upstream"
+  git -C "$project" checkout -q main
+  git -C "$project" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' \
+    merge -q --no-ff upstream-side -m 'sync upstream'
+  git -C "$project" checkout -q -b pr-head "$old_base"
+  git -C "$project" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' \
+    merge -q --no-ff upstream-side -m 'merge upstream into side'
+  head=$(git -C "$project" rev-parse HEAD)
+  add_gh_mocks "$case_dir" "$head"
+  : > "$case_dir/gh-axi.log"
+  printf '%s\n' "$case_dir"
+}
+
+# make_stale_upstream_ref_case <name>: a project refs/remotes/upstream/main that
+# is stale at the fork base while the configured upstream remote has advanced to
+# the commit the PR head merges, so only a live fetch of the upstream remote can
+# see the ancestry the squash would drop.
+make_stale_upstream_ref_case() {
+  local case_dir project upstream_repo upstream_work base upstream head
+  case_dir=$(make_case "$1")
+  mkdir -p "$case_dir/wt"
+  project="$case_dir/project"
+  git -C "$project" remote add origin "$project"
+  base=$(git -C "$project" rev-parse main)
+  upstream_repo="$case_dir/upstream"
+  git init -q --bare "$upstream_repo"
+  git -C "$upstream_repo" symbolic-ref HEAD refs/heads/main
+  git -C "$project" push -q "$upstream_repo" main:refs/heads/main
+  upstream_work="$case_dir/upstream-work"
+  git clone -q --no-local "$upstream_repo" "$upstream_work"
+  printf 'upstream\n' > "$upstream_work/upstream.txt"
+  git -C "$upstream_work" add upstream.txt
+  git -C "$upstream_work" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' \
+    commit -qm upstream-commit
+  git -C "$upstream_work" push -q origin main
+  upstream=$(git -C "$upstream_work" rev-parse HEAD)
+  git -C "$project" update-ref refs/remotes/upstream/main "$base"
+  git -C "$project" remote add upstream "$upstream_repo"
+  git -C "$project" fetch -q "$upstream_repo" refs/heads/main
+  git -C "$project" checkout -q -b pr-head main
+  git -C "$project" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' \
+    merge -q --no-ff "$upstream" -m 'merge upstream'
+  head=$(git -C "$project" rev-parse HEAD)
+  add_gh_mocks "$case_dir" "$head"
+  : > "$case_dir/gh-axi.log"
+  printf '%s\n' "$case_dir"
+}
+
 assert_upstream_merge_detected() {
   local case_dir=$1 label=$2
-  assert_grep 'lands a merge from an upstream ref' "$case_dir/stderr" \
-    "$label: the guard did not report the upstream merge it detected"
+  assert_grep 'brings upstream history the base branch does not contain' "$case_dir/stderr" \
+    "$label: the guard did not report the upstream history it detected"
   assert_no_grep 'could not check' "$case_dir/stderr" \
-    "$label: the guard failed closed instead of detecting the upstream merge"
+    "$label: the guard failed closed instead of detecting the upstream history"
 }
 
 assert_upstream_guard_failed_closed() {
@@ -6360,7 +6455,7 @@ test_squash_uses_live_base_not_stale_local_ref() {
     > "$case_dir/stdout" 2> "$case_dir/stderr" || rc=$?
   expect_code 0 "$rc" "squash-live-base: $(cat "$case_dir/stderr")"
   assert_logged_gh_merge "$case_dir" 9 example/repo --squash
-  assert_no_grep 'lands a merge from an upstream ref' "$case_dir/stderr" \
+  assert_no_grep 'brings upstream history the base branch does not contain' "$case_dir/stderr" \
     "squash-live-base: a landed sync merge was treated as added by this PR"
   pass "fm-pr-merge measures the squash guard from the live base, not a stale local ref"
 }
@@ -6419,6 +6514,53 @@ test_squash_guard_precedes_the_branch_update() {
   pass "fm-pr-merge refuses a squash over an upstream merge before updating a behind branch"
 }
 
+test_squash_of_first_parent_upstream_sync_is_refused() {
+  local case_dir rc
+  case_dir=$(make_first_parent_upstream_sync_case squash-first-parent-sync)
+  rc=0
+  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/9 \
+    > "$case_dir/stdout" 2> "$case_dir/stderr" || rc=$?
+  expect_code 1 "$rc" "squash-first-parent-sync: $(cat "$case_dir/stderr")"
+  assert_upstream_merge_detected "$case_dir" "squash-first-parent-sync"
+  assert_grep 'pass -- --merge' "$case_dir/stderr" \
+    "squash-first-parent-sync: the refusal did not name the -- --merge fix"
+  assert_no_grep 'pr merge' "$case_dir/gh.log" \
+    "squash-first-parent-sync: gh pr merge ran after the refusal"
+  pass "fm-pr-merge refuses a squash when upstream history arrives on the first-parent chain"
+}
+
+test_squash_of_upstream_merge_base_already_has_is_allowed() {
+  local case_dir rc
+  case_dir=$(make_upstream_merge_base_has_case squash-upstream-base-has)
+  rc=0
+  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/9 \
+    > "$case_dir/stdout" 2> "$case_dir/stderr" || rc=$?
+  expect_code 0 "$rc" "squash-upstream-base-has: $(cat "$case_dir/stderr")"
+  assert_logged_gh_merge "$case_dir" 9 example/repo --squash
+  assert_no_grep 'brings upstream history the base branch does not contain' "$case_dir/stderr" \
+    "squash-upstream-base-has: an upstream merge the base already contains was refused"
+  pass "fm-pr-merge allows a squash when the base already contains the merged upstream history"
+}
+
+test_squash_fetches_upstream_remote_live() {
+  local case_dir rc stale live
+  case_dir=$(make_stale_upstream_ref_case squash-live-upstream-fetch)
+  stale=$(git -C "$case_dir/project" rev-parse refs/remotes/upstream/main)
+  live=$(git -C "$case_dir/upstream" rev-parse refs/heads/main)
+  [ "$stale" != "$live" ] \
+    || fail "squash-live-upstream-fetch: fixture upstream ref is not stale"
+  rc=0
+  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/9 \
+    > "$case_dir/stdout" 2> "$case_dir/stderr" || rc=$?
+  expect_code 1 "$rc" "squash-live-upstream-fetch: $(cat "$case_dir/stderr")"
+  assert_upstream_merge_detected "$case_dir" "squash-live-upstream-fetch"
+  assert_grep 'pass -- --merge' "$case_dir/stderr" \
+    "squash-live-upstream-fetch: the refusal did not name the -- --merge fix"
+  assert_no_grep 'pr merge' "$case_dir/gh.log" \
+    "squash-live-upstream-fetch: gh pr merge ran after the refusal"
+  pass "fm-pr-merge fetches the configured upstream remote live instead of trusting a stale ref"
+}
+
 test_github_gitignored_paths
 test_squash_of_upstream_merge_is_refused
 test_true_merge_of_upstream_merge_succeeds
@@ -6432,6 +6574,9 @@ test_squash_uses_live_base_not_stale_local_ref
 test_squash_refuses_when_upstream_source_cannot_be_compared
 test_squash_refuses_when_upstream_head_cannot_be_read
 test_squash_guard_precedes_the_branch_update
+test_squash_of_first_parent_upstream_sync_is_refused
+test_squash_of_upstream_merge_base_already_has_is_allowed
+test_squash_fetches_upstream_remote_live
 test_gitignore_check_surrounds_the_branch_update
 test_gitignore_absent_head_is_fetched_or_refused
 test_gitlab_gitignored_paths
