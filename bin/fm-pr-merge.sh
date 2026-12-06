@@ -21,6 +21,21 @@
 #
 # Merge method on GitHub defaults to --squash when the caller passes none of
 # --squash, --merge, --rebase, or --method after the optional -- separator.
+# A GitHub squash or rebase merge is refused when the pull request adds a merge
+# commit whose non-first parent is reachable from an upstream/* ref in the task's
+# project checkout: either method would drop that upstream ancestry from the
+# base branch and make the next upstream sync re-conflict on work already
+# present in the tree. The refusal names the fix: repeat the request with
+# `-- --merge`, which is the only method allowed when such an upstream merge is
+# present. A linear pull request, or one that only merges fork branches, is
+# unaffected. When the head cannot be read or the upstream refs cannot be
+# compared, the guard refuses too if the project checkout has an upstream
+# remote or upstream refs, naming what failed; it steps aside only when no
+# upstream remote is configured and no upstream ref exists.
+# The merge range is measured from the live base fetched from origin, not a
+# stale local ref, and the guard steps aside without fetching when the checkout
+# has no upstream source. The guard runs before any --update-branch write, so a
+# refusal never moves the source branch or starts new checks.
 # With the opt-in config/pr-squash-summary presence flag, a GitHub squash merge
 # whose caller passed no subject or body takes the PR title and the body's
 # "## What Changed" section as its commit text; github_add_squash_summary owns it.
@@ -1678,6 +1693,163 @@ fm_pr_gitignore_preflight() {
   return "$status"
 }
 
+# Print a merge commit the PR adds (one in the range from its base) whose
+# non-first parent is reachable from an upstream/* ref in the project checkout.
+# Returns 0 and prints that commit when one exists, 1 when the PR adds no such
+# merge, and 2 when the head, base, or repository cannot be read; on 2
+# FM_PR_UPSTREAM_MERGE_ERROR names the failed step. The project
+# checkout normally holds both the task branch and the upstream refs. A
+# throwaway repository borrowing that checkout's objects fetches the live base
+# from origin, and the head too when the checkout lacks it, so no checkout is
+# written, a stale local base ref is never used, and upstream refs are read from
+# the checkout itself.
+fm_pr_head_upstream_merge() {
+  local project=$1 head=$2 base=$3
+  local temp='' origin='' base_sha='' merge_base='' objects='' head_present=false
+  local merges='' rc=1 cand merge parent upstream i
+  local -a upstream_refs=() parents=()
+
+  FM_PR_UPSTREAM_MERGE_ERROR=
+  if [ -z "$project" ] || ! git -C "$project" rev-parse --git-dir >/dev/null 2>&1; then
+    FM_PR_UPSTREAM_MERGE_ERROR="the task's project checkout is not a readable git repository"
+    return 2
+  fi
+  origin=$(git -C "$project" remote get-url origin 2>/dev/null || true)
+  case "$origin" in
+    ''|/*|*:*) ;;
+    *) origin="$project/$origin" ;;
+  esac
+  if [ -z "$origin" ]; then
+    FM_PR_UPSTREAM_MERGE_ERROR="the project checkout has no origin remote to read the live base from"
+    return 2
+  fi
+  git -C "$project" cat-file -e "$head^{commit}" 2>/dev/null && head_present=true
+  objects=$(git -C "$project" rev-parse --git-path objects 2>/dev/null) || objects=
+  case "$objects" in
+    ''|/*) ;;
+    *) objects="$project/$objects" ;;
+  esac
+  temp=$(mktemp -d "${TMPDIR:-/tmp}/fm-pr-upstream.XXXXXX" 2>/dev/null) || {
+    FM_PR_UPSTREAM_MERGE_ERROR="a temporary repository could not be created"
+    return 2
+  }
+  if [ -z "$objects" ] \
+    || ! git init -q --template= "$temp" >/dev/null 2>&1 \
+    || ! mkdir -p "$temp/.git/objects/info" \
+    || ! printf '%s\n' "$objects" > "$temp/.git/objects/info/alternates"; then
+    rm -rf "$temp"
+    FM_PR_UPSTREAM_MERGE_ERROR="a temporary repository could not be prepared"
+    return 2
+  fi
+  if [ "$head_present" = true ]; then
+    if ! git -C "$temp" fetch --quiet --no-tags "$origin" \
+      "refs/heads/$base:refs/fm/base" >/dev/null 2>&1; then
+      rm -rf "$temp"
+      FM_PR_UPSTREAM_MERGE_ERROR="base branch $base could not be fetched from origin"
+      return 2
+    fi
+  else
+    if ! git -C "$temp" fetch --quiet --no-tags "$origin" \
+      "refs/pull/$PR_NUMBER/head:refs/fm/pr-head" \
+      "refs/heads/$base:refs/fm/base" >/dev/null 2>&1; then
+      rm -rf "$temp"
+      FM_PR_UPSTREAM_MERGE_ERROR="the pull request head could not be fetched from origin"
+      return 2
+    fi
+  fi
+  base_sha=$(git -C "$temp" rev-parse --verify --quiet "refs/fm/base^{commit}" 2>/dev/null) || base_sha=
+  if [ -z "$base_sha" ]; then
+    rm -rf "$temp"
+    FM_PR_UPSTREAM_MERGE_ERROR="base branch $base could not be read from origin"
+    return 2
+  fi
+  merge_base=$(git -C "$temp" merge-base "$head" "$base_sha" 2>/dev/null) || {
+    rm -rf "$temp"
+    FM_PR_UPSTREAM_MERGE_ERROR="the pull request head's base could not be determined"
+    return 2
+  }
+  merges=$(git -C "$temp" rev-list --merges "$merge_base..$head" 2>/dev/null) || {
+    rm -rf "$temp"
+    FM_PR_UPSTREAM_MERGE_ERROR="the merge commits the pull request adds could not be read"
+    return 2
+  }
+  if [ -z "$merges" ]; then
+    rm -rf "$temp"
+    return 1
+  fi
+  while IFS= read -r cand; do
+    [ -n "$cand" ] && upstream_refs+=("$cand")
+  done < <(git -C "$project" for-each-ref --format='%(objectname)' \
+    'refs/remotes/upstream/' 'refs/heads/upstream/' 2>/dev/null)
+  if [ "${#upstream_refs[@]}" -eq 0 ]; then
+    rm -rf "$temp"
+    FM_PR_UPSTREAM_MERGE_ERROR="no upstream/* refs are available in the project checkout to compare against"
+    return 2
+  fi
+
+  while IFS= read -r merge; do
+    [ -n "$merge" ] || continue
+    parents=()
+    read -r -a parents < <(git -C "$temp" rev-list --parents -n 1 "$merge" 2>/dev/null) || continue
+    # parents[0] is the merge itself and parents[1] its first parent; every
+    # later entry is a non-first (merged-in) parent.
+    for ((i = 2; i < ${#parents[@]}; i++)); do
+      parent=${parents[$i]}
+      for upstream in "${upstream_refs[@]}"; do
+        if git -C "$temp" merge-base --is-ancestor "$parent" "$upstream" 2>/dev/null; then
+          printf '%s\n' "$merge"
+          rc=0
+          break 2
+        fi
+      done
+    done
+  done <<EOF
+$merges
+EOF
+
+  rm -rf "$temp"
+  return "$rc"
+}
+
+# Whether the project checkout names an upstream remote or carries upstream
+# refs, so the merge-method guard can refuse rather than silently step aside
+# when it cannot read the head or compare it against upstream.
+fm_pr_has_upstream_source() {
+  local project=$1
+  git -C "$project" remote get-url upstream >/dev/null 2>&1 && return 0
+  [ -n "$(git -C "$project" for-each-ref --format='%(refname)' \
+    'refs/remotes/upstream/' 'refs/heads/upstream/' 2>/dev/null)" ]
+}
+
+# Refuse squash and rebase merges (including the default squash) when the PR
+# lands an upstream merge, so the ancestry they would drop is never lost. Only a
+# true merge is allowed in that case. Returns 0 to proceed and 1 after printing
+# the refusal. It steps aside without fetching anything when the project
+# checkout has no upstream remote or ref; otherwise a check that cannot decide
+# refuses with the failed step named.
+github_refuse_squash_over_upstream_merge() {
+  local method verb rc=0
+  method=$(caller_merge_method "$@")
+  case "$method" in
+    [mM][eE][rR][gG][eE]) return 0 ;;
+    ''|[sS][qQ][uU][aA][sS][hH]) verb=squash ;;
+    [rR][eE][bB][aA][sS][eE]) verb=rebase ;;
+    *) verb="merge with method '$method'" ;;
+  esac
+  [ -n "$FM_PR_GITHUB_BASE" ] && [ -n "$FM_PR_MERGE_HEAD" ] || return 0
+  fm_pr_has_upstream_source "$PROJECT_DIR" || return 0
+  fm_pr_head_upstream_merge "$PROJECT_DIR" "$FM_PR_MERGE_HEAD" "$FM_PR_GITHUB_BASE" >/dev/null || rc=$?
+  case "$rc" in
+    0)
+      echo "error: refusing to $verb $URL: this pull request lands a merge from an upstream ref, and that merge method would drop its upstream ancestry; pass -- --merge to land it as a true merge" >&2
+      return 1
+      ;;
+    1) return 0 ;;
+  esac
+  echo "error: refusing to $verb $URL: could not check whether this pull request lands a merge from an upstream ref ($FM_PR_UPSTREAM_MERGE_ERROR); pass -- --merge to land it as a true merge" >&2
+  return 1
+}
+
 FM_PR_MERGE_AUTHORITY=
 # The authority read. bin/fm-merge-authority-lib.sh owns what the away-posture
 # record's presence means; this function owns what a merge run may do about it,
@@ -1998,6 +2170,7 @@ case "$PROVIDER" in
     require_current_away_authority || away_status=$?
     [ "$away_status" -eq 0 ] || exit "$away_status"
     refuse_github_queue_while_away || exit 2
+    github_refuse_squash_over_upstream_merge "$@" || exit 1
     fm_pr_gitignore_preflight || exit 1
     if [ "$FM_PR_GITHUB_BEHIND" = true ]; then
       if [ "$UPDATE_BRANCH" != true ]; then

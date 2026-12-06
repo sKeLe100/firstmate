@@ -6031,7 +6031,407 @@ test_forgejo_gitignored_paths() {
   pass "fm-pr-merge applies the gitignored-path guard to every Forgejo file page"
 }
 
+# make_upstream_merge_case <name>: a project checkout whose forge head is a
+# merge commit that brings in a commit named by refs/remotes/upstream/main, so
+# the squash guard can see upstream ancestry the squash would drop.
+make_upstream_merge_case() {
+  local case_dir project head
+  case_dir=$(make_case "$1")
+  mkdir -p "$case_dir/wt"
+  project="$case_dir/project"
+  git -C "$project" remote add origin "$project"
+  git -C "$project" checkout -q -b upstream-side
+  printf 'upstream\n' > "$project/upstream.txt"
+  git -C "$project" add upstream.txt
+  git -C "$project" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' \
+    commit -qm upstream-commit
+  git -C "$project" update-ref refs/remotes/upstream/main HEAD
+  git -C "$project" checkout -q main
+  git -C "$project" checkout -q -b pr-head
+  git -C "$project" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' \
+    merge -q --no-ff upstream-side -m 'merge upstream'
+  head=$(git -C "$project" rev-parse HEAD)
+  add_gh_mocks "$case_dir" "$head"
+  : > "$case_dir/gh-axi.log"
+  printf '%s\n' "$case_dir"
+}
+
+# make_fork_merge_case <name>: like make_upstream_merge_case, but the merge
+# brings in a fork-only commit while upstream/main stays at the base, so the
+# guard must not treat a fork merge as upstream ancestry.
+make_fork_merge_case() {
+  local case_dir project head
+  case_dir=$(make_case "$1")
+  mkdir -p "$case_dir/wt"
+  project="$case_dir/project"
+  git -C "$project" remote add origin "$project"
+  git -C "$project" update-ref refs/remotes/upstream/main "$(git -C "$project" rev-parse main)"
+  git -C "$project" checkout -q -b fork-side
+  printf 'fork\n' > "$project/fork.txt"
+  git -C "$project" add fork.txt
+  git -C "$project" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' \
+    commit -qm fork-commit
+  git -C "$project" checkout -q main
+  git -C "$project" checkout -q -b pr-head
+  git -C "$project" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' \
+    merge -q --no-ff fork-side -m 'merge fork'
+  head=$(git -C "$project" rev-parse HEAD)
+  add_gh_mocks "$case_dir" "$head"
+  : > "$case_dir/gh-axi.log"
+  printf '%s\n' "$case_dir"
+}
+
+test_squash_of_upstream_merge_is_refused() {
+  local case_dir rc
+  case_dir=$(make_upstream_merge_case squash-over-upstream)
+  set +e
+  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/9 \
+    > "$case_dir/stdout" 2> "$case_dir/stderr"
+  rc=$?
+  set -e
+  [ "$rc" -ne 0 ] || fail "squash-over-upstream: fm-pr-merge squashed a PR that lands an upstream merge"
+  assert_upstream_merge_detected "$case_dir" "squash-over-upstream"
+  assert_grep 'pass -- --merge' "$case_dir/stderr" \
+    "squash-over-upstream: the refusal did not name the -- --merge fix"
+  assert_no_grep 'pr merge' "$case_dir/gh.log" \
+    "squash-over-upstream: gh pr merge ran after the refusal"
+
+  case_dir=$(make_upstream_merge_case squash-over-upstream-explicit)
+  set +e
+  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/9 \
+    -- --squash > "$case_dir/stdout" 2> "$case_dir/stderr"
+  rc=$?
+  set -e
+  [ "$rc" -ne 0 ] || fail "squash-over-upstream-explicit: an explicit squash of an upstream merge was allowed"
+  assert_upstream_merge_detected "$case_dir" "squash-over-upstream-explicit"
+  assert_grep 'pass -- --merge' "$case_dir/stderr" \
+    "squash-over-upstream-explicit: the refusal did not name the -- --merge fix"
+  assert_no_grep 'pr merge' "$case_dir/gh.log" \
+    "squash-over-upstream-explicit: gh pr merge ran after the refusal"
+  pass "fm-pr-merge refuses a squash (default or explicit) that would drop upstream ancestry"
+}
+
+test_true_merge_of_upstream_merge_succeeds() {
+  local case_dir rc
+  case_dir=$(make_upstream_merge_case true-merge-over-upstream)
+  set +e
+  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/9 \
+    -- --merge > "$case_dir/stdout" 2> "$case_dir/stderr"
+  rc=$?
+  set -e
+  expect_code 0 "$rc" "true-merge-over-upstream: fm-pr-merge should land the upstream merge as --merge"
+  assert_logged_gh_merge "$case_dir" 9 example/repo --merge
+  pass "fm-pr-merge lands an upstream merge as a true merge when asked with -- --merge"
+}
+
+test_squash_of_fork_merge_is_allowed() {
+  local case_dir rc
+  case_dir=$(make_fork_merge_case squash-over-fork)
+  set +e
+  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/9 \
+    > "$case_dir/stdout" 2> "$case_dir/stderr"
+  rc=$?
+  set -e
+  expect_code 0 "$rc" "squash-over-fork: a fork-only merge should still squash"
+  assert_logged_gh_merge "$case_dir" 9 example/repo --squash
+  pass "fm-pr-merge still squashes a PR whose merge brings in only fork commits"
+}
+
+# make_absent_upstream_merge_case <name>: like make_upstream_merge_case, but the
+# forge head is absent from the project checkout and reachable only through the
+# origin fixture's refs/pull/9/head, so the guard must fetch that one ref into a
+# repository borrowing the project's objects.
+make_absent_upstream_merge_case() {
+  local case_dir project origin head upstream
+  case_dir=$(make_case "$1")
+  mkdir -p "$case_dir/wt"
+  project="$case_dir/project"
+  git -C "$project" checkout -q -b upstream-side
+  printf 'upstream\n' > "$project/upstream.txt"
+  git -C "$project" add upstream.txt
+  git -C "$project" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' \
+    commit -qm upstream-commit
+  upstream=$(git -C "$project" rev-parse HEAD)
+  git -C "$project" update-ref refs/remotes/upstream/main "$upstream"
+  git -C "$project" checkout -q main
+  git -C "$project" checkout -q -b pr-head
+  git -C "$project" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' \
+    merge -q --no-ff upstream-side -m 'merge upstream'
+  head=$(git -C "$project" rev-parse HEAD)
+  git -C "$project" checkout -q main
+  origin="$case_dir/origin"
+  git clone -q --no-local "$project" "$origin"
+  git -C "$origin" update-ref refs/pull/9/head "$head"
+  git -C "$origin" branch -f upstream-side refs/remotes/origin/upstream-side >/dev/null 2>&1
+  git -C "$origin" branch -D pr-head >/dev/null 2>&1
+  rm -rf "$project"
+  git clone -q --no-local "$origin" "$project"
+  git -C "$project" update-ref refs/remotes/upstream/main "$upstream"
+  : > "$case_dir/no-head-alias"
+  add_gh_mocks "$case_dir" "$head"
+  : > "$case_dir/gh-axi.log"
+  printf '%s\n' "$case_dir"
+}
+
+# make_behind_upstream_merge_case <name>: a BEHIND pull request whose head lands
+# an upstream merge, plus a newer head that still contains it, so a test can
+# prove the refusal happens before the branch update.
+make_behind_upstream_merge_case() {
+  local case_dir project new
+  case_dir=$(make_upstream_merge_case "$1")
+  project="$case_dir/project"
+  printf 'updated\n' > "$project/updated.txt"
+  git -C "$project" add updated.txt
+  git -C "$project" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' \
+    commit -qm 'updated head'
+  new=$(git -C "$project" rev-parse HEAD)
+  jq '.mergeStateStatus = "BEHIND"' "$case_dir/github-view.json" > "$case_dir/view.tmp"
+  mv "$case_dir/view.tmp" "$case_dir/github-view.json"
+  jq --arg head "$new" '.mergeStateStatus = "CLEAN" | .headRefOid = $head' \
+    "$case_dir/github-view.json" > "$case_dir/github-view-after-update.json"
+  printf '%s\n' "$new" > "$case_dir/github-head-after-update"
+  printf '%s\n' "$case_dir"
+}
+
+# make_stale_base_upstream_case <name>: an ordinary linear head based on a live
+# base that already contains a true upstream merge, while the project's local
+# origin/<base> ref is still the older commit. The guard must measure from the
+# live base from origin, or it mistakes the landed sync merge for this PR's.
+make_stale_base_upstream_case() {
+  local case_dir project origin old_base upstream head
+  case_dir=$(make_case "$1")
+  mkdir -p "$case_dir/wt"
+  project="$case_dir/project"
+  origin="$case_dir/origin"
+  old_base=$(git -C "$project" rev-parse main)
+  git init -q --bare "$origin"
+  git -C "$origin" symbolic-ref HEAD refs/heads/main
+  git -C "$project" remote add origin "$origin"
+  git -C "$project" push -q origin main:refs/heads/main
+  git -C "$project" update-ref refs/remotes/origin/main "$old_base"
+
+  git -C "$project" checkout -q -b upstream-side
+  printf 'upstream\n' > "$project/upstream.txt"
+  git -C "$project" add upstream.txt
+  git -C "$project" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' \
+    commit -qm upstream-commit
+  upstream=$(git -C "$project" rev-parse HEAD)
+  git -C "$project" update-ref refs/remotes/upstream/main "$upstream"
+
+  git -C "$project" checkout -q -b sync-main main
+  git -C "$project" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' \
+    merge -q --no-ff upstream-side -m 'sync upstream'
+  git -C "$project" push -q origin sync-main:refs/heads/main
+
+  git -C "$project" checkout -q -b pr-head sync-main
+  printf 'feature\n' > "$project/feature.txt"
+  git -C "$project" add feature.txt
+  git -C "$project" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' \
+    commit -qm feature
+  head=$(git -C "$project" rev-parse HEAD)
+  git -C "$project" push -q origin pr-head:refs/pull/9/head
+
+  rm -rf "$project"
+  git clone -q --no-local "$origin" "$project"
+  git -C "$project" checkout -q -B main "$old_base"
+  git -C "$project" update-ref refs/remotes/origin/main "$old_base"
+  git -C "$project" update-ref refs/remotes/upstream/main "$upstream"
+  : > "$case_dir/no-head-alias"
+  add_gh_mocks "$case_dir" "$head"
+  : > "$case_dir/gh-axi.log"
+  printf '%s\n' "$case_dir"
+}
+
+assert_upstream_merge_detected() {
+  local case_dir=$1 label=$2
+  assert_grep 'lands a merge from an upstream ref' "$case_dir/stderr" \
+    "$label: the guard did not report the upstream merge it detected"
+  assert_no_grep 'could not check' "$case_dir/stderr" \
+    "$label: the guard failed closed instead of detecting the upstream merge"
+}
+
+assert_upstream_guard_failed_closed() {
+  local case_dir=$1 label=$2
+  assert_grep 'could not check' "$case_dir/stderr" \
+    "$label: the guard did not report the failed check"
+}
+
+test_squash_of_absent_upstream_merge_is_refused() {
+  local case_dir rc
+  case_dir=$(make_absent_upstream_merge_case squash-over-absent-upstream)
+  ! git -C "$case_dir/project" cat-file -e "$(cat "$case_dir/github-head")" 2>/dev/null \
+    || fail "squash-over-absent-upstream: fixture head is already present"
+  rc=0
+  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/9 \
+    > "$case_dir/stdout" 2> "$case_dir/stderr" || rc=$?
+  expect_code 1 "$rc" "squash-over-absent-upstream: $(cat "$case_dir/stderr")"
+  assert_upstream_merge_detected "$case_dir" "squash-over-absent-upstream"
+  assert_grep 'pass -- --merge' "$case_dir/stderr" \
+    "squash-over-absent-upstream: the refusal did not name the -- --merge fix"
+  assert_no_grep 'pr merge' "$case_dir/gh.log" \
+    "squash-over-absent-upstream: gh pr merge ran after the refusal"
+  pass "fm-pr-merge refuses a squash when the forge head is absent but fetchable from origin"
+}
+
+test_squash_and_rebase_of_upstream_merge_are_refused() {
+  local case_dir rc
+  case_dir=$(make_upstream_merge_case squash-method-spelling)
+  rc=0
+  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/9 \
+    -- --method squash > "$case_dir/stdout" 2> "$case_dir/stderr" || rc=$?
+  expect_code 1 "$rc" "squash-method-spelling: $(cat "$case_dir/stderr")"
+  assert_upstream_merge_detected "$case_dir" "squash-method-spelling"
+  assert_grep 'pass -- --merge' "$case_dir/stderr" \
+    "squash-method-spelling: the refusal did not name the -- --merge fix"
+  assert_no_grep 'pr merge' "$case_dir/gh.log" \
+    "squash-method-spelling: gh pr merge ran after the refusal"
+
+  case_dir=$(make_upstream_merge_case squash-method-equals-spelling)
+  rc=0
+  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/9 \
+    -- --method=squash > "$case_dir/stdout" 2> "$case_dir/stderr" || rc=$?
+  expect_code 1 "$rc" "squash-method-equals-spelling: $(cat "$case_dir/stderr")"
+  assert_upstream_merge_detected "$case_dir" "squash-method-equals-spelling"
+  assert_grep 'pass -- --merge' "$case_dir/stderr" \
+    "squash-method-equals-spelling: the refusal did not name the -- --merge fix"
+  assert_no_grep 'pr merge' "$case_dir/gh.log" \
+    "squash-method-equals-spelling: gh pr merge ran after the refusal"
+
+  case_dir=$(make_upstream_merge_case rebase-over-upstream)
+  rc=0
+  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/9 \
+    -- --rebase > "$case_dir/stdout" 2> "$case_dir/stderr" || rc=$?
+  expect_code 1 "$rc" "rebase-over-upstream: $(cat "$case_dir/stderr")"
+  assert_upstream_merge_detected "$case_dir" "rebase-over-upstream"
+  assert_grep 'pass -- --merge' "$case_dir/stderr" \
+    "rebase-over-upstream: the refusal did not name the -- --merge fix"
+  assert_no_grep 'pr merge' "$case_dir/gh.log" \
+    "rebase-over-upstream: gh pr merge ran after the refusal"
+  pass "fm-pr-merge refuses squash method spellings and rebase when an upstream merge is present"
+}
+
+test_squash_steps_aside_without_upstream_source() {
+  local case_dir rc
+  case_dir=$(make_fork_merge_case squash-no-upstream-source)
+  git -C "$case_dir/project" update-ref -d refs/remotes/upstream/main
+  rc=0
+  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/9 \
+    > "$case_dir/stdout" 2> "$case_dir/stderr" || rc=$?
+  expect_code 0 "$rc" "squash-no-upstream-source: $(cat "$case_dir/stderr")"
+  assert_logged_gh_merge "$case_dir" 9 example/repo --squash
+  pass "fm-pr-merge steps aside when no upstream remote or upstream ref exists"
+}
+
+test_squash_steps_aside_when_origin_cannot_be_fetched_without_upstream() {
+  local case_dir rc
+  case_dir=$(make_fork_merge_case squash-no-upstream-broken-origin)
+  git -C "$case_dir/project" update-ref -d refs/remotes/upstream/main
+  git -C "$case_dir/project" remote set-url origin "$case_dir/missing"
+  rc=0
+  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/9 \
+    > "$case_dir/stdout" 2> "$case_dir/stderr" || rc=$?
+  expect_code 0 "$rc" "squash-no-upstream-broken-origin: $(cat "$case_dir/stderr")"
+  assert_logged_gh_merge "$case_dir" 9 example/repo --squash
+  pass "fm-pr-merge steps aside without fetching when no upstream source exists and origin is unusable"
+}
+
+test_squash_steps_aside_when_upstream_source_is_gone_and_head_is_absent() {
+  local case_dir rc
+  case_dir=$(make_absent_upstream_merge_case squash-no-upstream-absent-head)
+  git -C "$case_dir/project" update-ref -d refs/remotes/upstream/main
+  ! git -C "$case_dir/project" cat-file -e "$(cat "$case_dir/github-head")" 2>/dev/null \
+    || fail "squash-no-upstream-absent-head: fixture head is already present"
+  rc=0
+  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/9 \
+    > "$case_dir/stdout" 2> "$case_dir/stderr" || rc=$?
+  expect_code 0 "$rc" "squash-no-upstream-absent-head: $(cat "$case_dir/stderr")"
+  assert_logged_gh_merge "$case_dir" 9 example/repo --squash
+  pass "fm-pr-merge still squashes an absent head when no upstream source exists"
+}
+
+test_squash_uses_live_base_not_stale_local_ref() {
+  local case_dir rc
+  case_dir=$(make_stale_base_upstream_case squash-live-base)
+  [ "$(git -C "$case_dir/project" rev-parse refs/remotes/origin/main)" \
+    != "$(git -C "$case_dir/origin" rev-parse refs/heads/main)" ] \
+    || fail "squash-live-base: fixture base ref is not stale"
+  rc=0
+  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/9 \
+    > "$case_dir/stdout" 2> "$case_dir/stderr" || rc=$?
+  expect_code 0 "$rc" "squash-live-base: $(cat "$case_dir/stderr")"
+  assert_logged_gh_merge "$case_dir" 9 example/repo --squash
+  assert_no_grep 'lands a merge from an upstream ref' "$case_dir/stderr" \
+    "squash-live-base: a landed sync merge was treated as added by this PR"
+  pass "fm-pr-merge measures the squash guard from the live base, not a stale local ref"
+}
+
+test_squash_refuses_when_upstream_source_cannot_be_compared() {
+  local case_dir rc
+  case_dir=$(make_fork_merge_case squash-upstream-uncompared)
+  git -C "$case_dir/project" update-ref -d refs/remotes/upstream/main
+  git -C "$case_dir/project" remote add upstream "$case_dir/project"
+  rc=0
+  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/9 \
+    > "$case_dir/stdout" 2> "$case_dir/stderr" || rc=$?
+  expect_code 1 "$rc" "squash-upstream-uncompared: $(cat "$case_dir/stderr")"
+  assert_upstream_guard_failed_closed "$case_dir" "squash-upstream-uncompared"
+  assert_grep 'no upstream/* refs are available' "$case_dir/stderr" \
+    "squash-upstream-uncompared: the refusal did not name the failed comparison"
+  assert_grep 'pass -- --merge' "$case_dir/stderr" \
+    "squash-upstream-uncompared: the refusal did not name the -- --merge fix"
+  assert_no_grep 'pr merge' "$case_dir/gh.log" \
+    "squash-upstream-uncompared: gh pr merge ran after the refusal"
+  pass "fm-pr-merge refuses when an upstream remote exists but no upstream ref can be compared"
+}
+
+test_squash_refuses_when_upstream_head_cannot_be_read() {
+  local case_dir rc
+  case_dir=$(make_absent_upstream_merge_case squash-upstream-head-unreadable)
+  git -C "$case_dir/project" remote set-url origin "$case_dir/missing"
+  rc=0
+  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/9 \
+    > "$case_dir/stdout" 2> "$case_dir/stderr" || rc=$?
+  expect_code 1 "$rc" "squash-upstream-head-unreadable: $(cat "$case_dir/stderr")"
+  assert_upstream_guard_failed_closed "$case_dir" "squash-upstream-head-unreadable"
+  assert_grep 'could not be fetched from origin' "$case_dir/stderr" \
+    "squash-upstream-head-unreadable: the refusal did not name the failed fetch"
+  assert_grep 'pass -- --merge' "$case_dir/stderr" \
+    "squash-upstream-head-unreadable: the refusal did not name the -- --merge fix"
+  assert_no_grep 'pr merge' "$case_dir/gh.log" \
+    "squash-upstream-head-unreadable: gh pr merge ran after the refusal"
+  pass "fm-pr-merge refuses rather than silently squashing when an upstream source makes an unreadable head undecidable"
+}
+
+test_squash_guard_precedes_the_branch_update() {
+  local case_dir rc
+  case_dir=$(make_behind_upstream_merge_case squash-before-update)
+  rc=0
+  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/9 \
+    --update-branch > "$case_dir/stdout" 2> "$case_dir/stderr" || rc=$?
+  expect_code 1 "$rc" "squash-before-update: $(cat "$case_dir/stderr")"
+  assert_upstream_merge_detected "$case_dir" "squash-before-update"
+  assert_grep 'pass -- --merge' "$case_dir/stderr" \
+    "squash-before-update: the refusal did not name the -- --merge fix"
+  assert_no_grep 'update-branch' "$case_dir/gh.log" \
+    "squash-before-update: the branch was updated before the guard refused"
+  assert_no_grep 'pr merge' "$case_dir/gh.log" \
+    "squash-before-update: gh pr merge ran after the refusal"
+  pass "fm-pr-merge refuses a squash over an upstream merge before updating a behind branch"
+}
+
 test_github_gitignored_paths
+test_squash_of_upstream_merge_is_refused
+test_true_merge_of_upstream_merge_succeeds
+test_squash_of_fork_merge_is_allowed
+test_squash_of_absent_upstream_merge_is_refused
+test_squash_and_rebase_of_upstream_merge_are_refused
+test_squash_steps_aside_without_upstream_source
+test_squash_steps_aside_when_origin_cannot_be_fetched_without_upstream
+test_squash_steps_aside_when_upstream_source_is_gone_and_head_is_absent
+test_squash_uses_live_base_not_stale_local_ref
+test_squash_refuses_when_upstream_source_cannot_be_compared
+test_squash_refuses_when_upstream_head_cannot_be_read
+test_squash_guard_precedes_the_branch_update
 test_gitignore_check_surrounds_the_branch_update
 test_gitignore_absent_head_is_fetched_or_refused
 test_gitlab_gitignored_paths
