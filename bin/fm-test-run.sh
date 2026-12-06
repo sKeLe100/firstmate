@@ -142,8 +142,9 @@
 #   --per-script-timeout-secs N
 #                   terminate a script that runs longer than N seconds and
 #                   record it as exit 124 (0 disables, the default). The
-#                   --changed applies 1500s automatically, above the current
-#                   slowest CI hint with margin; exceeding it becomes a bounded
+#                   --changed applies 1500s by default (2400s for consolidated
+#                   tests/fm-watch-triage.test.sh), leaving headroom over
+#                   healthy runtimes; exceeding it becomes a bounded
 #                   failure, not proof of a hang. --max-wall-ms is checked
 #                   after the run and so cannot catch a hang on its own.
 #                   External interruption cleanup is outside this runner's
@@ -1355,15 +1356,19 @@ portable_serial_max_hint_ms() {
 }
 
 portable_serial_default_timeout_secs() {
-  local max_ms limit
+  local max_ms limit job_cap=${FM_TEST_PORTABLE_SERIAL_JOB_TIMEOUT_SECS:-} clamp=0
+  [ "${1:-}" = --clamped ] && clamp=1
+  if [ -n "$job_cap" ] || [ -n "${CI:-}" ] || [ -n "${GITHUB_ACTIONS:-}" ]; then
+    clamp=1
+  fi
   max_ms=$(portable_serial_max_hint_ms)
   [ "$max_ms" -gt 0 ] || max_ms=$PORTABLE_SERIAL_DEFAULT_WEIGHT_MS
-  limit=$((PORTABLE_SERIAL_JOB_TIMEOUT_SECS - PORTABLE_SERIAL_JOB_RESERVE_SECS))
-  awk -v ms="$max_ms" -v mult="$PORTABLE_SERIAL_TIMEOUT_MULTIPLIER" -v limit="$limit" \
+  limit=$(( ${job_cap:-$PORTABLE_SERIAL_JOB_TIMEOUT_SECS} - PORTABLE_SERIAL_JOB_RESERVE_SECS ))
+  awk -v ms="$max_ms" -v mult="$PORTABLE_SERIAL_TIMEOUT_MULTIPLIER" -v limit="$limit" -v clamp="$clamp" \
     'BEGIN {
       secs = (ms * mult) / 1000
       secs = (secs == int(secs)) ? int(secs) : int(secs) + 1
-      if (secs > limit) secs = limit
+      if (clamp == 1 && limit > 0 && secs > limit) secs = limit
       printf "%d\n", secs
     }'
 }
@@ -1639,7 +1644,7 @@ run_coverage_guard() {
   parallel_imbalance_ms=$((p1_ms - p2_ms))
   [ "$parallel_imbalance_ms" -ge 0 ] || parallel_imbalance_ms=$((-parallel_imbalance_ms))
 
-  printf 'FM_TEST_COVERAGE ok total=%s parallel=%s parallel_max_ms=%s parallel_imbalance_ms=%s parallel_unhinted=%s serial=%s serial_shards=%s serial_unhinted=%s serial_max_ms=%s serial_budget_ms=%s portable_serial_timeout_secs=%s herdr=%s\n' \
+  printf 'FM_TEST_COVERAGE ok total=%s parallel=%s parallel_max_ms=%s parallel_imbalance_ms=%s parallel_unhinted=%s serial=%s serial_shards=%s serial_unhinted=%s serial_max_ms=%s serial_budget_ms=%s portable_serial_timeout_secs=%s portable_serial_reserve_secs=%s herdr=%s\n' \
     "$(wc -l <"$tmp/all" | tr -d ' ')" \
     "$(wc -l <"$tmp/shards_union" | tr -d ' ')" \
     "$parallel_max_ms" \
@@ -1650,7 +1655,8 @@ run_coverage_guard() {
     "$unhinted" \
     "$serial_max_ms" \
     "$PORTABLE_SERIAL_MAX_WEIGHT_MS" \
-    "$(portable_serial_default_timeout_secs)" \
+    "$(portable_serial_default_timeout_secs --clamped)" \
+    "$PORTABLE_SERIAL_JOB_RESERVE_SECS" \
     "$(wc -l <"$tmp/herdr" | tr -d ' ')"
   rm -rf "$tmp"
   return 0

@@ -462,13 +462,15 @@ seed_ios_route() { # <home>
 # One local route beside the remote one, so mixed fleets stay parseable and
 # projected.
 add_local_route() {
+  local route
   mkdir -p "$LOCAL_HOME/data" "$LOCAL_HOME/state" "$LOCAL_HOME/config" "$LOCAL_HOME/projects" "$LOCAL_HOME/bin"
   printf 'local\n' > "$LOCAL_HOME/.fm-secondmate-home"
   printf 'fixture\n' > "$LOCAL_HOME/AGENTS.md"
   printf '## In flight\n\n## Queued\n\n## Done\n' > "$LOCAL_HOME/data/backlog.md"
-  cat >> "$PARENT/data/secondmates.md" <<ROUTE
-- local - Local delivery (home: $LOCAL_HOME; scope: local work; projects: alpha; added 2026-08-02)
-ROUTE
+  route="- local - Local delivery (home: $LOCAL_HOME; scope: local work; projects: alpha; added 2026-08-02)"
+  if [ ! -f "$PARENT/data/secondmates.md" ] || ! grep -Fxq "$route" "$PARENT/data/secondmates.md"; then
+    printf '%s\n' "$route" >> "$PARENT/data/secondmates.md"
+  fi
 }
 
 # Seed and launch the remote ios route beside the local one: the state the

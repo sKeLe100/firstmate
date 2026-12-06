@@ -2167,17 +2167,21 @@ test_portable_serial_bound_fires_before_the_ci_job_cap() {
     echo "skip: ruby not found (required to parse .github/workflows/ci.yml as YAML)"
     return 0
   fi
-  local cap_minutes bound
+  local cap_minutes bound reserve
   cap_minutes=$(ruby -ryaml -e 'puts YAML.load_file(ARGV[0]).fetch("jobs").fetch("tests-portable-serial").fetch("timeout-minutes")' \
     "$ROOT/.github/workflows/ci.yml") \
     || fail "could not read the tests-portable-serial job cap from the workflow"
   case "$cap_minutes" in ''|*[!0-9]*) fail "tests-portable-serial cap is not whole minutes, got $cap_minutes" ;; esac
   bound=$(printf '%s\n' "$COVERAGE_REPORT" | sed -n 's/.*portable_serial_timeout_secs=\([0-9][0-9]*\).*/\1/p')
+  reserve=$(printf '%s\n' "$COVERAGE_REPORT" | sed -n 's/.*portable_serial_reserve_secs=\([0-9][0-9]*\).*/\1/p')
   [ -n "$bound" ] \
     || fail "coverage summary must report the derived per-script bound: $COVERAGE_REPORT"
+  [ -n "$reserve" ] \
+    || fail "coverage summary must report the job reserve: $COVERAGE_REPORT"
   [ "$bound" -gt 0 ] || fail "the derived per-script bound must be positive, got ${bound}s"
-  [ "$bound" -lt "$((cap_minutes * 60))" ] \
-    || fail "derived per-script bound ${bound}s must fire before the ${cap_minutes}-minute tests-portable-serial cap"
+  [ "$((bound + reserve))" -le "$((cap_minutes * 60))" ] \
+    || fail "derived per-script bound ${bound}s + reserve ${reserve}s exceeds the ${cap_minutes}-minute tests-portable-serial cap"
+  pass "derived portable-serial per-script bound plus reserve stays within the CI job cap"
   pass "the portable-serial per-script bound stays below the CI job cap its mirror names"
 }
 
@@ -2223,18 +2227,25 @@ PY
 
   began=$(date +%s)
   set +e
-  (cd "$repo" && bin/fm-test-run.sh --lane portable-serial) >"$tmp/auto.out" 2>"$tmp/auto.err"
+  (cd "$repo" && CI=1 bin/fm-test-run.sh --lane portable-serial) >"$tmp/auto.out" 2>"$tmp/auto.err"
   rc=$?
   set -e
   ended=$(date +%s)
-  [ "$rc" -ne 0 ] || fail "the clamped bound did not fail the hung script: $(cat "$tmp/auto.out")"
+  [ "$rc" -ne 0 ] || fail "the clamped bound did not fail the hung script under CI: $(cat "$tmp/auto.out")"
   grep -Fq 'exceeded the per-script bound of 2s' "$tmp/auto.out" \
-    || fail "the derived bound was not clamped to the job cap less its reserve: $(cat "$tmp/auto.out")"
+    || fail "the derived bound was not clamped to the job cap less its reserve under CI: $(cat "$tmp/auto.out")"
   [ "$((ended - began))" -lt 10 ] \
     || fail "the clamped 2s bound did not stop the 10s hang in time (took $((ended - began))s)"
 
+  # Without a CI job cap, local runs keep the unclamped 2x-slowest-hint bound.
+  set +e
+  (cd "$repo" && CI='' GITHUB_ACTIONS='' FM_TEST_PORTABLE_SERIAL_JOB_TIMEOUT_SECS='' bin/fm-test-run.sh --lane portable-serial) >"$tmp/local.out" 2>"$tmp/local.err"
+  rc=$?
+  set -e
+  [ "$rc" -eq 0 ] || fail "local unclamped portable-serial lane failed unexpectedly ($rc): $(cat "$tmp/local.out")"
+
   rm -rf "$tmp"
-  pass "a portable-serial lane clamps its derived per-script bound below the job cap instead of losing the tripwire"
+  pass "a portable-serial lane clamps its derived per-script bound under CI and keeps 2x locally"
 }
 
 test_portable_serial_lane_derives_per_script_timeout_from_hints() {
@@ -2418,10 +2429,10 @@ JSON
 # green but whose wall clock outgrew its caller's invocation budget. The caller
 # gets killed mid-run and retries invisibly, so an over-budget run has to be a
 # failure, not a note in the log.
-# tests/fm-watch-triage.test.sh finishes in about 434s alone and about 698s
-# under CI load, so the automatic --changed bound must leave a slow but healthy
-# watcher-wake-lock script room while still bounding a genuinely hung one
-# (upstream issue #3869). The stub records the bound the runner hands it.
+# Consolidated tests/fm-watch-triage.test.sh measured ~1830s alone on PC01,
+# so the automatic --changed bound must leave slow watcher-wake-lock scripts
+# room while still bounding a genuinely hung one (upstream issue #3869).
+# The stub records the bound the runner hands it.
 test_changed_bound_gives_slow_watcher_suites_headroom() {
   local tmp repo script bound rc
   tmp=$(mktemp -d)
@@ -3162,9 +3173,9 @@ SH
   pass "the --changed default per-script timeout scales by max(1, load5/cpus)"
 }
 
-# assert_changed_script_gets_own_scaled_timeout <script-stem> <marker-field>:
-# on the --changed path <script-stem> retains an explicit load-scaled
-# 1500s bound, with ordinary scripts using the same upstream base.
+# assert_changed_script_gets_own_scaled_timeout <script-stem> <marker-field> [base]:
+# on the --changed path <script-stem> retains its explicit load-scaled base
+# bound (1500s default, 2400s for consolidated fm-watch-triage).
 assert_changed_script_gets_own_scaled_timeout() {
   local stem=$1 field=$2 base=${3:-1500} loaded=$(( ${3:-1500} * 2 )) tmp repo s
   tmp=$(mktemp -d "${TMPDIR:-/tmp}/fm-test-run-$stem-timeout.XXXXXX")
