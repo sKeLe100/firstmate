@@ -266,7 +266,10 @@ jobs:
     # bin/fm-test-run.sh derives a second, per-script tripwire for this lane
     # automatically: it fails a wedged script fast, with its captured output,
     # instead of one hung script silently burning the whole job budget and
-    # leaving no evidence (docs/fm-test-portable-shards.md "Timeouts").
+    # leaving no evidence (docs/fm-test-portable-shards.md "Timeouts"). That
+    # derived bound is clamped below this job cap less its setup reserve, so a
+    # consolidated suite whose doubled hint exceeds the cap still gets a
+    # tripwire that fires before GitHub cancels the job.
     timeout-minutes: 40
     strategy:
       # Every shard reports so one failure never hides another shard's result.

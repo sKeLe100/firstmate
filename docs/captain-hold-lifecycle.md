@@ -528,7 +528,7 @@ It then finishes any still-recorded dependency-edge cleanup without rewriting th
 
 ## Verification record
 
-The focused end-to-end regression suites are `tests/fm-captain-hold-lifecycle.test.sh`, `tests/fm-captain-hold-reconcile.test.sh`, and `tests/fm-captain-hold-merge-teardown.test.sh`, sharing `tests/fm-captain-hold-lib.sh`, and use only synthetic identities and decision text.
+The focused end-to-end regression suite is `tests/fm-captain-hold-lifecycle.test.sh`, which also carries the reconcile and merge-teardown cases, and it uses only synthetic identities and decision text.
 They prove the behaviors below.
 They do not test the accepted merge-to-cleanup re-hold window or asynchronous queued-forge landing because those events occur after the locally serialized merge command has returned.
 
@@ -617,7 +617,7 @@ It uses a stubbed tasks-axi that fails any markdown file override, and proves th
 
 ### Reconcile coverage
 
-The reconcile path is pinned in `tests/fm-captain-hold-reconcile.test.sh`:
+The reconcile path is pinned in `tests/fm-captain-hold-lifecycle.test.sh`:
 
 - A reconcile answer arriving through the keyed-answer intake is refused, in the default close mode and in the `release` mode a captain-gated work card declares.
   It leaves both tasks held with no resolution record or request.
@@ -684,7 +684,7 @@ Projection and decision-text rendering regressions live in three suites:
 The exact commands and their summarized outputs are recorded in the shipping PR's evidence.
 To refresh this record, run:
 
-- The six suites above: `tests/fm-captain-hold-lifecycle.test.sh`, `tests/fm-captain-hold-reconcile.test.sh`, `tests/fm-captain-hold-merge-teardown.test.sh`, `tests/fm-classify-decision-key.test.sh`, `tests/fm-fleet-snapshot-view.test.sh`, and `tests/fm-bearings-snapshot.test.sh`.
+- The four suites above: `tests/fm-captain-hold-lifecycle.test.sh`, `tests/fm-classify-decision-key.test.sh`, `tests/fm-fleet-snapshot-view.test.sh`, and `tests/fm-bearings-snapshot.test.sh`.
 - `tests/fm-send-resolve-key.test.sh`, `tests/fm-bearings-board.test.sh`, `tests/fm-bearings-board-render.test.sh`, and `tests/fm-procevent.test.sh`.
 - `bin/fm-lint.sh`.
 

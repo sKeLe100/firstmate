@@ -338,8 +338,17 @@ PORTABLE_SERIAL_MAX_WEIGHT_MS=1850000
 # Multiplier applied to the slowest measured portable-serial hint to derive
 # the default per-script hang tripwire for a portable-serial lane (see
 # portable_serial_default_timeout_secs). 2x keeps comfortable margin above a
-# healthy slow script while still failing a wedged one long before the job cap.
+# healthy slow script, and the derived bound is clamped below the lane's job
+# cap so a wedged script still fails with its captured output before the cap
+# cancels the job (PORTABLE_SERIAL_JOB_TIMEOUT_SECS).
 PORTABLE_SERIAL_TIMEOUT_MULTIPLIER=2
+
+# The tests-portable-serial job's own timeout-minutes in ci.yml, and the slice
+# of it taken by checkout, tool setup, and the timing upload. A derived
+# per-script tripwire at or above the remaining budget could never fire, so a
+# single huge consolidated suite must clamp the bound instead of losing it.
+PORTABLE_SERIAL_JOB_TIMEOUT_SECS=2400
+PORTABLE_SERIAL_JOB_RESERVE_SECS=420
 
 # How far a green run's measured duration may exceed its recorded hint before
 # --check-hint-drift counts it as drift for that run. A hint is a balance
@@ -1033,9 +1042,7 @@ tests/fm-composer-matrix-live-e2e.test.sh 323
 tests/fm-config-inherit-lane-caps.test.sh 1067
 tests/fm-context-usage.test.sh 1177
 tests/fm-contributions.test.sh 305398
-tests/fm-control-relaunch-account.test.sh 16661
-tests/fm-control-relaunch-move-session.test.sh 11203
-tests/fm-control-relaunch.test.sh 256063
+tests/fm-control-relaunch.test.sh 283927
 tests/fm-control.test.sh 72794
 tests/fm-cortex-harness.test.sh 9317
 tests/fm-cortex-signals-live-e2e.test.sh 488
@@ -1344,11 +1351,17 @@ portable_serial_max_hint_ms() {
 }
 
 portable_serial_default_timeout_secs() {
-  local max_ms
+  local max_ms limit
   max_ms=$(portable_serial_max_hint_ms)
   [ "$max_ms" -gt 0 ] || max_ms=$PORTABLE_SERIAL_DEFAULT_WEIGHT_MS
-  awk -v ms="$max_ms" -v mult="$PORTABLE_SERIAL_TIMEOUT_MULTIPLIER" \
-    'BEGIN { secs = (ms * mult) / 1000; printf "%d\n", (secs == int(secs)) ? secs : int(secs) + 1 }'
+  limit=$((PORTABLE_SERIAL_JOB_TIMEOUT_SECS - PORTABLE_SERIAL_JOB_RESERVE_SECS))
+  awk -v ms="$max_ms" -v mult="$PORTABLE_SERIAL_TIMEOUT_MULTIPLIER" -v limit="$limit" \
+    'BEGIN {
+      secs = (ms * mult) / 1000
+      secs = (secs == int(secs)) ? int(secs) : int(secs) + 1
+      if (secs > limit) secs = limit
+      printf "%d\n", secs
+    }'
 }
 
 # Longest-processing-time assignment of the serial remainder to
@@ -1992,11 +2005,9 @@ for changed in sys.argv[1:]:
         by_name[Path(changed).name].append(changed)
 consumers = defaultdict(set)
 executable_consumers = defaultdict(set)
-# The runner's own contract suite and the split bodies it sources.
+# The runner's own contract suite.
 RUNNER_CONTRACT_SUITE = (
     "tests/fm-test-run.test.sh",
-    "tests/fm-test-run-selection-lib.sh",
-    "tests/fm-test-run-scheduling-lib.sh",
 )
 for path in files:
     text = path.read_text(errors="replace")
@@ -2005,10 +2016,9 @@ for path in files:
             "bin/fm-brief.sh", "bin/fm-branch-prompt.sh", "bin/fm-supervision-instructions.sh"))
     if str(path) in ("bin/fm-test-run.sh", "bin/fm-test-isolation-proof.sh") + RUNNER_CONTRACT_SUITE:
         # These drivers' candidate lists are metadata, like the --list calls
-        # in their contract suites. Keep runtime paths/commands, and account
-        # for real nested subject invocations at the calling suite. The
-        # contract suite's split bodies carry the same metadata, so they take
-        # the same rule rather than becoming literal-reference consumers.
+        # in the contract suite. Keep runtime paths/commands, and account for
+        # real nested subject invocations at the calling suite rather than
+        # becoming a literal-reference consumer.
         names = re.findall(r"\$\{?ROOT\}?/(?:bin|tests)/([\w.+-]+)", text)
         if str(path).startswith("bin/"):
             names.extend(re.findall(r"\$\{?\w+\}?/(?:[\w.+${}-]+/)*([\w.+-]+\.(?:sh|py|pl|jq|mjs|js|ts))\b", text))
@@ -2734,12 +2744,6 @@ families_for_changed_path() {
     tests/*-part.sh)
       # Split-test blocks are sourced or run by their wrapper suites. Resolve
       # consumers from their references so adding a new part needs no map edit.
-      scripts_for_path_reference "$path" \
-        || printf '%s\n' "__unmapped__:$path"
-      ;;
-    tests/fm-test-run-*-lib.sh)
-      # The runner contract suite's split bodies are sourced by its wrapper, so
-      # a change to a body re-runs that wrapper (found through the same walk).
       scripts_for_path_reference "$path" \
         || printf '%s\n' "__unmapped__:$path"
       ;;

@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
 # tests/fm-watch-triage.test.sh - the classifier predicates and the watcher's
-# triage of signals, stale panes, gone endpoints, cleanup, busy turns, and
-# declared-wait churn, from the cases in tests/fm-watch-triage-lib.sh. Wedge
-# deferrals, captain holds, process-event results, heartbeats, away mode, and the
-# exit picker run in tests/fm-watch-triage-waits.test.sh.
+# triage of signals, stale panes, gone endpoints, cleanup, busy turns,
+# declared-wait churn, wedge deferrals, captain holds, process-event results,
+# heartbeats, away mode, and the exit picker.
 set -u
 
 # --- inlined from fm-watch-triage-lib.sh ---
-# tests/fm-watch-triage-lib.sh - shared helpers for the cases of the always-on wake
-# triage built into bin/fm-watch.sh and the shared classifier
+# Shared helpers and cases for the always-on wake triage built into
+# bin/fm-watch.sh and the shared classifier
 # (bin/fm-classify-lib.sh). The watcher absorbs the benign majority of wakes in
 # bash and exits ONLY on an actionable wake, so firstmate's LLM re-arms once per
 # actionable event instead of once per wake. The cases cover the classifier
@@ -19,11 +18,6 @@ set -u
 # absorbed-then-escalated past the threshold, terminal-looking stale status lines
 # overridden by an active run, the heartbeat backstop fail-safe, and afk
 # coherence (no double-triage while the away-mode daemon owns supervision).
-#
-# Sourced, never run: this file sources the four tests/fm-watch-triage-*-part.sh
-# case files at its end, and tests/fm-watch-triage.test.sh and
-# tests/fm-watch-triage-waits.test.sh each run part of those cases, so neither
-# script approaches the per-script runtime bound on its own.
 #
 # Daemon-side classification/injection lives in fm-daemon.test.sh; watcher/lock
 # liveness in fm-watcher-lock.test.sh; the durable-queue safety matrix in
@@ -250,15 +244,14 @@ reap() {
   [ "$rc" -ne 124 ] || fail "watcher pid $1 did not exit within its load-scaled budget after TERM"
 }
 
-# The cases themselves, split by subject so no single file outgrows the test-size
-# ceiling. Every part is sourced before any case runs, so a case may call a helper
-# defined beside the cases of another part.
+# The cases are grouped by subject; every helper is defined before the case list
+# at the end of this file, so a case may call a helper defined beside the cases of
+# another group.
 # --- inlined from fm-watch-triage-signals-part.sh ---
 # tests/fm-watch-triage-signals-part.sh - watch-triage cases for the classifier
 # predicates, benign wakes absorbed only for a provably working crew, no-verb
-# signals surfaced otherwise, and bare turn-end pane churn. Sourced by
-# tests/fm-watch-triage-lib.sh after its shared helpers; each case runs from
-# tests/fm-watch-triage.test.sh or tests/fm-watch-triage-waits.test.sh.
+# signals surfaced otherwise, and bare turn-end pane churn. Every case here runs
+# from the case list at the end of this file.
 
 # --- pure classifier predicates (fm-classify-lib.sh) ------------------------
 
@@ -2369,9 +2362,8 @@ test_self_announced_close_after_fold_still_surfaces_folded_secondmate_lines() {
 # tests/fm-watch-triage-stale-part.sh - watch-triage cases for actionable
 # signals surfaced, stale panes (terminal, non-terminal, declared pauses, parked
 # live workers), the wedge threshold's declared-wait, parked-gate, and
-# worker-blocker evidence, gone endpoints, and operator guards. Sourced by
-# tests/fm-watch-triage-lib.sh after its shared helpers; each case runs from
-# tests/fm-watch-triage.test.sh or tests/fm-watch-triage-waits.test.sh.
+# worker-blocker evidence, gone endpoints, and operator guards. Every case here
+# runs from the case list at the end of this file.
 
 # --- actionable wakes are surfaced (queue + exit) ---------------------------
 
@@ -5097,9 +5089,8 @@ test_identical_dead_display_of_a_successor_still_reports() {
 # tests/fm-watch-triage-wedge-part.sh - watch-triage cases for work the captain
 # already holds, wedge escalation's deep-inspection demand and backoff, TERM
 # handling mid-poll, and the busy-pane turn-age bound with and without a
-# declared pause or away mode. Sourced by tests/fm-watch-triage-lib.sh after its
-# shared helpers; each case runs from tests/fm-watch-triage.test.sh or
-# tests/fm-watch-triage-waits.test.sh.
+# declared pause or away mode. Every case here runs from the case list at the
+# end of this file.
 
 # --- work the captain is already holding: pane churn must not re-alarm -------
 # The other record of a legitimate wait. The declared-wait bound above reads the
@@ -6977,9 +6968,8 @@ test_nonterminal_stale_repairs_missing_or_corrupt_timer() {
 # tests/fm-watch-triage-away-part.sh - watch-triage cases for worktree-write
 # deferrals, the triage log cap, process-event delivery, heartbeats, the
 # liveness beacon, away and quiet records, condition-aware declared waits,
-# background-job pauses, and the exit picker. Sourced by
-# tests/fm-watch-triage-lib.sh after its shared helpers; each case runs from
-# tests/fm-watch-triage.test.sh or tests/fm-watch-triage-waits.test.sh.
+# background-job pauses, and the exit picker. Every case here runs from the case
+# list at the end of this file.
 
 # --- quiet pane, worktree still being written: deferred, never wedge-escalated -
 # The live 2026-08-14 case: one crew produced eight consecutive possible-wedge

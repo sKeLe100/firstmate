@@ -1,21 +1,13 @@
 #!/usr/bin/env bash
-# Tests for bin/fm-teardown.sh - thin wrapper that sources all split test files.
+# Tests for bin/fm-teardown.sh.
 
 # shellcheck source=tests/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 # --- inlined from fm-teardown-lib.sh ---
-# tests/fm-teardown-lib.sh - shared infrastructure for fm-teardown test suite.
-#
-# Source this from a test file:
-#   # shellcheck source=tests/fm-teardown-lib.sh
-#   . "$(dirname "${BASH_SOURCE[0]}")/fm-teardown-lib.sh"
-#
-# It provides the teardown-specific helpers that are common across all
-# teardown test files: make_case, write_meta, run_teardown, helper functions
-# for setting up git fixtures, GitHub mocks, lock mocks, and no-mistakes mocks.
-#
-# This file is sourced by fm-teardown.test.sh (the wrapper) and by each
-# individual split file (fm-teardown-*.sh). Do not invoke it directly.
+# Shared infrastructure for the teardown test suite: make_case, write_meta,
+# run_teardown, and the helpers for setting up git fixtures, GitHub mocks, lock
+# mocks, and no-mistakes mocks. Inlined here; no case runs until the case list at
+# the end of this file.
 
 # Idempotent guard
 if [ -n "${FM_TEARDOWN_LIB_SOURCED:-}" ]; then
@@ -5544,7 +5536,7 @@ EOF
 # A fake lsof marks the first reaper scan and writes the worker's last change
 # after the initial landed-work proof. No real endpoint or pool is touched.
 test_work_written_at_reap_boundary_is_preserved() {
-  local backend change case_dir rc before kind replay_rc failed=0
+  local backend change case_dir before kind replay_rc failed=0
   for backend in orca tmux; do
     for change in reap-refusal tracked untracked commit clean force scout; do
       (
@@ -5642,7 +5634,7 @@ SH
           ' _ "$ROOT" "$case_dir" || replay_rc=$?
           if [ "$change" = reap-refusal ]; then
             printf '%s: teardown_exit=%s replay_exit=%s metadata_after_replay=%s backlog_after_replay=%s\n' \
-              "$backend/$change" "$rc" "$replay_rc" \
+              "$backend/$change" "$reap_rc" "$replay_rc" \
               "$(if [ -f "$case_dir/state/task-x1.meta" ]; then printf retained; else printf missing; fi)" \
               "$(backlog_row_state "$case_dir")"
           fi
@@ -5654,7 +5646,7 @@ SH
             || fail "$backend/$change: backlog closed despite retained work"
           ;;
         *)
-          expect_code 0 "$rc" "$backend/$change: authorized teardown should complete: $(cat "$case_dir/stderr")"
+          expect_code 0 "$reap_rc" "$backend/$change: authorized teardown should complete: $(cat "$case_dir/stderr")"
           assert_present "$case_dir/removal.log" "$backend/$change: removal missing"
           assert_absent "$case_dir/state/task-x1.meta" "$backend/$change: cleanup incomplete"
           ;;

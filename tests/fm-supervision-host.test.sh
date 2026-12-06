@@ -1,13 +1,11 @@
 #!/usr/bin/env bash
-# Behavior tests for the supervision host, part 1 of 2. The shared harness,
-# fixtures, and helpers are in tests/fm-supervision-host-lib.sh; the cases that
-# run after these are in tests/fm-supervision-host-2.test.sh.
+# Behavior tests for the supervision host: the shared fixtures, stub engine, and
+# helpers sit below, followed by every case.
 # shellcheck disable=SC2016 # single-quoted scripts expand inside their own shells
 
 # --- inlined from fm-supervision-host-lib.sh ---
-# Shared harness for tests/fm-supervision-host.test.sh and
-# tests/fm-supervision-host-2.test.sh: fixtures, the stub engine, and helpers.
-# Each suite sources this file and then runs its own cases; no case runs on source.
+# Shared harness for the supervision host cases here: fixtures, the stub engine,
+# and helpers. No case runs until the case list at the end of this file.
 #
 # Behavior tests for the supervision host (bin/fm-supervision-host.sh,
 # docs/supervision-host.md): its report surface (bin/fm-branch-report.sh), its

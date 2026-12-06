@@ -336,9 +336,9 @@ herdr_env() {  # <name>
   printf '%s\n%s\n' "$dir/log" "$dir/responses"
 }
 
-# The cases, split by adapter surface so no single file outgrows the test-size
-# ceiling. Every part is sourced before the run list below, so a case may call a
-# helper defined beside the cases of another part.
+# The cases are grouped by adapter surface; every helper is defined before the
+# run list below, so a case may call a helper defined beside the cases of another
+# group.
 # --- inlined from fm-backend-herdr-placement-part.sh ---
 # tests/fm-backend-herdr-placement-part.sh - fake-herdr-CLI cases for version
 # and tool checks, per-home workspace labels, session targeting, client
@@ -2038,8 +2038,8 @@ test_create_task_creates_with_no_focus_flag() {
 # --- inlined from fm-backend-herdr-presentation-part.sh ---
 # tests/fm-backend-herdr-presentation-part.sh - fake-herdr-CLI cases for the
 # default-on disposable presentation projection and the emptying-close
-# focus-safe removal. Sourced by tests/fm-backend-herdr.test.sh after its fakes
-# and helpers, which also runs every case.
+# focus-safe removal. Inlined after the fakes and helpers above, which every
+# case here uses; the case list at the end runs them.
 
 # --- default-on disposable presentation projection --------------------------
 
@@ -6092,8 +6092,8 @@ test_send_text_submit_non_claude_skips_the_payload_proof() {
 # --- inlined from fm-backend-herdr-events-part.sh ---
 # tests/fm-backend-herdr-events-part.sh - fake-herdr-CLI cases for fm-backend.sh
 # dispatch wiring, workspace lifecycle and default-tab pruning safety, and
-# native event push. Sourced by tests/fm-backend-herdr.test.sh after its fakes
-# and helpers, which also runs every case.
+# native event push. Inlined after the fakes and helpers above, which every
+# case here uses; the case list at the end runs them.
 
 # --- fm-backend.sh dispatch wiring -------------------------------------------
 

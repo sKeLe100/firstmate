@@ -4,11 +4,9 @@
 # release, deferral, out-of-band close, visual-review completion, and the hold
 # origin, inventory, and body-decoding rules.
 #
-# Shared harness: tests/fm-captain-hold-lib.sh. Sibling suites split from the
-# former single file: tests/fm-captain-hold-reconcile.test.sh (secondmate homes,
-# reconcile, answer channels, divergence signal) and
-# tests/fm-captain-hold-merge-teardown.test.sh (retained rows across teardown,
-# merge entrypoints, inventory and body decoding).
+# Also covers secondmate homes, reconcile, answer channels, and the divergence
+# signal, plus retained rows across teardown, merge entrypoints, inventory and
+# body decoding.
 
 set -u
 
@@ -24,13 +22,12 @@ command -v jq >/dev/null 2>&1 || { echo "skip: jq not found"; exit 0; }
 command -v tasks-axi >/dev/null 2>&1 || { echo "skip: tasks-axi not found"; exit 0; }
 
 # --- inlined from fm-captain-hold-lib.sh ---
-# Shared harness for the captain-hold end-to-end suites:
-# tests/fm-captain-hold-lifecycle.test.sh, tests/fm-captain-hold-reconcile.test.sh,
-# and tests/fm-captain-hold-merge-teardown.test.sh. Each suite sources lib.sh,
-# bin/fm-timeout-lib.sh, and fm-hold-diagnostics-lib.sh, runs its own skip checks,
-# then sources this file. It holds function definitions, fixture state, the per-run
-# trace and trap setup, and the once-per-suite tasks-axi beads capability probe; no
-# case runs on source. Each run appends per-case progress to
+# Shared harness for the captain-hold end-to-end cases: function definitions,
+# fixture state, the per-run trace and trap setup, and the once-per-suite
+# tasks-axi beads capability probe. Inlined here after lib.sh,
+# bin/fm-timeout-lib.sh, and fm-hold-diagnostics-lib.sh and their skip checks; no
+# case runs until the case list at the end of this file. Each run appends
+# per-case progress to
 # $FM_TEST_DIAGNOSTIC_DIR/runs/*/cases.tsv (default /tmp/fm-captain-hold-diagnostics-<uid>),
 # and a failing or timed-out run preserves a failure-* directory there;
 # tests/fm-hold-diagnostics-lib.sh owns the format and the bounded fixture waits.

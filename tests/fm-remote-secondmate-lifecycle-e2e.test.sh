@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Full remote secondmate lifecycle over the deterministic generic SSH boundary,
-# first stretch: home provisioning, seeding, launch, endpoint refusals, and the
-# marked send and routed reply. The fixture and the remaining stretches are
-# named in tests/fm-remote-secondmate-lifecycle-lib.sh.
+# Full remote secondmate lifecycle over the deterministic generic SSH boundary:
+# home provisioning, seeding, launch, endpoint refusals, the marked send and
+# routed reply, inherited config, snapshot, update, restart, liveness, startup,
+# and retirement.
 set -u
 
 # shellcheck source=tests/lib.sh
@@ -10,15 +10,10 @@ set -u
 # shellcheck source=tests/remote-herdr-fixture.sh
 . "$(dirname "${BASH_SOURCE[0]}")/remote-herdr-fixture.sh"
 # --- inlined from fm-remote-secondmate-lifecycle-lib.sh ---
-# tests/fm-remote-secondmate-lifecycle-lib.sh - the shared fixture for the full
-# remote secondmate lifecycle over the deterministic generic SSH boundary: a
-# remote code root, its fake ssh, the parent home, and the helpers every part
-# uses. Sourcing it builds the fixture. Each part runs one stretch of the
-# lifecycle so it fits the per-script bound:
-#   tests/fm-remote-secondmate-lifecycle-e2e.test.sh             provisioning, seeding, launch, send
-#   tests/fm-remote-secondmate-lifecycle-inherit-e2e.test.sh     inherited config, snapshot, update, restart
-#   tests/fm-remote-secondmate-lifecycle-supervision-e2e.test.sh liveness, startup, retirement
-# A part sources tests/lib.sh and tests/remote-herdr-fixture.sh before this file.
+# The shared fixture for the full remote secondmate lifecycle over the
+# deterministic generic SSH boundary: a remote code root, its fake ssh, the parent
+# home, and the helpers every case uses. It is built below, after
+# tests/lib.sh and tests/remote-herdr-fixture.sh, before the case list.
 
 # shellcheck source=tests/rex-fake-fixture.sh
 . "$(dirname "${BASH_SOURCE[0]}")/rex-fake-fixture.sh"
