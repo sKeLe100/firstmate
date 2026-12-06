@@ -1264,7 +1264,7 @@ tests/fm-task-inbox.test.sh 94097
 tests/fm-tasks-axi.test.sh 5159
 tests/fm-teardown-browsers.test.sh 24607
 tests/fm-teardown-endpoint-safety.test.sh 70380
-tests/fm-teardown.test.sh 810419
+tests/fm-teardown.test.sh 740019
 tests/fm-test-compute.test.sh 117607
 tests/fm-test-fixture-cleanup.test.sh 4992
 tests/fm-test-fixtures.test.sh 15518

@@ -2430,9 +2430,11 @@ JSON
 # green but whose wall clock outgrew its caller's invocation budget. The caller
 # gets killed mid-run and retries invisibly, so an over-budget run has to be a
 # failure, not a note in the log.
-# Consolidated tests/fm-watch-triage.test.sh measured ~1830s alone on PC01,
-# so the automatic --changed bound must leave slow watcher-wake-lock scripts
-# room while still bounding a genuinely hung one (upstream issue #3869).
+# The restored tests/fm-watch-triage.test.sh measured 924s on PC01 under
+# full-suite load and its sibling tests/fm-watch-triage-waits.test.sh carries the
+# 1196801 ms serial hint, so the automatic --changed bound must leave slow
+# watcher-wake-lock scripts room while still bounding a genuinely hung one
+# (upstream issue #3869).
 # The stub records the bound the runner hands it.
 test_changed_bound_gives_slow_watcher_suites_headroom() {
   local tmp repo script bound rc
