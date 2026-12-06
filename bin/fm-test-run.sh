@@ -1092,14 +1092,14 @@ tests/fm-herdr-groups.test.sh 5418
 tests/fm-herdr-pi-stale-registration-live-e2e.test.sh 391
 tests/fm-herdr-projected-cd-live-e2e.test.sh 28000
 tests/fm-herdr-session-cleanup.test.sh 11017
-tests/fm-herdr-submit-confirm-live-e2e.test.sh 452
+tests/fm-herdr-submit-confirm-live-e2e.test.sh 800
 tests/fm-herdr-version-floor-live-e2e.test.sh 410
 tests/fm-hold-diagnostics.test.sh 5975
 tests/fm-home-summary-refresh.test.sh 57341
 tests/fm-host-memory.test.sh 959
 tests/fm-host-mirror-live-e2e.test.sh 313
 tests/fm-host-mirror.test.sh 20129
-tests/fm-inactive-reconcile.test.sh 140618
+tests/fm-inactive-reconcile.test.sh 254387
 tests/fm-inbox.test.sh 9106
 tests/fm-install-herdr.test.sh 1000
 tests/fm-jev-mem-guard.test.sh 410
@@ -1125,7 +1125,7 @@ tests/fm-muse-harness.test.sh 63424
 tests/fm-muse-signals-live-e2e.test.sh 491
 tests/fm-nm-test-contract.test.sh 853
 tests/fm-no-mistakes-required-live-lookup.test.sh 1725
-tests/fm-no-mistakes-required.test.sh 533
+tests/fm-no-mistakes-required.test.sh 927
 tests/fm-nomistakes-gate-check.test.sh 2985
 tests/fm-nomistakes-poll-lib.test.sh 8966
 tests/fm-omp-harness.test.sh 84338
@@ -1148,7 +1148,7 @@ tests/fm-pc02-test-offload.test.sh 344886
 tests/fm-peek-remote.test.sh 2385
 tests/fm-pending-reply.test.sh 61975
 tests/fm-pi-branch-extension.test.sh 139896
-tests/fm-pi-branch-live-e2e.test.sh 408
+tests/fm-pi-branch-live-e2e.test.sh 810
 tests/fm-pi-branch-responsiveness-live-e2e.test.sh 13639
 tests/fm-pi-codex-native.test.sh 335
 tests/fm-pi-primary-live-e2e.test.sh 375
