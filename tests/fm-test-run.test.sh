@@ -871,6 +871,7 @@ test_changed_real_inventory_selection_bounds() {
     || fail "context-usage leaf expected 1-40 scripts (target 20-40 for a typical leaf), got $count: $listed"
   assert_contains "$listed" tests/fm-context-usage.test.sh "context-usage leaf retains its behavior suite"
   assert_contains "$listed" tests/fm-watch-triage.test.sh "context-usage leaf retains its watch-triage reader"
+  assert_contains "$listed" tests/fm-watch-triage-waits.test.sh "context-usage leaf retains its waits reader"
   git -C "$repo" checkout -q -- bin/fm-context-usage.sh
 
   # Shared harnesses stop the walk, so a leaf stays bounded even when it is
@@ -958,7 +959,7 @@ test_changed_real_inventory_selection_bounds() {
   # tests that read these files.
   [ "$count" -ge 25 ] && [ "$count" -le 132 ] \
     || fail "recorded feature expected 25-132 scripts, below the original 196 and 306: got $count: $listed"
-  for path in fm-context-usage fm-crew-state fm-primary-watchdog fm-returning-session-check fm-watch-triage; do
+  for path in fm-context-usage fm-crew-state fm-primary-watchdog fm-returning-session-check fm-watch-triage fm-watch-triage-waits; do
     assert_contains "$listed" "tests/$path.test.sh" "recorded feature retains $path behavior"
   done
   pass "real inventory selection stays bounded for docs, skills, leaves, a watcher, a shared lib, and the recorded feature"
@@ -1787,7 +1788,7 @@ test_portable_serial_hint_coverage_is_reported_and_bounded() {
   budget=$(printf '%s\n' "$out" | sed -n 's/.*serial_budget_ms=\([0-9][0-9]*\).*/\1/p')
   [ -n "$max" ] && [ -n "$budget" ] \
     || fail "coverage summary must carry serial packing and budget: $out"
-  [ "$budget" -eq 1850000 ] || fail "packing budget must match PORTABLE_SERIAL_MAX_WEIGHT_MS (1850000)"
+  [ "$budget" -eq 1200000 ] || fail "packing must leave ten minutes of the normal CI tier"
   [ "$max" -gt 0 ] && [ "$max" -le "$budget" ] \
     || fail "largest serial shard packs ${max}ms above the ${budget}ms target"
   pass "coverage guard bounds the unmeasured share and keeps serial packing inside its budget"
@@ -1882,7 +1883,7 @@ init_lane_fixture_repo() {
     scripts+=("${script##*/}")
   done < <("$RUNNER" --list --proven-isolated)
   scripts+=(
-    fm-watch-triage.test.sh
+    fm-watch-triage.test.sh fm-watch-triage-waits.test.sh
     fm-session-lock-ancestry.test.sh fm-task-inbox.test.sh fm-daemon.test.sh
     fm-watch-arm.test.sh fm-wake-queue.test.sh fm-watcher-lock.test.sh
     fm-watch-checkpoint.test.sh fm-inactive-reconcile.test.sh
@@ -2167,13 +2168,14 @@ test_portable_serial_bound_fires_before_the_ci_job_cap() {
     echo "skip: ruby not found (required to parse .github/workflows/ci.yml as YAML)"
     return 0
   fi
-  local cap_minutes bound reserve
+  local cap_minutes ci_cov bound reserve
   cap_minutes=$(ruby -ryaml -e 'puts YAML.load_file(ARGV[0]).fetch("jobs").fetch("tests-portable-serial").fetch("timeout-minutes")' \
     "$ROOT/.github/workflows/ci.yml") \
     || fail "could not read the tests-portable-serial job cap from the workflow"
   case "$cap_minutes" in ''|*[!0-9]*) fail "tests-portable-serial cap is not whole minutes, got $cap_minutes" ;; esac
-  bound=$(printf '%s\n' "$COVERAGE_REPORT" | sed -n 's/.*portable_serial_timeout_secs=\([0-9][0-9]*\).*/\1/p')
-  reserve=$(printf '%s\n' "$COVERAGE_REPORT" | sed -n 's/.*portable_serial_reserve_secs=\([0-9][0-9]*\).*/\1/p')
+  ci_cov=$(CI=1 "$RUNNER" --check-coverage)
+  bound=$(printf '%s\n' "$ci_cov" | sed -n 's/.*portable_serial_timeout_secs=\([0-9][0-9]*\).*/\1/p')
+  reserve=$(printf '%s\n' "$ci_cov" | sed -n 's/.*portable_serial_reserve_secs=\([0-9][0-9]*\).*/\1/p')
   [ -n "$bound" ] \
     || fail "coverage summary must report the derived per-script bound: $COVERAGE_REPORT"
   [ -n "$reserve" ] \
@@ -2239,7 +2241,7 @@ PY
 
   # Without a CI job cap, local runs keep the unclamped 2x-slowest-hint bound.
   set +e
-  (cd "$repo" && CI='' GITHUB_ACTIONS='' FM_TEST_PORTABLE_SERIAL_JOB_TIMEOUT_SECS='' bin/fm-test-run.sh --lane portable-serial) >"$tmp/local.out" 2>"$tmp/local.err"
+  (cd "$repo" && CI='' GITHUB_ACTIONS='' bin/fm-test-run.sh --lane portable-serial) >"$tmp/local.out" 2>"$tmp/local.err"
   rc=$?
   set -e
   [ "$rc" -eq 0 ] || fail "local unclamped portable-serial lane failed unexpectedly ($rc): $(cat "$tmp/local.out")"
@@ -3175,7 +3177,7 @@ SH
 
 # assert_changed_script_gets_own_scaled_timeout <script-stem> <marker-field> [base]:
 # on the --changed path <script-stem> retains its explicit load-scaled base
-# bound (1500s default, 2400s for consolidated fm-watch-triage).
+# bound (1500s default).
 assert_changed_script_gets_own_scaled_timeout() {
   local stem=$1 field=$2 base=${3:-1500} loaded=$(( ${3:-1500} * 2 )) tmp repo s
   tmp=$(mktemp -d "${TMPDIR:-/tmp}/fm-test-run-$stem-timeout.XXXXXX")
@@ -3229,9 +3231,9 @@ SH
   pass "the --changed path bounds $stem at its own load-scaled ${base}s base"
 }
 
-# Consolidated fm-watch-triage measured ~1830s alone on PC01 and uses a 2400s base.
+# fm-watch-triage measured 924s under PC01 full-suite load against the 900s base.
 test_changed_watch_triage_gets_its_own_scaled_timeout() {
-  assert_changed_script_gets_own_scaled_timeout fm-watch-triage watch_triage 2400
+  assert_changed_script_gets_own_scaled_timeout fm-watch-triage watch_triage 1500
 }
 
 # fm-captain-hold-lifecycle stays within the 1500s base.
@@ -3473,7 +3475,7 @@ test_portable_serial_packing_budget_boundary() {
     printf '#!/usr/bin/env bash\nexit 0\n' >"$repo/$script"
   done < <("$RUNNER" --list --all)
 
-  for weight in 1850000 1850001; do
+  for weight in 1200000 1200001; do
     cp "$RUNNER" "$repo/bin/fm-test-run.sh"
     python3 - "$repo/bin/fm-test-run.sh" "$weight" <<'PY' \
       || fail "could not seed the fixture's measured timing input"
@@ -3506,14 +3508,14 @@ if n != 1:
 runner.write_text(new)
 PY
     out=$(bash "$repo/bin/fm-test-run.sh" --check-coverage 2>&1) && rc=0 || rc=$?
-    if [ "$weight" -eq 1850000 ]; then
+    if [ "$weight" -eq 1200000 ]; then
       expect_code 0 "$rc" "packing exactly at the budget must be accepted"
       assert_contains "$out" "FM_TEST_COVERAGE ok" "boundary coverage did not pass"
-      assert_contains "$out" "serial_max_ms=1850000" "fixture did not pack exactly at the budget"
-      assert_contains "$out" "serial_budget_ms=1850000" "fixture changed the packing budget"
+      assert_contains "$out" "serial_max_ms=1200000" "fixture did not pack exactly at the budget"
+      assert_contains "$out" "serial_budget_ms=1200000" "fixture changed the packing budget"
     else
       expect_code 1 "$rc" "packing one millisecond above the budget must be refused"
-      assert_contains "$out" "largest portable serial shard packs 1850001ms above the 1850000ms target" \
+      assert_contains "$out" "largest portable serial shard packs 1200001ms above the 1200000ms target" \
         "over-budget refusal did not explain the modeled excess"
       assert_not_contains "$out" "FM_TEST_COVERAGE ok" "over-budget packing reported success"
     fi

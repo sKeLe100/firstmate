@@ -142,9 +142,8 @@
 #   --per-script-timeout-secs N
 #                   terminate a script that runs longer than N seconds and
 #                   record it as exit 124 (0 disables, the default). The
-#                   --changed applies 1500s by default (2400s for consolidated
-#                   tests/fm-watch-triage.test.sh), leaving headroom over
-#                   healthy runtimes; exceeding it becomes a bounded
+#                   --changed applies 1500s automatically, above the current
+#                   slowest CI hint with margin; exceeding it becomes a bounded
 #                   failure, not proof of a hang. --max-wall-ms is checked
 #                   after the run and so cannot catch a hang on its own.
 #                   External interruption cleanup is outside this runner's
@@ -220,10 +219,11 @@
 # configured shard count is refused, so a CI matrix cannot silently drop a shard.
 # --check-coverage also reports serial_max_ms (largest packed hint sum, including
 # default weights), serial_budget_ms (PORTABLE_SERIAL_MAX_WEIGHT_MS, the packing
-# target it refuses a split above), and portable_serial_timeout_secs (the
-# per-script hang tripwire a portable-serial lane derives from the hint table,
-# clamped below the CI job cap by PORTABLE_SERIAL_JOB_TIMEOUT_SECS and
-# PORTABLE_SERIAL_JOB_RESERVE_SECS). None of these figures is an execution
+# target it refuses a split above), portable_serial_timeout_secs (the
+# per-script hang tripwire a portable-serial lane derives in the current
+# environment, clamped under CI by PORTABLE_SERIAL_JOB_TIMEOUT_SECS and
+# PORTABLE_SERIAL_JOB_RESERVE_SECS), and portable_serial_reserve_secs (the CI
+# job setup/teardown reserve). None of these figures is an execution
 # timeout or proof of observed headroom: refresh growing files from CI
 # measurements.
 # --changed combines curated broad mappings for shared infrastructure with
@@ -309,10 +309,9 @@ PER_SCRIPT_TIMEOUT_SECS=0
 # outruns a caller's invocation budget.
 CHANGED_DEFAULT_TIMEOUT_SECS=1500
 # Base for tests/fm-watch-triage.test.sh on the same automatic --changed path,
-# scaled the same way: the consolidated suite measured ~1830s alone on PC01
-# (1790401 ms summed CI hint), so 2400s keeps the full suite under the bound
-# with headroom.
-CHANGED_WATCH_TRIAGE_TIMEOUT_SECS=2400
+# scaled the same way: it measured 924s on PC01 under full-suite load against
+# the 1500s base.
+CHANGED_WATCH_TRIAGE_TIMEOUT_SECS=1500
 WATCH_TRIAGE_PER_SCRIPT_TIMEOUT_SECS=
 # Same treatment for tests/fm-captain-hold-lifecycle.test.sh: the consolidated
 # suite (~857k ms summed CI hint) stays within the 1500s base.
@@ -338,7 +337,7 @@ PORTABLE_SERIAL_DEFAULT_WEIGHT_MS=45000
 # after consolidating the Category D test splits back to upstream layout, where
 # tests/fm-watch-triage.test.sh is an indivisible 1790401 ms script.
 # --check-coverage refuses a modeled serial shard above this target.
-PORTABLE_SERIAL_MAX_WEIGHT_MS=1850000
+PORTABLE_SERIAL_MAX_WEIGHT_MS=1200000
 
 # Multiplier applied to the slowest measured portable-serial hint to derive
 # the default per-script hang tripwire for a portable-serial lane (see
@@ -502,7 +501,7 @@ load_scaled_timeout_secs() {
 # stays deliberate.
 is_load_sensitive_script() {
   case "$(basename "$1")" in
-    fm-watch-triage.test.sh | fm-wake-queue.test.sh | \
+    fm-watch-triage.test.sh | fm-watch-triage-waits.test.sh | fm-wake-queue.test.sh | \
       fm-watcher-lock.test.sh | fm-watch-checkpoint.test.sh | fm-inactive-reconcile.test.sh | \
       fm-wake-daemon-lifecycle-e2e.test.sh | fm-task-inbox.test.sh)
       return 0
@@ -560,7 +559,7 @@ family_for_basename() {
     fm-wake-queue.test.sh|fm-watch-arm.test.sh|fm-watch-checkpoint.test.sh|fm-watch-recovery-loop.test.sh|\
     fm-codex-stop-park.test.sh|\
     fm-watch-inbox-meta.test.sh|fm-watch-open-decisions.test.sh|\
-    fm-watch-triage.test.sh|fm-watch-triage-pause.test.sh|\
+    fm-watch-triage.test.sh|fm-watch-triage-waits.test.sh|fm-watch-triage-pause.test.sh|\
     fm-watch-retry-band.test.sh|fm-task-inbox.test.sh|\
     fm-watcher-lock.test.sh|fm-inactive-reconcile.test.sh|fm-watch-wedge-cap.test.sh)
       printf '%s\n' watcher-wake-lock
@@ -581,6 +580,8 @@ family_for_basename() {
     fm-remote-doctor.test.sh|fm-remote-herdr-guard.test.sh|fm-remote-job.test.sh|fm-remote-job-orphan-reap.test.sh|fm-remote-job-process-start.test.sh|\
     fm-remote-transport-lanes.test.sh|\
     fm-remote-reply.test.sh|fm-remote-secondmate-lifecycle-e2e.test.sh|\
+    fm-remote-secondmate-lifecycle-inherit-e2e.test.sh|\
+    fm-remote-secondmate-lifecycle-supervision-e2e.test.sh|\
     fm-remote-secondmate-trace-context.test.sh|\
     fm-secondmate-harness.test.sh|fm-secondmate-lifecycle-e2e.test.sh|\
     fm-secondmate-liveness.test.sh|fm-secondmate-reconcile.test.sh|\
@@ -656,7 +657,7 @@ family_for_basename() {
       printf '%s\n' pr-forge
       ;;
     fm-afk-contract.test.sh|fm-afk-inject-e2e.test.sh|fm-afk-return.test.sh|\
-    fm-supervision-host.test.sh|\
+    fm-supervision-host.test.sh|fm-supervision-host-2.test.sh|\
     fm-supervision-host-hook.test.sh|fm-supervision-host-park.test.sh|\
     fm-host-mirror.test.sh)
       printf '%s\n' afk
@@ -1193,7 +1194,9 @@ tests/fm-remote-job-process-start.test.sh 11871
 tests/fm-remote-job.test.sh 147014
 tests/fm-remote-reply.test.sh 283390
 tests/fm-remote-secondmate-control-launch-settle.test.sh 1281
-tests/fm-remote-secondmate-lifecycle-e2e.test.sh 1147505
+tests/fm-remote-secondmate-lifecycle-e2e.test.sh 98640
+tests/fm-remote-secondmate-lifecycle-inherit-e2e.test.sh 374937
+tests/fm-remote-secondmate-lifecycle-supervision-e2e.test.sh 673928
 tests/fm-remote-secondmate-parent-binding.test.sh 126415
 tests/fm-remote-secondmate-relaunch.test.sh 1538
 tests/fm-remote-secondmate-trace-context.test.sh 225781
@@ -1250,11 +1253,12 @@ tests/fm-stow-guard.test.sh 30000
 tests/fm-subagent-context.test.sh 401
 tests/fm-subagent-pretool-check.test.sh 2125
 tests/fm-supervision-events.test.sh 1992
+tests/fm-supervision-host-2.test.sh 974763
 tests/fm-supervision-host-attended-live-e2e.test.sh 773
 tests/fm-supervision-host-hook.test.sh 403793
 tests/fm-supervision-host-live-e2e.test.sh 642
 tests/fm-supervision-host-park.test.sh 329326
-tests/fm-supervision-host.test.sh 1242230
+tests/fm-supervision-host.test.sh 267467
 tests/fm-tangle-guard.test.sh 14190
 tests/fm-task-delivery.test.sh 32789
 tests/fm-task-inbox.test.sh 94097
@@ -1301,7 +1305,8 @@ tests/fm-watch-pc02-cadence.test.sh 17332
 tests/fm-watch-recovery-loop.test.sh 80565
 tests/fm-watch-triage-pause.test.sh 466750
 tests/fm-watch-retry-band.test.sh 13391
-tests/fm-watch-triage.test.sh 1790401
+tests/fm-watch-triage-waits.test.sh 1196801
+tests/fm-watch-triage.test.sh 593600
 tests/fm-watch-wedge-cap.test.sh 488040
 tests/fm-watch-wedge-cap-live.test.sh 654
 tests/fm-watcher-lock.test.sh 152739
@@ -1356,14 +1361,14 @@ portable_serial_max_hint_ms() {
 }
 
 portable_serial_default_timeout_secs() {
-  local max_ms limit job_cap=${FM_TEST_PORTABLE_SERIAL_JOB_TIMEOUT_SECS:-} clamp=0
+  local max_ms limit clamp=0
   [ "${1:-}" = --clamped ] && clamp=1
-  if [ -n "$job_cap" ] || [ -n "${CI:-}" ] || [ -n "${GITHUB_ACTIONS:-}" ]; then
+  if [ -n "${CI:-}" ] || [ -n "${GITHUB_ACTIONS:-}" ]; then
     clamp=1
   fi
   max_ms=$(portable_serial_max_hint_ms)
   [ "$max_ms" -gt 0 ] || max_ms=$PORTABLE_SERIAL_DEFAULT_WEIGHT_MS
-  limit=$(( ${job_cap:-$PORTABLE_SERIAL_JOB_TIMEOUT_SECS} - PORTABLE_SERIAL_JOB_RESERVE_SECS ))
+  limit=$((PORTABLE_SERIAL_JOB_TIMEOUT_SECS - PORTABLE_SERIAL_JOB_RESERVE_SECS))
   awk -v ms="$max_ms" -v mult="$PORTABLE_SERIAL_TIMEOUT_MULTIPLIER" -v limit="$limit" -v clamp="$clamp" \
     'BEGIN {
       secs = (ms * mult) / 1000
@@ -1655,7 +1660,7 @@ run_coverage_guard() {
     "$unhinted" \
     "$serial_max_ms" \
     "$PORTABLE_SERIAL_MAX_WEIGHT_MS" \
-    "$(portable_serial_default_timeout_secs --clamped)" \
+    "$(portable_serial_default_timeout_secs)" \
     "$PORTABLE_SERIAL_JOB_RESERVE_SECS" \
     "$(wc -l <"$tmp/herdr" | tr -d ' ')"
   rm -rf "$tmp"
@@ -2264,11 +2269,30 @@ families_for_changed_path() {
       printf '%s\n' "__script__:fm-crew-state.test.sh"
       printf '%s\n' "__script__:fm-crew-state-ci.test.sh"
       ;;
+    tests/fm-watch-triage-lib.sh)
+      # Shared cases sourced by both watch-triage test files, which each run
+      # part of them; a change to it must re-run both.
+      printf '%s\n' "__script__:fm-watch-triage.test.sh"
+      printf '%s\n' "__script__:fm-watch-triage-waits.test.sh"
+      ;;
+    tests/fm-remote-secondmate-lifecycle-lib.sh)
+      # Shared fixture sourced by the three remote lifecycle test files, which
+      # each run one stretch of the lifecycle; a change to it must re-run all.
+      printf '%s\n' "__script__:fm-remote-secondmate-lifecycle-e2e.test.sh"
+      printf '%s\n' "__script__:fm-remote-secondmate-lifecycle-inherit-e2e.test.sh"
+      printf '%s\n' "__script__:fm-remote-secondmate-lifecycle-supervision-e2e.test.sh"
+      ;;
     tests/fm-hold-diagnostics-lib.sh)
-      # Shared diagnostics harness sourced by the captain-hold suites and its own
-      # behavioral test; a change to it must re-run all of them.
+      # Shared diagnostics harness sourced by the captain-hold suite and its own
+      # behavioral test; a change to it must re-run both.
       printf '%s\n' "__script__:fm-hold-diagnostics.test.sh"
       printf '%s\n' "__script__:fm-captain-hold-lifecycle.test.sh"
+      ;;
+    tests/fm-supervision-host-lib.sh)
+      # Shared harness sourced by both supervision-host suites; a change to it
+      # must re-run each of them.
+      printf '%s\n' "__script__:fm-supervision-host.test.sh"
+      printf '%s\n' "__script__:fm-supervision-host-2.test.sh"
       ;;
     tests/fm-composer-matrix-live-e2e.test.sh)
       # The live guard's own script plus the synthetic-harness suite that proves
@@ -2373,6 +2397,7 @@ families_for_changed_path() {
       ;;
     bin/fm-context-usage.sh)
       printf '%s\n' __script__:fm-watch-triage.test.sh
+      printf '%s\n' __script__:fm-watch-triage-waits.test.sh
       ;;
     bin/fm-watch.sh|bin/fm-classify-lib.sh)
       # Shared loop/classification changes retain broad watcher coverage, plus
@@ -2507,6 +2532,7 @@ families_for_changed_path() {
       printf '%s\n' __script__:fm-wake-queue.test.sh
       printf '%s\n' __script__:fm-pi-primary-types.test.sh
       printf '%s\n' __script__:fm-supervision-host.test.sh
+      printf '%s\n' __script__:fm-supervision-host-2.test.sh
       printf '%s\n' __script__:fm-supervision-host-hook.test.sh
       printf '%s\n' __script__:fm-supervision-host-park.test.sh
       # Whether an arriving outcome still lets the captain type is a fact only
