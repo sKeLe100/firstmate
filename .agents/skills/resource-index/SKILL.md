@@ -21,7 +21,7 @@ If `bin/fm-resource-index.sh list` already shows a verified archive whose source
 ## 2. Ingest
 
 Run `bin/fm-resource-index.sh ingest <file> [--slug <slug>]`.
-Ingest refuses rather than archive a split that does not reproduce the source text, and refuses a PDF when `pdftotext` is missing; on that refusal, convert the document to text and ingest the text.
+Ingest refuses rather than archive a split that does not reproduce the source text, and refuses a PDF when `pdftotext` is missing or when its pages extract to no text at all (a scanned image); on that refusal, OCR or convert the document to text and ingest the result.
 
 ## 3. Dispatch a cheap indexing worker
 
@@ -33,8 +33,6 @@ Fill `## Captain's intent` with the captain's words that asked for the resource 
 - Keywords are the specific names, identifiers, terms, numbers, and topics a later reader would search for on that page.
 - Repeat until `next` reports all pages recorded, then run `verify <slug>` and fix every page it lists until it prints `verified`.
 - Report the `verified pages=<n> indexed=<n>` line as the result; no report beyond that is needed.
-
-A long resource may be split across several indexing workers by page range, each recording only its own pages; `verify` remains the single completion check.
 
 ## 4. Confirm completion
 

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Behavior tests for bin/fm-resource-index.sh and bin/fm-brief.sh --resource:
-# the large-resource threshold, lossless page splitting, the per-page index
-# count check that refuses skipped pages, lookup gating, and the brief hook.
+# the large-resource threshold, lossless page splitting under the page-size cap,
+# the per-page index count check that refuses skipped pages, the refusal exits,
+# lookup gating, and the brief hook.
 set -u
 
 # shellcheck source=tests/lib.sh
@@ -26,35 +27,61 @@ record_all() {  # <home> <slug>
   done
 }
 
+hash_tool() {  # the hash command sha256_of will use
+  if command -v sha256sum >/dev/null 2>&1; then
+    command -v sha256sum
+  else
+    command -v shasum
+  fi
+}
+
 test_needs_threshold() {
-  local small="$TMP_ROOT/small.txt" big="$TMP_ROOT/big.txt" out rc
+  local small="$TMP_ROOT/small.txt" big="$TMP_ROOT/big.txt" many="$TMP_ROOT/many-pages.txt"
+  local pdf="$TMP_ROOT/needs-doc.pdf" fakebin out rc _
   printf 'tiny\n' > "$small"
   seq 1 20000 > "$big"
+  for _ in $(seq 1 21); do printf 'x\f'; done > "$many"
+  printf '%%PDF-1.4 fake\n' > "$pdf"
   out=$("$RI" needs "$small"); rc=$?
   expect_code 1 "$rc" "small file"
   assert_contains "$out" "small" "small file verdict"
   out=$("$RI" needs "$big"); rc=$?
   expect_code 0 "$rc" "large file"
   assert_contains "$out" "needs-index" "large file verdict"
-  printf 'a\fb\fc\n' > "$small"
-  out=$(FM_RESOURCE_INDEX_MAX_PAGES=2 "$RI" needs "$small"); rc=$?
+  out=$("$RI" needs "$many"); rc=$?
   expect_code 0 "$rc" "form-feed page count above the page threshold"
+  assert_contains "$out" "pages=22" "the form-feed page count is reported"
+  fakebin=$(fm_fakebin "$TMP_ROOT/needs-pdf")
+  cat > "$fakebin/pdfinfo" <<'SH'
+#!/usr/bin/env bash
+printf 'Title: no page count here\n'
+SH
+  cat > "$fakebin/pdftotext" <<'SH'
+#!/usr/bin/env bash
+for i in $(seq 1 22); do printf 'page %s\n\f' "$i"; done
+SH
+  chmod +x "$fakebin/pdfinfo" "$fakebin/pdftotext"
+  out=$(PATH="$fakebin:$PATH" "$RI" needs "$pdf"); rc=$?
+  expect_code 0 "$rc" "pdf whose pdfinfo reports no page count"
+  assert_contains "$out" "pages=22" "the pdf page count falls back to pdftotext"
   pass "needs flags files above the byte or page threshold"
 }
 
 test_byte_split_is_lossless_and_idempotent() {
-  local home src out rc dir
+  local home src out rc dir n
   home=$(new_home bytes)
   src="$TMP_ROOT/bytes.txt"
   { seq 1 3000; awk 'BEGIN{for(i=0;i<7000;i++) printf "x"; print ""}'; printf 'last line without newline'; } > "$src"
-  out=$(FM_HOME="$home" "$RI" ingest "$src" --slug bytes --page-bytes 1000) || fail "ingest refused: $out"
+  out=$(FM_HOME="$home" "$RI" ingest "$src" --slug bytes) || fail "ingest refused: $out"
   dir="$home/data/resource-index/bytes"
   cat "$dir"/pages/*.txt | cmp -s - "$src" || fail "concatenated pages differ from the source"
+  n=$(find "$dir/pages" -name '*.txt' | wc -l | tr -d ' ')
+  [ "$n" -gt 1 ] || fail "a 24KB resource must split into several pages (got $n)"
   for f in "$dir"/pages/*.txt; do
-    [ "$(wc -c < "$f")" -le 1000 ] || fail "page $f exceeds the page size"
+    [ "$(wc -c < "$f")" -le 2500 ] || fail "page $f exceeds the page size"
   done
   assert_grep "path=$src" "$dir/source" "source pointer recorded"
-  out=$(FM_HOME="$home" "$RI" ingest "$src" --slug bytes --page-bytes 1000) || fail "re-ingest of same bytes refused"
+  out=$(FM_HOME="$home" "$RI" ingest "$src" --slug bytes) || fail "re-ingest of same bytes refused"
   assert_contains "$out" "unchanged" "re-ingest is a no-op"
   printf 'changed\n' >> "$src"
   out=$(FM_HOME="$home" "$RI" ingest "$src" --slug bytes 2>&1); rc=$?
@@ -64,7 +91,7 @@ test_byte_split_is_lossless_and_idempotent() {
 }
 
 test_formfeed_split_keeps_empty_and_trailing_pages() {
-  local home src dir n
+  local home src big dir n out f
   home=$(new_home ff)
   src="$TMP_ROOT/ff.txt"
   printf 'one\f\fthree\f' > "$src"
@@ -73,7 +100,19 @@ test_formfeed_split_keeps_empty_and_trailing_pages() {
   n=$(find "$dir/pages" -name '*.txt' | wc -l | tr -d ' ')
   assert_equals 4 "$n" "form-feed page count includes the empty and trailing pages"
   assert_equals three "$(FM_HOME="$home" "$RI" page ff 3)" "page 3 text"
-  pass "form-feed split keeps every page, including empty ones"
+  big="$TMP_ROOT/ff-big.txt"
+  { seq 1 10000; printf '\f'; seq 10001 20000; } > "$big"
+  FM_HOME="$home" "$RI" ingest "$big" --slug ffb >/dev/null || fail "oversize form-feed ingest refused"
+  dir="$home/data/resource-index/ffb"
+  n=$(find "$dir/pages" -name '*.txt' | wc -l | tr -d ' ')
+  [ "$n" -gt 2 ] || fail "form-feed pages above the page size were not sub-split (got $n pages)"
+  for f in "$dir"/pages/*.txt; do
+    [ "$(wc -c < "$f")" -le 2500 ] || fail "page $f exceeds the page size"
+  done
+  record_all "$home" ffb
+  out=$(FM_HOME="$home" "$RI" verify ffb) || fail "verify after indexing the sub-split pages: $out"
+  assert_contains "$out" "verified" "the sub-split pages still join to the source"
+  pass "form-feed split keeps every page, including empty ones, under the page size"
 }
 
 test_pdf_split_uses_real_pages() {
@@ -96,12 +135,72 @@ SH
   pass "pdf ingest splits on the document's pages"
 }
 
+test_pdf_without_text_is_refused() {
+  local home src fakebin out rc
+  home=$(new_home scanned)
+  src="$TMP_ROOT/scanned.pdf"
+  printf '%%PDF-1.4 fake\n' > "$src"
+  fakebin=$(fm_fakebin "$TMP_ROOT/scanned-pdf")
+  cat > "$fakebin/pdftotext" <<'SH'
+#!/usr/bin/env bash
+out=${!#}
+printf '\f\f\f' > "$out"
+SH
+  chmod +x "$fakebin/pdftotext"
+  out=$(PATH="$fakebin:$PATH" FM_HOME="$home" "$RI" ingest "$src" --slug scanned 2>&1); rc=$?
+  expect_code 2 "$rc" "scanned pdf ingest"
+  assert_contains "$out" "OCR" "the refusal tells firstmate to OCR the document"
+  [ ! -e "$home/data/resource-index/scanned" ] || fail "a refused pdf ingest must not publish an archive"
+  pass "ingest refuses a PDF whose pages extract to no text"
+}
+
+test_pdf_ingest_without_pdftotext_is_refused() {
+  local home src fakebin out rc tool real
+  home=$(new_home nopdftotext)
+  src="$TMP_ROOT/nopdftotext.pdf"
+  printf '%%PDF-1.4 fake\n' > "$src"
+  fakebin=$(fm_fakebin "$TMP_ROOT/no-pdftotext-bin")
+  for tool in bash env dirname basename head tail tr sed awk grep od wc mkdir mktemp rm mv cat date; do
+    real=$(command -v "$tool") || continue
+    ln -sf "$real" "$fakebin/$tool"
+  done
+  real=$(hash_tool) || fail "no sha256sum or shasum to stand in for"
+  ln -sf "$real" "$fakebin/$(basename -- "$real")"
+  out=$(PATH="$fakebin" FM_HOME="$home" "$RI" ingest "$src" --slug nopdf 2>&1); rc=$?
+  expect_code 2 "$rc" "pdf ingest without pdftotext"
+  assert_contains "$out" "pdftotext is not installed" "the refusal names the missing extractor"
+  pass "ingest refuses a PDF when pdftotext is missing"
+}
+
+test_split_reproduction_refusal() {
+  local home src fakebin tool real out rc
+  home=$(new_home reproduce)
+  src="$TMP_ROOT/reproduce.txt"
+  seq 1 3000 > "$src"
+  fakebin=$(fm_fakebin "$TMP_ROOT/reproduce-bin")
+  if command -v sha256sum >/dev/null 2>&1; then tool=sha256sum; else tool=shasum; fi
+  real=$(command -v "$tool")
+  cat > "$fakebin/$tool" <<SH
+#!/usr/bin/env bash
+case "\${!#}" in
+  */joined) printf '0000000000000000000000000000000000000000000000000000000000000000  %s\\n' "\${!#}" ;;
+  *) exec "$real" "\$@" ;;
+esac
+SH
+  chmod +x "$fakebin/$tool"
+  out=$(PATH="$fakebin:$PATH" FM_HOME="$home" "$RI" ingest "$src" --slug broken 2>&1); rc=$?
+  expect_code 2 "$rc" "ingest when the pages do not join to the source"
+  assert_contains "$out" "does not reproduce" "the refusal names the broken split"
+  [ ! -e "$home/data/resource-index/broken" ] || fail "a refused split must not publish an archive"
+  pass "ingest refuses a split that does not reproduce the source text"
+}
+
 test_verify_refuses_skipped_pages() {
   local home src out rc dir
   home=$(new_home verify)
   src="$TMP_ROOT/verify.txt"
   seq 1 5000 > "$src"
-  FM_HOME="$home" "$RI" ingest "$src" --slug v --page-bytes 2000 >/dev/null || fail "ingest refused"
+  FM_HOME="$home" "$RI" ingest "$src" --slug v >/dev/null || fail "ingest refused"
   dir="$home/data/resource-index/v"
   FM_HOME="$home" "$RI" record v 1 --keywords "a" --summary "b" >/dev/null || fail "record page 1"
   out=$(FM_HOME="$home" "$RI" verify v); rc=$?
@@ -128,7 +227,7 @@ test_record_validation_and_lookup_gate() {
   home=$(new_home lookup)
   src="$TMP_ROOT/lookup.txt"
   seq 1 3000 > "$src"
-  FM_HOME="$home" "$RI" ingest "$src" --slug l --page-bytes 4000 >/dev/null || fail "ingest refused"
+  FM_HOME="$home" "$RI" ingest "$src" --slug l >/dev/null || fail "ingest refused"
   FM_HOME="$home" "$RI" record l 1 --keywords " " --summary "x" >/dev/null 2>&1 && fail "blank keywords accepted"
   FM_HOME="$home" "$RI" record l 1 --keywords $'a\nb' --summary "x" >/dev/null 2>&1 && fail "multi-line keywords accepted"
   FM_HOME="$home" "$RI" record l 99 --keywords "a" --summary "x" >/dev/null 2>&1 && fail "out-of-range page accepted"
@@ -145,12 +244,33 @@ test_record_validation_and_lookup_gate() {
   pass "record validates entries and lookup waits for a verified index"
 }
 
+test_archive_refusals() {
+  local home src out rc
+  home=$(new_home refuse)
+  src="$TMP_ROOT/refuse.txt"
+  seq 1 3000 > "$src"
+  out=$(FM_HOME="$home" "$RI" ingest "$src" --slug 'Bad/Slug' 2>&1); rc=$?
+  expect_code 2 "$rc" "ingest with an invalid slug"
+  assert_contains "$out" "invalid slug" "ingest names the invalid slug"
+  out=$(FM_HOME="$home" "$RI" brief-section nosuch 2>&1); rc=$?
+  expect_code 2 "$rc" "brief-section for a missing archive"
+  assert_contains "$out" "no resource archive" "brief-section names the missing archive"
+  out=$(FM_HOME="$home" "$RI" brief-section 'Bad/Slug' 2>&1); rc=$?
+  expect_code 2 "$rc" "brief-section with an invalid slug"
+  assert_contains "$out" "invalid slug" "brief-section names the invalid slug"
+  FM_HOME="$home" "$RI" ingest "$src" --slug doc >/dev/null || fail "ingest refused"
+  out=$(FM_HOME="$home" "$ROOT/bin/fm-brief.sh" ri-chart proj --secondmate --resource doc 2>&1); rc=$?
+  expect_code 1 "$rc" "brief --resource on a secondmate charter"
+  assert_contains "$out" "--resource applies only to crewmate" "brief names the secondmate refusal"
+  pass "ingest and brief-section refuse invalid or missing archives"
+}
+
 test_brief_resource_hook() {
   local home src out rc brief
   home=$(new_home brief)
   src="$TMP_ROOT/brief.txt"
   seq 1 3000 > "$src"
-  FM_HOME="$home" "$RI" ingest "$src" --slug doc --page-bytes 4000 >/dev/null || fail "ingest refused"
+  FM_HOME="$home" "$RI" ingest "$src" --slug doc >/dev/null || fail "ingest refused"
   out=$(FM_HOME="$home" "$ROOT/bin/fm-brief.sh" ri-early proj --scout --resource doc 2>&1); rc=$?
   expect_code 1 "$rc" "brief with an unverified resource"
   assert_contains "$out" "not verified" "brief refusal names the unverified index"
@@ -174,6 +294,10 @@ fm_test_run \
   test_byte_split_is_lossless_and_idempotent \
   test_formfeed_split_keeps_empty_and_trailing_pages \
   test_pdf_split_uses_real_pages \
+  test_pdf_without_text_is_refused \
+  test_pdf_ingest_without_pdftotext_is_refused \
+  test_split_reproduction_refusal \
   test_verify_refuses_skipped_pages \
   test_record_validation_and_lookup_gate \
+  test_archive_refusals \
   test_brief_resource_hook

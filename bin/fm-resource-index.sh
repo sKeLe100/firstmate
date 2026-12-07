@@ -9,15 +9,17 @@
 # Usage:
 #   fm-resource-index.sh needs <file>
 #       Exit 0 and print "needs-index bytes=<n> pages=<n>" when the file is
-#       large (more than FM_RESOURCE_INDEX_MAX_BYTES, default 51200, or more
-#       than FM_RESOURCE_INDEX_MAX_PAGES, default 20, pages); exit 1 and print
-#       "small ..." otherwise.
-#   fm-resource-index.sh ingest <file> [--slug <slug>] [--page-bytes <n>]
+#       large (more than 51200 bytes or more than 20 pages); exit 1 and print
+#       "small ..." otherwise. A PDF whose page count cannot be determined (no
+#       pdfinfo or pdftotext) prints pages=unknown and needs an index.
+#   fm-resource-index.sh ingest <file> [--slug <slug>]
 #       Copy the document's text into a new archive as numbered pages.
 #       Page boundaries: a PDF splits on its real pages (needs pdftotext);
 #       text containing form feeds splits on them; other text splits at line
-#       boundaries into pages of about <n> bytes (default 2500), hard-splitting
-#       only a single line longer than <n>.
+#       boundaries. Any page larger than 2500 bytes is split further at line
+#       boundaries, hard-splitting only a single line longer than 2500.
+#       A PDF whose pages extract to no text at all (a scanned image) is
+#       refused, so firstmate OCRs or converts the document first.
 #       The slug defaults to the file name lowercased with other characters
 #       turned into dashes. Re-ingesting the same bytes under the same slug is a
 #       no-op; different bytes under an existing slug are refused.
@@ -48,12 +50,14 @@
 # replaces $FM_HOME/data):
 #   source         key=value lines: path, sha256 (of the original file),
 #                  text_sha256 (of the joined page text), bytes, pages, split
-#                  (pdf, formfeed, or bytes:<n>), ingested (epoch seconds)
+#                  (pdf, formfeed, or bytes), ingested (epoch seconds)
 #   pages/NNNN.txt page text, 1-based, zero-padded to four digits
+#   seps           one line per page, the separator joining it to the page
+#                  before it: "ff" (one form feed) or "none"
 #   index/NNNN.txt two lines, "keywords: ..." and "summary: ..."
 #   verified       written by a passing verify: "pages=<n> at=<epoch>"
-# Pages join with no separator (bytes split) or with one form feed between
-# pages (pdf and formfeed splits) to reproduce the ingested text.
+# Joining the pages in order with their recorded separators reproduces the
+# ingested text byte for byte.
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -61,8 +65,9 @@ FM_ROOT="${FM_ROOT_OVERRIDE:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 FM_HOME="${FM_HOME:-${FM_ROOT_OVERRIDE:-$FM_ROOT}}"
 DATA="${FM_DATA_OVERRIDE:-$FM_HOME/data}"
 ARCHIVE_ROOT="$DATA/resource-index"
-MAX_BYTES="${FM_RESOURCE_INDEX_MAX_BYTES:-51200}"
-MAX_PAGES="${FM_RESOURCE_INDEX_MAX_PAGES:-20}"
+PAGE_BYTES=2500
+MAX_BYTES=51200
+MAX_PAGES=20
 SELF="$SCRIPT_DIR/fm-resource-index.sh"
 
 die() { echo "error: $*" >&2; exit 2; }
@@ -117,6 +122,8 @@ extract_text() {  # <file> <out>
     if [ "$(tail -c 1 "$2" | od -An -c | tr -d ' ')" = '\f' ]; then
       head -c "$(( $(wc -c < "$2") - 1 ))" "$2" > "$2.tmp" && mv -f "$2.tmp" "$2"
     fi
+    LC_ALL=C grep -q '[^[:space:]]' "$2" \
+      || die "'$1' is a PDF whose pages extract to no text (probably a scanned image); OCR it or convert it to text first"
     echo pdf
   elif LC_ALL=C grep -q $'\f' "$1"; then
     cp -- "$1" "$2"
@@ -127,19 +134,25 @@ extract_text() {  # <file> <out>
   fi
 }
 
-page_count_of() {  # <file>
+page_count_of() {  # <file>; prints the page count, or "unknown" when it cannot be determined
   if is_pdf "$1"; then
+    local pages=''
     if command -v pdfinfo >/dev/null 2>&1; then
-      pdfinfo "$1" 2>/dev/null | awk '/^Pages:/{print $2; exit}'
-      return
+      pages=$(pdfinfo "$1" 2>/dev/null | awk '/^Pages:/{print $2; exit}')
     fi
-    echo 0
+    case "$pages" in ''|*[!0-9]*|0) pages='' ;; esac
+    if [ -z "$pages" ] && command -v pdftotext >/dev/null 2>&1; then
+      # pdftotext ends every page, including the last, with one form feed.
+      pages=$(pdftotext "$1" - 2>/dev/null | LC_ALL=C tr -cd '\f' | wc -c | tr -d ' ')
+      case "$pages" in ''|*[!0-9]*|0) pages='' ;; esac
+    fi
+    echo "${pages:-unknown}"
   elif LC_ALL=C grep -q $'\f' "$1"; then
     echo $(( $(LC_ALL=C tr -cd '\f' < "$1" | wc -c) + 1 ))
   else
     local bytes
     bytes=$(wc -c < "$1" | tr -d ' ')
-    echo $(( (bytes + 2499) / 2500 ))
+    echo $(( (bytes + PAGE_BYTES - 1) / PAGE_BYTES ))
   fi
 }
 
@@ -149,7 +162,13 @@ cmd_needs() {
   local bytes pages
   bytes=$(wc -c < "$1" | tr -d ' ')
   pages=$(page_count_of "$1")
-  if [ "$bytes" -gt "$MAX_BYTES" ] || [ "${pages:-0}" -gt "$MAX_PAGES" ]; then
+  case "$pages" in
+    ''|*[!0-9]*)
+      echo "needs-index bytes=$bytes pages=$pages"
+      return 0
+      ;;
+  esac
+  if [ "$bytes" -gt "$MAX_BYTES" ] || [ "$pages" -gt "$MAX_PAGES" ]; then
     echo "needs-index bytes=$bytes pages=$pages"
     return 0
   fi
@@ -157,14 +176,16 @@ cmd_needs() {
   return 1
 }
 
-# Split <text> into <pagesdir>/NNNN.txt; prints the page count.
-split_pages() {  # <text> <pagesdir> <kind> <page-bytes>
-  local text=$1 out=$2 kind=$3 size=$4 endnl=0 ff
+# Split <text> into <pagesdir>/NNNN.txt, recording in <seps> the separator
+# ("ff" or "none") that joins each page to the page before it; prints the page
+# count. Every page holds at most 2500 bytes.
+split_pages() {  # <text> <pagesdir> <kind> <seps>
+  local text=$1 out=$2 kind=$3 seps=$4 endnl=0 endff=0 n i=0
   if [ "$kind" = bytes ]; then
     [ "$(tail -c 1 "$text" | od -An -c | tr -d ' ')" != '\n' ] || endnl=1
     # Portable awk (no RT): hold each line until the next one proves it ended
     # in a newline; the last line gets one only when the file ended with one.
-    LC_ALL=C awk -v dir="$out" -v size="$size" -v endnl="$endnl" '
+    n=$(LC_ALL=C awk -v dir="$out" -v size="$PAGE_BYTES" -v endnl="$endnl" '
       function flush() { if (buf != "") { n++; f = sprintf("%s/%04d.txt", dir, n); printf "%s", buf > f; close(f); buf = "" } }
       function add(line) {
         while (length(line) > size) {
@@ -177,45 +198,72 @@ split_pages() {  # <text> <pagesdir> <kind> <page-bytes>
       }
       BEGIN { n = 0; buf = ""; held = 0 }
       { if (held) add(prev "\n"); prev = $0; held = 1 }
-      END { if (held) add(prev (endnl ? "\n" : "")); flush(); print n }' "$text"
-  else
-    ff=$(LC_ALL=C tr -cd '\f' < "$text" | wc -c | tr -d ' ')
-    # Single-character RS keeps empty pages between form feeds but drops a
-    # trailing empty page, so pad to exactly form-feed count + 1 pages.
-    LC_ALL=C awk -v dir="$out" -v want="$((ff + 1))" '
-      BEGIN { RS = "\f"; n = 0 }
-      { n++; f = sprintf("%s/%04d.txt", dir, n); printf "%s", $0 > f; close(f) }
-      END { while (n < want) { n++; f = sprintf("%s/%04d.txt", dir, n); printf "" > f; close(f) } print n }' "$text"
+      END { if (held) add(prev (endnl ? "\n" : "")); flush(); print n }' "$text") || return 1
+    : > "$seps"
+    while [ "$i" -lt "$n" ]; do
+      printf 'none\n' >> "$seps"
+      i=$((i + 1))
+    done
+    echo "$n"
+    return 0
   fi
+  [ "$(tail -c 1 "$text" | od -An -c | tr -d ' ')" = '\f' ] && endff=1
+  # Split on form feeds, then cap each such page at the page size at line
+  # boundaries; the separators keep the join exact. awk drops a trailing empty
+  # page, so append it here when the text ends with a form feed.
+  LC_ALL=C awk -v dir="$out" -v seps="$seps" -v size="$PAGE_BYTES" -v endff="$endff" '
+    function emit(piece, sep) {
+      n++
+      f = sprintf("%s/%04d.txt", dir, n)
+      printf "%s", piece > f
+      close(f)
+      printf "%s\n", sep >> seps
+    }
+    function chunk(s, sep,   first, pos, rem, head, cut) {
+      first = 1
+      pos = 1
+      rem = length(s)
+      while (rem > size) {
+        head = substr(s, pos, size)
+        cut = match(head, /\n[^\n]*$/) ? RSTART : size
+        emit(substr(s, pos, cut), first ? sep : "none")
+        first = 0
+        pos += cut
+        rem -= cut
+      }
+      if (rem > 0 || first) emit(substr(s, pos, rem), first ? sep : "none")
+    }
+    BEGIN { n = 0; RS = "\f" }
+    { chunk($0, (NR == 1 ? "none" : "ff")) }
+    END { if (endff) emit("", "ff"); print n }' "$text"
 }
 
 # Join the archive's pages back into one stream on stdout.
-join_pages() {  # <dir> <kind> <pages>
-  local dir=$1 kind=$2 pages=$3 i=1
+join_pages() {  # <dir> <pages>
+  local dir=$1 pages=$2 i=1 tok
+  local -a seps=()
+  while IFS= read -r tok; do
+    seps+=("$tok")
+  done < "$dir/seps"
   while [ "$i" -le "$pages" ]; do
-    if [ "$i" -gt 1 ]; then
-      case $kind in bytes*) ;; *) printf '\f' ;; esac
-    fi
+    [ "${seps[$((i - 1))]:-none}" = ff ] && printf '\f'
     cat -- "$dir/pages/$(page_name "$i").txt" 2>/dev/null
     i=$((i + 1))
   done
 }
 
 cmd_ingest() {
-  local file='' slug='' size=2500
+  local file='' slug=''
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --slug) [ "$#" -ge 2 ] || die "--slug requires a value"; slug=$2; shift 2 ;;
       --slug=*) slug=${1#--slug=}; shift ;;
-      --page-bytes) [ "$#" -ge 2 ] || die "--page-bytes requires a value"; size=$2; shift 2 ;;
-      --page-bytes=*) size=${1#--page-bytes=}; shift ;;
       -*) die "unknown ingest option '$1'" ;;
       *) [ -z "$file" ] || die "ingest takes one file"; file=$1; shift ;;
     esac
   done
-  [ -n "$file" ] || die "usage: ingest <file> [--slug <slug>] [--page-bytes <n>]"
+  [ -n "$file" ] || die "usage: ingest <file> [--slug <slug>]"
   [ -f "$file" ] && [ -s "$file" ] || die "no such non-empty file '$file'"
-  case "$size" in ''|*[!0-9]*|0*) die "--page-bytes must be a positive integer" ;; esac
   if [ -z "$slug" ]; then
     slug=$(basename -- "$file" | tr '[:upper:]' '[:lower:]' | LC_ALL=C sed 's/[^a-z0-9._-]/-/g; s/^[-.]*//')
   fi
@@ -236,10 +284,9 @@ cmd_ingest() {
   trap 'rm -rf -- "$tmp"' EXIT
   mkdir -p "$tmp/pages" "$tmp/index"
   kind=$(extract_text "$file" "$tmp/text") || exit 2
-  pages=$(split_pages "$tmp/text" "$tmp/pages" "$kind" "$size") || die "page split failed"
-  [ "$kind" != bytes ] || kind="bytes:$size"
+  pages=$(split_pages "$tmp/text" "$tmp/pages" "$kind" "$tmp/seps") || die "page split failed"
   text_sha=$(sha256_of "$tmp/text")
-  join_pages "$tmp" "$kind" "$pages" > "$tmp/joined"
+  join_pages "$tmp" "$pages" > "$tmp/joined"
   [ "$(sha256_of "$tmp/joined")" = "$text_sha" ] \
     || die "page split does not reproduce the source text; refusing to archive"
   rm -f -- "$tmp/text" "$tmp/joined"
@@ -325,9 +372,8 @@ entry_ok() {  # <entry-file>
 cmd_verify() {
   [ "$#" -eq 1 ] || die "usage: verify <slug>"
   require_archive "$1"
-  local pages kind expect_sha i missing=0 indexed=0 actual extra tmp
+  local pages expect_sha i missing=0 indexed=0 actual extra tmp
   pages=$(source_field "$DIR" pages)
-  kind=$(source_field "$DIR" split)
   expect_sha=$(source_field "$DIR" text_sha256)
   case "$pages" in ''|*[!0-9]*) die "archive '$1' has no valid page count" ;; esac
   i=1
@@ -354,7 +400,7 @@ cmd_verify() {
     missing=$((missing + 1))
   fi
   tmp=$(mktemp) || die "cannot create a temporary file"
-  join_pages "$DIR" "$kind" "$pages" > "$tmp"
+  join_pages "$DIR" "$pages" > "$tmp"
   if [ "$(sha256_of "$tmp")" != "$expect_sha" ]; then
     echo "joined pages do not reproduce the ingested text"
     missing=$((missing + 1))
