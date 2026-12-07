@@ -22,13 +22,12 @@
 # on a fresh session start that delivered a digest while this process owns the
 # home lock, unless the per-owner ordering record already lists that
 # conversation as older than the fence. The Stop guard reads that file to retire
-# an older conversation
-# after /clear: see bin/fm-turnend-guard-agy.sh, which also treats a record
-# whose pid is no longer the state/.lock owner as stale. A malformed or missing
-# id never writes, and neither does a conversation the Stop guard already
-# retired (state/.agy-retired-conversation.<id>), so a foreign or crewmate
-# session cannot claim the home's active conversation and a retired one can
-# never take it back through agy's mid-conversation re-fire.
+# an older conversation after /clear: see bin/fm-turnend-guard-agy.sh, which
+# also treats a record whose pid is no longer the state/.lock owner as stale.
+# A malformed or missing id never writes, and neither does a conversation the
+# Stop guard already retired (state/.agy-retired-conversation.<id>), so a
+# foreign or crewmate session cannot claim the home's active conversation and a
+# retired one can never take it back through agy's mid-conversation re-fire.
 #
 # Every path exits 0 and prints valid JSON.
 set -u
