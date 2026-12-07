@@ -143,10 +143,10 @@
 #                   terminate a script that runs longer than N seconds and
 #                   record it as exit 124 (0 disables, the default). The
 #                   --changed applies 1500s automatically, above the current
-#                   slowest CI hint with margin, except the folded captain-hold
-#                   suite tests/fm-captain-hold-lifecycle.test.sh, which keeps
-#                   its own 1800s base; exceeding a bound becomes a bounded
-#                   failure, not proof of a hang. --max-wall-ms is checked
+#                   slowest CI hint with margin, except the captain-hold family
+#                   (tests/fm-captain-hold-*.test.sh), which keeps its own
+#                   1800s base; exceeding a bound becomes a bounded failure,
+#                   not proof of a hang. --max-wall-ms is checked
 #                   after the run and so cannot catch a hang on its own.
 #                   External interruption cleanup is outside this runner's
 #                   guarantee; configured per-script bounds remain authoritative.
@@ -315,8 +315,10 @@ CHANGED_DEFAULT_TIMEOUT_SECS=1500
 # the 1500s base.
 CHANGED_WATCH_TRIAGE_TIMEOUT_SECS=1500
 WATCH_TRIAGE_PER_SCRIPT_TIMEOUT_SECS=
-# Same treatment for tests/fm-captain-hold-lifecycle.test.sh, the folded suite
-# whose hint-table entry is 856856 ms (the three split-suite hints summed).
+# Same treatment, wider base, for the captain-hold family
+# (tests/fm-captain-hold-*.test.sh). The folded tests/fm-captain-hold-lifecycle
+# suite is where it matters: its hint-table entry is 856856 ms (the three
+# split-suite hints summed).
 # 1500s was too thin for it: the file before the split measured 296s standalone
 # but hit the then-900s --changed base under PC01 full-suite load, and the
 # split's own record has it exceeding a 1500s bound on a loaded PC01 without
