@@ -45,10 +45,12 @@ ACTIVE_CONVERSATION_FILE="$STATE/.agy-active-conversation"
 # can also key the Stop guard's per-conversation retirement marker, and the
 # guard can tell this record from one left by an exited agy process.
 # A per-pid ordering record (state/.agy-conversation-order.<pid>) lists every
-# conversation seen for the current lock owner, with a resumed/reload/fork id
-# before the fence and each active open after it. A fence that predates the
-# record is seeded as an older entry, so the next open is the newest and a
-# later re-fire of an older conversation cannot reclaim it.
+# conversation this owner recorded as active or observed resuming, with a
+# resumed/reload/fork id before the fence and each active open after it. An id
+# already recorded and not named by the fence is refused as active again, and a
+# retired conversation is never recorded. A fence that predates the record is
+# seeded as an older entry, so the next open is the newest and a later re-fire
+# of an older conversation cannot reclaim it.
 _agy_record_active_conversation_locked() {  # <conversation-id> <lock-owner-pid>
   local id=$1 owner=$2 order_file tmp fence_pid='' fence_conv=''
   order_file="$STATE/.agy-conversation-order.$owner"
