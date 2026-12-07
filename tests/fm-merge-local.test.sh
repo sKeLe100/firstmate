@@ -30,6 +30,7 @@ make_case() {
   X=$(git -C "$WT" rev-parse HEAD)
   printf 'kind=ship\nmode=local-only\nbranch=fm/local-task\nproject=%s\nworktree=%s\nspawn_gen=fixture-1\n' \
     "$PROJ" "$WT" > "$META"
+  fm_test_review_loop_clean "$HOME_DIR/state" local-task
 }
 
 # seed_gitignore <repo>: commit a top-level .gitignore ignoring data/ in the
@@ -527,13 +528,13 @@ test_project_without_gitignore_lands_cleanly() {
   pass 'a project with no .gitignore is unaffected by the path guard'
 }
 
-# config/review-loop gates local landing of a selected ship task until an
+# The always-on review loop gates local landing of a ship task until an
 # independent reviewer's clean round is recorded through the public command.
 test_review_loop_gates_landing() {
   make_case review-loop
   record_done || fail 'review-loop done was not accepted'
   printf 'harness=opencode\nmodel=deepseek-v4\n' >> "$META"
-  : > "$HOME_DIR/config/review-loop"
+  rm -f "$HOME_DIR/state/local-task.review-loop"
   assert_refused
   printf 'kind=scout\nharness=claude\nmodel=opus\n' > "$HOME_DIR/state/rev.meta"
   mkdir -p "$HOME_DIR/data/rev"

@@ -15,7 +15,7 @@ Start with the directory layout, then use the setting reference for the behavior
 | Persistent secondmates | [Secondmate routes](#secondmate-routes-datasecondmatesmd) |
 | Review bots on owned GitHub pull requests | [Contribution review bots](#contribution-review-bots-configcontribution-review-bots) |
 | Stopping idle workers while a PR awaits review, and cleanup on merge | [Park on review](#park-on-review) |
-| An independent reviewer on every project's ship tasks before delivery | [Review loop](#review-loop-configreview-loop) |
+| The independent reviewer every ship task gets before delivery | [Review loop](#review-loop) |
 | Per-run overrides and tuning | [Environment variables](#environment-variables) |
 
 ## FM_HOME
@@ -1025,27 +1025,18 @@ A PR body without that section, a PR whose text cannot be read, a merge method o
 Only while the flag is present does it override the repository's own squash commit message setting; it is off by default, and with the file absent `bin/fm-pr-merge.sh` reads no PR text and sends the same merge command as before.
 The flag is a home-local preference, is not inherited by secondmate homes, and takes effect on the next merge.
 
-## Review loop (config/review-loop)
+## Review loop
 
-The optional local, gitignored `config/review-loop` file opts this home into an independent review loop for ship tasks in any project, not only this repository.
-Each selected ship task runs implementor, then a reviewer on a different lane, then the same implementor fixing the findings, repeating until a round leaves no finding at or above the blocking severity or the round cap is reached, and only then the task's selected delivery path and CI.
+Every ship task in every project, not only this repository, runs an independent review loop before delivery; there is no configuration and no opt-out file.
+Each ship task runs implementor, then a reviewer on a different lane, then the same implementor fixing the findings, repeating until a round leaves no medium, high, or critical finding or 3 rounds are recorded, and only then the task's selected delivery path and CI.
+At the 3-round cap the task proceeds to delivery automatically, and any medium or higher findings still open are listed in the PR description.
 The loop does not replace or duplicate the no-mistakes pipeline: it runs before delivery, and the pipeline still owns its own review, fixes, tests, and CI afterwards.
-With the file absent nothing changes and both merge paths behave as before.
-With it present, `bin/fm-pr-merge.sh` and `bin/fm-merge-local.sh` refuse to land a selected task until `bin/fm-review-loop.sh gate` passes, which needs a recorded clean last round or a captain waiver for that round.
+`bin/fm-pr-merge.sh` and `bin/fm-merge-local.sh` refuse to land a ship task until `bin/fm-review-loop.sh gate` passes, which needs a clean last round or 3 recorded rounds.
+Scout tasks and persistent secondmates are never gated.
 The ship-landing skill owns when firstmate dispatches each round.
 
-The file holds one `key value` setting per line, with `#` comments and blank lines ignored; an unknown key or bad value is an error that refuses landing rather than a silent default.
-
-| Key | Values | Default |
-| --- | --- | --- |
-| `projects` | `*` for every project, or project directory names separated by spaces | `*` |
-| `max_rounds` | `1` to `9` | `3` |
-| `block_severity` | `critical`, `high`, `medium`, or `low`: the lowest severity that keeps the loop going | `medium` |
-
-An empty file therefore selects every project's ship tasks with at most 3 rounds, continuing while any medium or higher finding remains.
-Scout tasks and persistent secondmates are never selected.
-
-Lane identity is the reviewer and implementor task's recorded harness and model; a reviewer on the same pair, or on the same named model under another harness, is refused as not independent.
+Lane identity is the reviewer and implementor task's recorded harness and model.
+A reviewer on the same pair, on the same named model under another harness, or on the same harness when either side records the harness default model is refused as not independent.
 The reviewer is a separate review task whose `data/<review-task>/report.md` begins with these header lines, which `bin/fm-review-loop.sh record` validates before counting the round:
 
 ```text
@@ -1056,12 +1047,9 @@ findings: critical=N high=N medium=N low=N
 recounts: N
 ```
 
-A round is clean only when coverage is complete, the verdict is `ship` or `ship-with-changes`, no finding is at or above `block_severity`, and a zero-finding report records at least one recount, the measured evidence behind its verdict; an incomplete, inconclusive, or evidence-free review never counts as clean.
+A round is clean only when coverage is complete, the verdict is `ship` or `ship-with-changes`, no finding is medium or higher, and a zero-finding report records at least one recount, the measured evidence behind its verdict; an incomplete, inconclusive, or evidence-free review never counts as clean.
 A round is recorded before the review task's cleanup, because its lane comes from that task's metadata.
-At the cap with blocking findings, no further round is recorded and the captain decides; `bin/fm-review-loop.sh waive` records the captain's words for the current last round and is refused while the away-posture record exists.
-Rounds and waivers are kept in `data/<ship-task>/review-loop.log`; the script's header owns the commands and log format.
-The file is read at each command run, is a home-local preference, and is not inherited by secondmate homes.
-Creating it while ship tasks are already under way gates those tasks too, so each needs a recorded round or a captain waiver before it lands.
+Rounds are kept in the ship task's runtime state, which its cleanup removes, so a later task reusing the same id starts with no rounds while a relaunch of the same task keeps them; the script's header owns the commands and record format.
 
 ## No-mistakes pipeline spend (config/pipeline-spend)
 

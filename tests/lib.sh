@@ -790,6 +790,15 @@ fm_test_tmproot() {
   printf '%s\n' "$root"
 }
 
+# fm_test_review_loop_clean <state-dir> <ship-task-id>: seed one clean
+# independent review round in the ship task's persisted review-loop record
+# (bin/fm-review-loop.sh owns that format), so merge fixtures that are not
+# about the review loop reach their own subject past its always-on gate.
+fm_test_review_loop_clean() {
+  printf 'round n=1 reviewer=fixture-review lane=fixture/reviewer head=%s verdict=ship coverage=complete critical=0 high=0 medium=0 low=1 recounts=1 clean=1 at=1790000000\n' \
+    0000000000000000000000000000000000000000 >> "$1/$2.review-loop"
+}
+
 trap fm_test_cleanup EXIT
 trap 'fm_test_cleanup; exit 130' INT
 trap 'fm_test_cleanup; exit 143' TERM

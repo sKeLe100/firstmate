@@ -99,7 +99,7 @@ The shared no-mistakes gate lifecycle boundary is summarized in [architecture.md
 | `fm-forge-detect.sh`     | Propose a clone's forge binding from its origin remote for project-add intake, never recording it |
 | [`fm-merge-local.sh`](../bin/fm-merge-local.sh) | Fast-forward a `local-only` project's local default branch to the approved recorded commit |
 | `fm-review-diff.sh`      | Review a crewmate branch or resolved PR head against the authoritative base          |
-| `fm-review-loop.sh`      | Record, report, and gate the per-project independent review loop of ship tasks that `config/review-loop` selects (see [configuration.md](configuration.md#review-loop-configreview-loop)) |
+| `fm-review-loop.sh`      | Record, report, and gate the independent review loop every ship task runs before delivery (see [configuration.md](configuration.md#review-loop)) |
 | `fm-roundtable-factsheet.sh` | Generate a deterministic, read-only fact sheet of one project clone at HEAD, with an optional delta since that project's last roundtable mark ([roundtable-instrumentation.md](roundtable-instrumentation.md)) |
 | `fm-roundtable-coverage.sh` | Report how much of a project's tracked tree a roundtable actually read, as the ledger its report ends with ([roundtable-instrumentation.md](roundtable-instrumentation.md)) |
 | `fm-roundtable-lib.sh`   | Shared HEAD-only tracked-file walk, depth collapse, and test-file classifier both roundtable scripts source |

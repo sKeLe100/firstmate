@@ -1,6 +1,6 @@
 ---
 name: ship-landing
-description: Load when a ship reports a PR or ready branch, or its first done when config/review-loop selects it, when deciding or monitoring landing, and before task cleanup.
+description: Load when a ship reports a PR or ready branch, or a ship's first done (its independent review loop), when deciding or monitoring landing, and before task cleanup.
 user-invocable: false
 metadata:
   internal: true
@@ -18,15 +18,15 @@ Otherwise that blocked reading is the gate working, not a stuck worker, so steer
 A `forge=external` task reports `done [at=<epoch>]: review <url> uploaded for review` instead: run `bin/fm-review-check.sh <id> <review url>` rather than `bin/fm-pr-check.sh`, which arms no merge watch, then always escalate the review URL to the captain whatever the yolo setting, because firstmate can neither observe nor perform its approval or merge.
 A direct-PR worker pushes that commit to its PR branch, and a local-only worker commits it on its ship branch.
 A no-mistakes worker re-validates it with /no-mistakes so the pipeline stays the one publisher; it never pushes from its copy.
-When `bin/fm-review-loop.sh applies <id>` exits 0 ([`docs/configuration.md`](../../../docs/configuration.md#review-loop-configreview-loop) owns the selection, reviewer report header, and cap), run the independent review loop on the ship's first `done:` - the pipeline handoff, the opened PR, or the ready branch - before steering it into the pipeline or asking for a merge:
+Every ship task runs the independent review loop ([`docs/configuration.md`](../../../docs/configuration.md#review-loop) owns the reviewer report header, clean rule, and 3-round cap); run it on the ship's first `done:` - the pipeline handoff, the opened PR, or the ready branch - before steering it into the pipeline or asking for a merge:
 
 1. Before each review dispatch, check the dispatch matrix (`config/crew-dispatch.json`'s `purpose=review` rule through `bin/fm-dispatch-resolve.sh` and `quota-array-dispatch`), the benchmark evidence its profiles record, and current `/fleet` resources, and choose a reviewer lane whose harness and model differ from the implementor's.
 2. Spawn the reviewer as a separate read-only review task on the ship's current head, briefed to diff with `bin/fm-review-diff.sh` and to write the required report header; it never edits the ship's branch.
 3. When the reviewer reports, run `bin/fm-review-loop.sh record <ship-id> <review-id>` before cleaning up the review task, then file each actionable finding as its backlog item.
-4. While `bin/fm-review-loop.sh status <ship-id>` reads `next=fix`, steer the same implementor with the findings at or above the blocking severity, and on its next `done:` repeat from step 1; never hand the fixes to another worker.
-5. At `next=devops`, continue the selected delivery path (steer a no-mistakes worker to /no-mistakes, or proceed to the merge decision); at `next=cap-reached`, escalate the unresolved findings to the captain, who either redirects the work or gives the word that `bin/fm-review-loop.sh waive` records.
+4. While `bin/fm-review-loop.sh status <ship-id>` reads `next=fix`, steer the same implementor with the medium or higher findings, and on its next `done:` repeat from step 1; never hand the fixes to another worker.
+5. At `next=devops`, continue the selected delivery path (steer a no-mistakes worker to /no-mistakes, or proceed to the merge decision); when status also reads `open=` above 0, the cap was reached with findings still open, so steer the worker to list those medium or higher findings from the last review report in the PR description.
 
-A refusal from the merge paths that names the review loop is this gate working: finish or waive the loop rather than working around it.
+A refusal from the merge paths that names the review loop is this gate working: finish the loop rather than working around it.
 In no-mistakes mode the earlier `done [at=<epoch>]: {summary}` is the pipeline handoff and the named-head gate does not apply, but `bin/fm-crew-state.sh` reads it as blocked (missing PR) until a PR URL is in the done note or the task's meta records `pr=`; steer the worker to run the pipeline rather than waiting.
 Tell the captain the PR's full `https://...` URL copied from the worker's ready line, the resolved checks-green crew-state line, or the task's `pr=` metadata, a concise outcome summary, and the no-mistakes risk level when applicable.
 A captain instruction to merge is explicit authority; `yolo` is the only standing routine merge authority.

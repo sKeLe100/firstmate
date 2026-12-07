@@ -58,6 +58,7 @@ make_case() {
     "project=$case_dir/project" \
     "kind=ship" \
     "mode=no-mistakes"
+  fm_test_review_loop_clean "$case_dir/state" task-x1
   printf '%s\n' \
     'state=MERGED' \
     'merged=true' \
@@ -3690,7 +3691,7 @@ test_absent_backlog_still_merges() {
   pass "fm-pr-merge proceeds when the home carries no backlog at all"
 }
 
-# config/review-loop gates every selected project's PR merge, not only this
+# The always-on review loop gates every project's ship PR merge, not only this
 # repository's, until an independent reviewer's clean round is recorded.
 test_review_loop_gates_the_merge() {
   local case_dir rc
@@ -3699,7 +3700,7 @@ test_review_loop_gates_the_merge() {
   add_gh_mocks "$case_dir" 6363636363636363636363636363636363636363
   : > "$case_dir/gh-axi.log"
   printf 'harness=opencode\nmodel=deepseek-v4\n' >> "$case_dir/state/task-x1.meta"
-  : > "$case_dir/home/config/review-loop"
+  rm -f "$case_dir/state/task-x1.review-loop"
 
   set +e
   run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/63 \
@@ -3724,7 +3725,7 @@ test_review_loop_gates_the_merge() {
   set -e
   expect_code 0 "$rc" "review-loop-gate: a clean review loop must let the merge proceed"
   assert_logged_gh_merge "$case_dir" 63 example/repo --squash
-  pass "fm-pr-merge refuses a selected task until its independent review round is clean"
+  pass "fm-pr-merge refuses a ship task until its independent review round is clean"
 }
 
 test_unreadable_backlog_refuses_the_merge() {
