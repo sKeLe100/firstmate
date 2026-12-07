@@ -165,7 +165,7 @@ Supervision continuity uses synchronous Stop-hook parking via `bin/fm-turnend-gu
 Session lock verification recognizes `agy` process ancestry via `bin/fm-session-lock-lib.sh`.
 
 The active-conversation fence and its per-conversation retirement markers are specified in [`configuration.md`](../configuration.md), and the retirement behavior in [`turnend-guard.md`](../turnend-guard.md); this record covers the evidence for that guarantee, which is still only portable-test evidence ([what is still unproven](#what-is-still-unproven)).
-`tests/fm-agy-primary.test.sh` pins the session-start write and its refusals (malformed id, resumed open, foreign lock owner), a retirement's one notice and the later `{}`, the stale fence a dead agy pid left behind, the park that `/clear` retires, the Stop after that park, and the retired conversation that cannot reclaim the fence through its `SessionStart` re-fire.
+`tests/fm-agy-primary.test.sh` pins the session-start write and its refusals (malformed id, resumed open, foreign lock owner), a retirement's one notice and the later `{}`, the stale fence a dead agy pid left behind, the park that `/clear` retires, the Stop after that park, the retired conversation that cannot reclaim the fence through its `SessionStart` re-fire, the un-retired older conversation that cannot reclaim it after `/clear`, and a pre-existing fence with no ordering record that stays authoritative for its lock owner through the one-time cold-start migration.
 Each retirement path writes the conversation's marker and gives it one `continue` notice; every later Stop from it returns `{}` without parking on the watcher or claiming `state/.agy-park-owner`.
 
 ## Stop payload and transcript schema for the session-start ask guard

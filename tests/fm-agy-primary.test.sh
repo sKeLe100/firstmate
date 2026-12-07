@@ -551,6 +551,43 @@ test_sessionstart_agy_unretired_older_conversation_cannot_reclaim_fence() {
   pass "fm-sessionstart-agy: an older un-retired conversation cannot reclaim the fence after /clear"
 }
 
+test_sessionstart_agy_cold_start_fence_stays_authoritative() {
+  local dir p_old p_new p_mid out_refire out_mid
+  dir=$(make_primary_dir "$TMP_ROOT/session-coldstart-refire")
+  install_digest_fixture "$dir"
+
+  p_old=$(printf '{"sessionId":"s-1","conversationId":"c-old","workspacePaths":["%s"],"source":"new"}' "$dir")
+  p_new=$(printf '{"sessionId":"s-1","conversationId":"c-new","workspacePaths":["%s"],"source":"new"}' "$dir")
+  p_mid=$(printf '{"sessionId":"s-1","conversationId":"c-mid","workspacePaths":["%s"],"source":"new"}' "$dir")
+  # The pre-existing fence c-new has no ordering record, as on an existing home
+  # after an upgrade. Until that agy process ends, its fence conversation stays
+  # authoritative, so neither an older un-retired conversation nor an unseen
+  # pre-existing one can reclaim the fence from a re-fire.
+  AGY_CHILD_CMD='
+    h="$FM_HOME/bin/fm-sessionstart-agy.sh"
+    printf "%s" "$P_OLD" | "$h" > "$FM_HOME/state/out-old"
+    printf "%s" "$P_NEW" | "$h" > "$FM_HOME/state/out-new"
+    rm -f "$FM_HOME/state/.agy-conversation-order."*
+    printf "%s" "$P_OLD" | "$h" > "$FM_HOME/state/out-refire"
+    printf "%s" "$P_MID" | "$h" > "$FM_HOME/state/out-mid"
+  '
+  printf '' | run_under_agy FM_HOME="$dir" \
+    P_OLD="$p_old" P_NEW="$p_new" P_MID="$p_mid" 2>/dev/null
+
+  out_refire=$(cat "$dir/state/out-refire" 2>/dev/null)
+  printf '%s' "$out_refire" | jq -e '.injectSteps[0].systemMessage.systemMessage | length > 0' >/dev/null 2>&1 \
+    || fail "the cold-start older conversation re-fire delivered no digest, so its refusal proves nothing: $out_refire"
+  [ "$(cat "$dir/state/.agy-active-conversation" 2>/dev/null)" = "$(cat "$dir/state/.lock") c-new" ] \
+    || fail "a cold-start ordering record must not let an older conversation reclaim the fence: $(cat "$dir/state/.agy-active-conversation" 2>/dev/null)"
+
+  out_mid=$(cat "$dir/state/out-mid" 2>/dev/null)
+  printf '%s' "$out_mid" | jq -e '.injectSteps[0].systemMessage.systemMessage | length > 0' >/dev/null 2>&1 \
+    || fail "the cold-start unseen conversation re-fire delivered no digest, so its refusal proves nothing: $out_mid"
+  [ "$(cat "$dir/state/.agy-active-conversation" 2>/dev/null)" = "$(cat "$dir/state/.lock") c-new" ] \
+    || fail "a cold-start ordering record must keep its pre-existing fence authoritative: $(cat "$dir/state/.agy-active-conversation" 2>/dev/null)"
+  pass "fm-sessionstart-agy: a cold-start fence stays authoritative for its lock owner"
+}
+
 test_agy_hook_transport_depth_resolves_agy() {
   local dir out
   dir=$(make_primary_dir "$TMP_ROOT/harness-depth")
@@ -1179,6 +1216,7 @@ fm_test_run \
   test_sessionstart_agy_fence_refusals \
   test_sessionstart_agy_retired_conversation_cannot_reclaim_fence \
   test_sessionstart_agy_unretired_older_conversation_cannot_reclaim_fence \
+  test_sessionstart_agy_cold_start_fence_stays_authoritative \
   test_agy_hook_transport_depth_resolves_agy \
   test_turnend_guard_agy_actionable_wake_followup \
   test_turnend_guard_agy_supervision_host_park \
