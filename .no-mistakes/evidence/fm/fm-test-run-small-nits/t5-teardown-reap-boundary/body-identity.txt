@@ -1,0 +1,3 @@
+body identical (byte-for-byte) through the invocation block
+invocation list in the temp copy:
+test_work_written_at_reap_boundary_is_preserved

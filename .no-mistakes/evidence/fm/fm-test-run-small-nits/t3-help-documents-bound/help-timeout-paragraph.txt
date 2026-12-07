@@ -1,0 +1,12 @@
+  --per-script-timeout-secs N
+                  terminate a script that runs longer than N seconds and
+                  record it as exit 124 (0 disables, the default). The
+                  --changed applies 1500s automatically, above the current
+                  slowest CI hint with margin, except the folded captain-hold
+                  suite tests/fm-captain-hold-lifecycle.test.sh, which keeps
+                  its own 1800s base; exceeding a bound becomes a bounded
+                  failure, not proof of a hang. --max-wall-ms is checked
+                  after the run and so cannot catch a hang on its own.
+                  External interruption cleanup is outside this runner's
+                  guarantee; configured per-script bounds remain authoritative.
+  --max-wall-ms N fail the run when its measured invocation wall clock exceeds

@@ -1,0 +1,22 @@
+=== portable-serial lane, shrunken job cap 6s / reserve 4s, hint 1790401 ms ===
+--- BASE runner (ed3dcf28, still has the dead --clamped branch) ---
+### base-ci: exit=1 elapsed=2s
+not ok - tests/fm-hang-fixture.test.sh exceeded the per-script bound of 2s and was terminated
+FM_TEST_SUMMARY total=1 failed=1 skipped_gate=0 duration_ms=2124
+FM_TEST_SUMMARY_FAMILY family=unclassified count=1 duration_ms=2029 failed=1
+### base-local: exit=0 elapsed=10s
+ok - fixture slept 10s
+FM_TEST_SUMMARY total=1 failed=0 skipped_gate=0 duration_ms=10128
+FM_TEST_SUMMARY_FAMILY family=unclassified count=1 duration_ms=10033 failed=0
+--- TARGET runner (156ce1b9, dead --clamped branch removed) ---
+### target-ci: exit=1 elapsed=2s
+not ok - tests/fm-hang-fixture.test.sh exceeded the per-script bound of 2s and was terminated
+FM_TEST_SUMMARY total=1 failed=1 skipped_gate=0 duration_ms=2121
+FM_TEST_SUMMARY_FAMILY family=unclassified count=1 duration_ms=2029 failed=1
+### target-local: exit=0 elapsed=10s
+ok - fixture slept 10s
+FM_TEST_SUMMARY total=1 failed=0 skipped_gate=0 duration_ms=10132
+FM_TEST_SUMMARY_FAMILY family=unclassified count=1 duration_ms=10033 failed=0
+--- CI clamp outcome text (target) ---
+not ok - tests/fm-hang-fixture.test.sh exceeded the per-script bound of 2s and was terminated
+VERDICT: base and target runners agree in both environments

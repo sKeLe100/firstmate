@@ -1,0 +1,20 @@
+=== runner exit: 0 ===
+--- FM_TEST_HOST_LOAD marker ---
+FM_TEST_HOST_LOAD load5=0 cpus=4 jobs=4 per_script_timeout_secs=1500 watch_triage_timeout_secs=1500 captain_hold_timeout_secs=1800
+--- bound each selected script actually received ---
+fm-captain-hold-lifecycle.test.sh bound=1800
+fm-teardown.test.sh bound=1500
+fm-wake-queue.test.sh bound=1500
+--- runner summary ---
+FM_TEST_END 2026-12-07T12:54:40Z tests/fm-wake-queue.test.sh exit=0 duration_ms=36 gate_skip=false
+FM_TEST_END 2026-12-07T12:54:40Z tests/fm-captain-hold-lifecycle.test.sh exit=0 duration_ms=35 gate_skip=false
+FM_TEST_END 2026-12-07T12:54:40Z tests/fm-teardown.test.sh exit=0 duration_ms=36 gate_skip=false
+FM_TEST_SUMMARY total=3 failed=0 skipped_gate=0 duration_ms=488
+FM_TEST_SUMMARY_FAMILY family=pr-forge count=1 duration_ms=36 failed=0
+FM_TEST_SUMMARY_FAMILY family=pure-contract-unit count=1 duration_ms=35 failed=0
+FM_TEST_SUMMARY_FAMILY family=watcher-wake-lock count=1 duration_ms=36 failed=0
+FM_TEST_SLOWEST rank=1 script=tests/fm-teardown.test.sh duration_ms=36
+FM_TEST_SLOWEST rank=2 script=tests/fm-wake-queue.test.sh duration_ms=36
+FM_TEST_SLOWEST rank=3 script=tests/fm-captain-hold-lifecycle.test.sh duration_ms=35
+--- runner stderr (if any) ---
+heavy admission: admitted tests:changed pid=3238275 load5=2.00 MemAvailable_KiB=24204388
