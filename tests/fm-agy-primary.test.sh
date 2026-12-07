@@ -585,6 +585,72 @@ test_sessionstart_agy_cold_start_clear_takes_fence() {
   pass "fm-sessionstart-agy: a cold-start /clear takes the fence and an older re-fire cannot reclaim it"
 }
 
+test_sessionstart_agy_cold_start_first_open_wins() {
+  local dir p_old p_new out_old out_new
+  dir=$(make_primary_dir "$TMP_ROOT/session-coldstart-first")
+  install_digest_fixture "$dir"
+
+  p_old=$(printf '{"sessionId":"s-1","conversationId":"c-old","workspacePaths":["%s"],"source":"new"}' "$dir")
+  p_new=$(printf '{"sessionId":"s-1","conversationId":"c-new","workspacePaths":["%s"],"source":"new"}' "$dir")
+  # The migration cannot order a pre-existing fence against an unseen open, so
+  # it makes the first open after the record appears newest. Pin both sides of
+  # that decision: an older re-fire first takes the fence and the recorded
+  # pre-existing fence conversation cannot reclaim it afterwards.
+  AGY_CHILD_CMD='
+    h="$FM_HOME/bin/fm-sessionstart-agy.sh"
+    printf "%s" "$P_OLD" | "$h" > "$FM_HOME/state/out-old"
+    printf "%s" "$P_NEW" | "$h" > "$FM_HOME/state/out-new"
+    rm -f "$FM_HOME/state/.agy-conversation-order."*
+    printf "%s" "$P_OLD" | "$h" > "$FM_HOME/state/out-old-first"
+    printf "%s" "$P_NEW" | "$h" > "$FM_HOME/state/out-new-refire"
+  '
+  printf '' | run_under_agy FM_HOME="$dir" \
+    P_OLD="$p_old" P_NEW="$p_new" 2>/dev/null
+
+  out_old=$(cat "$dir/state/out-old-first" 2>/dev/null)
+  printf '%s' "$out_old" | jq -e '.injectSteps[0].systemMessage.systemMessage | length > 0' >/dev/null 2>&1 \
+    || fail "the cold-start first open delivered no digest, so its fence write proves nothing: $out_old"
+  [ "$(cat "$dir/state/.agy-active-conversation" 2>/dev/null)" = "$(cat "$dir/state/.lock") c-old" ] \
+    || fail "the cold-start migration must treat its first open as newest: $(cat "$dir/state/.agy-active-conversation" 2>/dev/null)"
+
+  out_new=$(cat "$dir/state/out-new-refire" 2>/dev/null)
+  printf '%s' "$out_new" | jq -e '.injectSteps[0].systemMessage.systemMessage | length > 0' >/dev/null 2>&1 \
+    || fail "the recorded cold-start fence conversation re-fire delivered no digest, so its refusal proves nothing: $out_new"
+  [ "$(cat "$dir/state/.agy-active-conversation" 2>/dev/null)" = "$(cat "$dir/state/.lock") c-old" ] \
+    || fail "a conversation recorded as the cold-start seed must not reclaim the fence later: $(cat "$dir/state/.agy-active-conversation" 2>/dev/null)"
+  pass "fm-sessionstart-agy: the cold-start migration treats its first open as newest"
+}
+
+test_sessionstart_agy_resumed_conversation_never_reclaims_fence() {
+  local dir p_old p_resume p_new p_refire out_refire
+  dir=$(make_primary_dir "$TMP_ROOT/session-resumed-order")
+  install_digest_fixture "$dir"
+
+  p_old=$(printf '{"sessionId":"s-1","conversationId":"c-old","workspacePaths":["%s"],"source":"new"}' "$dir")
+  p_resume=$(printf '{"sessionId":"s-1","conversationId":"c-res","workspacePaths":["%s"],"source":"resume"}' "$dir")
+  p_new=$(printf '{"sessionId":"s-1","conversationId":"c-new","workspacePaths":["%s"],"source":"new"}' "$dir")
+  p_refire=$(printf '{"sessionId":"s-1","conversationId":"c-res","workspacePaths":["%s"],"source":"new"}' "$dir")
+  # A resumed conversation is seen while c-old owns the fence, then /clear opens
+  # c-new. The resumed id is older, so its later re-fire must not take the fence
+  # even though the resume open itself was silent.
+  AGY_CHILD_CMD='
+    h="$FM_HOME/bin/fm-sessionstart-agy.sh"
+    printf "%s" "$P_OLD" | "$h" > "$FM_HOME/state/out-old"
+    printf "%s" "$P_RESUME" | "$h" > "$FM_HOME/state/out-resume"
+    printf "%s" "$P_NEW" | "$h" > "$FM_HOME/state/out-new"
+    printf "%s" "$P_REFIRE" | "$h" > "$FM_HOME/state/out-refire"
+  '
+  printf '' | run_under_agy FM_HOME="$dir" \
+    P_OLD="$p_old" P_RESUME="$p_resume" P_NEW="$p_new" P_REFIRE="$p_refire" 2>/dev/null
+
+  out_refire=$(cat "$dir/state/out-refire" 2>/dev/null)
+  printf '%s' "$out_refire" | jq -e '.injectSteps[0].systemMessage.systemMessage | length > 0' >/dev/null 2>&1 \
+    || fail "the resumed conversation re-fire delivered no digest, so its refusal proves nothing: $out_refire"
+  [ "$(cat "$dir/state/.agy-active-conversation" 2>/dev/null)" = "$(cat "$dir/state/.lock") c-new" ] \
+    || fail "a resumed conversation must never reclaim the fence after /clear: $(cat "$dir/state/.agy-active-conversation" 2>/dev/null)"
+  pass "fm-sessionstart-agy: a resumed conversation cannot reclaim the fence after /clear"
+}
+
 test_agy_hook_transport_depth_resolves_agy() {
   local dir out
   dir=$(make_primary_dir "$TMP_ROOT/harness-depth")
@@ -1214,6 +1280,8 @@ fm_test_run \
   test_sessionstart_agy_retired_conversation_cannot_reclaim_fence \
   test_sessionstart_agy_unretired_older_conversation_cannot_reclaim_fence \
   test_sessionstart_agy_cold_start_clear_takes_fence \
+  test_sessionstart_agy_cold_start_first_open_wins \
+  test_sessionstart_agy_resumed_conversation_never_reclaims_fence \
   test_agy_hook_transport_depth_resolves_agy \
   test_turnend_guard_agy_actionable_wake_followup \
   test_turnend_guard_agy_supervision_host_park \

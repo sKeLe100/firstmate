@@ -51,7 +51,8 @@ _agy_record_active_conversation_locked() {  # <conversation-id> <lock-owner-pid>
   order_file="$STATE/.agy-conversation-order.$owner"
   IFS=' ' read -r fence_pid fence_conv < "$ACTIVE_CONVERSATION_FILE" 2>/dev/null || true
   if [ "$fence_pid" != "$owner" ] || [ -z "$fence_conv" ]; then
-    printf '%s\n' "$id" > "$order_file" 2>/dev/null || return 1
+    grep -qxF -- "$id" "$order_file" 2>/dev/null \
+      || printf '%s\n' "$id" >> "$order_file" 2>/dev/null || return 1
   else
     grep -qxF -- "$fence_conv" "$order_file" 2>/dev/null \
       || printf '%s\n' "$fence_conv" >> "$order_file" 2>/dev/null || return 1
@@ -67,14 +68,37 @@ _agy_record_active_conversation_locked() {  # <conversation-id> <lock-owner-pid>
   fi
 }
 
-record_active_conversation() {  # <conversation-id>
-  local id=$1 owner lockdir
+# Record a conversation this owner has already seen as older than the fence
+# without letting it claim the fence. A resume, reload, or fork is never a new
+# conversation, so it belongs before the fence in the oldest-first record and
+# a later compact or re-fire of it is refused by the active writer.
+_agy_record_older_conversation_locked() {  # <conversation-id> <lock-owner-pid>
+  local id=$1 owner=$2 order_file tmp fence_pid='' fence_conv=''
+  order_file="$STATE/.agy-conversation-order.$owner"
+  grep -qxF -- "$id" "$order_file" 2>/dev/null && return 0
+  IFS=' ' read -r fence_pid fence_conv < "$ACTIVE_CONVERSATION_FILE" 2>/dev/null || true
+  tmp="$order_file.tmp.$$"
+  if { printf '%s\n' "$id"; [ ! -f "$order_file" ] || cat "$order_file"; } > "$tmp" 2>/dev/null; then
+    if [ "$fence_pid" = "$owner" ] && [ -n "$fence_conv" ] \
+       && ! grep -qxF -- "$fence_conv" "$tmp" 2>/dev/null; then
+      printf '%s\n' "$fence_conv" >> "$tmp" 2>/dev/null \
+        || { rm -f "$tmp" 2>/dev/null; return 1; }
+    fi
+    mv -f "$tmp" "$order_file" 2>/dev/null || rm -f "$tmp" 2>/dev/null
+  else
+    rm -f "$tmp" 2>/dev/null
+  fi
+}
+
+_agy_record_conversation() {  # <active|older> <conversation-id>
+  local mode=$1 id=$2 owner lockdir
   case "$id" in ''|*[!A-Za-z0-9._-]*) return 0 ;; esac
   if [ -e "$STATE/.agy-retired-conversation.$id" ]; then
     return 0
   fi
   owner=$(cat "$STATE/.lock" 2>/dev/null || true)
   case "$owner" in ''|*[!A-Za-z0-9._:-]*) return 0 ;; esac
+  case "$mode" in active|older) ;; *) return 0 ;; esac
   mkdir -p "$STATE" 2>/dev/null || return 0
   if ! command -v fm_lock_acquire_wait_max >/dev/null 2>&1 && [ -f "$SCRIPT_DIR/fm-wake-lib.sh" ]; then
     # shellcheck source=bin/fm-wake-lib.sh
@@ -83,12 +107,31 @@ record_active_conversation() {  # <conversation-id>
   if command -v fm_lock_acquire_wait_max >/dev/null 2>&1; then
     lockdir="$STATE/.agy-conversation.lock"
     if fm_lock_acquire_wait_max "$lockdir" 2; then
-      _agy_record_active_conversation_locked "$id" "$owner"
+      if [ "$mode" = active ]; then
+        _agy_record_active_conversation_locked "$id" "$owner"
+      else
+        _agy_record_older_conversation_locked "$id" "$owner"
+      fi
       fm_lock_release "$lockdir"
       return 0
     fi
   fi
-  _agy_record_active_conversation_locked "$id" "$owner"
+  if [ "$mode" = active ]; then
+    _agy_record_active_conversation_locked "$id" "$owner"
+  else
+    _agy_record_older_conversation_locked "$id" "$owner"
+  fi
+}
+
+record_conversation_if_owned() {  # <active|older> <conversation-id>
+  local mode=$1 id=$2
+  [ -n "$id" ] || return 0
+  [ -f "$SCRIPT_DIR/fm-session-lock-lib.sh" ] || return 0
+  # shellcheck source=bin/fm-session-lock-lib.sh
+  . "$SCRIPT_DIR/fm-session-lock-lib.sh"
+  command -v fm_session_lock_owned_by_self >/dev/null 2>&1 || return 0
+  fm_session_lock_owned_by_self "$STATE" || return 0
+  _agy_record_conversation "$mode" "$id"
 }
 
 # Print the first string value for key $2 in the JSON payload $1. Parsed without
@@ -129,6 +172,15 @@ RUN_ARGS=(--source "${SOURCE:-startup}")
 [ -z "$CONVERSATION_ID" ] || RUN_ARGS+=(--conversation-id "$CONVERSATION_ID")
 
 DIGEST=$("$SCRIPT_DIR/fm-sessionstart-run.sh" "${RUN_ARGS[@]}" </dev/null 2>/dev/null || true)
+
+# A resumed, reloaded, or forked session is not a new conversation, so it never
+# claims the fence. Record it as older than the fence as soon as this owner sees
+# it, even when its open stays silent, so a later compact or re-fire cannot make
+# it look newest.
+case "${SOURCE:-startup}" in
+  resume|reload|fork) record_conversation_if_owned older "$CONVERSATION_ID" ;;
+esac
+
 if [ -z "$DIGEST" ] || ! command -v jq >/dev/null 2>&1; then
   printf '{}\n'
   exit 0
@@ -136,21 +188,10 @@ fi
 
 # This open delivered a digest, so its conversation is the newest one. Record
 # it as authoritative only when this process proves it owns the home lock;
-# a read-only, foreign, or crewmate session never overwrites it. A resumed or
-# forked session is not a new conversation (its open delegates to the nudge
-# wrapper), so it never claims the fence.
+# a read-only, foreign, or crewmate session never overwrites it.
 case "${SOURCE:-startup}" in
   resume|reload|fork) ;;
-  *)
-    if [ -n "$CONVERSATION_ID" ] && [ -f "$SCRIPT_DIR/fm-session-lock-lib.sh" ]; then
-      # shellcheck source=bin/fm-session-lock-lib.sh
-      . "$SCRIPT_DIR/fm-session-lock-lib.sh"
-      if command -v fm_session_lock_owned_by_self >/dev/null 2>&1 &&
-         fm_session_lock_owned_by_self "$STATE"; then
-        record_active_conversation "$CONVERSATION_ID"
-      fi
-    fi
-    ;;
+  *) record_conversation_if_owned active "$CONVERSATION_ID" ;;
 esac
 
 jq -cn --arg msg "$DIGEST" '{injectSteps:[{systemMessage:{systemMessage:$msg}}]}'
