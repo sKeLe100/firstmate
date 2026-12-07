@@ -1,0 +1,93 @@
+
+===== S3. three rounds with medium-or-higher findings, then the cap =====
+PASS  no round yet: gate refuses
+  output contains no independent review round recorded: error: task ship-cap has no independent review round recorded; every ship task needs one before landing (bin/fm-review-loop.sh record)
+review_loop=on rounds=0 max=3 last=none last_head=none open=0 next=review
+
+===== round 1: independent reviewer finds one medium =====
+recorded round 1 for ship-cap: findings (open medium+=1), next=fix
+review_loop=on rounds=1 max=3 last=findings last_head=1111111111111111111111111111111111111111 open=1 next=fix
+PASS  a medium finding keeps the gate closed
+  output contains left medium or higher findings: error: task ship-cap review round 1 left medium or higher findings, or its review was incomplete or inconclusive; next step: the same implementor fixes, then another review
+PASS  the same review task cannot be recorded twice
+  output contains already recorded: error: review task rev-a is already recorded for ship-cap
+
+===== round 2: the implementor was steered, the next review still finds highs =====
+recorded round 2 for ship-cap: findings (open medium+=2), next=fix
+review_loop=on rounds=2 max=3 last=findings last_head=1111111111111111111111111111111111111111 open=2 next=fix
+PASS  round 2 with highs keeps the gate closed
+
+===== round 3: cap reached with findings still open =====
+recorded round 3 for ship-cap: findings (open medium+=2), next=devops
+review_loop=on rounds=3 max=3 last=findings last_head=1111111111111111111111111111111111111111 open=2 next=devops
+PASS  the 3-round cap lets delivery proceed
+PASS  a fourth round is refused at the cap
+  output contains no further round is recorded: error: task ship-cap already has the 3-round maximum recorded; no further round is recorded
+rounds recorded: 3
+
+===== S4. lane independence, and a one-harness home with the default model =====
+PASS  the implementor lane as reviewer is refused
+  output contains dispatch the review on a different lane: error: reviewer lane opencode/deepseek-v4 is the implementor's lane opencode/deepseek-v4; dispatch the review on a different lane
+PASS  the implementor cannot review its own task
+  output contains must be a separate task: error: the reviewer must be a separate task from the implementor
+PASS  another harness at the same model string is a different lane
+review_loop=on rounds=1 max=3 last=clean last_head=1111111111111111111111111111111111111111 open=0 next=devops
+PASS  the same harness at the recorded default model is still the implementor lane
+  output contains dispatch the review on a different lane: error: reviewer lane claude/default is the implementor's lane claude/default; dispatch the review on a different lane
+PASS  a named model on that one harness is accepted as the reviewer lane
+PASS  the one-harness home reaches the gate
+review_loop=on rounds=1 max=3 last=clean last_head=1111111111111111111111111111111111111111 open=0 next=devops
+PASS  another recorded model string is a different lane
+
+===== S5. which task kinds the always-on loop selects =====
+review_loop=on rounds=0 max=3 last=none last_head=none open=0 next=review
+PASS  a task with no recorded kind is gated as a ship
+PASS  that task can still be reviewed clean
+PASS  and then passes the gate
+review_loop=off rounds=0 max=3 last=none last_head=none open=0 next=off
+PASS  a scout task is never gated
+review_loop=off rounds=0 max=3 last=none last_head=none open=0 next=off
+PASS  a secondmate task is never gated
+
+===== S6. report headers and malformed round lines are refused with a diagnostic =====
+PASS  a report without every findings count is refused
+  output contains medium=N low=N: error: /var/tmp/nm-daemon-tmp/fm-live-loop.mf9G1L/data/rev-bad/report.md: findings must give critical=N high=N medium=N low=N
+PASS  an unknown verdict is refused
+  output contains verdict must be: error: /var/tmp/nm-daemon-tmp/fm-live-loop.mf9G1L/data/rev-bad/report.md: verdict must be ship, ship-with-changes, rethink, or inconclusive, got 'maybe'
+PASS  an abbreviated reviewed-head is refused
+  output contains reviewed-head must be the full commit: error: /var/tmp/nm-daemon-tmp/fm-live-loop.mf9G1L/data/rev-bad/report.md: reviewed-head must be the full commit reviewed, got '11111111'
+PASS  an unknown coverage value is refused
+  output contains coverage must be complete or incomplete: error: /var/tmp/nm-daemon-tmp/fm-live-loop.mf9G1L/data/rev-bad/report.md: coverage must be complete or incomplete, got 'partial'
+PASS  an unknown findings severity is refused
+  output contains unknown findings severity: error: /var/tmp/nm-daemon-tmp/fm-live-loop.mf9G1L/data/rev-bad/report.md: unknown findings severity 'info'
+PASS  no refused report recorded a round
+
+===== a truncated round line =====
+status exit=2 output: error: /var/tmp/nm-daemon-tmp/fm-live-loop.mf9G1L/state/ship-trunc.review-loop: the round line for task ship-trunc lacks a numeric critical, high, or medium count: round n=2
+PASS  status refuses a truncated round line with exit 2
+  output contains /var/tmp/nm-daemon-tmp/fm-live-loop.mf9G1L/state/ship-trunc.review-loop: error: /var/tmp/nm-daemon-tmp/fm-live-loop.mf9G1L/state/ship-trunc.review-loop: the round line for task ship-trunc lacks a numeric critical, high, or medium count: round n=2
+PASS  the diagnostic names the record file
+  output contains task ship-trunc: error: /var/tmp/nm-daemon-tmp/fm-live-loop.mf9G1L/state/ship-trunc.review-loop: the round line for task ship-trunc lacks a numeric critical, high, or medium count: round n=2
+PASS  the diagnostic names the task
+gate exit=2 output: error: /var/tmp/nm-daemon-tmp/fm-live-loop.mf9G1L/state/ship-trunc.review-loop: the round line for task ship-trunc lacks a numeric critical, high, or medium count: round n=2
+  output contains /var/tmp/nm-daemon-tmp/fm-live-loop.mf9G1L/state/ship-trunc.review-loop: error: /var/tmp/nm-daemon-tmp/fm-live-loop.mf9G1L/state/ship-trunc.review-loop: the round line for task ship-trunc lacks a numeric critical, high, or medium count: round n=2
+PASS  gate refuses the same truncated record with the same diagnostic
+  output contains lacks a numeric critical, high, or medium count: error: /var/tmp/nm-daemon-tmp/fm-live-loop.mf9G1L/state/ship-empty.review-loop: the round line for task ship-empty lacks a numeric critical, high, or medium count: round n=1 reviewer=r lane=claude/opus head=1111111111111111111111111111111111111111 verdict=ship coverage=complete critical= high=0 medium=0 low=0 clean=1 at=1
+PASS  an empty count in a round line is refused with a diagnostic
+
+===== S7. the documented clean rule, and the gate's binding to rounds =====
+review_loop=on rounds=1 max=3 last=clean last_head=1111111111111111111111111111111111111111 open=0 next=devops
+PASS  a complete ship-with-changes review with no medium+ finding is clean
+review_loop=on rounds=1 max=3 last=findings last_head=1111111111111111111111111111111111111111 open=0 next=fix
+PASS  an incomplete review is not clean
+review_loop=on rounds=1 max=3 last=findings last_head=1111111111111111111111111111111111111111 open=0 next=fix
+PASS  a rethink verdict is not clean even with no medium+ finding
+PASS  a complete ship review with a medium finding is not clean
+
+===== the gate binds to recorded rounds, not to the ship's current head =====
+review_loop=on rounds=1 max=3 last=clean last_head=1111111111111111111111111111111111111111 open=0 next=devops
+PASS  a later head on a relaunched lane keeps the clean round and the gate open
+  output contains last_head=1111111111111111111111111111111111111111: review_loop=on rounds=1 max=3 last=clean last_head=1111111111111111111111111111111111111111 open=0 next=devops
+PASS  the reviewed head stays recorded as evidence
+
+===== ALL CHECKS PASS =====

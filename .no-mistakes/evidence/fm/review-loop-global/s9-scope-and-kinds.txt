@@ -1,0 +1,23 @@
+
+===== a scout-kind task with no review round lands without the loop =====
+review_loop=off rounds=0 max=3 last=none last_head=none open=0 next=off
+merged fm/scout-task into local main (aa33e686526ebe347c22c8cce803d3d5ad371fa1 -> 30f233b) in /var/tmp/nm-daemon-tmp/fm-live-s9.O0AR4k/otherproject/project
+main HEAD after landing the scout task: 30f233ba660b1b8f0dc5a6871db470020dfc848a
+
+===== a ship task with no rounds of its own is refused even though another task landed =====
+refusal: error: task ship-two has no independent review round recorded; every ship task needs one before landing (bin/fm-review-loop.sh record)
+review_loop=on rounds=0 max=3 last=none last_head=none open=0 next=review
+
+===== record a clean independent round for ship-two only =====
+recorded round 1 for ship-two: clean (open medium+=0), next=devops
+merged fm/ship-two into local main (30f233ba660b1b8f0dc5a6871db470020dfc848a -> 04da1a2) in /var/tmp/nm-daemon-tmp/fm-live-s9.O0AR4k/otherproject/project
+main HEAD after landing ship-two: 04da1a2c56822946abc2fd7d2ebc33f8decb1ebb
+review-loop records: ship-two.review-loop 
+
+===== a ship task at the 3-round cap lands with its findings still open =====
+recorded round 1 for ship-three: findings (open medium+=1), next=fix
+recorded round 2 for ship-three: findings (open medium+=1), next=fix
+recorded round 3 for ship-three: findings (open medium+=1), next=devops
+review_loop=on rounds=3 max=3 last=findings last_head=3ebf371036db4ecb2fb8d8ad553f852803a583c3 open=1 next=devops
+merged fm/ship-three into local main (04da1a2c56822946abc2fd7d2ebc33f8decb1ebb -> 3ebf371) in /var/tmp/nm-daemon-tmp/fm-live-s9.O0AR4k/otherproject/project
+PASS: only the ship kind is gated, the round is scoped to its own task, and the cap lets delivery proceed

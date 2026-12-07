@@ -1,0 +1,31 @@
+
+===== project outside the firstmate repo: /var/tmp/nm-daemon-tmp/fm-live-s1.CkgUMc/otherproject/project =====
+
+===== 1. status before any review round =====
+review_loop=on rounds=0 max=3 last=none last_head=none open=0 next=review
+
+===== 2. landing an unreviewed ship task must refuse =====
+error: task local-task has no independent review round recorded; every ship task needs one before landing (bin/fm-review-loop.sh record)
+(exit=1)
+main HEAD after refusal: 4f45d1c640bc7361a214ee0dc5713dd311fe2a83 (base 4f45d1c640bc7361a214ee0dc5713dd311fe2a83)
+
+===== 3. an independent reviewer reports on a different lane =====
+verdict: ship
+reviewed-head: 9cff2a4b79fbb609dadfcb995cf0ca6ebe984774
+coverage: complete
+findings: critical=0 high=0 medium=0 low=1
+
+# Review
+No medium or higher findings.
+
+===== 4. record the round through the public command =====
+recorded round 1 for local-task: clean (open medium+=0), next=devops
+
+===== 5. status after the clean round =====
+review_loop=on rounds=1 max=3 last=clean last_head=9cff2a4b79fbb609dadfcb995cf0ca6ebe984774 open=0 next=devops
+
+===== 6. the same ship task now lands =====
+merged fm/local-task into local main (4f45d1c640bc7361a214ee0dc5713dd311fe2a83 -> 9cff2a4) in /var/tmp/nm-daemon-tmp/fm-live-s1.CkgUMc/otherproject/project
+main HEAD after landing: 9cff2a4b79fbb609dadfcb995cf0ca6ebe984774 (X 9cff2a4b79fbb609dadfcb995cf0ca6ebe984774)
+landed file content: approved X
+PASS: gate refused, then a clean independent round let X land

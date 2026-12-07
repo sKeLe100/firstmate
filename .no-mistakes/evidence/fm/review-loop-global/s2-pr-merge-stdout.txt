@@ -1,0 +1,2 @@
+armed: state/task-x1.check.sh
+verified: https://github.com/example/repo/pull/63 is merged (state=MERGED, merged=true, isInMergeQueue=false)
