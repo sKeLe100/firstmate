@@ -551,41 +551,38 @@ test_sessionstart_agy_unretired_older_conversation_cannot_reclaim_fence() {
   pass "fm-sessionstart-agy: an older un-retired conversation cannot reclaim the fence after /clear"
 }
 
-test_sessionstart_agy_cold_start_fence_stays_authoritative() {
-  local dir p_old p_new p_mid out_refire out_mid
-  dir=$(make_primary_dir "$TMP_ROOT/session-coldstart-refire")
+test_sessionstart_agy_cold_start_clear_takes_fence() {
+  local dir p_old p_new out_new out_refire
+  dir=$(make_primary_dir "$TMP_ROOT/session-coldstart-clear")
   install_digest_fixture "$dir"
 
   p_old=$(printf '{"sessionId":"s-1","conversationId":"c-old","workspacePaths":["%s"],"source":"new"}' "$dir")
   p_new=$(printf '{"sessionId":"s-1","conversationId":"c-new","workspacePaths":["%s"],"source":"new"}' "$dir")
-  p_mid=$(printf '{"sessionId":"s-1","conversationId":"c-mid","workspacePaths":["%s"],"source":"new"}' "$dir")
-  # The pre-existing fence c-new has no ordering record, as on an existing home
-  # after an upgrade. Until that agy process ends, its fence conversation stays
-  # authoritative, so neither an older un-retired conversation nor an unseen
-  # pre-existing one can reclaim the fence from a re-fire.
+  # c-old is the pre-existing fence written before the ordering record existed,
+  # as on an existing home after an upgrade. /clear opens c-new with no order
+  # history; c-new must take the fence, and c-old's later re-fire must not.
   AGY_CHILD_CMD='
     h="$FM_HOME/bin/fm-sessionstart-agy.sh"
     printf "%s" "$P_OLD" | "$h" > "$FM_HOME/state/out-old"
-    printf "%s" "$P_NEW" | "$h" > "$FM_HOME/state/out-new"
     rm -f "$FM_HOME/state/.agy-conversation-order."*
+    printf "%s" "$P_NEW" | "$h" > "$FM_HOME/state/out-new"
     printf "%s" "$P_OLD" | "$h" > "$FM_HOME/state/out-refire"
-    printf "%s" "$P_MID" | "$h" > "$FM_HOME/state/out-mid"
   '
   printf '' | run_under_agy FM_HOME="$dir" \
-    P_OLD="$p_old" P_NEW="$p_new" P_MID="$p_mid" 2>/dev/null
+    P_OLD="$p_old" P_NEW="$p_new" 2>/dev/null
+
+  out_new=$(cat "$dir/state/out-new" 2>/dev/null)
+  printf '%s' "$out_new" | jq -e '.injectSteps[0].systemMessage.systemMessage | length > 0' >/dev/null 2>&1 \
+    || fail "the cold-start /clear open delivered no digest, so its fence write proves nothing: $out_new"
+  [ "$(cat "$dir/state/.agy-active-conversation" 2>/dev/null)" = "$(cat "$dir/state/.lock") c-new" ] \
+    || fail "a /clear open with no ordering history must take the fence from the pre-existing conversation: $(cat "$dir/state/.agy-active-conversation" 2>/dev/null)"
 
   out_refire=$(cat "$dir/state/out-refire" 2>/dev/null)
   printf '%s' "$out_refire" | jq -e '.injectSteps[0].systemMessage.systemMessage | length > 0' >/dev/null 2>&1 \
     || fail "the cold-start older conversation re-fire delivered no digest, so its refusal proves nothing: $out_refire"
   [ "$(cat "$dir/state/.agy-active-conversation" 2>/dev/null)" = "$(cat "$dir/state/.lock") c-new" ] \
-    || fail "a cold-start ordering record must not let an older conversation reclaim the fence: $(cat "$dir/state/.agy-active-conversation" 2>/dev/null)"
-
-  out_mid=$(cat "$dir/state/out-mid" 2>/dev/null)
-  printf '%s' "$out_mid" | jq -e '.injectSteps[0].systemMessage.systemMessage | length > 0' >/dev/null 2>&1 \
-    || fail "the cold-start unseen conversation re-fire delivered no digest, so its refusal proves nothing: $out_mid"
-  [ "$(cat "$dir/state/.agy-active-conversation" 2>/dev/null)" = "$(cat "$dir/state/.lock") c-new" ] \
-    || fail "a cold-start ordering record must keep its pre-existing fence authoritative: $(cat "$dir/state/.agy-active-conversation" 2>/dev/null)"
-  pass "fm-sessionstart-agy: a cold-start fence stays authoritative for its lock owner"
+    || fail "an older conversation already recorded before the fence moved must not reclaim it: $(cat "$dir/state/.agy-active-conversation" 2>/dev/null)"
+  pass "fm-sessionstart-agy: a cold-start /clear takes the fence and an older re-fire cannot reclaim it"
 }
 
 test_agy_hook_transport_depth_resolves_agy() {
@@ -1216,7 +1213,7 @@ fm_test_run \
   test_sessionstart_agy_fence_refusals \
   test_sessionstart_agy_retired_conversation_cannot_reclaim_fence \
   test_sessionstart_agy_unretired_older_conversation_cannot_reclaim_fence \
-  test_sessionstart_agy_cold_start_fence_stays_authoritative \
+  test_sessionstart_agy_cold_start_clear_takes_fence \
   test_agy_hook_transport_depth_resolves_agy \
   test_turnend_guard_agy_actionable_wake_followup \
   test_turnend_guard_agy_supervision_host_park \
