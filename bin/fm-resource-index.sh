@@ -19,8 +19,8 @@
 #       numbers even when a page is larger than 2500 bytes; text containing
 #       form feeds splits on them, and such a page larger than 2500 bytes is
 #       split further at line boundaries; other text splits at line boundaries
-#       into pages of at most 2500 bytes, hard-splitting only a single line
-#       longer than 2500.
+#       into pages of at most 2500 bytes. Beyond those line boundaries, only a
+#       single line longer than 2500 bytes is hard-split.
 #       A PDF with any page that extracts to no text (a scanned image) is
 #       refused, listing those pages, so firstmate OCRs or converts the
 #       document first.
