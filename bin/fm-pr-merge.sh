@@ -231,6 +231,9 @@
 # still enqueue, and killing this shell can orphan a forge child after stale-lock
 # recovery. docs/architecture.md owns those away-merge limits, while
 # docs/captain-hold-lifecycle.md owns the separate merge-to-cleanup residual.
+# Right after the captain-hold check, bin/fm-review-loop.sh gate refuses a task
+# its config/review-loop selects until its independent review loop is clean or
+# captain-waived.
 # A failed forge command releases the lock after it returns. A successful one
 # retains the lock until the accepted merge authority is persisted against the
 # still-matching task metadata.
@@ -1608,6 +1611,13 @@ require_released_captain_hold() {
   esac
 }
 
+# The per-project independent review loop (bin/fm-review-loop.sh owns it) must
+# be finished, or waived by the captain. It is a no-op when config/review-loop
+# is absent or does not select this task.
+require_review_loop() {
+  FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" "$SCRIPT_DIR/fm-review-loop.sh" gate "$ID"
+}
+
 # NUL-delimited paths the pull request adds or modifies, read from every page of
 # the provider's file list. Any failed, malformed, or truncated read returns
 # non-zero.
@@ -2150,6 +2160,7 @@ require_current_away_authority || away_status=$?
 require_recorded_pr_identity || exit 1
 record_pr_metadata || exit 1
 require_released_captain_hold || exit 1
+require_review_loop || exit 1
 
 # Accepted confused-agent-grade limitation, as in bin/fm-lease-lib.sh, not an
 # oversight: if this lock-owning shell dies while its gh or glab child lives,

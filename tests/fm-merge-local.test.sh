@@ -527,7 +527,26 @@ test_project_without_gitignore_lands_cleanly() {
   pass 'a project with no .gitignore is unaffected by the path guard'
 }
 
-fm_test_run test_two_tasks_cannot_undo_a_same_tree_landing test_branch_advance_does_not_change_approval \
+# config/review-loop gates local landing of a selected ship task until an
+# independent reviewer's clean round is recorded through the public command.
+test_review_loop_gates_landing() {
+  make_case review-loop
+  record_done || fail 'review-loop done was not accepted'
+  printf 'harness=opencode\nmodel=deepseek-v4\n' >> "$META"
+  : > "$HOME_DIR/config/review-loop"
+  assert_refused
+  printf 'kind=scout\nharness=claude\nmodel=opus\n' > "$HOME_DIR/state/rev.meta"
+  mkdir -p "$HOME_DIR/data/rev"
+  printf 'verdict: ship\nreviewed-head: %s\ncoverage: complete\nfindings: critical=0 high=0 medium=0 low=1\n' \
+    "$X" > "$HOME_DIR/data/rev/report.md"
+  FM_ROOT_OVERRIDE="$HOME_DIR" FM_HOME="$HOME_DIR" bash "$ROOT/bin/fm-review-loop.sh" record local-task rev >/dev/null ||
+    fail 'clean review round was not recorded'
+  land >/dev/null || fail 'a clean review loop did not let X land'
+  [ "$(git -C "$PROJ" rev-parse HEAD)" = "$X" ] || fail 'landing did not use X'
+  pass 'a selected task refuses to land until its independent review round is clean'
+}
+
+fm_test_run test_two_tasks_cannot_undo_a_same_tree_landing test_review_loop_gates_landing test_branch_advance_does_not_change_approval \
   test_missing_and_malformed_head_refuse test_change_after_hold_check_refuses \
   test_diverged_default_refuses test_change_during_approval_check_refuses \
   test_snapshot_cannot_pin_a_replacement_task test_done_recording_preserves_caller_locks \
