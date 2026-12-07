@@ -73,6 +73,10 @@ ln -s "$STANDIN_BIN" "$LAB/bin/command-code-helper"
 # Hermes's own launcher is argv[0] `hermes`; the decoy merely contains it.
 ln -s "$STANDIN_BIN" "$LAB/bin/hermes"
 ln -s "$STANDIN_BIN" "$LAB/bin/hermes-helper"
+# agy (Antigravity CLI) is a Go-compiled single binary whose foreground comm is
+# the anchored word `agy`; the decoy merely contains it.
+ln -s "$STANDIN_BIN" "$LAB/bin/agy"
+ln -s "$STANDIN_BIN" "$LAB/bin/agy-helper"
 # muse's installed binary is muse-bin-<version>: the launcher execs it, so the
 # version is the LIVE process name and it changes on every auto-update. Unlike
 # Claude Code's version-named binary there is no `muse` path component to fall
@@ -555,6 +559,87 @@ fi
 [ "$(fm_tmux_composer_state "$SESSION:cc-decoy")" = unknown ] \
   || fail "the reclassification and its ceiling must be gated on Command Code's own process identity"
 pass "commandcode composer: an identical screen stays unknown when the pane is not Command Code"
+
+# Antigravity CLI (agy) draws a separated composer: a bare `>` row holding the
+# bright-blue prompt plus a dim placeholder run, between two full-width rules,
+# with the terminal cursor left in that row (verified live, agy 1.5.25). Its
+# foreground process is the anchored word `agy`, so the pane's separated pair
+# is proven empty by identity rather than by the dead-shell rule.
+agy_screen() {  # <idle|typed|busy>
+  local e rule
+  e=$(printf '\033')
+  rule=$(printf '\342\224\200%.0s' $(seq 1 60))
+  printf '%s\n' "$rule"
+  case "$1" in
+    typed) printf '%s[94m>%s[39m captain draft\n' "$e" "$e" ;;
+    *) printf '%s[94m>%s[39m %s[90mAuto mode: edits & safe commands auto-approved (shift+tab to cycle)%s[39m\n' \
+         "$e" "$e" "$e" "$e" ;;
+  esac
+  printf '%s\n' "$rule"
+  if [ "$1" = busy ]; then
+    printf 'esc to cancel                                                      Gemini 3.8 Flash \302\267 low\n'
+  else
+    printf '? for shortcuts                                                    Gemini 3.8 Flash \302\267 low\n'
+  fi
+  printf '%s[2;5H' "$e"
+}
+open_agy_pane() {  # <window> <binary> <idle|typed|busy>
+  local window=$1 binary=$2 kind=$3 i=0
+  new_window "$window" bash -c "$(declare -f agy_screen); agy_screen '$kind'; exec '$binary' 900"
+  while [ "$i" -lt 100 ]; do
+    case "$("$REAL_TMUX" -L "$SOCKET" capture-pane -p -t "$SESSION:$window" 2>/dev/null)" in
+      *'? for shortcuts'*|*'esc to cancel'*) return 0 ;;
+    esac
+    sleep 0.1
+    i=$((i + 1))
+  done
+  fail "pane $window never rendered its composer"
+}
+
+open_agy_pane agy-idle "$LAB/bin/agy" idle
+case "$(fm_tmux_composer_identity "$SESSION:agy-idle")" in
+  agy$'\t'*) ;;
+  *) fail "a pane whose foreground process is agy must identify as agy" ;;
+esac
+[ "$(fm_tmux_composer_state "$SESSION:agy-idle")" = empty ] \
+  || fail "an idle agy pane's separated composer must read empty, or the away/quiet injection never unblocks"
+pass "agy composer: an idle pane reads empty through the tmux identity probe"
+
+open_agy_pane agy-typed "$LAB/bin/agy" typed
+[ "$(fm_tmux_composer_state "$SESSION:agy-typed")" = pending ] \
+  || fail "real unsubmitted text in an agy composer must read pending"
+pass "agy composer: typed text still reads pending"
+
+open_agy_pane agy-busy "$LAB/bin/agy" busy
+case "$(fm_tmux_composer_identity "$SESSION:agy-busy")" in
+  agy$'\t'working) ;;
+  *) fail "mid-turn agy must identify as agy working from its pinned esc-to-cancel row" ;;
+esac
+[ "$(fm_tmux_composer_state "$SESSION:agy-busy")" = unknown ] \
+  || fail "a working agy with an empty-looking composer must stay unknown, never empty"
+pass "agy composer: a working pane stays unknown even over a free-looking row"
+
+open_agy_pane agy-decoy "$LAB/bin/agy-helper" idle
+if fm_tmux_composer_identity "$SESSION:agy-decoy" >/dev/null; then
+  fail "a pane running agy-helper must not identify as agy"
+fi
+[ "$(fm_tmux_composer_state "$SESSION:agy-decoy")" = unknown ] \
+  || fail "the empty verdict must be gated on agy's own process identity"
+pass "agy composer: an identical screen stays unknown when the pane is not agy"
+
+new_window agy-exited bash -c "$(declare -f agy_screen); agy_screen idle; exec /bin/sh"
+for _ in $(seq 1 100); do
+  case "$("$REAL_TMUX" -L "$SOCKET" capture-pane -p -t "$SESSION:agy-exited" 2>/dev/null)" in
+    *'? for shortcuts'*) break ;;
+  esac
+  sleep 0.1
+done
+if fm_tmux_composer_identity "$SESSION:agy-exited" >/dev/null; then
+  fail "a pane whose agy process exited must not still identify as agy"
+fi
+[ "$(fm_tmux_composer_state "$SESSION:agy-exited")" != empty ] \
+  || fail "a stale agy composer over a dead shell must never read empty"
+pass "agy composer: a stale agy screen over a dead shell never reads empty"
 
 # Hermes's default profile draws an unprefixed `❯` prompt under its native
 # status rule (Hermes Agent 0.21.7). That row also matches the generic

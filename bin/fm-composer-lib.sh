@@ -80,12 +80,15 @@
 #   left-bar   - opencode: rows prefixed by a heavy left bar `┃` with no
 #                closing border, holding the idle hint, blank rows, and a
 #                mode/model footer line.
-#   separated  - pi: content rows between two solid horizontal `─` rules, no
-#                glyph and no side border. Provable only with a live agent
-#                identity reporting an idle/done pi (herdr `agent
-#                get`; the tmux foreground-process probe), because a blank
-#                region between two transcript rules is otherwise exactly the
-#                strict rule's unidentifiable blank row.
+#   separated  - pi, polytoken, agy: content rows between two solid horizontal
+#                `─` rules, no glyph and no side border. Provable only with a
+#                live agent identity reporting an idle/done owner (herdr
+#                `agent get`; the tmux foreground-process probe), because a
+#                blank region between two transcript rules is otherwise exactly
+#                the strict rule's unidentifiable blank row. Each owner's own
+#                named idle literals (pi's ghost ceiling, agy's `>` row and
+#                its named placeholder) decide whether a content row is an
+#                empty composer; every other content row stays pending.
 #                A separated pair that closes over a bare AGENT-GLYPH row is a
 #                different, self-proving thing: real claude 2.x draws exactly
 #                that (`─` rule, `❯`+NBSP, `─` rule), so the glyph inside the
@@ -2618,8 +2621,11 @@ _fm_composer_classify_pi_rows() {  # <screen> <styled> [agent]
   while [ "$row" -lt "$FM_COMPOSER_SCAN_PI_CLOSE" ]; do
     raw=$(_fm_composer_screen_row "$row" "$screen")
     if [ "$agent" = agy ]; then
-      # agy renders `> ` (bright blue \e[94m) followed by \e[90m placeholder
-      # text (e.g. "Auto mode: edits & safe commands auto-approved (shift+tab to cycle)").
+      # agy's separated composer row is a bare `>` or its named placeholder (a
+      # bright blue \e[94m `>` followed by a dim \e[90m run, e.g. "Auto mode:
+      # edits & safe commands auto-approved (shift+tab to cycle)"). Only these
+      # literals prove an empty composer: typed text, including a draft drawn
+      # in that same dim run, stays pending.
       content=$(printf '%s\n' "$raw" | fm_composer_strip_ansi)
       fm_composer_normalize_trim_var content
       case "$content" in
@@ -2628,15 +2634,6 @@ _fm_composer_classify_pi_rows() {  # <screen> <styled> [agent]
           continue
           ;;
       esac
-      if [ "$styled" = 1 ]; then
-        local stripped_90
-        stripped_90=$(printf '%s\n' "$raw" | sed -E $'s/\033\\[90m[^\033]*(\033\\[39m)?//g' | fm_composer_strip_ansi)
-        fm_composer_normalize_trim_var stripped_90
-        if [ "$stripped_90" = '>' ] || [ -z "$stripped_90" ]; then
-          row=$((row + 1))
-          continue
-        fi
-      fi
       printf 'pending'
       return 0
     fi
@@ -2698,13 +2695,17 @@ _fm_composer_pi_verdict() {  # <screen> <styled> <has_identity> <identity>
   fi
   agent=${identity%%$'\t'*}
   agent_status=${identity#*$'\t'}
-  # polytoken is the second verified owner of the separated shape (verified
+  # polytoken is another verified owner of the separated shape (verified
   # live, 0.8.19: a full-width separator pair over one blank or pending
   # content row with a footer below), so its identity passes the same
   # conjunction: an idle polytoken proves an empty composer, and a working
   # polytoken keeps the strict unknown - its composer really is empty
   # mid-turn (Enter queues, verified live), but the unknown keeps the
-  # busy-queue conversion honest through the submit cores.
+  # busy-queue conversion honest through the submit cores. agy is the third
+  # owner (verified live, agy 1.5.25): its composer row between the same two
+  # rules is an empty `>` or one of its named placeholder literals, so an
+  # idle agy proves an empty composer and a working agy keeps the same strict
+  # unknown.
   if { [ "$agent" != pi ] && [ "$agent" != polytoken ] && [ "$agent" != agy ]; } \
     || [ "$FM_COMPOSER_SCAN_PI_PAIR_VALID" != 1 ]; then
     printf 'unknown'

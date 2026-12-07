@@ -2212,30 +2212,65 @@ test_kiro_palette_gray_ghost_is_stripped_and_chromatic_indexes_survive
 test_composer_widening_is_kiro_only
 
 test_agy_separated_composer_empty_and_pending() {
-  local rule empty_screen typed_screen verdict
+  local rule idle_screen placeholder_screen typed_screen dim_draft_screen reworded_screen verdict
   rule='────────────────────────────────────────────────────────────────────────────────'
-  empty_screen=$(printf '%s\n' \
+  # docs/verification/agy.md records the idle composer as a bare unstyled `>`
+  # between two full-width rules with the `? for shortcuts` status row below.
+  idle_screen=$(printf '%s\n' \
+    "$rule" \
+    '>' \
+    "$rule" \
+    '? for shortcuts                                                         Gemini 3.8 Flash · low')
+  verdict=$(fm_composer_classify_screen $'styled=1\nidentity=1' "$idle_screen" '' $'agy\tidle')
+  [ "$verdict" = empty ] || fail "the recorded agy idle \`>\` row should be empty, got '$verdict'"
+  verdict=$(fm_composer_classify_screen $'styled=1\ncursor=1\nidentity=1' "$idle_screen" 1 $'agy\tidle')
+  [ "$verdict" = empty ] || fail "the recorded agy idle \`>\` row with the cursor in it should be empty, got '$verdict'"
+  verdict=$(fm_composer_classify_screen $'styled=0\nidentity=1' "$idle_screen" '' $'agy\tidle')
+  [ "$verdict" = empty ] || fail "the recorded agy idle \`>\` row must survive the plain-capture fallback, got '$verdict'"
+  verdict=$(fm_composer_classify_screen $'styled=1\nidentity=1' "$idle_screen" '' $'agy\tworking')
+  [ "$verdict" = unknown ] || fail "agy working on an empty composer should be unknown, got '$verdict'"
+  verdict=$(fm_composer_classify_screen $'styled=1\nidentity=1' "$idle_screen" '' 'probe-absent')
+  [ "$verdict" = unknown ] || fail "an identity-less agy pair must stay unknown, got '$verdict'"
+
+  # agy 1.5.25 renders its placeholder as a bright blue `>` followed by a dim
+  # run; the named literal is the only placeholder wording that may prove empty.
+  placeholder_screen=$(printf '%s\n' \
     '      ▄▀▀▄        Antigravity CLI 1.5.25' \
     "$rule" \
     $'\033[94m>\033[39m \033[90mAuto mode: edits & safe commands auto-approved (shift+tab to cycle)\033[39m' \
     "$rule" \
-    ' 🤖 Gemini 4 Hydrogen (Medium)          💾 •••••••••••• 0/1.0M (0.0%) ')
-  verdict=$(fm_composer_classify_screen $'styled=1\nidentity=1' "$empty_screen" '' $'agy\tidle')
-  [ "$verdict" = empty ] || fail "agy idle empty composer should be empty, got '$verdict'"
-  verdict=$(fm_composer_classify_screen $'styled=1\ncursor=1\nidentity=1' "$empty_screen" 2 $'agy\tidle')
-  [ "$verdict" = empty ] || fail "agy idle empty composer with cursor should be empty, got '$verdict'"
-  verdict=$(fm_composer_classify_screen $'styled=1\nidentity=1' "$empty_screen" '' $'agy\tworking')
-  [ "$verdict" = unknown ] || fail "agy working empty composer should be unknown, got '$verdict'"
+    ' 🤖 Gemini 4 Hydrogen (Medium)         💾 •••••••••••• 0/1.0M (0.0%)')
+  verdict=$(fm_composer_classify_screen $'styled=1\nidentity=1' "$placeholder_screen" '' $'agy\tidle')
+  [ "$verdict" = empty ] || fail "agy's named idle placeholder should be empty, got '$verdict'"
 
   typed_screen=$(printf '%s\n' \
-    '      ▄▀▀▄        Antigravity CLI 1.5.25' \
     "$rule" \
     $'\033[94m>\033[39m hello' \
     "$rule" \
-    ' 🤖 Gemini 4 Hydrogen (Medium)          💾 •••••••••••• 0/1.0M (0.0%) ')
+    '? for shortcuts                                                         Gemini 3.8 Flash · low')
   verdict=$(fm_composer_classify_screen $'styled=1\nidentity=1' "$typed_screen" '' $'agy\tidle')
   [ "$verdict" = pending ] || fail "agy typed composer should be pending, got '$verdict'"
-  pass "agy separated composer classifies empty, working-unknown, and typed-pending"
+
+  # A draft drawn in the placeholder's own dim colour is typed text, not the
+  # placeholder. `empty` is the one verdict that authorizes typing.
+  dim_draft_screen=$(printf '%s\n' \
+    "$rule" \
+    $'\033[94m>\033[39m \033[90mhello\033[39m' \
+    "$rule" \
+    '? for shortcuts                                                         Gemini 3.8 Flash · low')
+  verdict=$(fm_composer_classify_screen $'styled=1\nidentity=1' "$dim_draft_screen" '' $'agy\tidle')
+  [ "$verdict" = pending ] || fail "a dim-rendered agy draft must stay pending, got '$verdict'"
+
+  # A future agy release rewording its placeholder refuses rather than
+  # authorizing a write into a composer that may hold a draft.
+  reworded_screen=$(printf '%s\n' \
+    "$rule" \
+    $'\033[94m>\033[39m \033[90mPlan mode: no edits (shift+tab to cycle)\033[39m' \
+    "$rule" \
+    '? for shortcuts                                                         Gemini 3.8 Flash · low')
+  verdict=$(fm_composer_classify_screen $'styled=1\nidentity=1' "$reworded_screen" '' $'agy\tidle')
+  [ "$verdict" = pending ] || fail "an unrecognized agy placeholder must refuse, got '$verdict'"
+  pass "agy separated composer classifies the recorded idle row empty and every other content row pending"
 }
 
 test_agy_separated_composer_empty_and_pending
