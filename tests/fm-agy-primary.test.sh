@@ -651,6 +651,48 @@ test_sessionstart_agy_resumed_conversation_never_reclaims_fence() {
   pass "fm-sessionstart-agy: a resumed conversation cannot reclaim the fence after /clear"
 }
 
+test_sessionstart_agy_stale_fence_keeps_resumed_order() {
+  local dir p_old p_resume p_new p_refire dead out_new out_refire
+  dir=$(make_primary_dir "$TMP_ROOT/session-stale-resume")
+  install_digest_fixture "$dir"
+  sh -c 'exit 0' &
+  dead=$!
+  wait "$dead" 2>/dev/null || true
+
+  p_old=$(printf '{"sessionId":"s-1","conversationId":"c-old","workspacePaths":["%s"],"source":"new"}' "$dir")
+  p_resume=$(printf '{"sessionId":"s-1","conversationId":"c-res","workspacePaths":["%s"],"source":"resume"}' "$dir")
+  p_new=$(printf '{"sessionId":"s-1","conversationId":"c-new","workspacePaths":["%s"],"source":"new"}' "$dir")
+  p_refire=$(printf '{"sessionId":"s-1","conversationId":"c-res","workspacePaths":["%s"],"source":"new"}' "$dir")
+  # A stale fence (an exited pid) is ignored, so the resumed conversation is
+  # recorded with no live fence, then /clear opens c-new on the cold branch.
+  # That branch must add c-new after the resumed id rather than overwrite the
+  # record, or the resumed re-fire below retakes the fence from c-new.
+  AGY_CHILD_CMD='
+    h="$FM_HOME/bin/fm-sessionstart-agy.sh"
+    printf "%s" "$P_OLD" | "$h" > "$FM_HOME/state/out-old"
+    rm -f "$FM_HOME/state/.agy-conversation-order."*
+    printf "%s c-old\n" "$P_DEAD" > "$FM_HOME/state/.agy-active-conversation"
+    printf "%s" "$P_RESUME" | "$h" > "$FM_HOME/state/out-resume"
+    printf "%s" "$P_NEW" | "$h" > "$FM_HOME/state/out-new"
+    printf "%s" "$P_REFIRE" | "$h" > "$FM_HOME/state/out-refire"
+  '
+  printf '' | run_under_agy FM_HOME="$dir" P_DEAD="$dead" \
+    P_OLD="$p_old" P_RESUME="$p_resume" P_NEW="$p_new" P_REFIRE="$p_refire" 2>/dev/null
+
+  out_new=$(cat "$dir/state/out-new" 2>/dev/null)
+  printf '%s' "$out_new" | jq -e '.injectSteps[0].systemMessage.systemMessage | length > 0' >/dev/null 2>&1 \
+    || fail "the stale-fence /clear open delivered no digest, so its fence write proves nothing: $out_new"
+  [ "$(cat "$dir/state/.agy-active-conversation" 2>/dev/null)" = "$(cat "$dir/state/.lock") c-new" ] \
+    || fail "a /clear open after a stale fence must take the fence without losing the resumed order: $(cat "$dir/state/.agy-active-conversation" 2>/dev/null)"
+
+  out_refire=$(cat "$dir/state/out-refire" 2>/dev/null)
+  printf '%s' "$out_refire" | jq -e '.injectSteps[0].systemMessage.systemMessage | length > 0' >/dev/null 2>&1 \
+    || fail "the resumed conversation re-fire delivered no digest, so its refusal proves nothing: $out_refire"
+  [ "$(cat "$dir/state/.agy-active-conversation" 2>/dev/null)" = "$(cat "$dir/state/.lock") c-new" ] \
+    || fail "a resumed conversation recorded before a stale fence was replaced must not reclaim the fence: $(cat "$dir/state/.agy-active-conversation" 2>/dev/null)"
+  pass "fm-sessionstart-agy: a stale fence keeps the resumed conversation older than the new open"
+}
+
 test_agy_hook_transport_depth_resolves_agy() {
   local dir out
   dir=$(make_primary_dir "$TMP_ROOT/harness-depth")
@@ -1282,6 +1324,7 @@ fm_test_run \
   test_sessionstart_agy_cold_start_clear_takes_fence \
   test_sessionstart_agy_cold_start_first_open_wins \
   test_sessionstart_agy_resumed_conversation_never_reclaims_fence \
+  test_sessionstart_agy_stale_fence_keeps_resumed_order \
   test_agy_hook_transport_depth_resolves_agy \
   test_turnend_guard_agy_actionable_wake_followup \
   test_turnend_guard_agy_supervision_host_park \
