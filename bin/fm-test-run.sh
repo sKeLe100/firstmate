@@ -1361,7 +1361,6 @@ portable_serial_max_hint_ms() {
 
 portable_serial_default_timeout_secs() {
   local max_ms limit clamp=0
-  [ "${1:-}" = --clamped ] && clamp=1
   if [ -n "${CI:-}" ] || [ -n "${GITHUB_ACTIONS:-}" ]; then
     clamp=1
   fi
