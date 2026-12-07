@@ -1,0 +1,23 @@
+# Scenario 1: bin/fm-resource-index.sh needs -- threshold decision (lintree: {run-worktree})
+
+$ bin/fm-resource-index.sh needs /var/tmp/nm-mirror-tmp/fm-ri.bF4qbb/res/note.txt
+small bytes=28 pages=1
+exit=1
+
+$ bin/fm-resource-index.sh needs /var/tmp/nm-mirror-tmp/fm-ri.bF4qbb/res/quarterly-export.txt
+needs-index bytes=99780 pages=60
+exit=0
+
+$ bin/fm-resource-index.sh needs /var/tmp/nm-mirror-tmp/fm-ri.bF4qbb/res/single-ff.log
+needs-index bytes=138361 pages=2
+exit=0
+
+$ bin/fm-resource-index.sh needs /var/tmp/nm-mirror-tmp/fm-ri.bF4qbb/res/report.pdf
+needs-index bytes=600 pages=unknown
+exit=0
+
+### host facts
+$ command -v pdftotext pdfinfo  (poppler)
+(not installed)
+$ head -c 8 /var/tmp/nm-mirror-tmp/fm-ri.bF4qbb/res/report.pdf
+%PDF-1.4

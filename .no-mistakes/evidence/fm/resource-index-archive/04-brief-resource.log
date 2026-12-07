@@ -1,0 +1,35 @@
+# Scenario 4: a crewmate and a scout brief are scaffolded with --resource, carry the index-first section, and the command it prints reaches the archive
+
+$ bin/fm-resource-index.sh verify quarterly-export.txt   (precondition)
+verified pages=60 indexed=60
+
+$ bin/fm-brief.sh ri-ship proj --mode direct-PR --resource quarterly-export.txt
+scaffolded: /var/tmp/nm-mirror-tmp/fm-ri.bF4qbb/home5/data/ri-ship/brief.md (ship, mode=direct-PR; replace {TASK} and {FIRSTMATE_SPEC})
+exit=0
+
+### data/ri-ship/brief.md -- the Resource index section as the worker receives it
+# Resource index
+These large resources are indexed page by page; consult the index before reading them, and never read one whole.
+- `quarterly-export.txt`: 60 pages of `/var/tmp/nm-mirror-tmp/fm-ri.bF4qbb/res/quarterly-export.txt`
+Find pages with `FM_HOME=/var/tmp/nm-mirror-tmp/fm-ri.bF4qbb/home5 {run-worktree}/bin/fm-resource-index.sh lookup <slug> <term>...` and read each one with `FM_HOME=/var/tmp/nm-mirror-tmp/fm-ri.bF4qbb/home5 {run-worktree}/bin/fm-resource-index.sh page <slug> <page>`.
+If a lookup finds nothing relevant, try other terms, then read pages in order rather than skipping any; say in your report which pages you read.
+
+# Herdr lifecycle declaration - NOT ENABLED
+
+### the lookup command copied out of the generated brief, run from / with no FM_HOME in the environment
+emitted command prefix: FM_HOME=/var/tmp/nm-mirror-tmp/fm-ri.bF4qbb/home5 {run-worktree}/bin/fm-resource-index.sh
+page 41: page,41,of,60,ledger,batch,287,000,papa-41-0,amount,0,status,posted,note,papa,record,001,quebec-41-1,quebec,002,romeo-41-2,82,romeo,003,sierra-41-3,123,sierra,004,tango-41-4,164 | === page 41 of 60 : ledger batch 287 ===
+
+$ bin/fm-brief.sh ri-scout proj --scout --resource quarterly-export.txt
+scaffolded: /var/tmp/nm-mirror-tmp/fm-ri.bF4qbb/home5/data/ri-scout/brief.md (scout; replace {TASK} and {FIRSTMATE_SPEC})
+exit=0
+Resource index sections in the scout brief: 1
+
+$ bin/fm-brief.sh ri-chart proj --secondmate --resource quarterly-export.txt   (charters are not resource consumers)
+error: --resource applies only to crewmate ship or scout briefs
+exit=1
+
+$ bin/fm-brief.sh ri-missing proj --mode direct-PR --resource no-such-slug   (unknown archive)
+error: no resource archive 'no-such-slug' under /var/tmp/nm-mirror-tmp/fm-ri.bF4qbb/home5/data/resource-index
+exit=1
+task directory left behind? no (correct)

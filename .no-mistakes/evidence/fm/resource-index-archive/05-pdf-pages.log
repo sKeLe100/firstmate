@@ -1,0 +1,31 @@
+# Scenario 5: PDF handling -- a real PDF is refused when poppler is missing; with a pdftotext boundary stub,
+# a PDF whose page 1 exceeds the page size keeps its real page numbers, and a PDF with a scanned (blank) page is refused.
+
+### (a) no poppler on this host: the real product refuses to archive a real PDF
+$ command -v pdftotext pdfinfo
+(neither is installed)
+$ head -c 20 $LAB/res/report.pdf
+%PDF-1.4
+1 0 obj
+<< 
+error: '/var/tmp/nm-mirror-tmp/fm-ri.bF4qbb/res/report.pdf' is a PDF and pdftotext is not installed; install poppler-utils or convert it to text first
+exit=2
+archive published? no (correct)
+
+### (b) pdftotext boundary stub: page 1 is 6001 bytes (> the 2500-byte page size), pages 1..3 are real PDF pages
+$ PATH=<pdf stub>:$PATH bin/fm-resource-index.sh ingest $LAB/res/report.pdf --slug report
+ingested slug=report pages=3 archive=/var/tmp/nm-mirror-tmp/fm-ri.bF4qbb/home6/data/resource-index/report
+exit=0
+split kind: pdf
+archive page files: 0001.txt
+0002.txt
+0003.txt
+page 1 size: 6001 bytes (stays one page, not sub-split)
+$ page report 2 -> [page two]  (real PDF page 2 keeps number 2)
+$ page report 3 -> [page three]  (real PDF page 3 keeps number 3)
+verified pages=3 indexed=3
+
+### (c) a PDF whose extraction has blank pages after a text page is refused, naming those pages
+error: '/var/tmp/nm-mirror-tmp/fm-ri.bF4qbb/res/report.pdf' is a PDF with no extractable text on page(s) 2 3 (probably scanned images); OCR it or convert it to text first
+exit=2
+archive published? no (correct)

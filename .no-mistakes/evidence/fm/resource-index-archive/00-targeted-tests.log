@@ -1,0 +1,14 @@
+1..12
+ok - needs flags files above the byte or page threshold
+ok - byte split reproduces the source exactly and re-ingest is guarded
+ok - form-feed split keeps every page, including empty ones, under the page size
+ok - pdf ingest splits on the document's pages
+ok - ingest refuses a PDF whose pages extract to no text
+ok - ingest refuses a PDF whose blank pages sit beside extracted text
+ok - ingest refuses a PDF when pdftotext is missing
+ok - ingest refuses a split that does not reproduce the source text
+ok - verify refuses any skipped, missing, or altered page
+ok - record validates entries and lookup waits for a verified index
+ok - ingest and brief-section refuse invalid or missing archives
+ok - brief --resource inserts a working index-first section and refuses unverified archives
+FM_TEST_COMPLETE

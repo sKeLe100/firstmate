@@ -1,0 +1,20 @@
+# Resource archive written at $FM_HOME/data/resource-index/quarterly-export.txt (60-page export)
+
+data/resource-index/quarterly-export.txt
+data/resource-index/quarterly-export.txt/index
+data/resource-index/quarterly-export.txt/pages
+data/resource-index/quarterly-export.txt/seps
+data/resource-index/quarterly-export.txt/source
+data/resource-index/quarterly-export.txt/verified
+
+pages (first 3, last 1):
+0001.txt
+0002.txt
+0003.txt
+0060.txt
+
+index entries: 60
+index/0030.txt (the blank page still recorded):
+keywords: blank page
+summary: page 30 is empty in the export
+verified: pages=60 at=1796647829

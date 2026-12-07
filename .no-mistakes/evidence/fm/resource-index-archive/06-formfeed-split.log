@@ -1,0 +1,29 @@
+# Scenario 6: text resources carrying a single form feed (138KB and 1.2MB with 12000-line halves) are still split
+# into worker-sized pages. This is the F1 failure mode: one ^L must not collapse the resource into a couple of MB pages.
+
+### single-ff.log : 138361 bytes, 1 form feed(s)
+$ bin/fm-resource-index.sh needs
+needs-index bytes=138361 pages=2
+$ bin/fm-resource-index.sh ingest
+ingested slug=single-ff.log pages=57 archive=/var/tmp/nm-mirror-tmp/fm-ri.bF4qbb/home8/data/resource-index/single-ff.log
+archive pages: 57; largest page: 2500 bytes (cap 2500); pages over cap: 0
+joined_bytes=138361 source_bytes=138361 identical=True
+last line of the source lives in exactly these page files: 0057.txt
+$ index every page with the cheap worker, then verify
+verified pages=57 indexed=57
+$ lookup single-ff.log def1199
+page 57: 2026-12-07T10,57,00Z,WARN,worker-0,retry,1197,token,def1197,58,worker-1,1198,def1
+
+### huge.log : 1393781 bytes, 1 form feed(s)
+$ bin/fm-resource-index.sh needs
+needs-index bytes=1393781 pages=2
+$ bin/fm-resource-index.sh ingest
+ingested slug=huge.log pages=566 archive=/var/tmp/nm-mirror-tmp/fm-ri.bF4qbb/home8/data/resource-index/huge.log
+archive pages: 566; largest page: 2496 bytes (cap 2500); pages over cap: 0
+joined_bytes=1393781 source_bytes=1393781 identical=True
+last line of the source lives in exactly these page files: 0566.txt
+$ index every page with the cheap worker, then verify
+verified pages=566 indexed=566
+$ lookup huge.log zz23999
+page 566: 2026-12-07T12,30,00Z,WARN,worker-3,job,23970,token,zz23970,31,worker-4,23971,zz2
+

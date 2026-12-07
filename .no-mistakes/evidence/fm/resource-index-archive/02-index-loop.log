@@ -1,0 +1,69 @@
+# Scenario 2: a 60-page / 99KB export is ingested, indexed page by page by a cheap worker, verified, then looked up
+# (fresh FM_HOME=/var/tmp/nm-mirror-tmp/fm-ri.bF4qbb/home3 so the ingest below is the first one)
+
+$ bin/fm-resource-index.sh needs $LAB/res/quarterly-export.txt
+needs-index bytes=99780 pages=60
+exit=0
+
+$ bin/fm-resource-index.sh ingest $LAB/res/quarterly-export.txt
+ingested slug=quarterly-export.txt pages=60 archive=/var/tmp/nm-mirror-tmp/fm-ri.bF4qbb/home3/data/resource-index/quarterly-export.txt
+exit=0
+
+### archive on disk ($FM_HOME/data/resource-index/quarterly-export.txt)
+page files: 60
+source record:
+path=/var/tmp/nm-mirror-tmp/fm-ri.bF4qbb/res/quarterly-export.txt
+sha256=6c008319910d4bcad4c098df50bdde60569fbc3a8c8878991cb62896222b43de
+text_sha256=6c008319910d4bcad4c098df50bdde60569fbc3a8c8878991cb62896222b43de
+bytes=99780
+pages=60
+split=formfeed
+ingested=1796647827
+seps (first 5 lines: one separator per page):
+none
+ff
+ff
+ff
+ff
+
+### the archive pages join back to the source byte for byte (oracle: the original file)
+pages=60 joined_bytes=99780 source_bytes=99780 identical=True
+
+### verify before any page is indexed (nothing may be used yet)
+verify exit=1
+unindexed page: 1
+unindexed page: 2
+... (61 problem lines)
+incomplete pages=60 indexed=0 problems=60
+
+$ lookup before verify (consumers are refused)
+error: archive 'quarterly-export.txt' is not verified; finish indexing and run: {run-worktree}/bin/fm-resource-index.sh verify quarterly-export.txt
+exit=3
+
+### dispatch the cheap indexing worker (SKILL.md section 3 loop: next --count 5, read each page, record)
+verified pages=60 indexed=60
+worker exit=0
+
+### blank page 30 still has an index entry (no page skipped, including empty pages)
+keywords: blank page
+summary: page 30 is empty in the export
+
+### list (durable archive state read by a fresh process, run from /)
+quarterly-export.txt	pages=60	indexed=60	verified=yes	source=/var/tmp/nm-mirror-tmp/fm-ri.bF4qbb/res/quarterly-export.txt
+
+$ lookup quarterly-export.txt quebec-41-1  (consumer finds the page that carries the term)
+page 41: page,41,of,60,ledger,batch,287,000,papa-41-0,amount,0,status,posted,note,papa,record,001,quebec-41-1,quebec,002,romeo-41-2,82,romeo,003,sierra-41-3,123,sierra,004,tango-41-4,164 | === page 41 of 60 : ledger batch 287 ===
+$ lookup quarterly-export.txt BLANK  (case-insensitive)
+page 30: blank page | page 30 is empty in the export
+$ lookup quarterly-export.txt nothing-matches  (miss is reported, not silently empty)
+no pages match; source: /var/tmp/nm-mirror-tmp/fm-ri.bF4qbb/res/quarterly-export.txt
+exit=1
+
+$ page quarterly-export.txt 41  (read one page instead of the whole resource)
+=== page 41 of 60 : ledger batch 287 ===
+000 papa-41-0 amount=0 status=posted note=papa record
+001 quebec-41-1 amount=41 status=posted note=quebec record
+
+$ next quarterly-export.txt  (nothing left)
+all pages recorded; run: {run-worktree}/bin/fm-resource-index.sh verify quarterly-export.txt
+exit=1

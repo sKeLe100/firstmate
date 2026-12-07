@@ -1,0 +1,39 @@
+# Scenario 3 (adversarial): an indexing worker that skips pages is caught before any consumer can use the resource
+
+$ ingest -> pages=60
+
+### index 58 of the 60 pages: pages 7 and 44 are skipped by the worker
+recorded entries: 58 of 60
+
+$ verify quarterly-export.txt   (must refuse and name the skipped pages)
+unindexed page: 7
+unindexed page: 44
+incomplete pages=60 indexed=58 problems=2
+exit=1
+verified marker present? no (correct)
+
+$ lookup quarterly-export.txt page7   (consumers cannot use a partial index)
+error: archive 'quarterly-export.txt' is not verified; finish indexing and run: {run-worktree}/bin/fm-resource-index.sh verify quarterly-export.txt
+exit=3
+
+$ brief-section quarterly-export.txt   (a brief cannot point a worker at a partial index)
+error: archive 'quarterly-export.txt' is not verified; finish indexing and run: {run-worktree}/bin/fm-resource-index.sh verify quarterly-export.txt
+exit=3
+
+$ bin/fm-brief.sh ri-gated proj --mode direct-PR --resource quarterly-export.txt
+error: archive 'quarterly-export.txt' is not verified; finish indexing and run: {run-worktree}/bin/fm-resource-index.sh verify quarterly-export.txt
+exit=1
+task directory left behind? no (correct)
+
+### the worker fills the two skipped pages and re-verifies
+verified pages=60 indexed=60
+exit=0
+
+$ lookup quarterly-export.txt page44   (now usable)
+page 44: page44 filled | page 44 late
+
+### the archived page text itself is also guarded (a page file that no longer matches the source)
+joined pages do not reproduce the ingested text
+incomplete pages=60 indexed=60 problems=1
+exit=1
+verified marker present? no (correct)
