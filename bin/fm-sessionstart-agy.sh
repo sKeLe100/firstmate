@@ -19,8 +19,10 @@
 #
 # The authoritative active conversation for this home is recorded in
 # state/.agy-active-conversation as one line, "<lock-owner-pid> <conversation-id>",
-# whenever a fresh session start delivers a digest while this process owns the
-# home lock. The Stop guard reads that file to retire an older conversation
+# on a fresh session start that delivered a digest while this process owns the
+# home lock, unless the per-owner ordering record already lists that
+# conversation as older than the fence. The Stop guard reads that file to retire
+# an older conversation
 # after /clear: see bin/fm-turnend-guard-agy.sh, which also treats a record
 # whose pid is no longer the state/.lock owner as stale. A malformed or missing
 # id never writes, and neither does a conversation the Stop guard already
@@ -43,9 +45,10 @@ ACTIVE_CONVERSATION_FILE="$STATE/.agy-active-conversation"
 # can also key the Stop guard's per-conversation retirement marker, and the
 # guard can tell this record from one left by an exited agy process.
 # A per-pid ordering record (state/.agy-conversation-order.<pid>) lists every
-# conversation seen for the current lock owner, oldest first. A fence that
-# predates the record is seeded as its oldest entry, so the next open is the
-# newest and a later re-fire of the older conversation cannot reclaim it.
+# conversation seen for the current lock owner, with a resumed/reload/fork id
+# before the fence and each active open after it. A fence that predates the
+# record is seeded as an older entry, so the next open is the newest and a
+# later re-fire of an older conversation cannot reclaim it.
 _agy_record_active_conversation_locked() {  # <conversation-id> <lock-owner-pid>
   local id=$1 owner=$2 order_file tmp fence_pid='' fence_conv=''
   order_file="$STATE/.agy-conversation-order.$owner"
@@ -70,8 +73,8 @@ _agy_record_active_conversation_locked() {  # <conversation-id> <lock-owner-pid>
 
 # Record a conversation this owner has already seen as older than the fence
 # without letting it claim the fence. A resume, reload, or fork is never a new
-# conversation, so it belongs before the fence in the oldest-first record and
-# a later compact or re-fire of it is refused by the active writer.
+# conversation, so it belongs before the fence in the record and a later
+# compact or re-fire of it is refused by the active writer.
 _agy_record_older_conversation_locked() {  # <conversation-id> <lock-owner-pid>
   local id=$1 owner=$2 order_file tmp fence_pid='' fence_conv=''
   order_file="$STATE/.agy-conversation-order.$owner"
@@ -186,8 +189,9 @@ if [ -z "$DIGEST" ] || ! command -v jq >/dev/null 2>&1; then
   exit 0
 fi
 
-# This open delivered a digest, so its conversation is the newest one. Record
-# it as authoritative only when this process proves it owns the home lock;
+# This open delivered a digest, so record it as the newest conversation unless
+# the ordering record already lists it as older than the fence. Record it as
+# authoritative only when this process proves it owns the home lock;
 # a read-only, foreign, or crewmate session never overwrites it.
 case "${SOURCE:-startup}" in
   resume|reload|fork) ;;

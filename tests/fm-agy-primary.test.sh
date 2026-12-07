@@ -693,6 +693,40 @@ test_sessionstart_agy_stale_fence_keeps_resumed_order() {
   pass "fm-sessionstart-agy: a stale fence keeps the resumed conversation older than the new open"
 }
 
+test_sessionstart_agy_fence_lock_fallback() {
+  local dir payload out rc holder waited owner
+  dir=$(make_primary_dir "$TMP_ROOT/session-lock-fallback")
+  install_digest_fixture "$dir"
+  (
+    export FM_HOME="$dir"
+    . "$dir/bin/fm-wake-lib.sh"
+    fm_lock_try_acquire "$dir/state/.agy-conversation.lock" || exit 1
+    : > "$dir/state/lock-held"
+    sleep 30
+  ) &
+  holder=$!
+  waited=0
+  while [ ! -e "$dir/state/lock-held" ]; do
+    sleep 0.05
+    waited=$((waited + 1))
+    [ "$waited" -lt 100 ] || fail "the fence lock holder never started"
+  done
+
+  payload=$(printf '{"sessionId":"s-1","conversationId":"c-busy","workspacePaths":["%s"],"source":"new"}' "$dir")
+  AGY_CHILD_CMD='"$FM_HOME/bin/fm-sessionstart-agy.sh"'
+  out=$(printf '%s' "$payload" | run_under_agy FM_HOME="$dir" 2>/dev/null); rc=$?
+  kill "$holder" 2>/dev/null || true
+  wait "$holder" 2>/dev/null || true
+
+  expect_code 0 "$rc" "a held ordering lock must not stop the session-start hook"
+  printf '%s' "$out" | jq -e '.injectSteps[0].systemMessage.systemMessage | length > 0' >/dev/null 2>&1 \
+    || fail "the held ordering lock suppressed the digest: $out"
+  owner=$(cat "$dir/state/.lock" 2>/dev/null)
+  [ "$(cat "$dir/state/.agy-active-conversation" 2>/dev/null)" = "$owner c-busy" ] \
+    || fail "a held ordering lock must fall back to the unlocked fence write: $(cat "$dir/state/.agy-active-conversation" 2>/dev/null)"
+  pass "fm-sessionstart-agy: a held ordering lock falls back to the unlocked fence write"
+}
+
 test_agy_hook_transport_depth_resolves_agy() {
   local dir out
   dir=$(make_primary_dir "$TMP_ROOT/harness-depth")
@@ -1325,6 +1359,7 @@ fm_test_run \
   test_sessionstart_agy_cold_start_first_open_wins \
   test_sessionstart_agy_resumed_conversation_never_reclaims_fence \
   test_sessionstart_agy_stale_fence_keeps_resumed_order \
+  test_sessionstart_agy_fence_lock_fallback \
   test_agy_hook_transport_depth_resolves_agy \
   test_turnend_guard_agy_actionable_wake_followup \
   test_turnend_guard_agy_supervision_host_park \
