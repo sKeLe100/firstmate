@@ -46,15 +46,18 @@ ACTIVE_CONVERSATION_FILE="$STATE/.agy-active-conversation"
 # guard can tell this record from one left by an exited agy process.
 # A per-pid ordering record (state/.agy-conversation-order.<pid>) lists every
 # conversation this owner recorded as active or observed resuming, with a
-# resumed/reload/fork id before the fence and each active open after it. An id
-# already recorded and not named by the fence is refused as active again, and a
-# retired conversation is never recorded. A fence that predates the record is
-# seeded as an older entry, so the next open is the newest and a later re-fire
-# of an older conversation cannot reclaim it.
+# resumed/reload/fork id before the fence and each active open after it. While
+# a current fence for this owner names another conversation, an id already
+# recorded is refused as active again; a recorded id may still take a stale or
+# absent fence, which is the migration's first open. A retired conversation is
+# never recorded. A fence that predates the record is seeded as an older entry,
+# so the next open is the newest and a later re-fire of an older conversation
+# cannot reclaim it.
 _agy_record_active_conversation_locked() {  # <conversation-id> <lock-owner-pid>
   local id=$1 owner=$2 order_file tmp fence_pid='' fence_conv=''
   order_file="$STATE/.agy-conversation-order.$owner"
-  IFS=' ' read -r fence_pid fence_conv < "$ACTIVE_CONVERSATION_FILE" 2>/dev/null || true
+  [ -f "$ACTIVE_CONVERSATION_FILE" ] \
+    && IFS=' ' read -r fence_pid fence_conv < "$ACTIVE_CONVERSATION_FILE" 2>/dev/null || true
   if [ "$fence_pid" != "$owner" ] || [ -z "$fence_conv" ]; then
     grep -qxF -- "$id" "$order_file" 2>/dev/null \
       || printf '%s\n' "$id" >> "$order_file" 2>/dev/null || return 1
@@ -81,7 +84,8 @@ _agy_record_older_conversation_locked() {  # <conversation-id> <lock-owner-pid>
   local id=$1 owner=$2 order_file tmp fence_pid='' fence_conv=''
   order_file="$STATE/.agy-conversation-order.$owner"
   grep -qxF -- "$id" "$order_file" 2>/dev/null && return 0
-  IFS=' ' read -r fence_pid fence_conv < "$ACTIVE_CONVERSATION_FILE" 2>/dev/null || true
+  [ -f "$ACTIVE_CONVERSATION_FILE" ] \
+    && IFS=' ' read -r fence_pid fence_conv < "$ACTIVE_CONVERSATION_FILE" 2>/dev/null || true
   tmp="$order_file.tmp.$$"
   if { printf '%s\n' "$id"; [ ! -f "$order_file" ] || cat "$order_file"; } > "$tmp" 2>/dev/null; then
     if [ "$fence_pid" = "$owner" ] && [ -n "$fence_conv" ] \

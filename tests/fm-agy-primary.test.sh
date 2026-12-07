@@ -559,8 +559,9 @@ test_sessionstart_agy_cold_start_clear_takes_fence() {
   p_old=$(printf '{"sessionId":"s-1","conversationId":"c-old","workspacePaths":["%s"],"source":"new"}' "$dir")
   p_new=$(printf '{"sessionId":"s-1","conversationId":"c-new","workspacePaths":["%s"],"source":"new"}' "$dir")
   # c-old is the pre-existing fence written before the ordering record existed,
-  # as on an existing home after an upgrade. /clear opens c-new with no order
-  # history; c-new must take the fence, and c-old's later re-fire must not.
+  # as on an existing home after an upgrade. The record is lost after c-old,
+  # then /clear opens c-new with no order history; c-new is the first unseen
+  # open, so it must take the fence, and c-old's later re-fire must not.
   AGY_CHILD_CMD='
     h="$FM_HOME/bin/fm-sessionstart-agy.sh"
     printf "%s" "$P_OLD" | "$h" > "$FM_HOME/state/out-old"
