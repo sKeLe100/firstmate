@@ -37,7 +37,7 @@ A worker uses only its assigned checkout, the paths authorized by its brief, and
    If any check fails, or the index is absent and the task is a retrieval question, remove this checkout's `.repowise/` and cold-build it under step 4.
    Remove-and-rebuild applies only to the worker's own assigned checkout; never copy an index between checkouts, pool slots, or homes, and never touch another checkout's `.repowise/`.
 4. Before invoking the CLI, set the process-local environment and confirm the embedder:
-   - Semantic: `--embedder openai` with `OPENAI_BASE_URL` set in the same child process to the operator's local OpenAI-compatible embedding endpoint, as the brief's `endpoint=` line names it.
+   - Semantic: `--embedder openai` with `OPENAI_BASE_URL` set in the same child process to the operator's local OpenAI-compatible embedding endpoint, as the brief's `Embedding endpoint:` line names it.
      Refuse if `OPENAI_BASE_URL` is unset rather than letting a default apply, and never point it at a hosted URL.
      Check the endpoint is reachable first; if it is not, use the structural mode below.
    - Structural (default, or endpoint down): `--embedder mock`.
