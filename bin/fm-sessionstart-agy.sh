@@ -42,11 +42,50 @@ ACTIVE_CONVERSATION_FILE="$STATE/.agy-active-conversation"
 # the pid this session proved it owns the lock with are accepted, so the value
 # can also key the Stop guard's per-conversation retirement marker, and the
 # guard can tell this record from one left by an exited agy process.
-# A per-pid ordering record (state/.agy-conversation-order.<pid>) tracks every
-# conversation seen for the current lock owner so an older un-retired
-# conversation can never reclaim the fence after /clear.
+# A per-pid ordering record (state/.agy-conversation-order.<pid>) lists every
+# conversation seen for the current lock owner, oldest first. Its optional
+# first line `!cold` marks an owner whose record was seeded from a fence that
+# predates the record; on that owner only the fence conversation is
+# authoritative, because a different conversation cannot be proven newer than
+# the pre-existing fence.
+_agy_record_active_conversation_locked() {  # <conversation-id> <lock-owner-pid>
+  local id=$1 owner=$2 order_file tmp fence_pid='' fence_conv='' order_first=''
+  order_file="$STATE/.agy-conversation-order.$owner"
+  IFS=' ' read -r fence_pid fence_conv < "$ACTIVE_CONVERSATION_FILE" 2>/dev/null || true
+  if [ -f "$order_file" ]; then
+    IFS= read -r order_first < "$order_file" 2>/dev/null || true
+  fi
+  if [ "$fence_pid" != "$owner" ] || [ -z "$fence_conv" ]; then
+    printf '%s\n' "$id" > "$order_file" 2>/dev/null || return 1
+  elif [ "$fence_conv" = "$id" ]; then
+    if [ "$order_first" = '!cold' ]; then
+      grep -qxF -- "$fence_conv" "$order_file" 2>/dev/null \
+        || printf '%s\n' "$fence_conv" >> "$order_file" 2>/dev/null || return 1
+    elif ! grep -qxF -- "$fence_conv" "$order_file" 2>/dev/null; then
+      printf '!cold\n%s\n' "$fence_conv" > "$order_file" 2>/dev/null || return 1
+    fi
+  elif grep -qxF -- "$id" "$order_file" 2>/dev/null; then
+    return 0
+  elif [ "$order_first" != '!cold' ] && grep -qxF -- "$fence_conv" "$order_file" 2>/dev/null; then
+    printf '%s\n' "$id" >> "$order_file" 2>/dev/null || return 1
+  else
+    if [ "$order_first" = '!cold' ]; then
+      grep -qxF -- "$fence_conv" "$order_file" 2>/dev/null \
+        || printf '%s\n' "$fence_conv" >> "$order_file" 2>/dev/null || return 1
+    else
+      printf '!cold\n%s\n' "$fence_conv" > "$order_file" 2>/dev/null || return 1
+    fi
+    printf '%s\n' "$id" >> "$order_file" 2>/dev/null || return 1
+    return 0
+  fi
+  tmp="$ACTIVE_CONVERSATION_FILE.tmp.$$"
+  if printf '%s %s\n' "$owner" "$id" > "$tmp" 2>/dev/null; then
+    mv -f "$tmp" "$ACTIVE_CONVERSATION_FILE" 2>/dev/null || rm -f "$tmp" 2>/dev/null
+  fi
+}
+
 record_active_conversation() {  # <conversation-id>
-  local id=$1 owner tmp order_file fence_pid='' fence_conv=''
+  local id=$1 owner lockdir
   case "$id" in ''|*[!A-Za-z0-9._-]*) return 0 ;; esac
   if [ -e "$STATE/.agy-retired-conversation.$id" ]; then
     return 0
@@ -54,21 +93,15 @@ record_active_conversation() {  # <conversation-id>
   owner=$(cat "$STATE/.lock" 2>/dev/null || true)
   case "$owner" in ''|*[!A-Za-z0-9._:-]*) return 0 ;; esac
   mkdir -p "$STATE" 2>/dev/null || return 0
-  order_file="$STATE/.agy-conversation-order.$owner"
-  IFS=' ' read -r fence_pid fence_conv < "$ACTIVE_CONVERSATION_FILE" 2>/dev/null || true
-  if [ "$fence_pid" = "$owner" ] && [ -n "$fence_conv" ]; then
-    if [ -f "$order_file" ] && grep -qxF -- "$id" "$order_file" 2>/dev/null; then
-      [ "$fence_conv" = "$id" ] || return 0
-    else
-      printf '%s\n' "$id" >> "$order_file" 2>/dev/null || return 0
-    fi
-  else
-    printf '%s\n' "$id" > "$order_file" 2>/dev/null || return 0
+  if ! command -v fm_lock_acquire_wait >/dev/null 2>&1 && [ -f "$SCRIPT_DIR/fm-wake-lib.sh" ]; then
+    # shellcheck source=bin/fm-wake-lib.sh
+    . "$SCRIPT_DIR/fm-wake-lib.sh"
   fi
-  tmp="$ACTIVE_CONVERSATION_FILE.tmp.$$"
-  if printf '%s %s\n' "$owner" "$id" > "$tmp" 2>/dev/null; then
-    mv -f "$tmp" "$ACTIVE_CONVERSATION_FILE" 2>/dev/null || rm -f "$tmp" 2>/dev/null
-  fi
+  command -v fm_lock_acquire_wait >/dev/null 2>&1 || return 0
+  lockdir="$STATE/.agy-conversation.lock"
+  fm_lock_acquire_wait "$lockdir" || return 0
+  _agy_record_active_conversation_locked "$id" "$owner"
+  fm_lock_release "$lockdir"
 }
 
 # Print the first string value for key $2 in the JSON payload $1. Parsed without
