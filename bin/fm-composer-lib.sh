@@ -950,7 +950,7 @@ fm_composer_classify_content() {  # <bordered> <content> [idle_re] [idle_case] [
 # either its result or `probe-absent`; the sentinel never escapes an adapter.
 # Identity stays a lazy second pass: an adapter probes only on `need-identity`
 # or, on tmux, to recheck an `unknown` read for Command Code, so a definite
-# non-pi read never pays for the probe.
+# read outside the identity-gated shapes never pays for the probe.
 #
 # Consumers that can overwrite input or confirm delivery must accept only the
 # exact positive proof they require (`empty`), so unrecognized future verdicts

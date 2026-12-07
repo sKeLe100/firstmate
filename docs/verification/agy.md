@@ -144,8 +144,9 @@ A content row proves empty only when it is blank, the bare `>`, or agy's named p
 On backends with no identity probe the pair still reads `unknown`, the same as pi.
 Steering also confirms delivery through the Herdr `idle`-to-`working` transition, and the delivery footer regex covers the tmux path.
 agy renders the busy footer late for that confirm loop - about 1.5 s after Enter for a short steer and 4-5 s for a realistic longer brief, measured live on `agy 1.2.1` (2026-09-12) against the shared budget's 3 x 0.4 s - so `bin/fm-send.sh` gives agy typed targets a longer default submit-confirm budget (20 retries, about 8 s at the default cadence); an explicit `FM_SEND_RETRIES` still wins and every other harness keeps the shared 3-retry default.
-`tests/fm-send-agy-confirm.test.sh` pins the raised default, `tests/fm-tmux-agent-liveness.test.sh` drives the tmux identity probe and the composer verdict on a real pane, and `tests/fm-agy-harness.test.sh` pins the Herdr transition path.
+`tests/fm-send-agy-confirm.test.sh` pins the raised default, `tests/fm-tmux-agent-liveness.test.sh` drives the tmux identity probe and the composer verdict on a real pane, `tests/fm-composer-lib.test.sh` pins the portable byte-capture verdicts, and `tests/fm-agy-harness.test.sh` pins the Herdr transition path.
 The composer shape itself is owned once by `bin/fm-composer-lib.sh`; the identity-gated empty is the same conjunction pi and polytoken use, not an agy-specific path.
+agy is not yet an arm of the live empty-composer matrix (`tests/fm-composer-matrix-live-e2e.test.sh`), so the named placeholder literal has no dated live rerun behind it and stays pinned by those regression fixtures until agy joins the matrix.
 
 ## Supervised task: spawn, steer, relaunch, and exit through the new path
 

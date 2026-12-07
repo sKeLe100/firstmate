@@ -93,9 +93,9 @@ fm_tmux_composer_caps() {
 }
 
 # fm_tmux_composer_identity: the tmux agent-identity probe backing the
-# separated (pi) composer shape, tmux's analogue of herdr's native
-# `agent get`. It answers only for the verified owners of that shape, from
-# two live signals:
+# separated (pi, polytoken, agy) composer shape, tmux's analogue of
+# herdr's native `agent get`. It answers only for the verified owners of
+# that shape, from two live signals:
 #   - identity: the pane tty's FOREGROUND process group (pgid = tpgid, the
 #     same scoping as fm_backend_tmux_foreground_comms) contains a
 #     shape-owner process (pi, pi-signed, pi-launcher - docs/verification/
