@@ -225,12 +225,15 @@
 # evicted with TERM after its recorded identity is re-verified, and this arm
 # starts in its place, printing "watcher: replaced stalled pid <N> (...)". A
 # holder that survives TERM keeps the refusal and the nonzero exit.
-# Once per poll the watcher also checks that its home (when it existed at
-# start), its state directory, and its own bin directory still exist; when one
-# is gone it logs "watcher: exiting - <what> no longer exists: <path>" to stderr
-# and exits 1, so a watcher whose temporary home or disposable checkout was
-# deleted stops itself instead of running on as an orphan. That check is scoped
-# to this process alone and never signals another watcher.
+# The watcher also checks that its home (when it existed at start), its state
+# directory, and its own bin directory still exist, and logs
+# "watcher: exiting - <what> no longer exists: <path>" to stderr before it
+# exits, so a watcher whose temporary home or disposable checkout was deleted
+# stops itself instead of running on as an orphan. The poll loop checks once per
+# cycle and the EXIT cleanup checks again before touching state, so a poll that
+# fails because the ground vanished mid-cycle (a recovery lock whose parent is
+# gone) still names that cause instead of a generic fatal line. The check is
+# scoped to this process alone and never signals another watcher.
 set -u
 
 SCRIPT_DIR="$(d=${BASH_SOURCE[0]%/*}; [ "$d" != "${BASH_SOURCE[0]}" ] || d=.; cd "${d:-/}" && pwd)"
@@ -4436,8 +4439,47 @@ pr_poll_publish_release() {
   PR_POLL_PUBLISH_LOCK=
 }
 
+# The ground this watcher owns: its home (when one existed at start), its state
+# directory, and its own code root. A mid-poll operation can notice the loss
+# first - a recovery lock whose parent vanished fails its acquire - and the
+# poll loop only checks at the top of each cycle, so every exit path reports the
+# typed reason through the EXIT cleanup instead of a generic fatal line the arm
+# could only relay as "no actionable reason". Returns 0 and sets
+# WATCH_GROUND_GONE_REASON when the ground is gone.
+WATCH_GROUND_GONE_REASON=
+watcher_ground_gone() {
+  local now
+  WATCH_GROUND_GONE_REASON=
+  if [ "$WATCH_HOME_EXISTED" -eq 1 ] && [ ! -d "$FM_HOME" ]; then
+    WATCH_GROUND_GONE_REASON="home no longer exists: $FM_HOME"
+  elif [ ! -d "$STATE" ]; then
+    WATCH_GROUND_GONE_REASON="state directory no longer exists: $STATE"
+  elif [ ! -e "$WATCH_LOCK/pid" ] \
+    && { [ -z "$WATCH_STATE_DEVINO" ] \
+      || { now=$(stat_devino "$STATE") \
+        && [ -n "$now" ] && [ "$now" != "$WATCH_STATE_DEVINO" ]; }; }; then
+    # A detached helper this watcher started (home-summary refresh, reconcile)
+    # can recreate a deleted state directory before the next poll, so a lock
+    # with no holder at all is read as the same teardown when the state
+    # directory is no longer the one this watcher holds open. A lock with no
+    # holder in the same directory was released by a successor - one still
+    # relinking the lock it reclaimed from this watcher, or one that already
+    # delivered its wake and exited before this poll - so it is self-eviction.
+    WATCH_GROUND_GONE_REASON="state directory was torn down (singleton lock removed): $STATE"
+  elif [ ! -d "$SCRIPT_DIR" ]; then
+    WATCH_GROUND_GONE_REASON="code root no longer exists: $SCRIPT_DIR"
+  fi
+  [ -n "$WATCH_GROUND_GONE_REASON" ]
+}
+
 watcher_cleanup() {
   local cleanup_status=0 owns_lock=0 transition=release-lock staged lock
+  # Report a torn-down ground before cleanup mutates anything, so an exit that
+  # a vanished home, state directory, or code root caused names that cause.
+  # Scoped to this process alone: no other watcher is signalled.
+  if watcher_ground_gone; then
+    echo "watcher: exiting - $WATCH_GROUND_GONE_REASON" >&2
+  fi
   # Join any interrupted owner creation/publication before the release sweep:
   # a child must not publish a lock or staging directory after we removed ours.
   fm_lock_wait_pending_mutation
@@ -4673,30 +4715,10 @@ while :; do
   fi
   # Home-gone exit: a deleted home, state directory, or code root means this
   # watcher's world is gone (a torn-down temporary home or a discarded
-  # disposable checkout). Exit with a logged reason rather than writing state
-  # into nothing, or into a live home from a checkout that no longer exists.
-  # A detached helper this watcher started (home-summary refresh, reconcile)
-  # can recreate a deleted state directory before the next poll, so a lock
-  # with no holder at all is read as the same teardown when the state directory
-  # is no longer the one this watcher holds open. A lock with no holder in the
-  # same directory was released by a successor - one still relinking the lock
-  # it reclaimed from this watcher, or one that already delivered its wake and
-  # exited before this poll - so it is the self-eviction below.
-  # Scoped to this process alone: no other watcher is signalled.
-  if [ "$WATCH_HOME_EXISTED" -eq 1 ] && [ ! -d "$FM_HOME" ]; then
-    echo "watcher: exiting - home no longer exists: $FM_HOME" >&2
-    exit 1
-  elif [ ! -d "$STATE" ]; then
-    echo "watcher: exiting - state directory no longer exists: $STATE" >&2
-    exit 1
-  elif [ ! -e "$WATCH_LOCK/pid" ] \
-    && { [ -z "$WATCH_STATE_DEVINO" ] \
-      || { STATE_DEVINO_NOW=$(stat_devino "$STATE") \
-        && [ -n "$STATE_DEVINO_NOW" ] && [ "$STATE_DEVINO_NOW" != "$WATCH_STATE_DEVINO" ]; }; }; then
-    echo "watcher: exiting - state directory was torn down (singleton lock removed): $STATE" >&2
-    exit 1
-  elif [ ! -d "$SCRIPT_DIR" ]; then
-    echo "watcher: exiting - code root no longer exists: $SCRIPT_DIR" >&2
+  # disposable checkout). Exit at once rather than writing state into nothing,
+  # or into a live home from a checkout that no longer exists; the EXIT cleanup
+  # logs the typed reason.
+  if watcher_ground_gone; then
     exit 1
   fi
 
