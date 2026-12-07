@@ -21,7 +21,7 @@ If `bin/fm-resource-index.sh list` already shows a verified archive whose source
 ## 2. Ingest
 
 Run `bin/fm-resource-index.sh ingest <file> [--slug <slug>]`.
-Ingest refuses rather than archive a split that does not reproduce the source text, and refuses a PDF when `pdftotext` is missing or when its pages extract to no text at all (a scanned image); on that refusal, OCR or convert the document to text and ingest the result.
+Ingest refuses rather than archive a split that does not reproduce the source text, and refuses a PDF when `pdftotext` is missing or when any page extracts to no text (a scanned image); on that refusal, OCR or convert the document to text and ingest the result.
 
 ## 3. Dispatch a cheap indexing worker
 

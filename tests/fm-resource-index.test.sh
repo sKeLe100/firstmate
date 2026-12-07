@@ -116,7 +116,7 @@ test_formfeed_split_keeps_empty_and_trailing_pages() {
 }
 
 test_pdf_split_uses_real_pages() {
-  local home src fakebin dir n
+  local home src fakebin dir n out
   home=$(new_home pdf)
   src="$TMP_ROOT/doc.pdf"
   printf '%%PDF-1.4 fake\n' > "$src"
@@ -124,15 +124,43 @@ test_pdf_split_uses_real_pages() {
   cat > "$fakebin/pdftotext" <<'SH'
 #!/usr/bin/env bash
 out=${!#}
-printf 'page one\n\fpage two\n\fpage three\n\f' > "$out"
+{
+  awk 'BEGIN{for(i=0;i<6000;i++) printf "x"}'
+  printf '\n\fpage two\n\fpage three\n\f'
+} > "$out"
 SH
   chmod +x "$fakebin/pdftotext"
   PATH="$fakebin:$PATH" FM_HOME="$home" "$RI" ingest "$src" --slug doc >/dev/null || fail "pdf ingest refused"
   dir="$home/data/resource-index/doc"
   n=$(find "$dir/pages" -name '*.txt' | wc -l | tr -d ' ')
   assert_equals 3 "$n" "pdf page count matches its pages"
+  assert_equals 6001 "$(wc -c < "$dir/pages/0001.txt" | tr -d ' ')" "a pdf page above the page size stays one archive page"
+  assert_equals "page two" "$(FM_HOME="$home" "$RI" page doc 2)" "real page 2 keeps its number"
   assert_grep "split=pdf" "$dir/source" "pdf split recorded"
+  record_all "$home" doc
+  out=$(FM_HOME="$home" "$RI" verify doc) || fail "verify after indexing the pdf pages: $out"
+  assert_contains "$out" "verified" "the real pdf pages join to the source"
   pass "pdf ingest splits on the document's pages"
+}
+
+test_mixed_pdf_blank_pages_are_refused() {
+  local home src fakebin out rc
+  home=$(new_home mixed)
+  src="$TMP_ROOT/mixed.pdf"
+  printf '%%PDF-1.4 fake\n' > "$src"
+  fakebin=$(fm_fakebin "$TMP_ROOT/mixed-pdf")
+  cat > "$fakebin/pdftotext" <<'SH'
+#!/usr/bin/env bash
+out=${!#}
+printf 'cover text\n\f\f\f' > "$out"
+SH
+  chmod +x "$fakebin/pdftotext"
+  out=$(PATH="$fakebin:$PATH" FM_HOME="$home" "$RI" ingest "$src" --slug mixed 2>&1); rc=$?
+  expect_code 2 "$rc" "pdf with two scanned pages beside a text page"
+  assert_contains "$out" "page(s) 2 3" "the refusal lists the pages with no text"
+  assert_contains "$out" "OCR" "the refusal tells firstmate to OCR the document"
+  [ ! -e "$home/data/resource-index/mixed" ] || fail "a refused pdf ingest must not publish an archive"
+  pass "ingest refuses a PDF whose blank pages sit beside extracted text"
 }
 
 test_pdf_without_text_is_refused() {
@@ -149,6 +177,7 @@ SH
   chmod +x "$fakebin/pdftotext"
   out=$(PATH="$fakebin:$PATH" FM_HOME="$home" "$RI" ingest "$src" --slug scanned 2>&1); rc=$?
   expect_code 2 "$rc" "scanned pdf ingest"
+  assert_contains "$out" "page(s) 1 2 3" "the refusal lists every page with no text"
   assert_contains "$out" "OCR" "the refusal tells firstmate to OCR the document"
   [ ! -e "$home/data/resource-index/scanned" ] || fail "a refused pdf ingest must not publish an archive"
   pass "ingest refuses a PDF whose pages extract to no text"
@@ -295,6 +324,7 @@ fm_test_run \
   test_formfeed_split_keeps_empty_and_trailing_pages \
   test_pdf_split_uses_real_pages \
   test_pdf_without_text_is_refused \
+  test_mixed_pdf_blank_pages_are_refused \
   test_pdf_ingest_without_pdftotext_is_refused \
   test_split_reproduction_refusal \
   test_verify_refuses_skipped_pages \

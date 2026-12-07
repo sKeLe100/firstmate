@@ -14,12 +14,16 @@
 #       pdfinfo or pdftotext) prints pages=unknown and needs an index.
 #   fm-resource-index.sh ingest <file> [--slug <slug>]
 #       Copy the document's text into a new archive as numbered pages.
-#       Page boundaries: a PDF splits on its real pages (needs pdftotext);
-#       text containing form feeds splits on them; other text splits at line
-#       boundaries. Any page larger than 2500 bytes is split further at line
-#       boundaries, hard-splitting only a single line longer than 2500.
-#       A PDF whose pages extract to no text at all (a scanned image) is
-#       refused, so firstmate OCRs or converts the document first.
+#       Page boundaries: a PDF splits on its real pages (needs pdftotext) and
+#       never splits further, so its archive page numbers are its real page
+#       numbers even when a page is larger than 2500 bytes; text containing
+#       form feeds splits on them, and such a page larger than 2500 bytes is
+#       split further at line boundaries; other text splits at line boundaries
+#       into pages of at most 2500 bytes, hard-splitting only a single line
+#       longer than 2500.
+#       A PDF with any page that extracts to no text (a scanned image) is
+#       refused, listing those pages, so firstmate OCRs or converts the
+#       document first.
 #       The slug defaults to the file name lowercased with other characters
 #       turned into dashes. Re-ingesting the same bytes under the same slug is a
 #       no-op; different bytes under an existing slug are refused.
@@ -117,13 +121,17 @@ extract_text() {  # <file> <out>
     command -v pdftotext >/dev/null 2>&1 \
       || die "'$1' is a PDF and pdftotext is not installed; install poppler-utils or convert it to text first"
     pdftotext -layout "$1" "$2" || die "pdftotext failed on '$1'"
+    local blank
+    blank=$(LC_ALL=C awk 'BEGIN { RS = "\f"; blank = "" }
+      { if ($0 !~ /[^[:space:]]/) blank = blank (blank == "" ? "" : " ") NR }
+      END { print blank }' "$2")
+    [ -z "$blank" ] \
+      || die "'$1' is a PDF with no extractable text on page(s) $blank (probably scanned images); OCR it or convert it to text first"
     # pdftotext ends every page, including the last, with a form feed; drop the
     # final one so pages join with exactly one form feed between them.
     if [ "$(tail -c 1 "$2" | od -An -c | tr -d ' ')" = '\f' ]; then
       head -c "$(( $(wc -c < "$2") - 1 ))" "$2" > "$2.tmp" && mv -f "$2.tmp" "$2"
     fi
-    LC_ALL=C grep -q '[^[:space:]]' "$2" \
-      || die "'$1' is a PDF whose pages extract to no text (probably a scanned image); OCR it or convert it to text first"
     echo pdf
   elif LC_ALL=C grep -q $'\f' "$1"; then
     cp -- "$1" "$2"
@@ -178,9 +186,10 @@ cmd_needs() {
 
 # Split <text> into <pagesdir>/NNNN.txt, recording in <seps> the separator
 # ("ff" or "none") that joins each page to the page before it; prints the page
-# count. Every page holds at most 2500 bytes.
+# count. Byte and form-feed pages hold at most 2500 bytes; a PDF page keeps the
+# document's own page boundary and may be larger.
 split_pages() {  # <text> <pagesdir> <kind> <seps>
-  local text=$1 out=$2 kind=$3 seps=$4 endnl=0 endff=0 n i=0
+  local text=$1 out=$2 kind=$3 seps=$4 endnl=0 endff=0 n i=0 size=$PAGE_BYTES
   if [ "$kind" = bytes ]; then
     [ "$(tail -c 1 "$text" | od -An -c | tr -d ' ')" != '\n' ] || endnl=1
     # Portable awk (no RT): hold each line until the next one proves it ended
@@ -208,10 +217,12 @@ split_pages() {  # <text> <pagesdir> <kind> <seps>
     return 0
   fi
   [ "$(tail -c 1 "$text" | od -An -c | tr -d ' ')" = '\f' ] && endff=1
-  # Split on form feeds, then cap each such page at the page size at line
-  # boundaries; the separators keep the join exact. awk drops a trailing empty
-  # page, so append it here when the text ends with a form feed.
-  LC_ALL=C awk -v dir="$out" -v seps="$seps" -v size="$PAGE_BYTES" -v endff="$endff" '
+  [ "$kind" != pdf ] || size=0
+  # Split on form feeds; cap each form-feed page at the page size at line
+  # boundaries (a PDF page keeps its own boundary), and the separators keep the
+  # join exact. awk drops a trailing empty page, so append it here when the text
+  # ends with a form feed.
+  LC_ALL=C awk -v dir="$out" -v seps="$seps" -v size="$size" -v endff="$endff" '
     function emit(piece, sep) {
       n++
       f = sprintf("%s/%04d.txt", dir, n)
@@ -223,7 +234,7 @@ split_pages() {  # <text> <pagesdir> <kind> <seps>
       first = 1
       pos = 1
       rem = length(s)
-      while (rem > size) {
+      while (size > 0 && rem > size) {
         head = substr(s, pos, size)
         cut = match(head, /\n[^\n]*$/) ? RSTART : size
         emit(substr(s, pos, cut), first ? sep : "none")
