@@ -313,9 +313,16 @@ CHANGED_DEFAULT_TIMEOUT_SECS=1500
 # the 1500s base.
 CHANGED_WATCH_TRIAGE_TIMEOUT_SECS=1500
 WATCH_TRIAGE_PER_SCRIPT_TIMEOUT_SECS=
-# Same treatment for tests/fm-captain-hold-lifecycle.test.sh: the consolidated
-# suite (~857k ms summed CI hint) stays within the 1500s base.
-CHANGED_CAPTAIN_HOLD_TIMEOUT_SECS=1500
+# Same treatment for tests/fm-captain-hold-lifecycle.test.sh, and the one
+# script the 1500s default is too thin for: its 856856 ms CI hint is the sum of
+# the three measured split-suite durations, and those same cases as one file
+# already overran the 1500s bound on a loaded PC01. 1800s keeps about 2.1x that
+# measured CI hint as the hang tripwire, above the observed overrun with margin,
+# and stays under the portable-serial lane's usable 1980s budget
+# (PORTABLE_SERIAL_JOB_TIMEOUT_SECS minus its setup reserve), so a wedged script
+# still fails with its output before the job cap. load_scaled_timeout_secs never
+# engages on that host, so the base itself carries this margin.
+CHANGED_CAPTAIN_HOLD_TIMEOUT_SECS=1800
 CAPTAIN_HOLD_PER_SCRIPT_TIMEOUT_SECS=
 
 # Bound and cadence for the token-free retry's wait for load5 to drop back

@@ -3235,9 +3235,10 @@ test_changed_watch_triage_gets_its_own_scaled_timeout() {
   assert_changed_script_gets_own_scaled_timeout fm-watch-triage watch_triage 1500
 }
 
-# fm-captain-hold-lifecycle stays within the 1500s base.
+# The consolidated fm-captain-hold-lifecycle cases overran the 1500s bound on a
+# loaded PC01, so they keep the wider base their measured CI hint implies.
 test_changed_captain_hold_gets_its_own_scaled_timeout() {
-  assert_changed_script_gets_own_scaled_timeout fm-captain-hold-lifecycle captain_hold 1500
+  assert_changed_script_gets_own_scaled_timeout fm-captain-hold-lifecycle captain_hold 1800
 }
 
 # P2 item 3: the token-free retry re-runs exactly the load-plausible failures
