@@ -3235,8 +3235,8 @@ test_changed_watch_triage_gets_its_own_scaled_timeout() {
   assert_changed_script_gets_own_scaled_timeout fm-watch-triage watch_triage 1500
 }
 
-# The consolidated fm-captain-hold-lifecycle cases overran the 1500s bound on a
-# loaded PC01, so they keep the wider base their measured CI hint implies.
+# 1500s proved too thin for the folded fm-captain-hold-lifecycle cases under
+# PC01 load, so they keep the wider judgement base the runner comment records.
 test_changed_captain_hold_gets_its_own_scaled_timeout() {
   assert_changed_script_gets_own_scaled_timeout fm-captain-hold-lifecycle captain_hold 1800
 }

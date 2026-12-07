@@ -143,7 +143,9 @@
 #                   terminate a script that runs longer than N seconds and
 #                   record it as exit 124 (0 disables, the default). The
 #                   --changed applies 1500s automatically, above the current
-#                   slowest CI hint with margin; exceeding it becomes a bounded
+#                   slowest CI hint with margin, except the folded captain-hold
+#                   suite tests/fm-captain-hold-lifecycle.test.sh, which keeps
+#                   its own 1800s base; exceeding a bound becomes a bounded
 #                   failure, not proof of a hang. --max-wall-ms is checked
 #                   after the run and so cannot catch a hang on its own.
 #                   External interruption cleanup is outside this runner's
@@ -313,15 +315,17 @@ CHANGED_DEFAULT_TIMEOUT_SECS=1500
 # the 1500s base.
 CHANGED_WATCH_TRIAGE_TIMEOUT_SECS=1500
 WATCH_TRIAGE_PER_SCRIPT_TIMEOUT_SECS=
-# Same treatment for tests/fm-captain-hold-lifecycle.test.sh, and the one
-# script the 1500s default is too thin for: its 856856 ms CI hint is the sum of
-# the three measured split-suite durations, and those same cases as one file
-# already overran the 1500s bound on a loaded PC01. 1800s keeps about 2.1x that
-# measured CI hint as the hang tripwire, above the observed overrun with margin,
-# and stays under the portable-serial lane's usable 1980s budget
+# Same treatment for tests/fm-captain-hold-lifecycle.test.sh, the folded suite
+# whose hint-table entry is 856856 ms (the three split-suite hints summed).
+# 1500s was too thin for it: the file before the split measured 296s standalone
+# but hit the then-900s --changed base under PC01 full-suite load, and the
+# split's own record has it exceeding a 1500s bound on a loaded PC01 without
+# recording by how much. No PC01 measurement of the folded suite exists, so
+# 1800s is a judgement above that base and the CI hint, not a measured margin;
+# it stays under the portable-serial lane's usable 1980s budget
 # (PORTABLE_SERIAL_JOB_TIMEOUT_SECS minus its setup reserve), so a wedged script
 # still fails with its output before the job cap. load_scaled_timeout_secs never
-# engages on that host, so the base itself carries this margin.
+# engages on that host.
 CHANGED_CAPTAIN_HOLD_TIMEOUT_SECS=1800
 CAPTAIN_HOLD_PER_SCRIPT_TIMEOUT_SECS=
 
