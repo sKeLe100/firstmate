@@ -218,9 +218,14 @@
 # share a machine. This script owns <n>: a lane whose <n> disagrees with the
 # configured shard count is refused, so a CI matrix cannot silently drop a shard.
 # --check-coverage also reports serial_max_ms (largest packed hint sum, including
-# default weights) and serial_budget_ms (the 20-minute packing target), refusing
-# a split above that target. Neither figure is an execution timeout or proof of
-# observed headroom: refresh growing files from CI measurements.
+# default weights), serial_budget_ms (PORTABLE_SERIAL_MAX_WEIGHT_MS, the packing
+# target it refuses a split above), portable_serial_timeout_secs (the
+# per-script hang tripwire a portable-serial lane derives in the current
+# environment, clamped under CI by PORTABLE_SERIAL_JOB_TIMEOUT_SECS and
+# PORTABLE_SERIAL_JOB_RESERVE_SECS), and portable_serial_reserve_secs (the CI
+# job setup/teardown reserve). None of these figures is an execution
+# timeout or proof of observed headroom: refresh growing files from CI
+# measurements.
 # --changed combines curated broad mappings for shared infrastructure with
 # per-script reference closure for leaf sources and test helpers. Production
 # comments do not create consumer edges. Unmapped live sources fail closed.
@@ -296,28 +301,20 @@ AUTO_JOBS_MAX="${FM_TEST_RUN_AUTO_JOBS_MAX:-4}"
 MAX_WALL_MS=
 PER_SCRIPT_TIMEOUT_SECS=0
 # Bound applied automatically on the automatic --changed path, derived from
-# measured healthy runtimes with margin rather than picked: the slowest measured
-# script was tests/fm-watch-triage.test.sh at about 1075s under CI load, until it
-# took about 1830s alone on PC01 and was split with
-# tests/fm-watch-triage-waits.test.sh (upstream separately split out
-# tests/fm-watch-triage-pause.test.sh),
-# which the hint table below apportions that loaded figure between. 1500s keeps
-# every measured script under the bound with headroom over the slowest loaded
-# measurement, and it stays under the 30-minute normal CI tier so a wedged script fails here,
-# with its output, before the job cap
-# cancels the lane. It is a guard, not a speed control: a HUNG script becomes a
-# bounded failure instead of an unbounded suite, which is the shape that
-# silently outruns a caller's invocation budget.
+# measured healthy runtimes with margin rather than picked: most scripts stay
+# well under 1500s, which keeps them under the 30-minute normal CI tier so a
+# wedged script fails here, with its output, before the job cap cancels the
+# lane. It is a guard, not a speed control: a HUNG script becomes a bounded
+# failure instead of an unbounded suite, which is the shape that silently
+# outruns a caller's invocation budget.
 CHANGED_DEFAULT_TIMEOUT_SECS=1500
 # Base for tests/fm-watch-triage.test.sh on the same automatic --changed path,
 # scaled the same way: it measured 924s on PC01 under full-suite load against
-# former 900s base; its explicit base now matches the upstream default.
+# the 1500s base.
 CHANGED_WATCH_TRIAGE_TIMEOUT_SECS=1500
 WATCH_TRIAGE_PER_SCRIPT_TIMEOUT_SECS=
-# Same treatment for the captain-hold suites (tests/fm-captain-hold-*.test.sh,
-# split from one file): the single file hit the 900s base under PC01 full-suite
-# contention, and each suite now keeps that same load-scaled 1500s base (the
-# load_scaled_timeout_secs multiplier below never engages on this host).
+# Same treatment for tests/fm-captain-hold-lifecycle.test.sh: the consolidated
+# suite (~857k ms summed CI hint) stays within the 1500s base.
 CHANGED_CAPTAIN_HOLD_TIMEOUT_SECS=1500
 CAPTAIN_HOLD_PER_SCRIPT_TIMEOUT_SECS=
 
@@ -344,8 +341,17 @@ PORTABLE_SERIAL_MAX_WEIGHT_MS=1200000
 # Multiplier applied to the slowest measured portable-serial hint to derive
 # the default per-script hang tripwire for a portable-serial lane (see
 # portable_serial_default_timeout_secs). 2x keeps comfortable margin above a
-# healthy slow script while still failing a wedged one long before the job cap.
+# healthy slow script, and the derived bound is clamped below the lane's job
+# cap so a wedged script still fails with its captured output before the cap
+# cancels the job (PORTABLE_SERIAL_JOB_TIMEOUT_SECS).
 PORTABLE_SERIAL_TIMEOUT_MULTIPLIER=2
+
+# The tests-portable-serial job's own timeout-minutes in ci.yml, and the slice
+# of it taken by checkout, tool setup, and the timing upload. A derived
+# per-script tripwire at or above the remaining budget could never fire, so a
+# single huge consolidated suite must clamp the bound instead of losing it.
+PORTABLE_SERIAL_JOB_TIMEOUT_SECS=2400
+PORTABLE_SERIAL_JOB_RESERVE_SECS=420
 
 # How far a green run's measured duration may exceed its recorded hint before
 # --check-hint-drift counts it as drift for that run. A hint is a balance
@@ -521,7 +527,6 @@ family_for_basename() {
     fm-classify-decision-key.test.sh|\
     fm-composer-ghost.test.sh|fm-composer-lib.test.sh|fm-primary-herdr.test.sh|\
     fm-crew-state.test.sh|fm-crew-state-ci.test.sh|fm-captain-hold-lifecycle.test.sh|\
-    fm-captain-hold-reconcile.test.sh|fm-captain-hold-merge-teardown.test.sh|\
     fm-documentation-audiences.test.sh|fm-ensure-agents-md.test.sh|fm-forge-detect.test.sh|fm-grok-harness.test.sh|\
     fm-fork-free-helpers.test.sh|\
     fm-harness-precedence.test.sh|fm-install-herdr.test.sh|\
@@ -647,7 +652,7 @@ family_for_basename() {
       ;;
     fm-check-unregister.test.sh|fm-park.test.sh|fm-pipeline-spend.test.sh|fm-pr-check-security.test.sh|\
     fm-pr-health.test.sh|fm-pr-merge.test.sh|fm-pr-reviewers.test.sh|fm-pr-state.test.sh|\
-    fm-review-diff.test.sh|fm-teardown.test.sh|fm-teardown-browsers.test.sh|fm-teardown-*.sh|fm-x-mode.test.sh)
+    fm-review-diff.test.sh|fm-teardown.test.sh|fm-teardown-browsers.test.sh|fm-x-mode.test.sh)
       printf '%s\n' pr-forge
       ;;
     fm-afk-contract.test.sh|fm-afk-inject-e2e.test.sh|fm-afk-return.test.sh|\
@@ -1016,9 +1021,7 @@ tests/fm-calm-pi-extension.test.sh 56463
 tests/fm-calm-pi-queue-retention-live-e2e.test.sh 1723
 tests/fm-capacity-auto.test.sh 36243
 tests/fm-capacity.test.sh 11569
-tests/fm-captain-hold-lifecycle.test.sh 483887
-tests/fm-captain-hold-merge-teardown.test.sh 185796
-tests/fm-captain-hold-reconcile.test.sh 187173
+tests/fm-captain-hold-lifecycle.test.sh 856856
 tests/fm-captain-window.test.sh 498
 tests/fm-check-unregister.test.sh 1161
 tests/fm-ci-workflow.test.sh 16689
@@ -1044,9 +1047,7 @@ tests/fm-composer-matrix-live-e2e.test.sh 323
 tests/fm-config-inherit-lane-caps.test.sh 1067
 tests/fm-context-usage.test.sh 1177
 tests/fm-contributions.test.sh 305398
-tests/fm-control-relaunch-account.test.sh 16661
-tests/fm-control-relaunch-move-session.test.sh 11203
-tests/fm-control-relaunch.test.sh 256063
+tests/fm-control-relaunch.test.sh 283927
 tests/fm-control.test.sh 72794
 tests/fm-cortex-harness.test.sh 9317
 tests/fm-cortex-signals-live-e2e.test.sh 488
@@ -1077,7 +1078,7 @@ tests/fm-git-strip-ai-trailers.test.sh 5733
 tests/fm-gitignore-config.test.sh 76
 tests/fm-gotmp.test.sh 3439
 tests/fm-grok-continuity-live-e2e.test.sh 322
-tests/fm-grok-stop-live-e2e.test.sh 400
+tests/fm-grok-stop-live-e2e.test.sh 680
 tests/fm-guard-stale-banner.test.sh 38780
 tests/fm-haiku-alarm-hook.test.sh 1245
 tests/fm-haiku-builder-example.test.sh 3542
@@ -1110,7 +1111,6 @@ tests/fm-lane-vitals.test.sh 5077
 tests/fm-launch-prompt-signals-live-e2e.test.sh 207
 tests/fm-lavish-url.test.sh 30000
 tests/fm-lint-nomistakes-config.test.sh 1133
-tests/fm-lint-test-size.test.sh 3652
 tests/fm-lint-workflows.test.sh 2629
 tests/fm-live-gate.test.sh 29439
 tests/fm-live-lab-isolation.test.sh 6459
@@ -1217,7 +1217,7 @@ tests/fm-secondmate-restart.test.sh 77562
 tests/fm-secondmate-safety.test.sh 92093
 tests/fm-secondmate-sync.test.sh 75456
 tests/fm-self-repo-role.test.sh 12838
-tests/fm-send-agy-confirm.test.sh 5752
+tests/fm-send-agy-confirm.test.sh 8977
 tests/fm-send-cache-stale-guard.test.sh 20398
 tests/fm-send-inbox-doorbell-live-e2e.test.sh 422
 tests/fm-send-inbox.test.sh 50042
@@ -1262,18 +1262,8 @@ tests/fm-tangle-guard.test.sh 14190
 tests/fm-task-delivery.test.sh 32789
 tests/fm-task-inbox.test.sh 94097
 tests/fm-tasks-axi.test.sh 5159
-tests/fm-teardown-backlog-close.sh 5700
 tests/fm-teardown-browsers.test.sh 24607
 tests/fm-teardown-endpoint-safety.test.sh 70380
-tests/fm-teardown-herdr.sh 5100
-tests/fm-teardown-index-lock.sh 5500
-tests/fm-teardown-landed-work.sh 9200
-tests/fm-teardown-legacy-records.sh 5500
-tests/fm-teardown-parked-run-edge.sh 7400
-tests/fm-teardown-parked-run.sh 7700
-tests/fm-teardown-pr-check.sh 4800
-tests/fm-teardown-process-reap.sh 11300
-tests/fm-teardown-secondmate.sh 8200
 tests/fm-teardown.test.sh 740019
 tests/fm-test-compute.test.sh 117607
 tests/fm-test-fixture-cleanup.test.sh 4992
@@ -1370,11 +1360,21 @@ portable_serial_max_hint_ms() {
 }
 
 portable_serial_default_timeout_secs() {
-  local max_ms
+  local max_ms limit clamp=0
+  [ "${1:-}" = --clamped ] && clamp=1
+  if [ -n "${CI:-}" ] || [ -n "${GITHUB_ACTIONS:-}" ]; then
+    clamp=1
+  fi
   max_ms=$(portable_serial_max_hint_ms)
   [ "$max_ms" -gt 0 ] || max_ms=$PORTABLE_SERIAL_DEFAULT_WEIGHT_MS
-  awk -v ms="$max_ms" -v mult="$PORTABLE_SERIAL_TIMEOUT_MULTIPLIER" \
-    'BEGIN { secs = (ms * mult) / 1000; printf "%d\n", (secs == int(secs)) ? secs : int(secs) + 1 }'
+  limit=$((PORTABLE_SERIAL_JOB_TIMEOUT_SECS - PORTABLE_SERIAL_JOB_RESERVE_SECS))
+  awk -v ms="$max_ms" -v mult="$PORTABLE_SERIAL_TIMEOUT_MULTIPLIER" -v limit="$limit" -v clamp="$clamp" \
+    'BEGIN {
+      secs = (ms * mult) / 1000
+      secs = (secs == int(secs)) ? int(secs) : int(secs) + 1
+      if (clamp == 1 && limit > 0 && secs > limit) secs = limit
+      printf "%d\n", secs
+    }'
 }
 
 # Longest-processing-time assignment of the serial remainder to
@@ -1648,7 +1648,7 @@ run_coverage_guard() {
   parallel_imbalance_ms=$((p1_ms - p2_ms))
   [ "$parallel_imbalance_ms" -ge 0 ] || parallel_imbalance_ms=$((-parallel_imbalance_ms))
 
-  printf 'FM_TEST_COVERAGE ok total=%s parallel=%s parallel_max_ms=%s parallel_imbalance_ms=%s parallel_unhinted=%s serial=%s serial_shards=%s serial_unhinted=%s serial_max_ms=%s serial_budget_ms=%s herdr=%s\n' \
+  printf 'FM_TEST_COVERAGE ok total=%s parallel=%s parallel_max_ms=%s parallel_imbalance_ms=%s parallel_unhinted=%s serial=%s serial_shards=%s serial_unhinted=%s serial_max_ms=%s serial_budget_ms=%s portable_serial_timeout_secs=%s portable_serial_reserve_secs=%s herdr=%s\n' \
     "$(wc -l <"$tmp/all" | tr -d ' ')" \
     "$(wc -l <"$tmp/shards_union" | tr -d ' ')" \
     "$parallel_max_ms" \
@@ -1659,6 +1659,8 @@ run_coverage_guard() {
     "$unhinted" \
     "$serial_max_ms" \
     "$PORTABLE_SERIAL_MAX_WEIGHT_MS" \
+    "$(portable_serial_default_timeout_secs)" \
+    "$PORTABLE_SERIAL_JOB_RESERVE_SECS" \
     "$(wc -l <"$tmp/herdr" | tr -d ' ')"
   rm -rf "$tmp"
   return 0
@@ -2018,11 +2020,9 @@ for changed in sys.argv[1:]:
         by_name[Path(changed).name].append(changed)
 consumers = defaultdict(set)
 executable_consumers = defaultdict(set)
-# The runner's own contract suite and the split bodies it sources.
+# The runner's own contract suite.
 RUNNER_CONTRACT_SUITE = (
     "tests/fm-test-run.test.sh",
-    "tests/fm-test-run-selection-lib.sh",
-    "tests/fm-test-run-scheduling-lib.sh",
 )
 for path in files:
     text = path.read_text(errors="replace")
@@ -2031,10 +2031,9 @@ for path in files:
             "bin/fm-brief.sh", "bin/fm-branch-prompt.sh", "bin/fm-supervision-instructions.sh"))
     if str(path) in ("bin/fm-test-run.sh", "bin/fm-test-isolation-proof.sh") + RUNNER_CONTRACT_SUITE:
         # These drivers' candidate lists are metadata, like the --list calls
-        # in their contract suites. Keep runtime paths/commands, and account
-        # for real nested subject invocations at the calling suite. The
-        # contract suite's split bodies carry the same metadata, so they take
-        # the same rule rather than becoming literal-reference consumers.
+        # in the contract suite. Keep runtime paths/commands, and account for
+        # real nested subject invocations at the calling suite rather than
+        # becoming a literal-reference consumer.
         names = re.findall(r"\$\{?ROOT\}?/(?:bin|tests)/([\w.+-]+)", text)
         if str(path).startswith("bin/"):
             names.extend(re.findall(r"\$\{?\w+\}?/(?:[\w.+${}-]+/)*([\w.+-]+\.(?:sh|py|pl|jq|mjs|js|ts))\b", text))
@@ -2263,11 +2262,6 @@ families_for_changed_path() {
     tests/fm-teardown-browsers.test.sh)
       printf '%s\n' __script__:fm-teardown-browsers.test.sh
       ;;
-    tests/fm-teardown-*.sh)
-      # Split teardown test files are sourced by fm-teardown.test.sh; changes
-      # to any split must re-run the wrapper that calls all tests in order.
-      printf '%s\n' "__script__:fm-teardown.test.sh"
-      ;;
     tests/fm-crew-state-lib.sh)
       # Shared harness sourced by both crew-state test files; a change to it
       # must re-run both suites.
@@ -2288,19 +2282,10 @@ families_for_changed_path() {
       printf '%s\n' "__script__:fm-remote-secondmate-lifecycle-supervision-e2e.test.sh"
       ;;
     tests/fm-hold-diagnostics-lib.sh)
-      # Shared diagnostics harness sourced by the captain-hold suites and its own
-      # behavioral test; a change to it must re-run all of them.
+      # Shared diagnostics harness sourced by the captain-hold suite and its own
+      # behavioral test; a change to it must re-run both.
       printf '%s\n' "__script__:fm-hold-diagnostics.test.sh"
       printf '%s\n' "__script__:fm-captain-hold-lifecycle.test.sh"
-      printf '%s\n' "__script__:fm-captain-hold-reconcile.test.sh"
-      printf '%s\n' "__script__:fm-captain-hold-merge-teardown.test.sh"
-      ;;
-    tests/fm-captain-hold-lib.sh)
-      # Shared harness sourced by every captain-hold suite; a change to it must
-      # re-run each of them.
-      printf '%s\n' "__script__:fm-captain-hold-lifecycle.test.sh"
-      printf '%s\n' "__script__:fm-captain-hold-reconcile.test.sh"
-      printf '%s\n' "__script__:fm-captain-hold-merge-teardown.test.sh"
       ;;
     tests/fm-supervision-host-lib.sh)
       # Shared harness sourced by both supervision-host suites; a change to it
@@ -2798,12 +2783,6 @@ families_for_changed_path() {
       scripts_for_path_reference "$path" \
         || printf '%s\n' "__unmapped__:$path"
       ;;
-    tests/fm-test-run-*-lib.sh)
-      # The runner contract suite's split bodies are sourced by its wrapper, so
-      # a change to a body re-runs that wrapper (found through the same walk).
-      scripts_for_path_reference "$path" \
-        || printf '%s\n' "__unmapped__:$path"
-      ;;
     bin/fm-opencode-composer-canary.sh)
       printf '%s\n' pure-contract-unit
       printf '%s\n' "__script__:fm-opencode-composer-canary.test.sh"
@@ -2812,12 +2791,6 @@ families_for_changed_path() {
       # Keep readers of a removed source; an unconsumed retirement is empty.
       # An existing tracked source falls back to the broad mapping.
       reference_or_broad_fallback "$path"
-      ;;
-    tests/fm-lint-test-size-allowlist.txt)
-      # bin/fm-lint-test-size.sh's grandfathering data, read by its own
-      # contract test and exercised end-to-end by fm-lint.test.sh.
-      printf '%s\n' "__script__:fm-lint-test-size.test.sh"
-      printf '%s\n' "__script__:fm-lint.test.sh"
       ;;
     tests/fm-test-quarantine.tsv)
       # --exclude-quarantined's tracked list, whose format and runner

@@ -80,7 +80,7 @@
 # Uncommitted changes are never landed. Before return, the dirty check explicitly
 # requests all untracked files, even when status.showUntrackedFiles hides them.
 # Dirty refusals distinguish untracked-only leftovers from tracked edits and list
-# at most ten non-exempt untracked paths. tests/fm-teardown-landed-work.sh covers
+# at most ten non-exempt untracked paths. tests/fm-teardown.test.sh covers
 # hidden untracked work and the clean return control.
 # local-only projects additionally accept work merged into the local default
 # branch (firstmate performs that merge after configured approval) as a fallback

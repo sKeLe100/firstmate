@@ -5,7 +5,6 @@
 # the crew's own status log and the ci step's log tail: a green-but-still-
 # monitoring run reads done, a fresh re-arm stays working, and a ci poll that
 # keeps failing wedges only on repeated real errors rather than transient ones.
-# Split from fm-crew-state.test.sh to stay under the test-size ceiling.
 
 # TMP_ROOT and the FM_FAKE_* variables are read by the sourced
 # fm-crew-state-lib.sh harness (new_case and the fake binaries); shellcheck

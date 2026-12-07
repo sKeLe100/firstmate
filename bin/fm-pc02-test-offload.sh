@@ -22,7 +22,7 @@
 #
 # Reused rather than reinvented:
 #   - ssh access ("ssh pc02" lands in PC02's WSL) is the path documented in
-#     docs/pc02-outage-runbook.md.
+#     data/pc02-outage-runbook.md.
 #   - git-dir/git-common-dir resolution is fm-primary-scope-lib.sh's
 #     fm_resolve_git_path, needed because this script's own worktree is
 #     typically a linked git worktree (bin/fm-spawn.sh's isolated task
@@ -34,7 +34,7 @@
 # relieved"): the captain's manual switch is the only thing that stops PC02
 # testing. It is a flag file in PC02's own home directory
 # (bin/fm-pc02-personal-use.sh owns the PC01-side on/off/status toggle;
-# docs/pc02-outage-runbook.md documents the captain's no-terminal Windows
+# data/pc02-outage-runbook.md documents the captain's no-terminal Windows
 # desktop toggle that writes the same file); when it is on, the run routes to
 # PC01 at once and logs the reason. A live PC02 model worker and a loaded
 # llama-swap do not count: they share the host with the test slots rather than
@@ -602,7 +602,7 @@ PROBE_OUT
 
 # The manual switch (captain's 2026-09-24 request): flip with
 # bin/fm-pc02-personal-use.sh from PC01 or the no-terminal Windows desktop
-# toggle documented in docs/pc02-outage-runbook.md.
+# toggle documented in data/pc02-outage-runbook.md.
 [ "$personal_use" -ne 1 ] || run_local "PC02 personal-use switch is on"
 
 if [ -n "$missing_tools" ]; then

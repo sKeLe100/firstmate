@@ -3012,8 +3012,284 @@ SH
   pass "fm-control exit removes the dialog file before it releases the control lock"
 }
 
-# A sibling suite sources this file for its helpers and runs its own cases.
-[ "${FM_RELAUNCH_LIB_ONLY:-}" = 1 ] && return 0
+# add_listed_task <case-dir> <id> <recorded-account>: a live Claude ship
+# recorded on <recorded-account> in a home declaring two signed-in accounts,
+# first and second, plus a signed-out one.
+add_listed_task() {
+  local dir=$1 id=$2 recorded=$3
+  add_ship_task "$dir" "$id" claude
+  make_claude_auth_stub "$dir"
+  mkdir -p "$dir/home/config" "$dir/first" "$dir/second" "$dir/signed-out"
+  : > "$dir/first/.credentials.json"
+  : > "$dir/second/.credentials.json"
+  printf '%s\n' "$dir/first" "$dir/second" "$dir/signed-out" > "$dir/home/config/claude-accounts"
+  [ -z "$recorded" ] || echo "account=$recorded" >> "$dir/home/state/$id.meta"
+}
+
+test_account_list_relaunch_reuses_the_recorded_account() {
+  local -x FM_TEST_HARNESS=claude
+  local dir out rc id=rl-list
+  dir=$(new_case list-reuse "$id")
+  add_listed_task "$dir" "$id" "$dir/first"
+  out=$(run_control "$dir" "$id" relaunch --note "same account"); rc=$?
+  expect_code 0 "$rc" "a relaunch under a list should reuse the recorded account"$'\n'"$out"
+  [ "$(meta_field "$dir" "$id" account)" = "$dir/first" ] || fail "the relaunched record should keep the recorded account"
+  assert_contains "$(cat "$dir/fake/literal")" "CLAUDE_CONFIG_DIR='$dir/first'" \
+    "the replacement should launch under the recorded account"
+  : > "$dir/fake/literal"
+  printf 'zsh' > "$dir/fake/command"
+  out=$(run_spawn "$dir" "$id" --relaunch); rc=$?
+  expect_code 0 "$rc" "a direct fm-spawn --relaunch under a list should reuse the recorded account"$'\n'"$out"
+  assert_contains "$out" "account=$dir/first" "the direct relaunch should report the recorded account"
+  pass "fm-control relaunch: a declared account list keeps the account the task records"
+}
+
+test_account_list_relaunch_moves_only_on_explicit_account() {
+  local -x FM_TEST_HARNESS=claude
+  local dir out rc id=rl-list-move
+  dir=$(new_case list-move "$id")
+  add_listed_task "$dir" "$id" "$dir/first"
+  out=$(run_control "$dir" "$id" relaunch --account "$dir/second" --note "first is exhausted"); rc=$?
+  expect_code 0 "$rc" "an explicit --account relaunch should move the task"$'\n'"$out"
+  [ "$(meta_field "$dir" "$id" account)" = "$dir/second" ] || fail "the relaunched record should name the new account"
+  assert_contains "$(cat "$dir/fake/literal")" "CLAUDE_CONFIG_DIR='$dir/second'" \
+    "the replacement should launch under the explicitly chosen account"
+  : > "$dir/fake/literal"
+  out=$(run_control "$dir" "$id" relaunch --note "stay"); rc=$?
+  expect_code 0 "$rc" "a later plain relaunch should succeed"$'\n'"$out"
+  [ "$(meta_field "$dir" "$id" account)" = "$dir/second" ] || fail "a later relaunch should keep the moved account"
+  pass "fm-control relaunch: only an explicit --account moves a task to another declared account"
+}
+
+test_account_list_relaunch_refusals_happen_before_stop() {
+  local -x FM_TEST_HARNESS=claude
+  local dir out rc id=rl-list-refuse case_name recorded flag needle
+  for case_name in undeclared newline signed-out unrecorded removed wrong-harness; do
+    dir=$(new_case "list-refuse-$case_name" "$id")
+    recorded="$dir/first"
+    flag=()
+    case "$case_name" in
+      undeclared)
+        flag=(--account "$dir/elsewhere")
+        needle="account '$dir/elsewhere' is not declared in config/claude-accounts" ;;
+      newline)
+        flag=(--account "$dir/elsewhere"$'\n'"$dir/second")
+        needle="--account must name one config/claude-accounts entry exactly, with no control characters" ;;
+      signed-out)
+        flag=(--account "$dir/signed-out")
+        needle="config/claude-accounts pins Claude workers to $dir/signed-out, which is not signed in" ;;
+      unrecorded)
+        recorded=
+        needle="must name one with --account" ;;
+      removed)
+        recorded="$dir/retired"
+        needle="account '$dir/retired' is not declared in config/claude-accounts" ;;
+      wrong-harness)
+        flag=(--harness pi --account "$dir/second")
+        needle="applies to Claude workers only, not pi" ;;
+    esac
+    add_listed_task "$dir" "$id" "$recorded"
+    cp "$dir/home/state/$id.meta" "$dir/meta-before"
+    out=$(run_control "$dir" "$id" relaunch ${flag[@]+"${flag[@]}"} --note "refuse $case_name"); rc=$?
+    expect_code 1 "$rc" "the $case_name relaunch must refuse"$'\n'"$out"
+    assert_contains "$out" "$needle" "the $case_name refusal should say why"
+    [ "$(cat "$dir/fake/command")" = claude ] || fail "the $case_name refusal must happen before the running agent stops"
+    [ ! -s "$dir/fake/literal" ] || fail "the $case_name refusal must send no lifecycle input"
+    cmp -s "$dir/meta-before" "$dir/home/state/$id.meta" || fail "the $case_name refusal must leave the task record untouched"
+  done
+  pass "fm-control relaunch: undeclared, newline-split, signed-out, unrecorded, retired, and wrong-runner accounts refuse before the old agent stops"
+}
+
+test_account_list_relaunch_onto_orchestrator_account_obeys_the_cap() {
+  local -x FM_TEST_HARNESS=claude
+  local dir out rc id=rl-orch holder=rl-orch-holder
+  dir=$(new_case list-orch-cap "$id")
+  add_listed_task "$dir" "$id" "$dir/second"
+  printf '%s\n' "$dir/first" > "$dir/home/config/claude-orchestrator-account"
+  {
+    echo "harness=claude"
+    echo "kind=ship"
+    echo "account=$dir/first"
+  } > "$dir/home/state/$holder.meta"
+  cp "$dir/home/state/$id.meta" "$dir/meta-before"
+  out=$(run_control "$dir" "$id" relaunch --account "$dir/first" --note "move onto held orchestrator account"); rc=$?
+  [ "$rc" -ne 0 ] || fail "fm-control must refuse a move onto the full orchestrator account"$'\n'"$out"
+  assert_contains "$out" "$holder already holds its place" "the preflight refusal should name the holder"
+  [ "$(cat "$dir/fake/command")" = claude ] || fail "the refusal must happen before the running agent stops"
+  [ ! -s "$dir/fake/literal" ] || fail "the refusal must send no lifecycle input"
+  cmp -s "$dir/meta-before" "$dir/home/state/$id.meta" || fail "the refusal must leave the task record untouched"
+  printf 'zsh' > "$dir/fake/command"
+  out=$(run_spawn "$dir" "$id" --relaunch --account "$dir/first"); rc=$?
+  expect_code 75 "$rc" "moving a task onto the full orchestrator account must defer"$'\n'"$out"
+  assert_contains "$out" "$holder already holds its place" "the deferral should name the holder"
+  cmp -s "$dir/meta-before" "$dir/home/state/$id.meta" || fail "a deferred move must leave the task record untouched"
+  [ "$(meta_field "$dir" "$id" account)" = "$dir/second" ] || fail "a deferred move must keep the recorded account"
+  # A task already recorded on the orchestrator account is admitted as the only lane.
+  dir=$(new_case list-orch-same "$id")
+  add_listed_task "$dir" "$id" "$dir/first"
+  printf '%s\n' "$dir/first" > "$dir/home/config/claude-orchestrator-account"
+  printf 'zsh' > "$dir/fake/command"
+  out=$(run_spawn "$dir" "$id" --relaunch); rc=$?
+  expect_code 0 "$rc" "a same-account relaunch must stay admitted"$'\n'"$out"
+  assert_contains "$out" "account=$dir/first" "the relaunch should keep the orchestrator account"
+  pass "fm-spawn relaunch: moving onto the orchestrator account obeys the worker cap; staying on it is admitted"
+}
+
+test_herdr_move_session_relocates_a_proven_gone_endpoint() {
+  local dir out rc=0 log branch_before head_before
+  # The record names `fmlab` and its pane is gone; this seat sits in `firstmate`.
+  # --move-session is the opt-in exception: both the endpoint and the record
+  # follow the seat, while the worktree and branch stay untouched.
+  herdr_case_or_skip move-session rl78 fmlab '%none' || {
+    echo "skip - herdr move-session needs jq (the herdr adapter parses JSON with it)"
+    return 0
+  }
+  dir=$HERDR_CASE_DIR
+  printf 'landed on the branch\n' > "$dir/wt/committed.txt"
+  git -C "$dir/wt" add committed.txt
+  git -C "$dir/wt" -c user.email=t@example.com -c user.name=t commit -qm "work in progress"
+  head_before=$(git -C "$dir/wt" rev-parse HEAD)
+  branch_before=$(git -C "$dir/wt" rev-parse --abbrev-ref HEAD)
+
+  out=$(FM_TEST_HERDR_SESSION=firstmate run_control "$dir" rl78 relaunch \
+    --move-session --note "move the stranded task into the orchestrator session") || rc=$?
+  log=$(cat "$dir/fake/herdr-log")
+  expect_code 0 "$rc" "a proven-gone endpoint should move into the seat's session"$'\n'"$out"$'\n'"$log"
+  assert_contains "$log" "tab create" "the moved task must get a fresh endpoint"
+  assert_contains "$(grep 'tab create' "$dir/fake/herdr-log")" "--session firstmate" \
+    "the replacement endpoint must be created in the moving seat's session"
+  [ "$(meta_field "$dir" rl78 herdr_session)" = firstmate ] || fail "the record must follow the endpoint into the seat's session"
+  [ "$(meta_field "$dir" rl78 window)" = 'firstmate:%9' ] || fail "the record's endpoint must be the pane minted in firstmate"
+  [ "$(meta_field "$dir" rl78 herdr_pane_id)" = '%9' ] || fail "the record's pane id must follow the move"
+  [ "$(meta_field "$dir" rl78 herdr_workspace_id)" = wsnew ] || fail "the record's workspace must follow the move"
+  [ "$(git -C "$dir/wt" rev-parse HEAD)" = "$head_before" ] || fail "moving the endpoint moved the worktree's HEAD"
+  [ "$(git -C "$dir/wt" rev-parse --abbrev-ref HEAD)" = "$branch_before" ] || fail "moving the endpoint changed the worktree's branch"
+  assert_contains "$(cat "$dir/home/data/rl78/brief.md")" \
+    "move the stranded task into the orchestrator session" "the move must still carry the progress note"
+  pass "move-session: a proven-gone endpoint is relocated into the seat's session with the record"
+}
+
+test_herdr_move_session_requires_the_flag_for_a_cross_session_seat() {
+  local dir out rc log
+  # Same stranded task, and this seat is inside a pane of `firstmate` - but
+  # without the flag the reclaim must keep today's cross-session refusal.
+  herdr_case_or_skip move-session-noflag rl79 fmlab '%none' || {
+    echo "skip - herdr move-session needs jq (the herdr adapter parses JSON with it)"
+    return 0
+  }
+  dir=$HERDR_CASE_DIR
+
+  out=$(FM_TEST_HERDR_SESSION=firstmate FM_TEST_HERDR_PANE=w7:p3 \
+    run_spawn "$dir" rl79 --relaunch --harness claude); rc=$?
+  log=$(cat "$dir/fake/herdr-log")
+  expect_code 1 "$rc" "a cross-session seat without --move-session must keep the refusal"$'\n'"$out"$'\n'"$log"
+  assert_contains "$out" "never moves a task to another session" "the refusal should be the unchanged cross-session refusal"
+  assert_contains "$out" "herdr session 'firstmate'" "the refusal should name the seat's session"
+  assert_not_contains "$log" "tab create" "a refused move must not mint an endpoint"
+  [ "$(meta_field "$dir" rl79 herdr_session)" = fmlab ] || fail "a refused move rewrote the recorded session"
+  [ "$(meta_field "$dir" rl79 window)" = 'fmlab:%7' ] || fail "a refused move rewrote the recorded endpoint"
+  pass "move-session: without the flag a cross-session reclaim keeps today's refusal"
+}
+
+test_herdr_move_session_refuses_a_seat_without_a_named_session() {
+  local dir out rc log
+  herdr_case_or_skip move-session-nosession rl81 fmlab '%none' || {
+    echo "skip - herdr move-session needs jq (the herdr adapter parses JSON with it)"
+    return 0
+  }
+  dir=$HERDR_CASE_DIR
+
+  out=$(run_control "$dir" rl81 relaunch --move-session --note "no seat session"); rc=$?
+  log=$(cat "$dir/fake/herdr-log")
+  expect_code 1 "$rc" "a seat with no herdr session must refuse a move"$'\n'"$out"$'\n'"$log"
+  assert_contains "$out" "named herdr session" "the refusal should say why"
+  assert_not_contains "$log" "tab create" "a refused move must not mint an endpoint in default"
+  [ "$(meta_field "$dir" rl81 herdr_session)" = fmlab ] || fail "a refused move rewrote the recorded session"
+  [ "$(meta_field "$dir" rl81 window)" = 'fmlab:%7' ] || fail "a refused move rewrote the recorded endpoint"
+  pass "move-session: a seat with no named herdr session refuses before anything is stopped"
+}
+
+test_herdr_move_session_refuses_the_recorded_session() {
+  local dir out rc log
+  herdr_case_or_skip move-session-same rl82 firstmate '%none' || {
+    echo "skip - herdr move-session needs jq (the herdr adapter parses JSON with it)"
+    return 0
+  }
+  dir=$HERDR_CASE_DIR
+
+  out=$(FM_TEST_HERDR_SESSION=firstmate run_control "$dir" rl82 relaunch --move-session --note "same session"); rc=$?
+  log=$(cat "$dir/fake/herdr-log")
+  expect_code 1 "$rc" "a move into the recorded session must refuse"$'\n'"$out"$'\n'"$log"
+  assert_contains "$out" "other than task rl82's recorded session" "the refusal should name the recorded session"
+  assert_not_contains "$log" "tab create" "a refused move must not mint an endpoint"
+  pass "move-session: a seat already in the recorded session refuses"
+}
+
+test_herdr_move_session_from_an_orchestrator_pane() {
+  local dir out rc=0 log
+  herdr_case_or_skip move-session-pane rl83 fmlab '%none' || {
+    echo "skip - herdr move-session needs jq (the herdr adapter parses JSON with it)"
+    return 0
+  }
+  dir=$HERDR_CASE_DIR
+  mkdir -p "$dir/fake/sock"
+  : > "$dir/fake/herdr-launcher"
+
+  out=$(FM_TEST_HERDR_SESSION=firstmate FM_TEST_HERDR_PANE=w7:p3 \
+    FM_TEST_HERDR_SOCKET="$dir/fake/sock/herdr.sock" \
+    run_control "$dir" rl83 relaunch --move-session --note "move from the orchestrator pane") || rc=$?
+  log=$(cat "$dir/fake/herdr-log")
+  expect_code 0 "$rc" "a move from a pane inside the target session should succeed"$'\n'"$out"$'\n'"$log"
+  assert_contains "$(grep 'tab create' "$dir/fake/herdr-log")" "--session firstmate" \
+    "the replacement endpoint must be created in the orchestrator's session"
+  [ "$(meta_field "$dir" rl83 herdr_session)" = firstmate ] || fail "the record must follow the endpoint into the orchestrator's session"
+  pass "move-session: a move from an orchestrator pane lands in its session"
+}
+
+test_herdr_move_session_names_both_sessions_when_the_recreate_fails() {
+  local dir out rc log
+  herdr_case_or_skip move-session-fails rl84 fmlab '%none' || {
+    echo "skip - herdr move-session needs jq (the herdr adapter parses JSON with it)"
+    return 0
+  }
+  dir=$HERDR_CASE_DIR
+  : > "$dir/fake/herdr-workspace-create-fails"
+
+  out=$(FM_TEST_HERDR_SESSION=firstmate run_spawn "$dir" rl84 --relaunch --harness claude --move-session); rc=$?
+  log=$(cat "$dir/fake/herdr-log")
+  expect_code 1 "$rc" "a failed re-create during a move must refuse"$'\n'"$out"$'\n'"$log"
+  assert_contains "$out" "moved from its recorded herdr session 'fmlab' into this seat's session 'firstmate'" \
+    "the diagnostic must name the recorded and the target session"
+  assert_not_contains "$out" "a reclaim never moves a task to another session" "a requested move must not claim moves are refused"
+  [ "$(meta_field "$dir" rl84 herdr_session)" = fmlab ] || fail "a failed move rewrote the recorded session"
+  pass "move-session: a failed re-create names both the recorded and target session"
+}
+
+test_herdr_move_session_refuses_an_endpoint_that_still_exists() {
+  local dir out rc log brief_before
+  # The pane survived and its agent is back. --move-session must refuse before
+  # anything is stopped: moving a live endpoint would orphan it.
+  herdr_case_or_skip move-session-live rl80 fmlab '%7' || {
+    echo "skip - herdr move-session needs jq (the herdr adapter parses JSON with it)"
+    return 0
+  }
+  dir=$HERDR_CASE_DIR
+  : > "$dir/fake/herdr-agent-live"
+  brief_before=$(cat "$dir/home/data/rl80/brief.md")
+
+  out=$(FM_TEST_HERDR_SESSION=firstmate run_control "$dir" rl80 relaunch \
+    --move-session --note "this note must never reach a live endpoint"); rc=$?
+  log=$(cat "$dir/fake/herdr-log")
+  expect_code 1 "$rc" "an endpoint that still exists must refuse a move"$'\n'"$out"$'\n'"$log"
+  assert_contains "$out" "only moves an endpoint proven gone" "the refusal should state the proven-gone requirement"
+  assert_contains "$out" "alive" "the refusal should name the state it actually read"
+  assert_not_contains "$log" "tab create" "a refused move must not mint a second endpoint"
+  assert_not_contains "$log" "workspace create" "a refused move must not create a workspace"
+  [ "$(meta_field "$dir" rl80 herdr_session)" = fmlab ] || fail "a refused move rewrote the recorded session"
+  [ "$(meta_field "$dir" rl80 window)" = 'fmlab:%7' ] || fail "a refused move rewrote the recorded endpoint"
+  [ "$(cat "$dir/home/data/rl80/brief.md")" = "$brief_before" ] || fail "a refused move edited instructions a live agent may still be reading"
+  pass "move-session: an endpoint that still exists refuses before the agent is touched"
+}
 
 test_relaunch_off_opencode_removes_tracked_wiring
 test_exit_and_relaunch_remove_the_dialog_file
@@ -3119,3 +3395,14 @@ test_herdr_rebind_failure_from_a_plain_shell_names_the_real_cause
 test_relaunch_reverifies_an_already_in_flight_item_instead_of_rewriting_it
 test_relaunch_moves_a_drifted_item_back_in_flight
 test_away_branch_relaunch_accepts_existing_dispatchable_items
+test_account_list_relaunch_reuses_the_recorded_account
+test_account_list_relaunch_moves_only_on_explicit_account
+test_account_list_relaunch_refusals_happen_before_stop
+test_account_list_relaunch_onto_orchestrator_account_obeys_the_cap
+test_herdr_move_session_relocates_a_proven_gone_endpoint
+test_herdr_move_session_requires_the_flag_for_a_cross_session_seat
+test_herdr_move_session_refuses_a_seat_without_a_named_session
+test_herdr_move_session_refuses_the_recorded_session
+test_herdr_move_session_from_an_orchestrator_pane
+test_herdr_move_session_names_both_sessions_when_the_recreate_fails
+test_herdr_move_session_refuses_an_endpoint_that_still_exists

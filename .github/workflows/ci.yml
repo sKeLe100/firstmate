@@ -266,7 +266,10 @@ jobs:
     # bin/fm-test-run.sh derives a second, per-script tripwire for this lane
     # automatically: it fails a wedged script fast, with its captured output,
     # instead of one hung script silently burning the whole job budget and
-    # leaving no evidence (docs/fm-test-portable-shards.md "Timeouts").
+    # leaving no evidence (docs/fm-test-portable-shards.md "Timeouts"). That
+    # derived bound is clamped below this job cap less its setup reserve, so a
+    # consolidated suite whose doubled hint exceeds the cap still gets a
+    # tripwire that fires before GitHub cancels the job.
     timeout-minutes: 40
     strategy:
       # Every shard reports so one failure never hides another shard's result.
@@ -329,8 +332,11 @@ jobs:
           # No --per-script-timeout-secs here: bin/fm-test-run.sh derives the
           # per-script hang tripwire itself for a portable-serial lane, at
           # PORTABLE_SERIAL_TIMEOUT_MULTIPLIER times the slowest measured hint,
-          # so a hint-table refresh can never silently lose that margin again
-          # (docs/fm-test-portable-shards.md "Timeouts").
+          # clamped below this job's cap less its setup reserve
+          # (PORTABLE_SERIAL_JOB_TIMEOUT_SECS/PORTABLE_SERIAL_JOB_RESERVE_SECS,
+          # which mirror the timeout-minutes above; --check-coverage reports the
+          # result), so a hint-table refresh can never silently lose that margin
+          # again (docs/fm-test-portable-shards.md "Timeouts").
           bin/fm-test-run.sh --lane "$FM_SERIAL_LANE" --exclude-quarantined \
             --fail-on-gate-skip 'Pi extension typecheck prerequisite not found' \
             --json "$RUNNER_TEMP/fm-test/fm-test-timing-portable-serial-${FM_SERIAL_SHARD}.json"
