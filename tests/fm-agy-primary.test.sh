@@ -698,13 +698,13 @@ test_sessionstart_agy_fence_lock_fallback() {
   local dir payload out rc holder waited owner
   dir=$(make_primary_dir "$TMP_ROOT/session-lock-fallback")
   install_digest_fixture "$dir"
-  (
-    export FM_HOME="$dir"
-    . "$dir/bin/fm-wake-lib.sh"
-    fm_lock_try_acquire "$dir/state/.agy-conversation.lock" || exit 1
-    : > "$dir/state/lock-held"
+  bash -c '
+    export FM_HOME=$1
+    . "$FM_HOME/bin/fm-wake-lib.sh"
+    fm_lock_try_acquire "$FM_HOME/state/.agy-conversation.lock" || exit 1
+    : > "$FM_HOME/state/lock-held"
     sleep 30
-  ) &
+  ' _ "$dir" >/dev/null 2>&1 &
   holder=$!
   waited=0
   while [ ! -e "$dir/state/lock-held" ]; do
