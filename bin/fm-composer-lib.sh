@@ -2612,11 +2612,34 @@ fm_composer_queued_enter_verdict() {  # <composer-state> <busy|idle|unknown>
   fi
 }
 
-_fm_composer_classify_pi_rows() {  # <screen> <styled>
-  local screen=$1 styled=$2 row raw content
+_fm_composer_classify_pi_rows() {  # <screen> <styled> [agent]
+  local screen=$1 styled=$2 agent=${3:-} row raw content
   row=$((FM_COMPOSER_SCAN_PI_OPEN + 1))
   while [ "$row" -lt "$FM_COMPOSER_SCAN_PI_CLOSE" ]; do
     raw=$(_fm_composer_screen_row "$row" "$screen")
+    if [ "$agent" = agy ]; then
+      # agy renders `> ` (bright blue \e[94m) followed by \e[90m placeholder
+      # text (e.g. "Auto mode: edits & safe commands auto-approved (shift+tab to cycle)").
+      content=$(printf '%s\n' "$raw" | fm_composer_strip_ansi)
+      fm_composer_normalize_trim_var content
+      case "$content" in
+        ''|'>'|'> Auto mode: edits & safe commands auto-approved (shift+tab to cycle)')
+          row=$((row + 1))
+          continue
+          ;;
+      esac
+      if [ "$styled" = 1 ]; then
+        local stripped_90
+        stripped_90=$(printf '%s\n' "$raw" | sed -E $'s/\033\\[90m[^\033]*(\033\\[39m)?//g' | fm_composer_strip_ansi)
+        fm_composer_normalize_trim_var stripped_90
+        if [ "$stripped_90" = '>' ] || [ -z "$stripped_90" ]; then
+          row=$((row + 1))
+          continue
+        fi
+      fi
+      printf 'pending'
+      return 0
+    fi
     content=$(_fm_composer_row_content "$raw" "$styled")
     fm_composer_normalize_trim_var content
     if [ -n "$content" ]; then
@@ -2682,12 +2705,12 @@ _fm_composer_pi_verdict() {  # <screen> <styled> <has_identity> <identity>
   # polytoken keeps the strict unknown - its composer really is empty
   # mid-turn (Enter queues, verified live), but the unknown keeps the
   # busy-queue conversion honest through the submit cores.
-  if { [ "$agent" != pi ] && [ "$agent" != polytoken ]; } \
+  if { [ "$agent" != pi ] && [ "$agent" != polytoken ] && [ "$agent" != agy ]; } \
     || [ "$FM_COMPOSER_SCAN_PI_PAIR_VALID" != 1 ]; then
     printf 'unknown'
     return 0
   fi
-  state=$(_fm_composer_classify_pi_rows "$screen" "$styled")
+  state=$(_fm_composer_classify_pi_rows "$screen" "$styled" "$agent")
   if [ "$state" = pending ]; then
     printf 'pending'
     return 0

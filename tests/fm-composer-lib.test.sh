@@ -2210,3 +2210,32 @@ test_quoted_opencode_retry_banner_is_not_a_dialog
 test_kiro_near_gray_ghost_is_stripped_and_real_text_survives
 test_kiro_palette_gray_ghost_is_stripped_and_chromatic_indexes_survive
 test_composer_widening_is_kiro_only
+
+test_agy_separated_composer_empty_and_pending() {
+  local rule empty_screen typed_screen verdict
+  rule='────────────────────────────────────────────────────────────────────────────────'
+  empty_screen=$(printf '%s\n' \
+    '      ▄▀▀▄        Antigravity CLI 1.5.25' \
+    "$rule" \
+    $'\033[94m>\033[39m \033[90mAuto mode: edits & safe commands auto-approved (shift+tab to cycle)\033[39m' \
+    "$rule" \
+    ' 🤖 Gemini 4 Hydrogen (Medium)          💾 •••••••••••• 0/1.0M (0.0%) ')
+  verdict=$(fm_composer_classify_screen $'styled=1\nidentity=1' "$empty_screen" '' $'agy\tidle')
+  [ "$verdict" = empty ] || fail "agy idle empty composer should be empty, got '$verdict'"
+  verdict=$(fm_composer_classify_screen $'styled=1\ncursor=1\nidentity=1' "$empty_screen" 2 $'agy\tidle')
+  [ "$verdict" = empty ] || fail "agy idle empty composer with cursor should be empty, got '$verdict'"
+  verdict=$(fm_composer_classify_screen $'styled=1\nidentity=1' "$empty_screen" '' $'agy\tworking')
+  [ "$verdict" = unknown ] || fail "agy working empty composer should be unknown, got '$verdict'"
+
+  typed_screen=$(printf '%s\n' \
+    '      ▄▀▀▄        Antigravity CLI 1.5.25' \
+    "$rule" \
+    $'\033[94m>\033[39m hello' \
+    "$rule" \
+    ' 🤖 Gemini 4 Hydrogen (Medium)          💾 •••••••••••• 0/1.0M (0.0%) ')
+  verdict=$(fm_composer_classify_screen $'styled=1\nidentity=1' "$typed_screen" '' $'agy\tidle')
+  [ "$verdict" = pending ] || fail "agy typed composer should be pending, got '$verdict'"
+  pass "agy separated composer classifies empty, working-unknown, and typed-pending"
+}
+
+test_agy_separated_composer_empty_and_pending
