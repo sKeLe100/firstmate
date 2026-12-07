@@ -11,7 +11,7 @@ If RepoWise is absent, stale, or unused, normal Firstmate workflows remain avail
 ## Deployment status
 
 RepoWise 0.55.0 is installed durably at `~/.local/bin/repowise`.
-The captain's decisions are to offer the CLI only on opted-in projects, with no MCP or hooks by default, and to pilot on `pt-tracker` first.
+The captain's decisions are to offer the CLI only on opted-in projects, with no MCP or hooks by default, and to pilot on one opted-in project first.
 Semantic search uses the captain's local PC02 embedding service on the tailnet, with nomic-embed-text and no hosted provider.
 The `config/repowise` opt-in list (`projects=<name>[,<name>...]`) also needs an `endpoint=` line; its schema is owned by `docs/configuration.md` "RepoWise project opt-in", and the spawn-time `.repowise/` git-status exclusion contract is owned by `bin/fm-spawn.sh`.
 
@@ -67,7 +67,7 @@ The MCP stdio JSON-RPC handshake completed `initialize` and `tools/list`, exposi
 When the CLI is absent, the skill's fallback was verified: report the missing executable and continue with ordinary repository tools such as `rg`.
 
 Worktree identity across tasks, regression against Firstmate hooks, cleanup and landing authority remain unproven.
-Pilot measurements on `pt-tracker` decide whether the opt-in stays; broad rollout waits until those seams are validated.
+Pilot measurements on an opted-in project decide whether the opt-in stays; broad rollout waits until those seams are validated.
 
 ## Privacy, cost and compatibility limits
 

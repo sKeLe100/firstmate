@@ -2444,8 +2444,8 @@ It contains one `projects=` line with comma-separated project names and one `end
 For example:
 
 ```text
-projects=pt-tracker
-endpoint=http://100.67.55.77:8090/v1/embeddings
+projects=my-project
+endpoint=http://127.0.0.1:8090/v1/embeddings
 ```
 
 `bin/fm-brief.sh` adds a short `Repository context` section only when the brief's normalized project name exactly matches an entry and the endpoint is a plain HTTP(S) URL.
