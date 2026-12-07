@@ -1133,6 +1133,10 @@ worker_process_once() { # <account-home>
   local reserved_homes=()
   worker_reap_finished_lanes
   for job in "$FM_REMOTE_JOB_JOBS"/job-*; do
+    # A pass that began while this loop owned the lock must not act on a job
+    # after a replacement owns it: reclaiming a running job or claiming a
+    # queued one would stop or steal the replacement's work.
+    worker_shutdown_owns_lock || return 0
     [ -d "$job" ] && [ ! -L "$job" ] || continue
     id=${job##*/}
     fm_remote_job_safe_id "$id" || continue
@@ -1179,6 +1183,7 @@ worker_process_once() { # <account-home>
   done
   [ -n "$candidates" ] || return 0
   while IFS=$'\t' read -r seq id home; do
+    worker_shutdown_owns_lock || return 0
     [ -n "$id" ] || continue
     worker_lane_busy "$home" && continue
     home_reserved=0
@@ -1246,9 +1251,9 @@ main() {
   while :; do
     # A serving loop that no longer owns the published lock is a stale
     # generation: a replacement reclaimed it, so this loop must stop before it
-    # serves another pass and claims or reclaims the replacement's jobs. The
-    # check is once per pass, so a claim already under way when ownership moved
-    # is not interrupted; only later passes are prevented. The heartbeat check
+    # serves another pass. worker_process_once rechecks before touching each
+    # job, so a pass already under way cannot claim or reclaim the replacement's
+    # jobs; only work already in flight is left to complete. The heartbeat check
     # below cannot catch this case, because it only fires for the recorded
     # owner, so a stale non-owner with a dead heartbeat would otherwise serve
     # forever beside the owner - the PC02 duplicate-worker race that
