@@ -775,7 +775,7 @@ test_perspective_flag_inserts_catalog_fragment_and_marker() {
 }
 
 test_repowise_opt_in_inserts_repository_context_only_for_enabled_project() {
-  local home enabled disabled absent
+  local home enabled disabled absent spelling slug
   home="$TMP_ROOT/repowise-home"
   mkdir -p "$home/data" "$home/config"
   cat > "$home/config/repowise" <<'EOF'
@@ -789,6 +789,16 @@ EOF
   assert_grep "Use the \`repowise\` skill" "$enabled" "enabled project brief does not name the RepoWise skill"
   assert_grep "Embedding endpoint: http://127.0.0.1:8090/v1/embeddings" "$enabled" \
     "enabled project brief lacks the configured embedding endpoint"
+
+  # The documented opt-in contract matches on the normalized project name, so a
+  # dispatcher naming owner/repo, a path, or a .git suffix must still opt in.
+  for spelling in some-owner/pt-tracker pt-tracker.git "$TMP_ROOT/repos/pt-tracker"; do
+    slug="brief-repowise-spelling-$(printf '%s' "$spelling" | tr -c '[:alnum:]' -)"
+    FM_HOME="$home" "$ROOT/bin/fm-brief.sh" "$slug" "$spelling" --scout >/dev/null 2>&1 \
+      || fail "RepoWise project brief for repo spelling '$spelling' was refused"
+    assert_grep "# Repository context" "$home/data/$slug/brief.md" \
+      "repo spelling '$spelling' must still match the config/repowise opt-in"
+  done
 
   FM_HOME="$home" "$ROOT/bin/fm-brief.sh" brief-repowise-off another-project --scout >/dev/null 2>&1 \
     || fail "disabled RepoWise project brief was refused"

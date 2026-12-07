@@ -10,21 +10,18 @@ If RepoWise is absent, stale, or unused, normal Firstmate workflows remain avail
 
 ## Deployment status
 
-RepoWise 0.55.0 is installed durably at `~/.local/bin/repowise`.
-The captain's decisions are to offer the CLI only on opted-in projects, with no MCP or hooks by default, and to pilot on one opted-in project first.
-Semantic search uses the captain's local PC02 embedding service on the tailnet, with nomic-embed-text and no hosted provider.
+RepoWise is offered only on opted-in projects, with no MCP or hooks by default, and is piloted on one opted-in project at a time.
+Semantic search needs an OpenAI-compatible embedding endpoint the operator runs locally; there is no hosted provider default.
 The `config/repowise` opt-in list (`projects=<name>[,<name>...]`) also needs an `endpoint=` line; its schema is owned by `docs/configuration.md` "RepoWise project opt-in", and the spawn-time `.repowise/` git-status exclusion contract is owned by `bin/fm-spawn.sh`.
 
-The captain ruled on 2026-10-12 that the privacy concern about RepoWise reading local agent transcripts at init is lifted for the pilot.
-The verified init backfilled local savings by opening 505 Codex session paths under `~/.codex/sessions` and zero Claude transcript paths; transcript contents were not manually inspected and no history was sent to a provider.
-This scoped permission is not a general history review or provider-transmission authorization.
+RepoWise can open local agent transcripts at init, so an operator's permission for that stays scoped to the pilot.
+It is not a general history review or provider-transmission authorization.
 
 ## Operator prerequisites
 
 The operator owns any installation and machine configuration changes.
 RepoWise requires Python 3.11 or newer; use an isolated, pinned installation rather than modifying Firstmate's dependencies.
 The source baseline is [`v0.55.0`](https://github.com/repowise-dev/repowise/releases/tag/v0.55.0), not a floating checkout of upstream main.
-The pilot verified the pinned install, init, offline refresh and MCP stdio handshake; see the task pilot report for full command transcripts and measurements.
 Consult the [official project](https://github.com/repowise-dev/repowise) and the installed command's help before an approved setup.
 Do not apply the official unattended initialization recipe or plugin install commands as part of an ordinary Firstmate task.
 
@@ -40,7 +37,7 @@ Do not share a writable cache with the canonical clone, another worker, or anoth
 An existing directory or reused worktree path does not prove index identity or freshness.
 
 Use a keyless provider and explicitly disable model-backed decisions, session capture and session discovery.
-The embedder is either the local PC02 endpoint, set explicitly in the child process, or `mock` when that endpoint is down.
+The embedder is either a local OpenAI-compatible endpoint, set explicitly in the child process, or `mock` when that endpoint is down.
 Mock embeddings give structural and full-text retrieval only, not semantic search.
 `--no-prose` alone is insufficient: initialization can still resolve a decision provider from an explicit provider or ambient API keys.
 The [upstream init interface](https://github.com/repowise-dev/repowise/blob/v0.55.0/packages/cli/src/repowise/cli/commands/init_cmd/command.py) and effective child-process configuration must agree with the approved policy.
@@ -58,11 +55,11 @@ RepoWise's inspected local-exclude reader uses a literal `.git/info/exclude`, wh
 
 ## Verified pilot results and remaining seams
 
-The pinned install used `uv tool install --python 3.13 repowise==0.55.0` with task-local uv tool/bin directories; the durable operator executable is `~/.local/bin/repowise`.
+The pinned install uses an isolated `uv tool install` of the reviewed version in task-local tool directories, never a change to Firstmate's own dependencies.
 The pilot init used `DO_NOT_TRACK=1`, `REPOWISE_TELEMETRY_DISABLED=1`, mock provider/embedder (structural only; the semantic path adds `--embedder openai` against the local endpoint), no prose, no workspace or seed, no editor setup or hooks, and explicit exclusions.
-The contained offline init succeeded in 10.82 seconds and produced a 4.0 MB index; its only network attempt was the optional GitHub tree-sitter language-pack manifest fetch for COBOL, and indexing continued without that parser.
-For clone-only write boundaries, keep every `XDG_*` config, data, cache and state directory under the approved checkout; the contained pilot placed RepoWise index and cache files under `.repowise/`.
-The offline index-only incremental refresh succeeded after a committed fixture change, updating one changed file in 2.50 seconds with no degraded stages.
+Its offline init needed no network beyond the optional GitHub tree-sitter language-pack manifest fetch for COBOL, and indexing continues without that parser.
+For clone-only write boundaries, keep every `XDG_*` config, data, cache and state directory under the approved checkout, with RepoWise index and cache files under `.repowise/`.
+The offline index-only incremental refresh updates only changed files, with no degraded stages.
 The MCP stdio JSON-RPC handshake completed `initialize` and `tools/list`, exposing ten tools; Claude Code's local health check connected successfully.
 When the CLI is absent, the skill's fallback was verified: report the missing executable and continue with ordinary repository tools such as `rg`.
 
