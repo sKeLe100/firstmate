@@ -524,6 +524,33 @@ test_sessionstart_agy_retired_conversation_cannot_reclaim_fence() {
   pass "fm-sessionstart-agy: a retired conversation cannot reclaim the fence through its SessionStart re-fire, so it never parks"
 }
 
+test_sessionstart_agy_unretired_older_conversation_cannot_reclaim_fence() {
+  local dir p_old p_new out_refire
+  dir=$(make_primary_dir "$TMP_ROOT/session-unretired-refire")
+  install_digest_fixture "$dir"
+
+  p_old=$(printf '{"sessionId":"s-1","conversationId":"c-old","workspacePaths":["%s"],"source":"new"}' "$dir")
+  p_new=$(printf '{"sessionId":"s-1","conversationId":"c-new","workspacePaths":["%s"],"source":"new"}' "$dir")
+  # c-old starts first, then /clear starts c-new under the same lock-owning agy
+  # process. Before c-old hits Stop (so .agy-retired-conversation.c-old does not
+  # exist yet), c-old re-fires SessionStart and must not reclaim the fence.
+  AGY_CHILD_CMD='
+    h="$FM_HOME/bin/fm-sessionstart-agy.sh"
+    printf "%s" "$P_OLD" | "$h" > "$FM_HOME/state/out-old"
+    printf "%s" "$P_NEW" | "$h" > "$FM_HOME/state/out-new"
+    printf "%s" "$P_OLD" | "$h" > "$FM_HOME/state/out-refire"
+  '
+  printf '' | run_under_agy FM_HOME="$dir" \
+    P_OLD="$p_old" P_NEW="$p_new" 2>/dev/null
+
+  out_refire=$(cat "$dir/state/out-refire" 2>/dev/null)
+  printf '%s' "$out_refire" | jq -e '.injectSteps[0].systemMessage.systemMessage | length > 0' >/dev/null 2>&1 \
+    || fail "the un-retired older conversation re-fire delivered no digest, so its refusal proves nothing: $out_refire"
+  [ "$(cat "$dir/state/.agy-active-conversation" 2>/dev/null)" = "$(cat "$dir/state/.lock") c-new" ] \
+    || fail "an older un-retired conversation must never reclaim the fence after /clear: $(cat "$dir/state/.agy-active-conversation" 2>/dev/null)"
+  pass "fm-sessionstart-agy: an older un-retired conversation cannot reclaim the fence after /clear"
+}
+
 test_agy_hook_transport_depth_resolves_agy() {
   local dir out
   dir=$(make_primary_dir "$TMP_ROOT/harness-depth")
@@ -1151,6 +1178,7 @@ fm_test_run \
   test_sessionstart_agy_records_active_conversation \
   test_sessionstart_agy_fence_refusals \
   test_sessionstart_agy_retired_conversation_cannot_reclaim_fence \
+  test_sessionstart_agy_unretired_older_conversation_cannot_reclaim_fence \
   test_agy_hook_transport_depth_resolves_agy \
   test_turnend_guard_agy_actionable_wake_followup \
   test_turnend_guard_agy_supervision_host_park \
