@@ -1,0 +1,31 @@
+== real agy 1.5.25 mid-turn: a working agy with a free-looking composer ==
+sent: Run the shell command sleep 60, then reply done.
+
+== plain pane capture at the working probe ==
+────────────────────────────────────────────────────────────
+> ⁣FIRSTMATE_OP: v1 away-supervisor: real-agy away injection proof
+
+● Bash(ls -la && git status -s && git log -n 5 --oneline) (ctrl+o to expand)
+
+  Received FIRSTMATE_OP: v1 away-supervisor: real-agy away injection proof.
+
+  The active workspace (/tmp/fm-agy-test.md1xNc/wt) is currently empty and not a git repository. Let me know what task or verification you would like to run here.
+
+────────────────────────────────────────────────────────────
+> Run the shell command sleep 60, then reply done.
+
+○ Bash(sleep 60) (ctrl+o to expand)
+
+  Started sleep 60 in the background; waiting for it to finish.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+== product probe ==
+never observed working within the poll window
+cursor_row=24
+identity=[agy	idle]
+tmux_composer_state=unknown
+backend_composer_state=unknown
+agent_state=unreadable

@@ -1,0 +1,28 @@
+== real agy 1.5.25 in disposable HOME ==
+lab home: /tmp/fm-agy-test.md1xNc/userhome
+pane cwd: /tmp/fm-agy-test.md1xNc/wt
+
+== plain pane capture (tmux -L fmagylab capture-pane -p) ==
+ ┃ Auto is now the default agent mode
+ ┃ Press Shift+Tab to switch agent modes, or change Agent Mode in /config.
+ ┃ esc to dismiss
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+> Auto mode: edits & safe commands auto-approved (shift+tab to cycle)
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ 🤖 Gemini 4 Hydrogen (Medium)                                                                                                                                        💾 •••••••••••• 0/1.0M (0.0%) 
+ ⏳ ••••●••••••• 76.0% rem │ 🔄 Reset: 2hr 55m                                                                                                         📅 ••●••••••••• 54.9% rem │ 🔄 Reset: 5d 15h 
+
+
+== composer row raw bytes (plain capture) ==
+   >       A   u   t   o       m   o   d   e   :       e   d   i
+   t   s       &       s   a   f   e       c   o   m   m   a   n
+   d   s       a   u   t   o   -   a   p   p   r   o   v   e   d
+       (   s   h   i   f   t   +   t   a   b       t   o       c
+   y   c   l   e   )  \n
+
+== product probe (bin/fm-backend.sh -> tmux backend) ==
+cursor_row=12
+identity=[agy	idle]
+tmux_composer_state=empty
+backend_composer_state=empty
+agent_state=unreadable

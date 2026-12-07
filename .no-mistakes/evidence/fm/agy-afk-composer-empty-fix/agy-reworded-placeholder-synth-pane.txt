@@ -1,0 +1,12 @@
+== reworded future agy placeholder on a real tmux pane whose foreground process is agy ==
+The pane renders '> Plan mode: no edits (shift+tab to cycle)' - a placeholder wording the
+change does not name - and the tmux foreground process is a real long-running process named agy.
+Expected (safe direction): pending, never empty, so the away injection refuses.
+
+plain capture:
+────────────────────────────────────────────────────────────
+> Plan mode: no edits (shift+tab to cycle)
+────────────────────────────────────────────────────────────
+? for shortcuts                                                    Gemini 3.8 Fl
+identity=[agy	idle]
+composer_state=pending

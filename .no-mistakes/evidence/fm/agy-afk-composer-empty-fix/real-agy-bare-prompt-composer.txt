@@ -1,0 +1,16 @@
+== real agy 1.5.25: composer after the placeholder is dismissed/cleared ==
+recorded idle shape from docs/verification/agy.md: a bare unstyled '>' row between two rules
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ 🤖 Gemini 4 Hydrogen (Medium)                                                                                                                                        💾 •••••••••••• 0/1.0M (0.0%) 
+
+   >  \n
+
+== product probe ==
+cursor_row=12
+identity=[agy	idle]
+tmux_composer_state=empty
+backend_composer_state=empty
+agent_state=unreadable

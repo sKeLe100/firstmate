@@ -1,0 +1,23 @@
+== rex backend adapter: agy identity + shared separated-shape composer ==
+The rex CLI is not installed here (command -v rex: absent), so this drives the
+real bin/backends/rex.sh adapter and bin/fm-composer-lib.sh classifier against
+a local rex API emulator that returns the byte-identical styled screen captured
+from the real agy 1.5.25 pane above (same placeholder run, same rules, same cursor).
+
+== idle agy foreground process (name agy) ==
+process_foreground=foreground	424242	agy	/usr/local/bin/agy	agy
+identity=[agy	idle]
+rex_composer_state=empty
+backend_composer_state=empty
+
+== decoy foreground process (name agy-helper) on the identical screen ==
+process_foreground=foreground	424242	agy-helper	/usr/local/bin/agy-helper	agy-helper
+identity=[]
+rex_composer_state=unknown
+backend_composer_state=unknown
+
+== typed draft on the identical screen ==
+process_foreground=foreground	424242	agy	/usr/local/bin/agy	agy
+identity=[agy	idle]
+rex_composer_state=pending
+backend_composer_state=pending

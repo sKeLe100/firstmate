@@ -1,0 +1,41 @@
+== away/quiet daemon inject_msg against a real idle agy 1.5.25 pane ==
+isolated state: /tmp/fm-agy-test.md1xNc/inject-state
+
+target_exists=yes
+composer_before=empty
+inject_rc=0
+INJECT_LAST_FAILURE=
+INJECT_LAST_VERDICT=empty
+composer_after=empty
+
+== pane after inject_msg ==
+
+      ▄▀▀▄        Antigravity CLI 1.5.25
+     ▀▀▀▀▀▀       sean.morden1993@gmail.com (Google AI Pro)
+    ▀▀▀▀▀▀▀▀      Gemini 4 Hydrogen (Medium)
+   ▄▀▀    ▀▀▄     /tmp/fm-agy-test.md1xNc/wt
+  ▄▀▀      ▀▀▄
+
+────────────────────────────────────────────────────────────
+> ⁣FIRSTMATE_OP: v1 away-supervisor: real-agy away injection proof
+⣾  Generating...
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ 🤖 Gemini 4 Hydrogen (Medium)                                                                                                                                        💾 •••••••••••• 0/1.0M (0.0%) 
+ ⏳ •••••●•••••• 76.0% rem │ 🔄 Reset: 2hr 54m                                                                                                         📅 ••●••••••••• 54.9% rem │ 🔄 Reset: 5d 15h 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

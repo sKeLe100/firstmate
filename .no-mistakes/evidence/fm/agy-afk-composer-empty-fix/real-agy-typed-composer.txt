@@ -1,0 +1,20 @@
+== real agy 1.5.25: typed, unsubmitted draft in the composer ==
+sent literally (no Enter): captain draft text
+
+== plain pane capture ==
+ ┃ Auto is now the default agent mode
+ ┃ Press Shift+Tab to switch agent modes, or change Agent Mode in /config.
+ ┃ esc to dismiss
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+> captain draft text
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ 🤖 Gemini 4 Hydrogen (Medium)                                                                                                                                        💾 •••••••••••• 0/1.0M (0.0%) 
+ ⏳ ••••●••••••• 76.0% rem │ 🔄 Reset: 2hr 55m                                                                                                         📅 ••●••••••••• 54.9% rem │ 🔄 Reset: 5d 15h 
+
+
+== product probe ==
+cursor_row=12
+identity=[agy	idle]
+tmux_composer_state=pending
+backend_composer_state=pending
+agent_state=unreadable

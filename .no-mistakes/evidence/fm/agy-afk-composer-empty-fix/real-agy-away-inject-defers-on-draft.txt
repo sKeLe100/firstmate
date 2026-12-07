@@ -1,0 +1,42 @@
+== away/quiet daemon inject_msg with a real human draft already typed in agy ==
+typed literally (no Enter): human half-typed line DO NOT MERGE
+
+== product composer probe with the human draft present ==
+cursor_row=17
+identity=[agy	idle]
+tmux_composer_state=pending
+backend_composer_state=pending
+agent_state=unreadable
+
+composer row before inject: [> human half-typed line DO NOT MERGE]
+
+== inject_msg ==
+composer_before=pending
+inject_rc=1
+INJECT_LAST_FAILURE=deferred: supervisor composer not confirmed-empty (state=pending: unsubmitted text in the composer)
+INJECT_LAST_VERDICT=
+INJECT_SUBMIT_ATTEMPTED=0
+composer_after=pending
+
+composer row after inject: [> human half-typed line DO NOT MERGE]
+
+== full pane after inject ==
+────────────────────────────────────────────────────────────
+> ⁣FIRSTMATE_OP: v1 away-supervisor: real-agy away injection proof
+
+● Bash(ls -la && git status -s && git log -n 5 --oneline) (ctrl+o to expand)
+
+  Received FIRSTMATE_OP: v1 away-supervisor: real-agy away injection proof.
+
+  The active workspace (/tmp/fm-agy-test.md1xNc/wt) is currently empty and not a git repository. Let me know what task or verification you would like to run here.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+> human half-typed line DO NOT MERGE
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ 🤖 Gemini 4 Hydrogen (Medium)                                                                                                                                    💾 •••••••••••• 15.6K/1.0M (1.5%) 
+ ⏳ •••••●•••••• 75.6% rem │ 🔄 Reset: 2hr 53m                                                                                                         📅 ••●••••••••• 54.8% rem │ 🔄 Reset: 5d 15h 
+
+
+
+
+
