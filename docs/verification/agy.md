@@ -137,16 +137,16 @@ agy is included in the session-lock name vocabulary in `bin/fm-session-lock-lib.
 
 ## Composer: identity-gated empty
 
-Byte-level capture of the idle pane shows a bare unstyled `>` between two full-width `─` rules, with an unstyled `? for shortcuts` cell and a dim (`SGR 2`) model cell in the status row below.
+Byte-level capture of the idle pane on `agy 1.5.25` (2026-12-07) shows a bare unstyled `>` between two full-width `─` rules, with an unstyled `? for shortcuts` cell and a dim (`SGR 2`) model cell in the status row below.
 On its own that bare `>` is the dead-shell row and the shared classifier keeps it `unknown`.
 The separated pair is proven empty only through an agy identity: Herdr's native `agent get` reports `agent=agy`, and the tmux probe matches the anchored foreground process name `agy`, so an idle agy reads `empty` between the rules while a working agy stays `unknown`.
-A content row proves empty only when it is blank, the bare `>`, or agy's named placeholder literal (`>` followed by the dim `Auto mode: edits & safe commands auto-approved (shift+tab to cycle)` run); typed text, including a draft drawn in that same dim colour, stays `pending`, so a future placeholder rewording refuses rather than risking a false empty.
+A content row proves empty only when it is blank, the bare `>`, or agy's named placeholder literal on that same build (`>` followed by the dim `Auto mode: edits & safe commands auto-approved (shift+tab to cycle)` run); typed text, including a draft drawn in that same dim colour, stays `pending`, so a future placeholder rewording refuses rather than risking a false empty.
 On backends with no identity probe the pair still reads `unknown`, the same as pi.
 Steering also confirms delivery through the Herdr `idle`-to-`working` transition, and the delivery footer regex covers the tmux path.
 agy renders the busy footer late for that confirm loop - about 1.5 s after Enter for a short steer and 4-5 s for a realistic longer brief, measured live on `agy 1.2.1` (2026-09-12) against the shared budget's 3 x 0.4 s - so `bin/fm-send.sh` gives agy typed targets a longer default submit-confirm budget (20 retries, about 8 s at the default cadence); an explicit `FM_SEND_RETRIES` still wins and every other harness keeps the shared 3-retry default.
 `tests/fm-send-agy-confirm.test.sh` pins the raised default, `tests/fm-tmux-agent-liveness.test.sh` drives the tmux identity probe and the composer verdict on a real pane, `tests/fm-composer-lib.test.sh` pins the portable byte-capture verdicts, and `tests/fm-agy-harness.test.sh` pins the Herdr transition path.
 The composer shape itself is owned once by `bin/fm-composer-lib.sh`; the identity-gated empty is the same conjunction pi and polytoken use, not an agy-specific path.
-agy is not yet an arm of the live empty-composer matrix (`tests/fm-composer-matrix-live-e2e.test.sh`), so the named placeholder literal has no dated live rerun behind it and stays pinned by those regression fixtures until agy joins the matrix.
+agy is not yet an arm of the live empty-composer matrix (`tests/fm-composer-matrix-live-e2e.test.sh`), so the `agy 1.5.25` observation has no live rerun that would catch a later build changing the wording, and the literal stays pinned by those regression fixtures until agy joins the matrix.
 
 ## Supervised task: spawn, steer, relaunch, and exit through the new path
 
@@ -223,10 +223,11 @@ The `/clear` that moves the fence - a new conversation whose own `SessionStart` 
 
 ## Refreshing this record
 
-Run the portable suites and the live guard after any agy upgrade, because the process name, marker set, trust dialog text, and rendered busy/interrupt text are all vendor-controlled surfaces that the spawn gate and the busy fallback match verbatim, and the Stop payload's `transcriptPath` with its transcript record fields is the vendor-controlled surface the session-start ask guard parses:
+Run the portable suites and the live guard after any agy upgrade, because the process name, marker set, trust dialog text, rendered busy/interrupt text, and composer placeholder literal are all vendor-controlled surfaces that the spawn gate, the busy fallback, and the composer classifier match verbatim, and the Stop payload's `transcriptPath` with its transcript record fields is the vendor-controlled surface the session-start ask guard parses:
 
 ```
 bin/fm-test-run.sh tests/fm-agy-harness.test.sh
 bin/fm-test-run.sh tests/fm-agy-primary.test.sh
+bin/fm-test-run.sh tests/fm-composer-lib.test.sh
 FM_AGY_SIGNALS_LIVE=1 bin/fm-test-run.sh tests/fm-agy-signals-live-e2e.test.sh
 ```
