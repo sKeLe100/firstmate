@@ -42,8 +42,11 @@ ACTIVE_CONVERSATION_FILE="$STATE/.agy-active-conversation"
 # the pid this session proved it owns the lock with are accepted, so the value
 # can also key the Stop guard's per-conversation retirement marker, and the
 # guard can tell this record from one left by an exited agy process.
+# A per-pid ordering record (state/.agy-conversation-order.<pid>) tracks every
+# conversation seen for the current lock owner so an older un-retired
+# conversation can never reclaim the fence after /clear.
 record_active_conversation() {  # <conversation-id>
-  local id=$1 owner tmp
+  local id=$1 owner tmp order_file fence_pid='' fence_conv=''
   case "$id" in ''|*[!A-Za-z0-9._-]*) return 0 ;; esac
   if [ -e "$STATE/.agy-retired-conversation.$id" ]; then
     return 0
@@ -51,6 +54,17 @@ record_active_conversation() {  # <conversation-id>
   owner=$(cat "$STATE/.lock" 2>/dev/null || true)
   case "$owner" in ''|*[!A-Za-z0-9._:-]*) return 0 ;; esac
   mkdir -p "$STATE" 2>/dev/null || return 0
+  order_file="$STATE/.agy-conversation-order.$owner"
+  IFS=' ' read -r fence_pid fence_conv < "$ACTIVE_CONVERSATION_FILE" 2>/dev/null || true
+  if [ "$fence_pid" = "$owner" ] && [ -n "$fence_conv" ]; then
+    if [ -f "$order_file" ] && grep -qxF -- "$id" "$order_file" 2>/dev/null; then
+      [ "$fence_conv" = "$id" ] || return 0
+    else
+      printf '%s\n' "$id" >> "$order_file" 2>/dev/null || return 0
+    fi
+  else
+    printf '%s\n' "$id" > "$order_file" 2>/dev/null || return 0
+  fi
   tmp="$ACTIVE_CONVERSATION_FILE.tmp.$$"
   if printf '%s %s\n' "$owner" "$id" > "$tmp" 2>/dev/null; then
     mv -f "$tmp" "$ACTIVE_CONVERSATION_FILE" 2>/dev/null || rm -f "$tmp" 2>/dev/null
