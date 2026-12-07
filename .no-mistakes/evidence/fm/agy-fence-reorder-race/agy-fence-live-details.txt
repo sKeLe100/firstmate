@@ -1,0 +1,35 @@
+Live drive: real bin/fm-sessionstart-agy.sh invoked as a child of a real agy process
+(real agy process pid 6691 ancestor of the hook; SessionStart JSON payloads on stdin;
+the agy print run loads but does not itself evaluate SessionStart, matching
+docs/verification/agy.md:217, so the hook's documented stdin contract is the live surface).
+
+== S1 digest (fresh open) ==
+digest_chars=10366
+
+== S2 HEAD older re-fire after /clear: digest still delivered, fence stays c-new ==
+digest_chars=10231
+
+================================================================================
+SESSION START - /var/tmp/nm-daemon-tmp/fm-lab.m2TvZW/home
+================================================================================
+
+LOCK
+--------------------------------------------------------------------------------
+fence=6691 c-new
+
+== S2 BASE (pre-change hook, same sequence): fence reclaimed by the older conversation ==
+fence=6691 c-old
+
+== S5 held ordering lock: digest still delivered and fence advanced ==
+digest_chars=10542
+fence=6691 c-busy
+
+== S6 HEAD missing fence file stderr (empty) ==
+0 /var/tmp/nm-daemon-tmp/fm-lab.m2TvZW/out/s6-head-new.err
+0 /var/tmp/nm-daemon-tmp/fm-lab.m2TvZW/out/s6-head-resume.err
+0 total
+== S6 PREV (round-6 hook) missing fence file stderr ==
+/var/tmp/nm-daemon-tmp/fm-lab.m2TvZW/home/bin/fm-sessionstart-agy-prev.sh: line 57: /var/tmp/nm-daemon-tmp/fm-lab.m2TvZW/home/state/.agy-active-conversation: No such file or directory
+
+== S6 HEAD hook rc for both paths ==
+active rc=0 resume rc=0

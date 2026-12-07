@@ -1,0 +1,68 @@
+###### s1-open
+== s1-open state 2026-12-07T22:42:31Z
+-- .lock: 3003304
+-- fence: 3003304 c-fresh
+-- order:
+   c-fresh
+
+###### s2-head
+== s2-head state 2026-12-07T22:42:52Z
+-- .lock: 3003304
+-- fence: 3003304 c-new
+-- order:
+   c-old
+   c-new
+
+###### s2-base
+== s2-base state 2026-12-07T22:43:14Z
+-- .lock: 3003304
+-- fence: 3003304 c-old
+-- order: (absent)
+
+###### s3-head
+== s3-head state 2026-12-07T22:43:38Z
+-- .lock: 3003304
+-- fence: 3003304 c-new
+-- order:
+   c-res
+   c-old
+   c-new
+
+###### s4a
+== s4a state 2026-12-07T22:43:59Z
+-- .lock: 3003304
+-- fence: 3003304 c-new
+-- order:
+   c-old
+   c-new
+
+###### s4b
+== s4b state 2026-12-07T22:44:29Z
+-- .lock: 3003304
+-- fence: 3003304 c-old
+-- order:
+   c-new
+   c-old
+
+###### s5
+== s5 state 2026-12-07T22:44:53Z
+-- .lock: 3003304
+-- fence: 3003304 c-new
+-- order:
+   c-res
+   c-new
+
+###### s6-head
+== s6-head state 2026-12-07T22:45:09Z
+-- .lock: 3003304
+-- fence: (absent)
+-- order:
+   c-quiet2-res
+
+###### s7
+== s7 state 2026-12-07T22:45:18Z
+-- .lock: 3003304
+-- fence: 3003304 c-busy
+-- order:
+   c-busy
+

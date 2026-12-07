@@ -1,0 +1,60 @@
+###### s1-open
+== s1-open state 2026-12-07T15:35:48-05:00
+-- .lock: 6691
+-- fence: 6691 c-fresh
+-- order .agy-conversation-order.6691:
+c-fresh
+
+###### s2-head
+== s2-head state 2026-12-07T15:36:11-05:00
+-- .lock: 6691
+-- fence: 6691 c-new
+-- order .agy-conversation-order.6691:
+c-old
+c-new
+
+###### s2-base
+== s2-base state 2026-12-07T15:36:34-05:00
+-- .lock: 6691
+-- fence: 6691 c-old
+
+###### s3-head
+== s3-head state 2026-12-07T15:37:01-05:00
+-- .lock: 6691
+-- fence: 6691 c-new
+-- order .agy-conversation-order.6691:
+c-res
+c-old
+c-new
+
+###### s4a
+== s4a state 2026-12-07T15:37:32-05:00
+-- .lock: 6691
+-- fence: 6691 c-new
+-- order .agy-conversation-order.6691:
+c-old
+c-new
+
+###### s4b
+== s4b state 2026-12-07T15:38:05-05:00
+-- .lock: 6691
+-- fence: 6691 c-old
+-- order .agy-conversation-order.6691:
+c-new
+c-old
+
+###### s5
+== s5 state 2026-12-07T15:38:14-05:00
+-- .lock: 6691
+-- fence: 6691 c-busy
+-- order .agy-conversation-order.6691:
+c-busy
+
+###### s6-head
+== s6-head state 2026-12-07T15:38:21-05:00
+-- .lock: 6691
+-- fence: 6691 c-quiet
+-- order .agy-conversation-order.6691:
+c-quiet-res
+c-quiet
+

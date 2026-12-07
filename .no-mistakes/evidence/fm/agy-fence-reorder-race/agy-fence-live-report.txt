@@ -1,0 +1,45 @@
+driver pid=11486 agy ancestry:
+  11486 bash
+  6691 agy
+  6689 timeout
+  6685 bash
+  4045023 pi
+  609 no-mistakes
+hook tag=s1-open script=fm-sessionstart-agy.sh conv=c-fresh source=new rc=0 fence=6691 c-fresh stderr_bytes=0
+PASS S1 fresh open exits 0, injects digest, writes fence '<lock-pid> c-fresh', records c-fresh
+hook tag=s2-old script=fm-sessionstart-agy.sh conv=c-old source=new rc=0 fence=6691 c-old stderr_bytes=0
+hook tag=s2-new script=fm-sessionstart-agy.sh conv=c-new source=new rc=0 fence=6691 c-new stderr_bytes=0
+hook tag=s2-refire script=fm-sessionstart-agy.sh conv=c-old source=new rc=0 fence=6691 c-new stderr_bytes=0
+PASS S2 HEAD: an un-retired older conversation re-fire after /clear keeps fence c-new and still delivers a digest
+hook tag=s2b-old script=fm-sessionstart-agy-base.sh conv=c-old source=new rc=0 fence=6691 c-old stderr_bytes=0
+hook tag=s2b-new script=fm-sessionstart-agy-base.sh conv=c-new source=new rc=0 fence=6691 c-new stderr_bytes=0
+hook tag=s2b-refire script=fm-sessionstart-agy-base.sh conv=c-old source=new rc=0 fence=6691 c-old stderr_bytes=0
+PASS S2 BASE: pre-change hook lets the older conversation reclaim the fence (fence=<lock> c-old), so the defect is reproducible and the HEAD assertion is meaningful
+hook tag=s3-old script=fm-sessionstart-agy.sh conv=c-old source=new rc=0 fence=6691 c-old stderr_bytes=0
+hook tag=s3-resume script=fm-sessionstart-agy.sh conv=c-res source=resume rc=0 fence=6691 c-old stderr_bytes=0
+hook tag=s3-new script=fm-sessionstart-agy.sh conv=c-new source=new rc=0 fence=6691 c-new stderr_bytes=0
+hook tag=s3-refire script=fm-sessionstart-agy.sh conv=c-res source=new rc=0 fence=6691 c-new stderr_bytes=0
+PASS S3 HEAD: a resumed conversation recorded before /clear never reclaims the fence and is listed in the order record
+hook tag=s4a-old script=fm-sessionstart-agy.sh conv=c-old source=new rc=0 fence=6691 c-old stderr_bytes=0
+hook tag=s4a-new script=fm-sessionstart-agy.sh conv=c-new source=new rc=0 fence=6691 c-new stderr_bytes=0
+hook tag=s4a-refire script=fm-sessionstart-agy.sh conv=c-old source=new rc=0 fence=6691 c-new stderr_bytes=0
+PASS S4a HEAD: with the order record lost, the first unseen /clear open takes the fence and the old conversation's re-fire cannot reclaim it
+hook tag=s4b-old script=fm-sessionstart-agy.sh conv=c-old source=new rc=0 fence=6691 c-old stderr_bytes=0
+hook tag=s4b-new script=fm-sessionstart-agy.sh conv=c-new source=new rc=0 fence=6691 c-new stderr_bytes=0
+hook tag=s4b-oldfirst script=fm-sessionstart-agy.sh conv=c-old source=new rc=0 fence=6691 c-old stderr_bytes=0
+hook tag=s4b-newrefire script=fm-sessionstart-agy.sh conv=c-new source=new rc=0 fence=6691 c-old stderr_bytes=0
+PASS S4b HEAD: the documented one-time migration treats the first open after the record appears as newest (fence stays c-old) and refuses the recorded newer conversation's re-fire
+s5 holder started=yes
+hook tag=s5-busy script=fm-sessionstart-agy.sh conv=c-busy source=new rc=0 fence=6691 c-busy stderr_bytes=0
+PASS S5 HEAD: a held ordering lock falls back to the unlocked fence write (exit 0, digest kept, fence advanced)
+hook tag=s6-head-new script=fm-sessionstart-agy.sh conv=c-quiet source=new rc=0 fence=6691 c-quiet stderr_bytes=0
+hook tag=s6-head-resume script=fm-sessionstart-agy.sh conv=c-quiet-res source=resume rc=0 fence=6691 c-quiet stderr_bytes=0
+s6 head new stderr: 
+s6 head resume stderr: 
+PASS S6 HEAD: a first session start with no fence file writes the fence with empty stderr on both the active and resume paths
+hook tag=s6-prev-new script=fm-sessionstart-agy-prev.sh conv=c-quiet2 source=new rc=0 fence=6691 c-quiet2 stderr_bytes=184
+hook tag=s6-prev-resume script=fm-sessionstart-agy-prev.sh conv=c-quiet2-res source=resume rc=0 fence=6691 c-quiet2 stderr_bytes=0
+s6 prev new stderr: /var/tmp/nm-daemon-tmp/fm-lab.m2TvZW/home/bin/fm-sessionstart-agy-prev.sh: line 57: /var/tmp/nm-daemon-tmp/fm-lab.m2TvZW/home/state/.agy-active-conversation: No such file or directory
+s6 prev resume stderr: 
+PASS S6 PREV: the round-6 hook printed stray stderr for a missing fence file, so the HEAD quiet-read assertion is meaningful
+DRIVE_DONE

@@ -1,0 +1,84 @@
+FM_TEST_ENV_RECORD v=1
+shell=bash version=5.3.9(1)-release flags=ehuB argv0=fm-test-run.sh pid=116240 ppid=116239
+runner_login_shell=no
+path_entries=~/.pi/agent/bin:~/.local/bin:~/.local/bin:~/.npm-global/bin:~/bin:~/.npm-global/bin:~/.local/bin:~/.local/bin:~/go/bin:~/.cargo/bin:~/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/local/sbin:/usr/bin:/bin:/usr/sbin:/sbin:/snap/bin:
+shell_options=braceexpand,errexit,hashall,interactive-comments,nounset
+os=Linux kernel=6.18.33.2-microsoft-standard-WSL2 machine=x86_64
+process_model=pid=116240 ppid=116239 pgid=116239 sid=116238 subreaper=not-exposed-by-procfs
+tmpdir_fs=ext4
+ulimit=real-time non-blocking time  (microseconds, -R) unlimited
+ulimit=core file size              (blocks, -c) 0
+ulimit=data seg size               (kbytes, -d) unlimited
+ulimit=scheduling priority                 (-e) 0
+ulimit=file size                   (blocks, -f) unlimited
+ulimit=pending signals                     (-i) 88019
+ulimit=max locked memory           (kbytes, -l) 65536
+ulimit=max memory size             (kbytes, -m) unlimited
+ulimit=open files                          (-n) 1048576
+ulimit=pipe size                (512 bytes, -p) 8
+ulimit=POSIX message queues         (bytes, -q) 819200
+ulimit=real-time priority                  (-r) 0
+ulimit=stack size                  (kbytes, -s) 8192
+ulimit=cpu time                   (seconds, -t) unlimited
+ulimit=max user processes                  (-u) 88019
+ulimit=virtual memory              (kbytes, -v) unlimited
+ulimit=file locks                          (-x) unlimited
+tool=bash path=/usr/bin/bash version=GNU bash, version 5.3.9(1)-release (x86_64-pc-linux-gnu)
+tool=node path=~/.local/bin/node version=v26.14.0
+tool=pi path=~/.npm-global/bin/pi version=1.6.0
+tool=tasks-axi path=~/.npm-global/bin/tasks-axi version=0.2.6
+tool=timeout path=/usr/bin/timeout version=timeout (GNU coreutils) 9.7
+tool=git path=/usr/bin/git version=git version 2.53.0
+tool=herdr path=~/.local/bin/herdr version=herdr 0.9.5
+tool=tmux path=/usr/bin/tmux version=tmux 3.6
+tool=rsync path=/usr/bin/rsync version=rsync  version 3.5.2  protocol version 33
+tool=no-mistakes path=~/.local/bin/no-mistakes version=no-mistakes version v1.106.1 (5732d1e) 2026-10-31T05:16:02Z
+chrome_startup=missing
+FM_TEST_ENV_RECORD_END
+FM_TEST_HOST_LOAD load5=3.15 cpus=16 jobs=1 per_script_timeout_secs=0 watch_triage_timeout_secs=0 captain_hold_timeout_secs=0
+FM_TEST_BEGIN 2026-12-07T20:39:05Z tests/fm-agy-primary.test.sh family=watcher-wake-lock expected_gate_skip=none
+1..36
+ok - .agents/hooks.json: valid JSON and hook commands resolve from both .agents/ and repo root
+warning: re-init: ignored --initial-branch=main
+ok - fm-sessionstart-agy: runs in primary and seeded secondmate homes, stands down with {} in crewmate worktree
+ok - fm-sessionstart-agy: a mid-conversation re-fire for the same conversation is silent, a new one gets the full digest
+ok - fm-sessionstart-agy: a fresh lock-owning session start records state/.agy-active-conversation
+ok - fm-sessionstart-agy: a malformed id, a resumed open, and a foreign lock owner never write the active-conversation fence
+ok - fm-sessionstart-agy: a retired conversation cannot reclaim the fence through its SessionStart re-fire, so it never parks
+ok - fm-sessionstart-agy: an older un-retired conversation cannot reclaim the fence after /clear
+ok - fm-sessionstart-agy: a cold-start /clear takes the fence and an older re-fire cannot reclaim it
+ok - fm-sessionstart-agy: the cold-start migration treats its first open as newest
+ok - fm-sessionstart-agy: a resumed conversation cannot reclaim the fence after /clear
+ok - fm-sessionstart-agy: a stale fence keeps the resumed conversation older than the new open
+ok - fm-sessionstart-agy: a held ordering lock falls back to the unlocked fence write
+ok - fm-harness.sh: resolves agy through the full SessionStart transport ancestry depth
+ok - fm-turnend-guard-agy: actionable arm close returns continue decision and resets turnend-blocks
+ok - fm-turnend-guard-agy: an opted-in home parks on the supervision host with the agy pin
+ok - fm-turnend-guard-agy: park timeout stops the arm and returns continue with [supervision-park]
+ok - fm-turnend-guard-agy: returns {} when the fleet is empty or a healthy watcher owns the home
+ok - fm-turnend-guard-agy: non-normal terminationReason values pass through with {}
+ok - fm-turnend-guard-agy: the loop ceiling notifies once while supervision is needed, then passes through
+ok - fm-turnend-guard-agy: superseded park owner returns {}
+ok - fm-turnend-guard --agy & fm-turnend-guard-agy: bounded repair nag blocks 3 times then fails open with {}
+ok - fm-turnend-guard-agy: session start: PLAN without ask_question continues; a later normal turn parks normally
+ok - fm-turnend-guard-agy: a prompt that only mentions session start: PLAN parks normally
+ok - fm-turnend-guard-agy: a session start: PLAN turn after ask_question parks normally
+ok - fm-turnend-guard-agy: away mode bypasses the session-plan ask guard
+ok - fm-turnend-guard-agy: an unusable conversation id falls through to ordinary parking
+ok - fm-turnend-guard-agy: the session-plan ask guard is bounded per prompt and resets for a new prompt
+ok - fm-turnend-guard-agy: interim startup turn-ends do not exhaust the guard; the recap turn is still blocked
+ok - fm-turnend-guard-agy: an expired startup window falls through to ordinary parking
+ok - fm-turnend-guard-agy: a retired conversation notices once and never parks; the active one parks normally
+ok - fm-turnend-guard-agy: a fence left by an exited agy pid never retires the resumed live conversation
+ok - fm-turnend-guard-agy: /clear during a park retires that conversation with the notice and marker, and it never parks again
+ok - fm-arm-pretool-check --agy: denies through the shared policy and allows ordinary commands
+warning: re-init: ignored --initial-branch=main
+ok - fm-cd-pretool-check --agy: denies persistent cd in primary, allows subshell cd, inert in worktree
+warning: re-init: ignored --initial-branch=main
+ok - fm-subagent-pretool-check --agy: denies invoke_subagent, allows observe-only tools, inert in worktree
+ok - session-lock & supervision model: agy ancestry, autoarm model, and supervision instructions verified
+FM_TEST_COMPLETE
+FM_TEST_END 2026-12-07T20:41:14Z tests/fm-agy-primary.test.sh exit=0 duration_ms=129045 gate_skip=false
+FM_TEST_SUMMARY total=1 failed=0 skipped_gate=0 duration_ms=129722
+FM_TEST_SUMMARY_FAMILY family=watcher-wake-lock count=1 duration_ms=129045 failed=0
+FM_TEST_SLOWEST rank=1 script=tests/fm-agy-primary.test.sh duration_ms=129045

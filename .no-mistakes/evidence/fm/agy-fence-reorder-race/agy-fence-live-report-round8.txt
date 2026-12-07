@@ -1,0 +1,87 @@
+Live drive: real bin/fm-sessionstart-agy.sh invoked as a child of a real agy process (agy pid ancestry).
+Lab home: /tmp/fm-agy-lab.1OfiR9/home
+Ancestry of this driver:
+  3004588 bash bash /tmp/fm-agy-lab.1OfiR9/home/drive.sh
+  3003304 agy agy -p Use your run_command tool to run this exact command, wait for it to finish, and then reply DONE: bash /tmp/fm-agy-lab.1OfiR9/home/drive.sh --dangerously-skip-permissions
+  3003303 timeout timeout 1500 env -u NO_MISTAKES_GATE -u FM_GATE_REFUSE_BYPASS -u FM_ROOT_OVERRIDE -u FM_STATE_OVERRIDE -u FM_DATA_OVERRIDE -u FM_CONFIG_OVERRIDE -u FM_PROJECTS_OVERRIDE FM_HOME=/tmp/fm-agy-lab.1OfiR9/home agy -p Use your run_command tool to run this exact command, wait for it to finish, and then reply DONE: bash /tmp/fm-agy-lab.1OfiR9/home/drive.sh --dangerously-skip-permissions
+  3003297 bash /bin/bash -c set -u LAB=$(cat /tmp/fm-agy-live-lab.path) LABHOME="$LAB/home" EVID=~/.no-mistakes/evidence/01M985ZM5702JW7WS3V77Z54QP cd "$LABHOME" set +e timeout 1500 env -u NO_MISTAKES_GATE -u FM_GATE_REFUSE_BYPASS \   -u FM_ROOT_OVERRIDE -u FM_STATE_OVERRIDE -u FM_DATA_OVERRIDE \   -u FM_CONFIG_OVERRIDE -u FM_PROJECTS_OVERRIDE \   FM_HOME="$LABHOME" \   agy -p "Use your run_command tool to run this exact command, wait for it to finish, and then reply DONE: bash $LABHOME/drive.sh" --dangerously-skip-permissions \   > "$EVID/agy-fence-live-agy-transcript-round8.txt" 2>&1 rc=$? set -e echo "AGY_EXIT=$rc" tail -20 "$EVID/agy-fence-live-agy-transcript-round8.txt" echo '--- report tail ---' tail -30 "$EVID/agy-fence-live-report-round8.txt" 2>/dev/null || echo 'no report'
+  1961855 pi pi
+  609 no-mistakes ~/.no-mistakes/bin/no-mistakes daemon run --root ~/.no-mistakes
+agy ancestry present in driver process tree.
+hook tag=s1-open script=fm-sessionstart-agy.sh conv=c-fresh source=new rc=0 digest_chars=10370 stderr_bytes=0 fence=3003304 c-fresh
+PASS S1: a fresh session start exits 0
+PASS S1: a fresh session start injects a digest
+PASS S1: a fresh session start writes no stderr
+PASS S1: the home lock names a live owner pid
+PASS S1: the fence records '<owner> c-fresh'
+PASS S1: the ordering record lists c-fresh
+hook tag=s2-old script=fm-sessionstart-agy.sh conv=c-old source=new rc=0 digest_chars=10370 stderr_bytes=0 fence=3003304 c-old
+PASS S2: c-old first takes the fence
+hook tag=s2-new script=fm-sessionstart-agy.sh conv=c-new source=new rc=0 digest_chars=10370 stderr_bytes=0 fence=3003304 c-new
+PASS S2: /clear opens c-new and takes the fence
+hook tag=s2-refire script=fm-sessionstart-agy.sh conv=c-old source=new rc=0 digest_chars=10370 stderr_bytes=0 fence=3003304 c-new
+PASS S2: the older re-fire still receives a digest
+PASS S2 HEAD: the older un-retired conversation cannot reclaim the fence
+PASS S2 HEAD: the ordering record retains both conversations
+hook tag=s2b-old script=fm-sessionstart-agy-base.sh conv=c-old source=new rc=0 digest_chars=10370 stderr_bytes=0 fence=3003304 c-old
+PASS S2 BASE: c-old first takes the fence
+hook tag=s2b-new script=fm-sessionstart-agy-base.sh conv=c-new source=new rc=0 digest_chars=10370 stderr_bytes=0 fence=3003304 c-new
+PASS S2 BASE: /clear opens c-new and takes the fence
+hook tag=s2b-refire script=fm-sessionstart-agy-base.sh conv=c-old source=new rc=0 digest_chars=10370 stderr_bytes=0 fence=3003304 c-old
+PASS S2 BASE: the older re-fire receives a digest
+PASS S2 BASE: the pre-change hook lets the older conversation reclaim the fence
+hook tag=s3-old script=fm-sessionstart-agy.sh conv=c-old source=new rc=0 digest_chars=10370 stderr_bytes=0 fence=3003304 c-old
+PASS S3: c-old first takes the fence
+hook tag=s3-resume script=fm-sessionstart-agy.sh conv=c-res source=resume rc=0 digest_chars=0 stderr_bytes=0 fence=3003304 c-old
+PASS S3: the resumed open exits 0
+PASS S3: the resumed open does not claim the fence
+PASS S3: the resumed conversation is recorded as older
+hook tag=s3-new script=fm-sessionstart-agy.sh conv=c-new source=new rc=0 digest_chars=10370 stderr_bytes=0 fence=3003304 c-new
+PASS S3: /clear opens c-new and takes the fence
+hook tag=s3-refire script=fm-sessionstart-agy.sh conv=c-res source=new rc=0 digest_chars=10370 stderr_bytes=0 fence=3003304 c-new
+PASS S3: the resumed conversation's re-fire receives a digest
+PASS S3: the resumed conversation never reclaims the fence
+hook tag=s4a-old script=fm-sessionstart-agy.sh conv=c-old source=new rc=0 digest_chars=10370 stderr_bytes=0 fence=3003304 c-old
+PASS S4a: c-old first takes the fence
+hook tag=s4a-new script=fm-sessionstart-agy.sh conv=c-new source=new rc=0 digest_chars=10370 stderr_bytes=0 fence=3003304 c-new
+PASS S4a: the first unseen /clear open takes the fence after the record is lost
+hook tag=s4a-refire script=fm-sessionstart-agy.sh conv=c-old source=new rc=0 digest_chars=10370 stderr_bytes=0 fence=3003304 c-new
+PASS S4a: the old conversation's re-fire receives a digest
+PASS S4a: the old conversation cannot reclaim the fence after the record is lost
+hook tag=s4b-old script=fm-sessionstart-agy.sh conv=c-old source=new rc=0 digest_chars=10370 stderr_bytes=0 fence=3003304 c-old
+PASS S4b: c-old first takes the fence
+hook tag=s4b-new script=fm-sessionstart-agy.sh conv=c-new source=new rc=0 digest_chars=10370 stderr_bytes=0 fence=3003304 c-new
+PASS S4b: c-new takes the fence
+hook tag=s4b-oldfirst script=fm-sessionstart-agy.sh conv=c-old source=new rc=0 digest_chars=10370 stderr_bytes=0 fence=3003304 c-old
+PASS S4b: the documented migration makes the first open after record loss newest
+hook tag=s4b-newrefire script=fm-sessionstart-agy.sh conv=c-new source=new rc=0 digest_chars=10370 stderr_bytes=0 fence=3003304 c-old
+PASS S4b: the recorded newer conversation's re-fire receives a digest
+PASS S4b: the recorded newer conversation is refused as active again
+hook tag=s5-old script=fm-sessionstart-agy.sh conv=c-old source=new rc=0 digest_chars=10370 stderr_bytes=0 fence=3003304 c-old
+PASS S5: c-old first takes the fence
+hook tag=s5-resume script=fm-sessionstart-agy.sh conv=c-res source=resume rc=0 digest_chars=0 stderr_bytes=0 fence=3076778 c-old
+PASS S5: the resumed open after a stale fence exits 0
+PASS S5: the resumed conversation is recorded with the stale fence ignored
+hook tag=s5-new script=fm-sessionstart-agy.sh conv=c-new source=new rc=0 digest_chars=10370 stderr_bytes=0 fence=3003304 c-new
+PASS S5: the next /clear open takes the stale fence without losing the resumed order
+hook tag=s5-refire script=fm-sessionstart-agy.sh conv=c-res source=new rc=0 digest_chars=10370 stderr_bytes=0 fence=3003304 c-new
+PASS S5: the resumed conversation's re-fire receives a digest
+PASS S5: the resumed conversation cannot reclaim the fence after the stale-fence replacement
+hook tag=s6-head-active script=fm-sessionstart-agy.sh conv=c-quiet source=new rc=0 digest_chars=10370 stderr_bytes=0 fence=3003304 c-quiet
+PASS S6 HEAD: the active open with no fence exits 0
+PASS S6 HEAD: the active open with no fence still injects a digest
+PASS S6 HEAD: the active open with no fence writes no stderr
+PASS S6 HEAD: the active open with no fence still writes the fence
+hook tag=s6-head-resume script=fm-sessionstart-agy.sh conv=c-quiet-res source=resume rc=0 digest_chars=0 stderr_bytes=0 fence=(absent)
+PASS S6 HEAD: the resume open with no fence exits 0
+PASS S6 HEAD: the resume open with no fence writes no stderr
+PASS S6 HEAD: the resume open with no fence records the older conversation quietly
+hook tag=s6-prev-active script=fm-sessionstart-agy-prev.sh conv=c-quiet2 source=new rc=0 digest_chars=10370 stderr_bytes=156 fence=3003304 c-quiet2
+PASS S6 PREV: the round-6 active open with no fence emitted stray stderr
+hook tag=s6-prev-resume script=fm-sessionstart-agy-prev.sh conv=c-quiet2-res source=resume rc=0 digest_chars=0 stderr_bytes=156 fence=(absent)
+PASS S6 PREV: the round-6 resume open with no fence emitted stray stderr
+hook tag=s7-busy script=fm-sessionstart-agy.sh conv=c-busy source=new rc=0 digest_chars=10370 stderr_bytes=0 fence=3003304 c-busy
+PASS S7: a held ordering lock does not stop the session-start hook
+PASS S7: a held ordering lock does not suppress the digest
+PASS S7: a held ordering lock falls back to the unlocked fence write
+DRIVE_DONE failed=0

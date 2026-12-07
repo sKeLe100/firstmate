@@ -1,0 +1,4 @@
+root agent idle; waiting for 1 background task(s) to finish
+Launched `bash /tmp/fm-agy-lab.1OfiR9/home/drive.sh` and waiting for it to finish.
+Still running `drive.sh` (last progress 4s ago); waiting for it to finish.
+DONE
