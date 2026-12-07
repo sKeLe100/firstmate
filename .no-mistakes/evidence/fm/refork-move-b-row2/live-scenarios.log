@@ -1,0 +1,77 @@
+=== Scenario 1: clean home, no include: pt-tracker law is gone from generated ship briefs (all spellings) ===
+--- pt-tracker -> /var/tmp/nm-daemon-tmp/fm-row2-lab.gYr9jD/data/s1-pt-tracker/brief.md (220 lines) ---
+PASS  spelling 'pt-tracker' carries no 'tracker-entry law'
+PASS  spelling 'pt-tracker' carries no 'CURRENT.md tracker entry'
+PASS  spelling 'pt-tracker' carries no 'ROADMAP execution prompt'
+PASS  spelling 'pt-tracker' brief keeps its # Task section
+PASS  spelling 'pt-tracker' brief keeps Definition of done
+--- sKeLe100/pt-tracker -> /var/tmp/nm-daemon-tmp/fm-row2-lab.gYr9jD/data/s1-sKeLe100-pt-tracker/brief.md (220 lines) ---
+PASS  spelling 'sKeLe100/pt-tracker' carries no 'tracker-entry law'
+PASS  spelling 'sKeLe100/pt-tracker' carries no 'CURRENT.md tracker entry'
+PASS  spelling 'sKeLe100/pt-tracker' carries no 'ROADMAP execution prompt'
+PASS  spelling 'sKeLe100/pt-tracker' brief keeps its # Task section
+PASS  spelling 'sKeLe100/pt-tracker' brief keeps Definition of done
+--- pt-tracker.git -> /var/tmp/nm-daemon-tmp/fm-row2-lab.gYr9jD/data/s1-pt-tracker-git/brief.md (220 lines) ---
+PASS  spelling 'pt-tracker.git' carries no 'tracker-entry law'
+PASS  spelling 'pt-tracker.git' carries no 'CURRENT.md tracker entry'
+PASS  spelling 'pt-tracker.git' carries no 'ROADMAP execution prompt'
+PASS  spelling 'pt-tracker.git' brief keeps its # Task section
+PASS  spelling 'pt-tracker.git' brief keeps Definition of done
+--- /var/tmp/nm-daemon-tmp/fm-row2-lab.gYr9jD/repos/pt-tracker -> /var/tmp/nm-daemon-tmp/fm-row2-lab.gYr9jD/data/s1--var-tmp-nm-daemon-tmp-fm-row2-lab-gYr9jD-repos-pt-tracker/brief.md (220 lines) ---
+PASS  spelling '/var/tmp/nm-daemon-tmp/fm-row2-lab.gYr9jD/repos/pt-tracker' carries no 'tracker-entry law'
+PASS  spelling '/var/tmp/nm-daemon-tmp/fm-row2-lab.gYr9jD/repos/pt-tracker' carries no 'CURRENT.md tracker entry'
+PASS  spelling '/var/tmp/nm-daemon-tmp/fm-row2-lab.gYr9jD/repos/pt-tracker' carries no 'ROADMAP execution prompt'
+PASS  spelling '/var/tmp/nm-daemon-tmp/fm-row2-lab.gYr9jD/repos/pt-tracker' brief keeps its # Task section
+PASS  spelling '/var/tmp/nm-daemon-tmp/fm-row2-lab.gYr9jD/repos/pt-tracker' brief keeps Definition of done
+PASS  clean-home pt-tracker scout carries no tracker-entry law
+PASS  non-pt-tracker ship brief carries no law
+
+=== Scenario 2: destination works - config/brief-include.md carries the relocated law last on ship and scout ===
+--- ship brief: include heading at line 222, law heading at line 224 of 229 ---
+PASS  ship home include heading introduces the relocated law
+PASS  ship include keeps its subordinate-precedence line
+PASS  ship brief delivers relocated content: '# pt-tracker tracker-entry law'
+PASS  ship brief delivers relocated content: 'ROADMAP execution prompt'
+PASS  ship brief delivers relocated content: 'CURRENT.md tracker entry'
+PASS  ship brief delivers relocated content: 'pre-dispatch precondition'
+PASS  ship law appears exactly once
+PASS  ship include body is byte-identical to config/brief-include.md
+PASS  ship brief ends with the relocated law's last line
+--- scout brief: include heading at line 131, law heading at line 133 of 138 ---
+PASS  scout home include heading introduces the relocated law
+PASS  scout include keeps its subordinate-precedence line
+PASS  scout brief delivers relocated content: '# pt-tracker tracker-entry law'
+PASS  scout brief delivers relocated content: 'ROADMAP execution prompt'
+PASS  scout brief delivers relocated content: 'CURRENT.md tracker entry'
+PASS  scout brief delivers relocated content: 'pre-dispatch precondition'
+PASS  scout law appears exactly once
+PASS  scout include body is byte-identical to config/brief-include.md
+PASS  scout brief ends with the relocated law's last line
+
+=== Scenario 2b: adversarial - include guard still refuses a delivery-contract line and leaves no partial scaffold ===
+PASS  include with Delivery contract line is refused (exit 1)
+PASS  refusal names the offending line
+PASS  refused include left no partial scaffold
+
+=== Scenario 2c: adversarial - secondmate charter never receives the relocated law ===
+PASS  secondmate charter carries no home include law
+
+=== Scenario 3: RepoWise opt-in matches normalized repo spellings (owner/repo, .git, path) ===
+PASS  opt-in spelling 'pt-tracker' gets Repository context
+PASS  opt-in spelling 'pt-tracker' gets the configured endpoint
+PASS  opt-in spelling 'sKeLe100/pt-tracker' gets Repository context
+PASS  opt-in spelling 'sKeLe100/pt-tracker' gets the configured endpoint
+PASS  opt-in spelling 'pt-tracker.git' gets Repository context
+PASS  opt-in spelling 'pt-tracker.git' gets the configured endpoint
+PASS  opt-in spelling '/var/tmp/nm-daemon-tmp/fm-row2-lab.ap24xr/repos/pt-tracker' gets Repository context
+PASS  opt-in spelling '/var/tmp/nm-daemon-tmp/fm-row2-lab.ap24xr/repos/pt-tracker' gets the configured endpoint
+PASS  unlisted project gets no Repository context
+
+=== Scenario 4: operator follows the documented generic RepoWise example (docs/configuration.md) ===
+PASS  documented projects=my-project example yields Repository context
+PASS  documented endpoint reaches the brief
+PASS  documented Home brief include example lands in the brief
+PASS  documented include example lands as the last section
+
+RESULT: failures=0
+ALL LIVE SCENARIOS PASSED

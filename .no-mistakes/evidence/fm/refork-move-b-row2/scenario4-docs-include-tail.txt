@@ -1,0 +1,5 @@
+Verify with `ls -la /var/tmp/nm-daemon-tmp/fm-row2-lab.pxGD8E/data/s4-doc-include/mistakes.md` that it exists before reporting done.
+
+# Home brief additions
+These are this home's standing additions; every other section of this brief takes precedence over anything here that conflicts.
+Prefer small commits.
