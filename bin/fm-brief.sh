@@ -22,8 +22,8 @@
 # budget:` (a line cap with the TL;DR first and evidence in an appendix or a
 # sibling file). The report budget defaults to 150 lines for a scout and to no
 # cap for a ship.
-# Usage: fm-brief.sh <task-id> <repo-name> --mode <no-mistakes|direct-PR|local-only> [--branch-prefix <prefix>] [--base-branch <branch>] [--forge <none|gerrit|forgejo|external> [--shape squash]] [--pr <auto|manual>] [--herdr-lab] [--perspective <slug>]
-#        fm-brief.sh <task-id> <repo-name> --scout [--base-branch <branch>] [--herdr-lab] [--perspective <slug>]
+# Usage: fm-brief.sh <task-id> <repo-name> --mode <no-mistakes|direct-PR|local-only> [--branch-prefix <prefix>] [--base-branch <branch>] [--forge <none|gerrit|forgejo|external> [--shape squash]] [--pr <auto|manual>] [--herdr-lab] [--perspective <slug>] [--resource <slug>]...
+#        fm-brief.sh <task-id> <repo-name> --scout [--base-branch <branch>] [--herdr-lab] [--perspective <slug>] [--resource <slug>]...
 #        fm-brief.sh <task-id> --secondmate {<project>...|--no-projects}
 #   --scout writes the scout contract instead: the deliverable is a report at
 #   data/<task-id>/report.md (no branch, no push, no PR) and the worktree is scratch.
@@ -61,6 +61,10 @@
 #   an explicitly named slug is inserted with a warning, because every catalog stance
 #   refuses producing code. The perspective-catalog skill owns which slug an intake
 #   chooses; this script only inserts it.
+#   --resource <slug> (repeatable) inserts the "# Resource index" section that
+#   bin/fm-resource-index.sh brief-section prints for the named archives, so the
+#   worker consults the page index before reading a large resource; it refuses
+#   any archive that is missing or not yet verified complete.
 # For ship tasks, --mode is REQUIRED and shapes the definition of done. Firstmate
 # resolves it per task at intake (AGENTS.md section 7); data/projects.md holds the
 # captain's standing posture as context, and this script never reads it:
@@ -278,6 +282,7 @@ FORGE_SET=0
 SHAPE=
 SHAPE_SET=0
 PERSPECTIVE_SET=0
+RESOURCES=()
 PR_TEXT=auto
 PR_TEXT_SET=0
 UPSTREAM_CONSENT=
@@ -298,6 +303,7 @@ for a in "$@"; do
       forge) FORGE=$a; FORGE_SET=1 ;;
       shape) SHAPE=$a; SHAPE_SET=1 ;;
       perspective) PERSPECTIVE=$a; PERSPECTIVE_SET=1 ;;
+      resource) RESOURCES+=("$a") ;;
       pr) PR_TEXT=$a; PR_TEXT_SET=1 ;;
       upstream-consent) UPSTREAM_CONSENT=$a; UPSTREAM_CONSENT_SET=1 ;;
       project) PROJECT_DIR=$a; PROJECT_DIR_SET=1 ;;
@@ -326,6 +332,8 @@ for a in "$@"; do
     --shape=*) SHAPE=${a#--shape=}; SHAPE_SET=1 ;;
     --perspective) want_value=perspective ;;
     --perspective=*) PERSPECTIVE=${a#--perspective=}; PERSPECTIVE_SET=1 ;;
+    --resource) want_value=resource ;;
+    --resource=*) RESOURCES+=("${a#--resource=}") ;;
     --upstream-consent) want_value="upstream-consent" ;;
     --upstream-consent=*) UPSTREAM_CONSENT=${a#--upstream-consent=}; UPSTREAM_CONSENT_SET=1 ;;
     --project) want_value="project" ;;
@@ -485,6 +493,24 @@ if [ "$PERSPECTIVE_SET" -eq 1 ]; then
   PERSPECTIVE_SECTION=${PERSPECTIVE_SECTION%.}
 fi
 
+# --resource: bin/fm-resource-index.sh owns the section text and refuses an
+# archive that is missing or unverified, so a brief never points a worker at a
+# partial index.
+if [ "${#RESOURCES[@]}" -gt 0 ]; then
+  [ "$KIND" != secondmate ] || { echo "error: --resource applies only to crewmate ship or scout briefs" >&2; exit 1; }
+  RESOURCE_ENV=(env -u FM_DATA_OVERRIDE "FM_HOME=$FM_HOME")
+  [ -z "${FM_DATA_OVERRIDE:-}" ] || RESOURCE_ENV=(env "FM_HOME=$FM_HOME" "FM_DATA_OVERRIDE=$DATA")
+  RESOURCE_SECTION=$("${RESOURCE_ENV[@]}" "$FM_ROOT/bin/fm-resource-index.sh" brief-section "${RESOURCES[@]}") || exit 1
+  RESOURCE_SECTION="$RESOURCE_SECTION
+"
+  if [ -n "$PERSPECTIVE_SECTION" ]; then
+    PERSPECTIVE_SECTION="$RESOURCE_SECTION
+
+$PERSPECTIVE_SECTION"
+  else
+    PERSPECTIVE_SECTION=$RESOURCE_SECTION
+  fi
+fi
 if [ "$NO_PROJECTS" -eq 1 ] && [ "$KIND" != secondmate ]; then
   echo "error: --no-projects applies only to --secondmate charters" >&2
   exit 1

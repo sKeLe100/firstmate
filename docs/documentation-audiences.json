@@ -190,6 +190,10 @@
       "audience": "agent-runtime"
     },
     {
+      "path": ".agents/skills/resource-index/SKILL.md",
+      "audience": "agent-runtime"
+    },
+    {
       "path": ".agents/skills/harness-adapters/SKILL.md",
       "audience": "agent-runtime"
     },
