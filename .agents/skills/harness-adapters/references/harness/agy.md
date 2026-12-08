@@ -21,7 +21,7 @@ Verified as a full Firstmate harness (Primary, Secondmate, and Crewmate/Scout).
 | Resume | `--continue` and `--conversation` exist but carry no verified pane-resume contract; use deterministic relaunch. |
 | Model | `--model <id>` with the bare catalog id from `agy models` (for example `gemini-3.8-flash-high`); `bin/fm-spawn.sh` refuses a requested id a reachable listing omits. The listing is a remote fetch, so the probe runs stdin-detached under the shared hard bound and an unreachable or hung listing launches unvalidated with a notice. |
 | Effort | `--effort low\|medium\|high`; `xhigh` and `max` stay in task metadata under the record-and-omit contract. |
-| Composer | Separated bare `>` row between two full-width `─` rules, proven `empty` only through an agy identity (Herdr native `agent get`, or the anchored `agy` foreground process on tmux) over a blank row, the bare `>`, or agy's named placeholder; any other content row stays `pending` and an identity-less backend stays `unknown`, the pi/polytoken conjunction. Steering additionally confirms delivery through native agent-state and the delivery footer. |
+| Composer | Separated bare `>` row between two full-width `─` rules, proven `empty` only through an agy identity (Herdr native `agent get`, or the anchored `agy` foreground process on tmux) with at least one bare `>` or named-placeholder row (blank-only or zero-row pairs stay `unknown`); any other content row stays `pending` and an identity-less backend stays `unknown`, the pi/polytoken conjunction. Steering additionally confirms delivery through native agent-state and the delivery footer. |
 
 ## Sandbox and host-level scripts
 

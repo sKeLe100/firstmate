@@ -2616,20 +2616,27 @@ fm_composer_queued_enter_verdict() {  # <composer-state> <busy|idle|unknown>
 }
 
 _fm_composer_classify_pi_rows() {  # <screen> <styled> [agent]
-  local screen=$1 styled=$2 agent=${3:-} row raw content
+  local screen=$1 styled=$2 agent=${3:-} row raw content saw_prompt=0
   row=$((FM_COMPOSER_SCAN_PI_OPEN + 1))
   while [ "$row" -lt "$FM_COMPOSER_SCAN_PI_CLOSE" ]; do
     raw=$(_fm_composer_screen_row "$row" "$screen")
     if [ "$agent" = agy ]; then
-      # agy's separated composer row is a bare `>` or its named placeholder (a
-      # bright blue \e[94m `>` followed by a dim \e[90m run, e.g. "Auto mode:
-      # edits & safe commands auto-approved (shift+tab to cycle)"). Only these
-      # literals prove an empty composer: typed text, including a draft drawn
-      # in that same dim run, stays pending.
+      # agy's separated composer row is a bare `>` or its named placeholder (on
+      # agy 1.5.25, a bright-blue \e[94m `>` followed by a dim \e[90m run:
+      # "Auto mode: edits & safe commands auto-approved (shift+tab to cycle)").
+      # Matched after ANSI stripping; at least one `>` or named-placeholder row
+      # is required so blank-only or zero-row pairs stay `unknown`. Every other
+      # non-blank row - typed text including dim drafts, non-Auto shift+tab
+      # modes, or a wrapped placeholder - stays `pending`.
       content=$(printf '%s\n' "$raw" | fm_composer_strip_ansi)
       fm_composer_normalize_trim_var content
       case "$content" in
-        ''|'>'|'> Auto mode: edits & safe commands auto-approved (shift+tab to cycle)')
+        '')
+          row=$((row + 1))
+          continue
+          ;;
+        '>'|'> Auto mode: edits & safe commands auto-approved (shift+tab to cycle)')
+          saw_prompt=1
           row=$((row + 1))
           continue
           ;;
@@ -2645,6 +2652,10 @@ _fm_composer_classify_pi_rows() {  # <screen> <styled> [agent]
     fi
     row=$((row + 1))
   done
+  if [ "$agent" = agy ] && [ "$saw_prompt" != 1 ]; then
+    printf 'unknown'
+    return 0
+  fi
   printf 'empty'
 }
 
@@ -2663,11 +2674,14 @@ _fm_composer_classify_bare_pi_overlap() {  # <screen> <styled> <has-identity> <i
     return 0
   fi
   agent=${identity%%$'\t'*}
-  if [ "$agent" = pi ]; then
-    _fm_composer_pi_verdict "$screen" "$styled" "$has_identity" "$identity"
-  else
-    _fm_composer_classify_bare_row "$screen" "$styled" "$row"
-  fi
+  case "$agent" in
+    pi|polytoken|agy)
+      _fm_composer_pi_verdict "$screen" "$styled" "$has_identity" "$identity"
+      ;;
+    *)
+      _fm_composer_classify_bare_row "$screen" "$styled" "$row"
+      ;;
+  esac
 }
 
 # The pi separated-shape verdict: identity + structure conjunction (herdr's
@@ -2712,8 +2726,8 @@ _fm_composer_pi_verdict() {  # <screen> <styled> <has_identity> <identity>
     return 0
   fi
   state=$(_fm_composer_classify_pi_rows "$screen" "$styled" "$agent")
-  if [ "$state" = pending ]; then
-    printf 'pending'
+  if [ "$state" != empty ]; then
+    printf '%s' "$state"
     return 0
   fi
   case "$agent_status" in
