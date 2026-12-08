@@ -1,0 +1,18 @@
+# Discrimination check: the widened 2606s base must apply to fm-captain-hold-lifecycle.test.sh ONLY.
+# Same disposable repo and same pin (load5=0 cpus=4), runner taken from three commits:
+#   ed3dcf2 (base, family base 1500) | 8c0b8bf (2606 applied family-wide) | 2ce833a (2606 scoped to lifecycle)
+
+[base] ed3dcf2 -- 1500 family base
+fm-captain-hold-lifecycle.test.sh 1500
+fm-captain-hold-resolved-no-reopen.test.sh 1500
+fm-wake-queue.test.sh 1500
+
+[mid] 8c0b8bf -- 2606 family-wide
+fm-captain-hold-lifecycle.test.sh 2606
+fm-captain-hold-resolved-no-reopen.test.sh 2606
+fm-wake-queue.test.sh 1500
+
+[head] 2ce833a -- 2606 scoped to fm-captain-hold-lifecycle.test.sh
+fm-captain-hold-lifecycle.test.sh 2606
+fm-captain-hold-resolved-no-reopen.test.sh 1500
+fm-wake-queue.test.sh 1500

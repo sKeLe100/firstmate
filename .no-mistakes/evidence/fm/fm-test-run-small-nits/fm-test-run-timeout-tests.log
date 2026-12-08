@@ -1,0 +1,6 @@
+1..4
+ok - the --changed default per-script timeout scales by max(1, load5/cpus)
+ok - the --changed path bounds fm-watch-triage at its own load-scaled 1500s base
+ok - the --changed path bounds fm-captain-hold-lifecycle at its own load-scaled 2606s base
+ok - a portable-serial lane clamps its derived per-script bound under CI and keeps 2x locally
+FM_TEST_COMPLETE
