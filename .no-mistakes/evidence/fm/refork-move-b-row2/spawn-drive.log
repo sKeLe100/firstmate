@@ -1,0 +1,64 @@
+
+=== spawn listed (id=busy-rw-1) ===
+  config/repowise:
+  endpoint=http://127.0.0.1:8090/v1/embeddings
+  projects=other-a,project
+project basename: project
+spawn exit=0
+spawn output tail:
+  note: claude runway gate not enforced under the test seam (set FM_DISPATCH_QUOTA_JSON to exercise it)
+  warning: /var/tmp/nm-daemon-tmp/fm-repowise-drive.6a7p0v/listed/home/data/busy-rw-1/launch-brief.md records no ship branch; defaulting to legacy branch fm/busy-rw-1
+  warning: /var/tmp/nm-daemon-tmp/fm-repowise-drive.6a7p0v/listed/home/data/busy-rw-1/launch-brief.md records no delivery contract line (scaffolded before ship briefs recorded one); launching on the explicit --mode no-mistakes - confirm its definition of done matches
+  spawned busy-rw-1 harness=claude kind=ship mode=no-mistakes yolo=off window=firstmate:fm-busy-rw-1 worktree=/var/tmp/nm-daemon-tmp/fm-repowise-drive.6a7p0v/listed/wt
+git status --porcelain lines mentioning .repowise: 
+info/exclude (.repowise/ line): 1
+full git status --porcelain:
+
+RESULT: PASS - .repowise/ excluded
+
+=== spawn unlisted (id=busy-rw-2) ===
+  config/repowise:
+  endpoint=http://127.0.0.1:8090/v1/embeddings
+  projects=some-other-project
+project basename: project
+spawn exit=0
+spawn output tail:
+  note: claude runway gate not enforced under the test seam (set FM_DISPATCH_QUOTA_JSON to exercise it)
+  warning: /var/tmp/nm-daemon-tmp/fm-repowise-drive.6a7p0v/unlisted/home/data/busy-rw-2/launch-brief.md records no ship branch; defaulting to legacy branch fm/busy-rw-2
+  warning: /var/tmp/nm-daemon-tmp/fm-repowise-drive.6a7p0v/unlisted/home/data/busy-rw-2/launch-brief.md records no delivery contract line (scaffolded before ship briefs recorded one); launching on the explicit --mode no-mistakes - confirm its definition of done matches
+  spawned busy-rw-2 harness=claude kind=ship mode=no-mistakes yolo=off window=firstmate:fm-busy-rw-2 worktree=/var/tmp/nm-daemon-tmp/fm-repowise-drive.6a7p0v/unlisted/wt
+git status --porcelain lines mentioning .repowise: '?? .repowise/'
+info/exclude (.repowise/ line): 0
+0
+full git status --porcelain:
+  ?? .repowise/
+RESULT: PASS - .repowise/ still visible
+
+=== spawn absent (id=busy-rw-3) ===
+  config/repowise:
+  <absent>
+project basename: project
+spawn exit=0
+spawn output tail:
+  note: claude runway gate not enforced under the test seam (set FM_DISPATCH_QUOTA_JSON to exercise it)
+  warning: /var/tmp/nm-daemon-tmp/fm-repowise-drive.6a7p0v/absent/home/data/busy-rw-3/launch-brief.md records no ship branch; defaulting to legacy branch fm/busy-rw-3
+  warning: /var/tmp/nm-daemon-tmp/fm-repowise-drive.6a7p0v/absent/home/data/busy-rw-3/launch-brief.md records no delivery contract line (scaffolded before ship briefs recorded one); launching on the explicit --mode no-mistakes - confirm its definition of done matches
+  spawned busy-rw-3 harness=claude kind=ship mode=no-mistakes yolo=off window=firstmate:fm-busy-rw-3 worktree=/var/tmp/nm-daemon-tmp/fm-repowise-drive.6a7p0v/absent/wt
+git status --porcelain lines mentioning .repowise: '?? .repowise/'
+info/exclude (.repowise/ line): 0
+0
+full git status --porcelain:
+  ?? .repowise/
+RESULT: PASS - .repowise/ still visible
+
+=== real scaffolded pt-tracker brief -> spawn ===
+leftover placeholders: 0
+tracker-entry law in brief: 0
+spawn exit=0
+spawn output:
+  note: claude runway gate not enforced under the test seam (set FM_DISPATCH_QUOTA_JSON to exercise it)
+  spawned real-brief-1 harness=claude kind=ship mode=no-mistakes yolo=off window=firstmate:fm-real-brief-1 worktree=/var/tmp/nm-daemon-tmp/fm-repowise-drive.6a7p0v/real-brief/wt
+git status --porcelain:
+
+launch-brief overlay: bytes=28332 tracker-law=0 repowise-context=0
+RESULT: PASS - current brief dispatches and excludes .repowise/

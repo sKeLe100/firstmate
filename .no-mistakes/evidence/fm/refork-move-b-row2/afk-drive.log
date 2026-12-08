@@ -1,0 +1,78 @@
+########## A. plain /afk with no words ##########
+  Away posture recorded at 2026-12-08T12:19:07Z: hold-for-return only. No phone channel is configured; anything that needs you waits for your return. No away instructions were recorded; the away session acts on standing authority only, and anything that needs you waits for your return. Destructive, irreversible, and security-sensitive actions are never pre-authorizable, whatever the words say. Expected return: not given. Spend cap: 4 concurrent workers.
+  Away posture (recorded):
+    entered: 2026-12-08T12:19:07Z
+    expected return: not given
+    spend cap: 4 concurrent workers
+    reach: hold-for-return only. No phone channel is configured; anything that needs you waits for your return.
+    your words: (none)
+exit=0
+record state/.afk-contract:
+  version: 2
+  entered: 2026-12-08T12:19:07Z
+  entered_epoch: 1796732347
+  expected_return: -
+  reach_channels: none
+  reach_announced: No phone channel is configured; anything that needs you waits for your return.
+  spend_max_concurrent_workers: 4
+  confirmed: 2026-12-08T12:19:07Z
+  confirmed_epoch: 1796732347
+  words: -
+
+########## B. /afk --words-file records the captain words verbatim ##########
+  Away posture recorded at 2026-12-08T12:19:08Z: hold-for-return only. No phone channel is configured; anything that needs you waits for your return. Your away instructions are recorded verbatim; the away session will carry them out where it can, and anything it is unsure of, or that needs you, waits for your return. Destructive, irreversible, and security-sensitive actions are never pre-authorizable, whatever the words say. Expected return: not given. Spend cap: 4 concurrent workers.
+  Away posture (recorded):
+    entered: 2026-12-08T12:19:08Z
+    expected return: not given
+    spend cap: 4 concurrent workers
+    reach: hold-for-return only. No phone channel is configured; anything that needs you waits for your return.
+    your words (verbatim):
+      Hold the line on the fjord refactor; ship only the two agreed fixes.
+exit=0
+record state/.afk-contract:
+  version: 2
+  entered: 2026-12-08T12:19:08Z
+  entered_epoch: 1796732348
+  expected_return: -
+  reach_channels: none
+  reach_announced: No phone channel is configured; anything that needs you waits for your return.
+  spend_max_concurrent_workers: 4
+  confirmed: 2026-12-08T12:19:08Z
+  confirmed_epoch: 1796732348
+  words: |
+    Hold the line on the fjord refactor; ship only the two agreed fixes.
+
+########## C. config/afk-standing-words present: entry records only the passed words ##########
+  Away posture recorded at 2026-12-08T12:19:09Z: hold-for-return only. No phone channel is configured; anything that needs you waits for your return. No away instructions were recorded; the away session acts on standing authority only, and anything that needs you waits for your return. Destructive, irreversible, and security-sensitive actions are never pre-authorizable, whatever the words say. Expected return: not given. Spend cap: 4 concurrent workers.
+  Away posture (recorded):
+    entered: 2026-12-08T12:19:09Z
+    expected return: not given
+    spend cap: 4 concurrent workers
+    reach: hold-for-return only. No phone channel is configured; anything that needs you waits for your return.
+    your words: (none)
+exit=0
+record state/.afk-contract:
+  version: 2
+  entered: 2026-12-08T12:19:09Z
+  entered_epoch: 1796732349
+  expected_return: -
+  reach_channels: none
+  reach_announced: No phone channel is configured; anything that needs you waits for your return.
+  spend_max_concurrent_workers: 4
+  confirmed: 2026-12-08T12:19:09Z
+  confirmed_epoch: 1796732349
+  words: -
+any consumer reads config/afk-standing-words now? no tracked reference remains
+
+########## D. record read-back and validation ##########
+  Away posture (recorded):
+    entered: 2026-12-08T12:19:08Z
+    expected return: not given
+    spend cap: 4 concurrent workers
+    reach: hold-for-return only. No phone channel is configured; anything that needs you waits for your return.
+    your words (verbatim):
+      Hold the line on the fjord refactor; ship only the two agreed fixes.
+readback exit=0
+validate exit=0
+  Hold the line on the fjord refactor; ship only the two agreed fixes.
+words exit=0

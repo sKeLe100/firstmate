@@ -1,0 +1,30 @@
+########## A. documentation audience inventory consumer ##########
+  fm-doc-audience-check: ok surfaces=161 local_links=1324
+exit=0
+
+########## B. routing-table pointer for config/repowise ##########
+  170:config/repowise      project names whose worker work area excludes the RepoWise index from git status; LOCAL, gitignored; NOT inherited; see bin/fm-spawn.sh header
+owner header (bin/fm-spawn.sh) documents the key:
+  63:#   config/repowise (projects=<name>[,<name>...], exact names; endpoint= is ignored;
+  7032:# A project named in config/repowise's projects= list (comma-separated exact
+
+Section cross-reference still resolves (there is no RepoWise section left)?
+remaining RepoWise mentions in docs/configuration.md:
+  170:config/repowise      project names whose worker work area excludes the RepoWise index from git status; LOCAL, gitignored; NOT inherited; see bin/fm-spawn.sh header
+
+########## C. removed paths are gone from the tracked tree ##########
+  untracked/gone: docs/repowise.md
+  untracked/gone: .agents/skills/repowise/SKILL.md
+  untracked/gone: .agents/skills/repowise/agents/openai.yaml
+inventory entries naming those paths: 0
+
+########## D. dangling local links anywhere in tracked docs ##########
+(fm-doc-audience-check above validates 1324+ local links; a link to a
+ removed file would fail it)
+  no tracked reference to the removed RepoWise docs or skill remains
+
+########## E. brief no longer advertises the removed skill or law ##########
+  "Repository context"/repowise mentions in a fresh ship brief: 0
+  "tracker-entry law" mentions: 0
+  standard sections present:
+    4

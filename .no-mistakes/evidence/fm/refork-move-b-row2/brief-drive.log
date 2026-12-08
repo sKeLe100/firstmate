@@ -1,0 +1,294 @@
+########## A. pt-tracker ship brief (no-mistakes) ##########
+scaffolded: /var/tmp/nm-daemon-tmp/fm-brief-drive.0jcCQm/home/data/s1-pt-ship/brief.md (ship, mode=no-mistakes; replace {TASK} and {FIRSTMATE_SPEC})
+exit=0
+stderr: 
+
+=== pt-tracker ship brief (id=s1-pt-ship) ===
+bytes=25497
+headings:
+  3:# Task
+  4:## Captain's intent
+  7:## Firstmate spec
+  15:# Herdr lifecycle declaration - NOT ENABLED
+  21:# Setup
+  31:# Rules
+  142:# Firstmate instruction inbox
+  148:# Bug fixes
+  156:# Project memory
+  160:# Definition of done
+  217:# Before your done report: task mistake receipt
+tracker-entry-law occurrences: 0
+ROADMAP execution prompt occurrences: 0
+Repository context occurrences: 0
+Embedding endpoint occurrences: 0
+placeholder slots left: 2
+project-memory section intact: 1
+
+########## B. pt-tracker scout brief ##########
+scaffolded: /var/tmp/nm-daemon-tmp/fm-brief-drive.0jcCQm/home/data/s1-pt-scout/brief.md (scout; replace {TASK} and {FIRSTMATE_SPEC})
+exit=0
+stderr: 
+
+=== pt-tracker scout brief (id=s1-pt-scout) ===
+bytes=14384
+headings:
+  3:# Task
+  4:## Captain's intent
+  7:## Firstmate spec
+  15:# Herdr lifecycle declaration - NOT ENABLED
+  21:# Setup
+  28:# Rules
+  107:# Firstmate instruction inbox
+  113:# Definition of done
+tracker-entry-law occurrences: 0
+ROADMAP execution prompt occurrences: 0
+Repository context occurrences: 0
+Embedding endpoint occurrences: 0
+placeholder slots left: 2
+project-memory section intact: 0
+
+########## C. alternate repo spellings still scaffold, still no law ##########
+scaffolded: /var/tmp/nm-daemon-tmp/fm-brief-drive.0jcCQm/home/data/s2-1/brief.md (ship, mode=no-mistakes; replace {TASK} and {FIRSTMATE_SPEC})
+exit=0
+stderr: 
+
+=== spelling sKeLe100/pt-tracker (id=s2-1) ===
+bytes=25398
+headings:
+  3:# Task
+  4:## Captain's intent
+  7:## Firstmate spec
+  15:# Herdr lifecycle declaration - NOT ENABLED
+  21:# Setup
+  31:# Rules
+  142:# Firstmate instruction inbox
+  148:# Bug fixes
+  156:# Project memory
+  160:# Definition of done
+  217:# Before your done report: task mistake receipt
+tracker-entry-law occurrences: 0
+ROADMAP execution prompt occurrences: 0
+Repository context occurrences: 0
+Embedding endpoint occurrences: 0
+placeholder slots left: 2
+project-memory section intact: 1
+scaffolded: /var/tmp/nm-daemon-tmp/fm-brief-drive.0jcCQm/home/data/s2-2/brief.md (ship, mode=no-mistakes; replace {TASK} and {FIRSTMATE_SPEC})
+exit=0
+stderr: 
+
+=== spelling pt-tracker.git (id=s2-2) ===
+bytes=25393
+headings:
+  3:# Task
+  4:## Captain's intent
+  7:## Firstmate spec
+  15:# Herdr lifecycle declaration - NOT ENABLED
+  21:# Setup
+  31:# Rules
+  142:# Firstmate instruction inbox
+  148:# Bug fixes
+  156:# Project memory
+  160:# Definition of done
+  217:# Before your done report: task mistake receipt
+tracker-entry-law occurrences: 0
+ROADMAP execution prompt occurrences: 0
+Repository context occurrences: 0
+Embedding endpoint occurrences: 0
+placeholder slots left: 2
+project-memory section intact: 1
+scaffolded: /var/tmp/nm-daemon-tmp/fm-brief-drive.0jcCQm/home/data/s2-3/brief.md (ship, mode=no-mistakes; replace {TASK} and {FIRSTMATE_SPEC})
+exit=0
+stderr: 
+
+=== spelling /var/tmp/nm-daemon-tmp/fm-brief-drive.0jcCQm/repos/pt-tracker (id=s2-3) ===
+bytes=25440
+headings:
+  3:# Task
+  4:## Captain's intent
+  7:## Firstmate spec
+  15:# Herdr lifecycle declaration - NOT ENABLED
+  21:# Setup
+  31:# Rules
+  142:# Firstmate instruction inbox
+  148:# Bug fixes
+  156:# Project memory
+  160:# Definition of done
+  217:# Before your done report: task mistake receipt
+tracker-entry-law occurrences: 0
+ROADMAP execution prompt occurrences: 0
+Repository context occurrences: 0
+Embedding endpoint occurrences: 0
+placeholder slots left: 2
+project-memory section intact: 1
+
+########## D. unrelated project unaffected ##########
+scaffolded: /var/tmp/nm-daemon-tmp/fm-brief-drive.0jcCQm/home/data/s2-other/brief.md (ship, mode=no-mistakes; replace {TASK} and {FIRSTMATE_SPEC})
+exit=0
+stderr: 
+
+=== unrelated repo (id=s2-other) ===
+bytes=25460
+headings:
+  3:# Task
+  4:## Captain's intent
+  7:## Firstmate spec
+  15:# Herdr lifecycle declaration - NOT ENABLED
+  21:# Setup
+  31:# Rules
+  142:# Firstmate instruction inbox
+  148:# Bug fixes
+  156:# Project memory
+  160:# Definition of done
+  217:# Before your done report: task mistake receipt
+tracker-entry-law occurrences: 0
+ROADMAP execution prompt occurrences: 0
+Repository context occurrences: 0
+Embedding endpoint occurrences: 0
+placeholder slots left: 2
+project-memory section intact: 1
+
+########## E. config/repowise listing the project: no Repository context, no warning ##########
+scaffolded: /var/tmp/nm-daemon-tmp/fm-brief-drive.0jcCQm/home/data/s3-listed/brief.md (scout; replace {TASK} and {FIRSTMATE_SPEC})
+exit=0
+stderr: 
+
+=== listed project scout brief with config/repowise (id=s3-listed) ===
+bytes=14353
+headings:
+  3:# Task
+  4:## Captain's intent
+  7:## Firstmate spec
+  15:# Herdr lifecycle declaration - NOT ENABLED
+  21:# Setup
+  28:# Rules
+  107:# Firstmate instruction inbox
+  113:# Definition of done
+tracker-entry-law occurrences: 0
+ROADMAP execution prompt occurrences: 0
+Repository context occurrences: 0
+Embedding endpoint occurrences: 0
+placeholder slots left: 2
+project-memory section intact: 0
+scaffolded: /var/tmp/nm-daemon-tmp/fm-brief-drive.0jcCQm/home/data/s3-listed-ship/brief.md (ship, mode=no-mistakes; replace {TASK} and {FIRSTMATE_SPEC})
+exit=0
+stderr: 
+
+=== listed project ship brief with config/repowise (id=s3-listed-ship) ===
+bytes=25570
+headings:
+  3:# Task
+  4:## Captain's intent
+  7:## Firstmate spec
+  15:# Herdr lifecycle declaration - NOT ENABLED
+  21:# Setup
+  31:# Rules
+  142:# Firstmate instruction inbox
+  148:# Bug fixes
+  156:# Project memory
+  160:# Definition of done
+  217:# Before your done report: task mistake receipt
+tracker-entry-law occurrences: 0
+ROADMAP execution prompt occurrences: 0
+Repository context occurrences: 0
+Embedding endpoint occurrences: 0
+placeholder slots left: 2
+project-memory section intact: 1
+
+########## F. malformed / unreadable config/repowise: still no warning ##########
+scaffolded: /var/tmp/nm-daemon-tmp/fm-brief-drive.0jcCQm/home/data/s3-bad/brief.md (scout; replace {TASK} and {FIRSTMATE_SPEC})
+exit=0
+stderr: 
+
+=== malformed config/repowise (id=s3-bad) ===
+bytes=14302
+headings:
+  3:# Task
+  4:## Captain's intent
+  7:## Firstmate spec
+  15:# Herdr lifecycle declaration - NOT ENABLED
+  21:# Setup
+  28:# Rules
+  107:# Firstmate instruction inbox
+  113:# Definition of done
+tracker-entry-law occurrences: 0
+ROADMAP execution prompt occurrences: 0
+Repository context occurrences: 0
+Embedding endpoint occurrences: 0
+placeholder slots left: 2
+project-memory section intact: 0
+scaffolded: /var/tmp/nm-daemon-tmp/fm-brief-drive.0jcCQm/home/data/s3-unreadable/brief.md (scout; replace {TASK} and {FIRSTMATE_SPEC})
+exit=0
+stderr: 
+
+=== config/repowise is a directory (unreadable) (id=s3-unreadable) ===
+bytes=14421
+headings:
+  3:# Task
+  4:## Captain's intent
+  7:## Firstmate spec
+  15:# Herdr lifecycle declaration - NOT ENABLED
+  21:# Setup
+  28:# Rules
+  107:# Firstmate instruction inbox
+  113:# Definition of done
+tracker-entry-law occurrences: 0
+ROADMAP execution prompt occurrences: 0
+Repository context occurrences: 0
+Embedding endpoint occurrences: 0
+placeholder slots left: 2
+project-memory section intact: 0
+
+########## G. brief files written under the throwaway home only ##########
+home=/var/tmp/nm-daemon-tmp/fm-brief-drive.0jcCQm/home
+  /var/tmp/nm-daemon-tmp/fm-brief-drive.0jcCQm/home
+  /var/tmp/nm-daemon-tmp/fm-brief-drive.0jcCQm/home/config
+  data/s1-pt-scout
+  data/s1-pt-ship
+  data/s2-1
+  data/s2-2
+  data/s2-3
+  data/s2-other
+  data/s3-bad
+  data/s3-listed
+  data/s3-listed-ship
+  data/s3-unreadable
+
+########## H. moved content lands through config/brief-include.md ##########
+scaffolded: /var/tmp/nm-daemon-tmp/fm-brief-drive.0jcCQm/home/data/h1-pt-ship/brief.md (ship, mode=no-mistakes; replace {TASK} and {FIRSTMATE_SPEC})
+exit=0
+stderr: 
+
+=== pt-tracker ship brief with home include (id=h1-pt-ship) ===
+bytes=25966
+headings:
+  3:# Task
+  4:## Captain's intent
+  7:## Firstmate spec
+  15:# Herdr lifecycle declaration - NOT ENABLED
+  21:# Setup
+  31:# Rules
+  142:# Firstmate instruction inbox
+  148:# Bug fixes
+  156:# Project memory
+  160:# Definition of done
+  217:# Before your done report: task mistake receipt
+  222:# Home brief additions
+  224:# pt-tracker tracker-entry law
+  228:# Repository context
+tracker-entry-law occurrences: 1
+ROADMAP execution prompt occurrences: 1
+Repository context occurrences: 1
+Embedding endpoint occurrences: 0
+placeholder slots left: 2
+project-memory section intact: 1
+home-include section line:   222:# Home brief additions
+law text delivered via include: 1
+repowise endpoint delivered via include: 1
+include is the last section:   # Repository context
+  Use the `repowise` skill for repository context; embedding endpoint:
+  http://100.67.55.77:8090/v1/embeddings
+scaffolded: /var/tmp/nm-daemon-tmp/fm-brief-drive.0jcCQm/home/data/h1-pt-scout/brief.md (scout; replace {TASK} and {FIRSTMATE_SPEC})
+exit=0
+stderr: 
+scout brief carries the include: 1
+secondmate charter carries the include (expected 0): 0
