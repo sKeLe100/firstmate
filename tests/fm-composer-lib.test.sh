@@ -1763,14 +1763,18 @@ test_selected_content_is_composer_scoped_and_wrap_normalized() {
   out=$(fm_composer_extract_selected_content "$CAPS_STYLED_NOID" "$screen")
   [ "$out" = 'wrapped user content ❯ preserves its leading glyph' ] \
     || fail "box extraction should strip only its actual prompt-row glyph, got '$out'"
-  screen=$'────────────────────────\n> : Firstmate instruction waiting: list the inbox\n────────────────────────\n? for shortcuts'
+  screen=$'────────────────────────\n$ make deploy\n────────────────────────\n? for shortcuts'
   out=$(fm_composer_extract_selected_content "$CAPS_PLAIN" "$screen")
-  [ "$out" = ': Firstmate instruction waiting: list the inbox' ] \
-    || fail "separated extraction should strip agy's own leading prompt glyph, got '$out'"
-  screen=$'────────────────────────\nhello captain\n────────────────────────\n? for shortcuts'
+  [ "$out" = '$ make deploy' ] \
+    || fail "separated extraction must return typed glyph-leading text unchanged, got '$out'"
+  screen=$'────────────────────────\n> quoted markdown\n────────────────────────\n? for shortcuts'
   out=$(fm_composer_extract_selected_content "$CAPS_PLAIN" "$screen")
-  [ "$out" = 'hello captain' ] \
-    || fail "separated extraction should keep glyphless typed text unchanged, got '$out'"
+  [ "$out" = '> quoted markdown' ] \
+    || fail "separated extraction must not discard a typed '>' , got '$out'"
+  screen=$'────────────────────────\nhello captain\n> quoted markdown\n────────────────────────\n? for shortcuts'
+  out=$(fm_composer_extract_selected_content "$CAPS_PLAIN" "$screen")
+  [ "$out" = 'hello captain > quoted markdown' ] \
+    || fail "separated extraction must join the wrapped rows verbatim, got '$out'"
   pass "fm_composer_extract_selected_content: scopes user content and excludes furniture"
 }
 

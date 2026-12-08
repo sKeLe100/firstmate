@@ -2211,12 +2211,6 @@ EOF
           content=${content#*"$glyph"}
         fi
         ;;
-      pi)
-        if [ "$row" -eq "$FM_COMPOSER_SELECTED_FIRST" ] \
-           && fm_composer_leading_prompt_glyph_var glyph "$content"; then
-          content=${content#*"$glyph"}
-        fi
-        ;;
       leftbar)
         case "$content" in '┃'*) content=${content#┃} ;; esac
         fm_composer_normalize_trim_var content
