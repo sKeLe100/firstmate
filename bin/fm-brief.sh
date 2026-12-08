@@ -40,10 +40,6 @@
 #   omitting both still fails loudly so an accidental omission is never silent.
 #   Set FM_SECONDMATE_CHARTER='<charter>' to fill the charter text.
 #   Set FM_SECONDMATE_SCOPE='<scope>' to write a routing scope distinct from the charter text.
-#   Ship and scout briefs gain a short "Repository context" section naming the
-#   RepoWise skill and embedding endpoint when the project is listed in
-#   config/repowise (see docs/configuration.md); a present but malformed or
-#   unreadable config warns on stderr and adds no section.
 #   --herdr-lab is mandatory when the task will issue Herdr lifecycle commands.
 #   It adds the hard isolation contract backed by bin/fm-herdr-lab.sh.
 #   The flag must be explicit because {TASK} and {FIRSTMATE_SPEC} are filled
@@ -173,12 +169,6 @@
 # (docs/configuration.md "Retry-loop thresholds"). The rule's 2-no-op and ~2h
 # ceilings are fixed. Run-identified automated reviews additionally use the
 # cumulative per-reviewer PR cap specified in the generated retry-loop rule.
-# Ship briefs whose repo argument names pt-tracker (matched on the normalized
-# basename, so owner/repo, path, and .git spellings all count) also carry the
-# pt-tracker tracker-entry law: the ROADMAP execution prompt and a CURRENT.md
-# tracker entry are pre-dispatch preconditions, not post-dispatch steps.
-# It is a single-project law, not a per-project policy framework, and no other
-# repo, scout, or charter scaffold is affected.
 # Scaffolds carry no role scope: fm-spawn.sh supplies fm_brief_worker_role from
 # fm-dod-lib.sh to every ship/scout launch brief, so this file never becomes a
 # second owner of a contract that must stay current across relaunches.
@@ -722,58 +712,6 @@ exit 0
 fi
 
 REPO=${POS[1]}
-REPO_NAME=${REPO%/}
-REPO_NAME=${REPO_NAME##*/}
-REPO_NAME=${REPO_NAME%.git}
-# RepoWise is available only to projects named in the home-local config.
-REPOWISE_SECTION=
-REPOWISE_FILE="$CONFIG/repowise"
-if [ -f "$REPOWISE_FILE" ] && [ ! -r "$REPOWISE_FILE" ]; then
-  echo "warning: $REPOWISE_FILE is unreadable; no Repository context section added" >&2
-elif [ -f "$REPOWISE_FILE" ]; then
-  REPOWISE_PROJECTS=
-  REPOWISE_ENDPOINT=
-  while IFS= read -r line || [ -n "$line" ]; do
-    case "$line" in
-      projects=*) REPOWISE_PROJECTS=${line#projects=} ;;
-      endpoint=*) REPOWISE_ENDPOINT=${line#endpoint=} ;;
-    esac
-  done < "$REPOWISE_FILE"
-  case "$REPOWISE_ENDPOINT" in
-    http://*|https://*)
-      case "$REPOWISE_ENDPOINT" in *[![:print:]]*|*' '*) REPOWISE_ENDPOINT= ;; esac ;;
-    *) REPOWISE_ENDPOINT= ;;
-  esac
-  if [ -z "$REPOWISE_ENDPOINT" ]; then
-    echo "warning: $REPOWISE_FILE needs an endpoint= line with a plain http(s) URL without spaces; no Repository context section added" >&2
-  else
-    repowise_remaining=$REPOWISE_PROJECTS
-    while :; do
-      repowise_project=${repowise_remaining%%,*}
-      repowise_project=$(printf '%s' "$repowise_project" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
-      if [ "$repowise_project" = "$REPO_NAME" ]; then
-        # shellcheck disable=SC2016 # This text is literal brief content; its backticks must survive scaffold expansion.
-        REPOWISE_SECTION=$(printf '%s\n' \
-          '# Repository context' \
-          'Use the `repowise` skill for repository context when a question benefits from indexed history, co-change, blast radius, hotspots, or concept search.' \
-          'Run the RepoWise CLI only in this assigned checkout, and verify retrieved paths and claims against live files.' \
-          "Embedding endpoint: $REPOWISE_ENDPOINT")
-        break
-      fi
-      [ "$repowise_remaining" != "$repowise_project" ] || break
-      case "$repowise_remaining" in *,*) repowise_remaining=${repowise_remaining#*,} ;; *) break ;; esac
-    done
-  fi
-fi
-if [ -n "$REPOWISE_SECTION" ]; then
-  if [ -n "$PERSPECTIVE_SECTION" ]; then
-    PERSPECTIVE_SECTION="$REPOWISE_SECTION
-
-$PERSPECTIVE_SECTION"
-  else
-    PERSPECTIVE_SECTION=$REPOWISE_SECTION
-  fi
-fi
 
 if [ "$HERDR_LAB" -eq 1 ]; then
 HERDR_LAB_HELPER=$(shell_quote "$FM_ROOT/bin/fm-herdr-lab.sh")
@@ -1019,29 +957,6 @@ esac
 RULE1=$(fm_ship_rule_one "$MODE" "$ID" "$BRANCH" "$FORGE" "$BASE_BRANCH") || exit 1
 DOD=$(fm_dod_block "$MODE" "$ID" "$BRANCH" "$FORGE" "$BASE_BRANCH" "$UPSTREAM_CONSENT" "$PR_TEXT" "$DATA") || exit 1
 
-# The tracker-entry law: pt-tracker requires a planning-surface entry and
-# ROADMAP execution prompt BEFORE dispatch. This is a literal, non-negotiable
-# pre-dispatch precondition specific to that repo, not a generalized per-project
-# policy framework (AGENTS.md section 7, captain's 2026-08-18 post-mortem Q1).
-# REPO is a caller-supplied free string, so match on its normalized basename:
-# owner/pt-tracker, /path/to/pt-tracker, and pt-tracker.git all name the repo the
-# law applies to, and a spelling mismatch would silently fail the law open.
-if [ "$REPO_NAME" = pt-tracker ]; then
-IFS= read -r -d '' TRACKER_LAW_SECTION <<'EOF' || true
-
-
-# pt-tracker tracker-entry law
-Before any work begins on pt-tracker, you MUST complete BOTH of the following:
-1. Use the ROADMAP execution prompt in the pt-tracker repo to plan and design the work.
-2. Create a CURRENT.md tracker entry in the pt-tracker repo's planning surfaces.
-This is a pre-dispatch precondition, not a post-dispatch step. Do not start implementation
-until both items above are complete and recorded in CURRENT.md.
-EOF
-TRACKER_LAW_SECTION=${TRACKER_LAW_SECTION%$'\n'}
-else
-TRACKER_LAW_SECTION=""
-fi
-
 cat > "$BRIEF" <<EOF
 You are a crewmate: an autonomous worker agent managed by firstmate. Work on your own; do not wait for a human.
 
@@ -1119,7 +1034,7 @@ $SHARED_NO_CD_RULE
    Never retry the same failing action a third time unchanged - a retry that changes nothing
    re-enters the same loop, and reporting the loop early is cheaper than a stale-session rescue.
 
-$WAIT_BLOCK$INBOX_SECTION$TRACKER_LAW_SECTION
+$WAIT_BLOCK$INBOX_SECTION
 
 # Bug fixes
 When this task fixes a bug, read and follow \`$FM_ROOT/.agents/skills/diagnostic-reasoning/SKILL.md\`, which owns the bug-diagnosis reasoning procedure.

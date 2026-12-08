@@ -13,7 +13,6 @@ Start with the directory layout, then use the setting reference for the behavior
 | Backlog, preferences, and memory | [Backlog backend](#backlog-backend-taskstoml--configbacklog-backend), [captain preferences](#captain-preferences-datacaptainmd--datacaptain-sharedmd), [external memory tiers](#external-memory-tiers-memory-layering-section), [record export](#record-export-configrecord-export-root), [startup memory budget](#startup-memory-budget-configstartup-memory-budget), and [stow guard](#stow-guard-configstow-guard) |
 | Supervision and presentation | [Pi supervision branch](#pi-supervision-branch), [supervision host](#supervision-host-configsupervision-host), [primary Herdr session](#primary-herdr-session-configherdr-session), [Codex native Stop park](#codex-native-stop-park-configcodex-stop-park), [prompt-cache steer guard](#prompt-cache-steer-guard-configcache-ttl-seconds), [warm-cache compaction](#warm-cache-compaction-configwarm-compact), and [Calm preference](#calm-preference-configcalm) |
 | Persistent secondmates | [Secondmate routes](#secondmate-routes-datasecondmatesmd) |
-| Optional repository context through RepoWise | [RepoWise integration](repowise.md) |
 | Review bots on owned GitHub pull requests | [Contribution review bots](#contribution-review-bots-configcontribution-review-bots) |
 | Stopping idle workers while a PR awaits review, and cleanup on merge | [Park on review](#park-on-review) |
 | Per-run overrides and tuning | [Environment variables](#environment-variables) |
@@ -168,14 +167,13 @@ config/herdr-presentation-spaces  Herdr visual projection on/off opt-in; inherit
 config/herdr-session  named Herdr session for the primary launcher (absent → default); NOT inherited; see "Primary Herdr session (config/herdr-session)"
 config/trace-context  W3C trace-context propagation flag; inherited; see "Trace context propagation (config/trace-context / FM_TRACE_CONTEXT)"
 config/lavish-axi-host  per-machine Lavish server address exported into every worker launch; LOCAL, gitignored; inherited; see "Lavish server address (config/lavish-axi-host)"
-config/repowise  opted-in project names and embedding endpoint for worker briefs; LOCAL, gitignored; NOT inherited; see "RepoWise project opt-in (config/repowise)"
+config/repowise      project names whose worker work area excludes the RepoWise index from git status; LOCAL, gitignored; NOT inherited; see bin/fm-spawn.sh header
 config/upstream-autosync  upstream autosync auto-dispatch eligibility flag; inherited; see "Upstream autosync (config/upstream-autosync)"
 config/turnend-churn-absorb  opt-in absorb of bare turn-end wakes on pane churn; NOT inherited; see "Turn-end pane-churn absorb (config/turnend-churn-absorb)"
 config/wedge-defer-parked-gate  opt-in deferral of a wedge escalation for a lane parked at a validation gate awaiting the supervisor's own still-open decision; NOT inherited; see "Parked-gate wait deferral (config/wedge-defer-parked-gate)"
 config/primary-continuity  OPTS OUT of primary continuity watchdog (inverted polarity); inherited; see "Primary continuity watchdog"
 config/cmux-socket-password  cmux control-socket password; see docs/cmux-backend.md "Setup"
 config/wedge-alarm  away-mode wedge-alarm active-alert channels (off/auto/osascript/herdr/command); absent means auto; see docs/wedge-alarm.md and "Away-mode wedge alarm channels (config/wedge-alarm)"
-config/afk-standing-words  standing text appended verbatim to /afk entry words; NOT inherited; see .agents/skills/afk/SKILL.md
 config/opencode-last-good-version  last OpenCode release proven by the composer canary; NOT inherited; see "OpenCode composer-update canary (config/opencode-last-good-version)"
 config/watched-tools.json  watched tool updates list; NOT inherited; see "Watched tool updates (config/watched-tools.json)"
 config/x-mode.env    generated Relay watcher cadence; LOCAL, gitignored; see "Relay (.env)"
@@ -2436,22 +2434,6 @@ An absent or blank file leaves the prompt byte-identical, while a present path t
 The text is static and never executed or expanded, and an edit takes effect when the branch next builds its prompt for a new conversation.
 
 `bin/fm-branch-prompt.sh`'s header owns the placement rule and how it keeps the prompt cache stable.
-
-## RepoWise project opt-in (config/repowise)
-
-The optional local, gitignored `config/repowise` opts named projects into RepoWise context in their worker briefs.
-It contains one `projects=` line with comma-separated project names and one `endpoint=` line with the HTTP(S) embedding endpoint.
-For example:
-
-```text
-projects=pt-tracker
-endpoint=http://100.67.55.77:8090/v1/embeddings
-```
-
-`bin/fm-brief.sh` adds a short `Repository context` section only when the brief's normalized project name exactly matches an entry and the endpoint is a plain HTTP(S) URL.
-An absent file or an unlisted project adds no section silently; a present file that is unreadable or lacks a valid `endpoint=` adds no section and prints a warning on stderr.
-The config is local to this home and is not inherited into secondmate homes.
-The [RepoWise skill](../.agents/skills/repowise/SKILL.md) owns worker retrieval behavior and safety checks.
 
 ## Herdr lifecycle spawn guard (config/herdr-lifecycle-spawn-guard)
 
