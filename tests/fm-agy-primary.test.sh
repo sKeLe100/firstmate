@@ -698,38 +698,42 @@ test_sessionstart_agy_resumed_conversation_never_reclaims_fence() {
 }
 
 test_sessionstart_agy_stale_fence_keeps_resumed_order() {
-  local dir p_old p_resume p_new p_refire dead out_new out_refire
+  local dir p_resume p_new p_refire dead out_new out_refire
   dir=$(make_primary_dir "$TMP_ROOT/session-stale-resume")
   install_digest_fixture "$dir"
   sh -c 'exit 0' &
   dead=$!
   wait "$dead" 2>/dev/null || true
 
-  p_old=$(printf '{"sessionId":"s-1","conversationId":"c-old","workspacePaths":["%s"],"source":"new"}' "$dir")
   p_resume=$(printf '{"sessionId":"s-1","conversationId":"c-res","workspacePaths":["%s"],"source":"resume"}' "$dir")
   p_new=$(printf '{"sessionId":"s-1","conversationId":"c-new","workspacePaths":["%s"],"source":"new"}' "$dir")
   p_refire=$(printf '{"sessionId":"s-1","conversationId":"c-res","workspacePaths":["%s"],"source":"new"}' "$dir")
-  # A stale fence (an exited pid) is ignored, so the resumed conversation is
-  # recorded with no live fence, then /clear opens c-new on the cold branch.
-  # That branch must add c-new after the resumed id rather than overwrite the
-  # record, or the resumed re-fire below retakes the fence from c-new.
+  # A fresh agy process starts with a stale state/.lock and stale fence from an
+  # exited pid. On source=resume, fm-sessionstart-run.sh nudges without taking
+  # state/.lock, so fm-sessionstart-agy.sh must record c-res under this
+  # process's future anchor pid. Once the agent runs fm-session-start.sh and
+  # /clear opens c-new, a later re-fire of c-res must not reclaim the fence.
   AGY_CHILD_CMD='
     h="$FM_HOME/bin/fm-sessionstart-agy.sh"
-    printf "%s" "$P_OLD" | "$h" > "$FM_HOME/state/out-old"
-    rm -f "$FM_HOME/state/.agy-conversation-order."*
+    mkdir -p "$FM_HOME/state"
+    printf "%s\n" "$P_DEAD" > "$FM_HOME/state/.lock"
     printf "%s c-old\n" "$P_DEAD" > "$FM_HOME/state/.agy-active-conversation"
+    printf "c-old\n" > "$FM_HOME/state/.agy-conversation-order.$P_DEAD"
     printf "%s" "$P_RESUME" | "$h" > "$FM_HOME/state/out-resume"
+    "$FM_HOME/bin/fm-session-start.sh" >/dev/null 2>&1 || true
     printf "%s" "$P_NEW" | "$h" > "$FM_HOME/state/out-new"
     printf "%s" "$P_REFIRE" | "$h" > "$FM_HOME/state/out-refire"
   '
   printf '' | run_under_agy FM_HOME="$dir" P_DEAD="$dead" \
-    P_OLD="$p_old" P_RESUME="$p_resume" P_NEW="$p_new" P_REFIRE="$p_refire" 2>/dev/null
+    P_RESUME="$p_resume" P_NEW="$p_new" P_REFIRE="$p_refire" 2>/dev/null
 
   out_new=$(cat "$dir/state/out-new" 2>/dev/null)
   printf '%s' "$out_new" | jq -e '.injectSteps[0].systemMessage.systemMessage | length > 0' >/dev/null 2>&1 \
     || fail "the stale-fence /clear open delivered no digest, so its fence write proves nothing: $out_new"
   [ "$(cat "$dir/state/.agy-active-conversation" 2>/dev/null)" = "$(cat "$dir/state/.lock") c-new" ] \
     || fail "a /clear open after a stale fence must take the fence without losing the resumed order: $(cat "$dir/state/.agy-active-conversation" 2>/dev/null)"
+  [ ! -e "$dir/state/.agy-conversation-order.$dead" ] \
+    || fail "replacing a stale fence must prune stale .agy-conversation-order.<dead> files"
 
   out_refire=$(cat "$dir/state/out-refire" 2>/dev/null)
   printf '%s' "$out_refire" | jq -e '.injectSteps[0].systemMessage.systemMessage | length > 0' >/dev/null 2>&1 \
@@ -737,6 +741,83 @@ test_sessionstart_agy_stale_fence_keeps_resumed_order() {
   [ "$(cat "$dir/state/.agy-active-conversation" 2>/dev/null)" = "$(cat "$dir/state/.lock") c-new" ] \
     || fail "a resumed conversation recorded before a stale fence was replaced must not reclaim the fence: $(cat "$dir/state/.agy-active-conversation" 2>/dev/null)"
   pass "fm-sessionstart-agy: a stale fence keeps the resumed conversation older than the new open"
+}
+
+test_sessionstart_agy_overlapping_clear_keeps_newest_fence() {
+  local dir p_1 p_2 p_3
+  dir=$(make_primary_dir "$TMP_ROOT/session-overlap-clear")
+  install_digest_fixture "$dir"
+  # Wrap fm-session-start.sh so c-2's digest pauses until c-3 has finished,
+  # reproducing an overlapping slow-digest open vs a fast /clear open.
+  mv "$dir/bin/fm-session-start.sh" "$dir/bin/fm-session-start.real.sh"
+  cat > "$dir/bin/fm-session-start.sh" <<'SH'
+#!/usr/bin/env bash
+if [ -f "$FM_HOME/state/slow-next" ]; then
+  rm -f "$FM_HOME/state/slow-next"
+  : > "$FM_HOME/state/slow-started"
+  waited=0
+  while [ ! -f "$FM_HOME/state/fast-done" ] && [ "$waited" -lt 100 ]; do
+    sleep 0.05
+    waited=$((waited + 1))
+  done
+fi
+exec "$FM_HOME/bin/fm-session-start.real.sh" "$@"
+SH
+  chmod +x "$dir/bin/fm-session-start.sh"
+
+  p_1=$(printf '{"sessionId":"s-1","conversationId":"c-1","workspacePaths":["%s"],"source":"new"}' "$dir")
+  p_2=$(printf '{"sessionId":"s-1","conversationId":"c-2","workspacePaths":["%s"],"source":"new"}' "$dir")
+  p_3=$(printf '{"sessionId":"s-1","conversationId":"c-3","workspacePaths":["%s"],"source":"clear"}' "$dir")
+  AGY_CHILD_CMD='
+    h="$FM_HOME/bin/fm-sessionstart-agy.sh"
+    printf "%s" "$P_1" | "$h" > "$FM_HOME/state/out-1"
+    : > "$FM_HOME/state/slow-next"
+    printf "%s" "$P_2" | "$h" > "$FM_HOME/state/out-2" &
+    p2_pid=$!
+    waited=0
+    while [ ! -f "$FM_HOME/state/slow-started" ] && [ "$waited" -lt 100 ]; do
+      sleep 0.05
+      waited=$((waited + 1))
+    done
+    printf "%s" "$P_3" | "$h" > "$FM_HOME/state/out-3"
+    : > "$FM_HOME/state/fast-done"
+    wait "$p2_pid" || true
+  '
+  printf '' | run_under_agy FM_HOME="$dir" P_1="$p_1" P_2="$p_2" P_3="$p_3" 2>/dev/null
+
+  [ "$(cat "$dir/state/.agy-active-conversation" 2>/dev/null)" = "$(cat "$dir/state/.lock") c-3" ] \
+    || fail "an older overlapping slow digest must not overwrite a newer /clear fence: $(cat "$dir/state/.agy-active-conversation" 2>/dev/null)"
+  pass "fm-sessionstart-agy: an overlapping slow digest cannot overwrite a newer /clear fence"
+}
+
+test_sessionstart_agy_same_id_no_rewrite_and_no_stderr_leak() {
+  local dir p_1 p_compact ino1 ino2 stderr_out
+  dir=$(make_primary_dir "$TMP_ROOT/session-same-id-inode")
+  install_digest_fixture "$dir"
+
+  p_1=$(printf '{"sessionId":"s-1","conversationId":"c-1","workspacePaths":["%s"],"source":"new"}' "$dir")
+  p_compact=$(printf '{"sessionId":"s-1","conversationId":"c-1","workspacePaths":["%s"],"source":"compact"}' "$dir")
+  AGY_CHILD_CMD='
+    h="$FM_HOME/bin/fm-sessionstart-agy.sh"
+    printf "%s" "$P_1" | "$h" > "$FM_HOME/state/out-1"
+    ls -i "$FM_HOME/state/.agy-active-conversation" | awk "{print \$1}" > "$FM_HOME/state/ino-1"
+    printf "%s" "$P_COMPACT" | "$h" > "$FM_HOME/state/out-2"
+    ls -i "$FM_HOME/state/.agy-active-conversation" | awk "{print \$1}" > "$FM_HOME/state/ino-2"
+    owner=$(cat "$FM_HOME/state/.lock")
+    rm -f "$FM_HOME/state/.agy-conversation-order.$owner"
+    mkdir -p "$FM_HOME/state/.agy-conversation-order.$owner"
+    printf "%s" "$P_COMPACT" | "$h" > "$FM_HOME/state/out-3" 2> "$FM_HOME/state/err-3"
+  '
+  printf '' | run_under_agy FM_HOME="$dir" P_1="$p_1" P_COMPACT="$p_compact" 2>/dev/null
+
+  ino1=$(cat "$dir/state/ino-1" 2>/dev/null)
+  ino2=$(cat "$dir/state/ino-2" 2>/dev/null)
+  [ -n "$ino1" ] && [ "$ino1" = "$ino2" ] \
+    || fail "same-id re-fire must not rewrite .agy-active-conversation (inodes $ino1 -> $ino2)"
+  stderr_out=$(cat "$dir/state/err-3" 2>/dev/null)
+  [ -z "$stderr_out" ] \
+    || fail "failed open on order file must not leak bash errors to stderr: $stderr_out"
+  pass "fm-sessionstart-agy: same-id re-fire preserves fence inode and failed opens leak no stderr"
 }
 
 test_sessionstart_agy_fence_lock_fallback() {
@@ -1406,6 +1487,8 @@ fm_test_run \
   test_sessionstart_agy_cold_start_first_open_wins \
   test_sessionstart_agy_resumed_conversation_never_reclaims_fence \
   test_sessionstart_agy_stale_fence_keeps_resumed_order \
+  test_sessionstart_agy_overlapping_clear_keeps_newest_fence \
+  test_sessionstart_agy_same_id_no_rewrite_and_no_stderr_leak \
   test_sessionstart_agy_fence_lock_fallback \
   test_agy_hook_transport_depth_resolves_agy \
   test_turnend_guard_agy_actionable_wake_followup \
