@@ -39,10 +39,11 @@ STATE="${FM_STATE_OVERRIDE:-$FM_HOME/state}"
 ACTIVE_CONVERSATION_FILE="$STATE/.agy-active-conversation"
 
 # Write the active conversation atomically as "<lock-owner-pid> <id>": a
-# same-directory temp file renamed over the target. Only a well-formed id and
-# the pid this session proved it owns the lock with are accepted, so the value
-# can also key the Stop guard's per-conversation retirement marker, and the
-# guard can tell this record from one left by an exited agy process.
+# same-directory temp file renamed over the target. The gate in
+# record_conversation_if_owned has already accepted only a well-formed id and
+# the lock owner pid this session proved it owns, so the value can also key the
+# Stop guard's per-conversation retirement marker, and the guard can tell this
+# record from one left by an exited agy process.
 # A per-pid ordering record (state/.agy-conversation-order.<pid>) lists every
 # conversation this owner recorded as active or observed resuming, with a
 # resumed/reload/fork id before the fence and each active open after it. While
