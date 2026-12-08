@@ -577,7 +577,7 @@ agy_screen() {  # <idle|typed|busy>
   esac
   printf '%s\n' "$rule"
   if [ "$1" = busy ]; then
-    printf 'esc to cancel                                                      Gemini 3.8 Flash \302\267 low\n'
+    printf '\342\241\277  Running command... 7s\n'
   else
     printf '? for shortcuts                                                    Gemini 3.8 Flash \302\267 low\n'
   fi
@@ -588,7 +588,7 @@ open_agy_pane() {  # <window> <binary> <idle|typed|busy>
   new_window "$window" bash -c "$(declare -f agy_screen); agy_screen '$kind'; exec '$binary' 900"
   while [ "$i" -lt 100 ]; do
     case "$("$REAL_TMUX" -L "$SOCKET" capture-pane -p -t "$SESSION:$window" 2>/dev/null)" in
-      *'? for shortcuts'*|*'esc to cancel'*) return 0 ;;
+      *'? for shortcuts'*|*'Running command...'*|*'esc to cancel'*) return 0 ;;
     esac
     sleep 0.1
     i=$((i + 1))
@@ -613,7 +613,7 @@ pass "agy composer: typed text still reads pending"
 open_agy_pane agy-busy "$LAB/bin/agy" busy
 case "$(fm_tmux_composer_identity "$SESSION:agy-busy")" in
   agy$'\t'working) ;;
-  *) fail "mid-turn agy must identify as agy working from its pinned esc-to-cancel row" ;;
+  *) fail "mid-turn agy must identify as agy working from its pinned spinner status row" ;;
 esac
 [ "$(fm_tmux_composer_state "$SESSION:agy-busy")" = unknown ] \
   || fail "a working agy with an empty-looking composer must stay unknown, never empty"

@@ -484,17 +484,20 @@ fm_composer_strip_ghost() {
 # part of that union for the same reason the others are: without it a cursor
 # submit could never be acknowledged, because cursor parks its terminal cursor
 # outside its composer and the composer verdict is therefore always `unknown`.
-# agy's `esc to cancel` is part of the union for the same reason: an explicit
-# tmux agy endpoint reaches the submit core with no recorded harness, and its
-# bare `>` composer verdict is `unknown`, so the busy footer is the only
-# turn-started acknowledgement that path can read. kiro's `Kiro is working` is
-# in the union for two reasons of its own: the footer renders ON the composer
-# row, so a mid-turn composer read is `pending` and only a busy read lets
+# agy's `esc to cancel` and its 1.5.26 pinned spinner row are part of the union
+# for the same reason: an explicit tmux agy endpoint reaches the submit core
+# with no recorded harness, and its bare `>` composer verdict is `unknown`, so
+# the busy footer is the only turn-started acknowledgement that path can read.
+# kiro's `Kiro is working` is in the union for two reasons of its own: the
+# footer renders ON the composer row, so a mid-turn composer read is `pending`
+# and only a busy read lets
 # fm_composer_queued_enter_verdict convert that to `empty`; and the submit core
 # takes its pre-typing baseline with no harness, so without the literal an
 # already-busy kiro pane reads `idle` and wrongly arms the idle-to-busy
 # confirmation.
-FM_DELIVERY_BUSY_REGEX_DEFAULT='esc (to )?interrupt|Working(\.\.\.|…)|Ctrl\+c:cancel|ctrl\+c to stop|esc[[:space:]]+to[[:space:]]+cancel|esc twice to interrupt|^[[:space:]]*❭ Guide Devin while it works$|^[[:space:]]*›[[:space:]]+Kiro is working'
+FM_AGY_SPINNER_FRAMES_RE='(⠋|⠙|⠹|⠸|⠼|⠴|⠦|⠧|⠇|⠏|⣾|⣽|⣻|⢿|⡿|⣟|⣯|⣷)'
+FM_AGY_BUSY_ROW_RE='^[[:space:]]*'"$FM_AGY_SPINNER_FRAMES_RE"'[[:space:]]+(Working|Running command)\.\.\.'
+FM_DELIVERY_BUSY_REGEX_DEFAULT='esc (to )?interrupt|Working(\.\.\.|…)|Ctrl\+c:cancel|ctrl\+c to stop|esc[[:space:]]+to[[:space:]]+cancel|esc twice to interrupt|^[[:space:]]*❭ Guide Devin while it works$|^[[:space:]]*›[[:space:]]+Kiro is working|'"$FM_AGY_BUSY_ROW_RE"
 FM_DELIVERY_CLAUDE_BUSY_REGEX_DEFAULT='esc to interrupt|…[[:space:]]+\([0-9]+[smh]'
 # Devin 3000.11.1: the working composer and interrupt hint are independent
 # delivery signals. Neither is used as semantic worker-state evidence.
@@ -538,14 +541,16 @@ FM_DELIVERY_GROK_BUSY_REGEX_DEFAULT='Ctrl\+c:cancel'
 # injection. Cursor's recorded worker state comes from its transcript fold in
 # bin/fm-busy-lib.sh, never from this row.
 FM_DELIVERY_CURSOR_BUSY_REGEX_DEFAULT='ctrl\+c to stop'
-# agy (Antigravity CLI) renders a pinned status row while a turn runs: the
-# `esc to cancel` token on the left and the model cell on the right (verified
-# live, agy 1.2.0; the idle row shows `? for shortcuts` instead). The
-# `Generating...` spinner word beside it is a free-floating output line and is
-# deliberately not matched, so echoed worker output cannot fake an
-# acknowledgement. Delivery guard only; recorded worker state comes from the
-# agy-regex fold in bin/fm-busy-lib.sh.
-FM_DELIVERY_AGY_BUSY_REGEX_DEFAULT='esc[[:space:]]+to[[:space:]]+cancel'
+# agy (Antigravity CLI) renders a pinned status row while a turn runs: on 1.2.0
+# the `esc to cancel` token on the left with the model cell on the right (the
+# idle row shows `? for shortcuts` instead); on 1.5.26 a braille spinner
+# followed by `Working...` or `Running command... Ns` (verified live,
+# 2026-12-08). The spinner anchor is required on the newer row because both
+# phrases are ordinary words a worker can echo, and the free-floating
+# `Generating...` spinner word remains unmatched for the same reason. Delivery
+# guard only; recorded worker state comes from the agy-regex fold in
+# bin/fm-busy-lib.sh.
+FM_DELIVERY_AGY_BUSY_REGEX_DEFAULT='esc[[:space:]]+to[[:space:]]+cancel|'"$FM_AGY_BUSY_ROW_RE"
 # polytoken renders a live elapsed row above its composer separators while a
 # turn runs - ` Running for 11.12s`, with a leading space and an unanchored
 # tail of border furniture (verified live, 0.8.19; the turn-end rows are
