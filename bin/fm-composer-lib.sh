@@ -81,8 +81,8 @@
 #                closing border, holding the idle hint, blank rows, and a
 #                mode/model footer line.
 #   separated  - pi, polytoken, agy: content rows between two solid horizontal
-#                `─` rules, no glyph and no side border. Provable only with a
-#                live agent identity reporting an idle/done owner (herdr
+#                `─` rules, no side border and no agent glyph. Provable only
+#                with a live agent identity reporting an idle/done owner (herdr
 #                `agent get`; the tmux foreground-process probe), because a
 #                blank region between two transcript rules is otherwise exactly
 #                the strict rule's unidentifiable blank row. Each owner's own
@@ -485,9 +485,10 @@ fm_composer_strip_ghost() {
 # submit could never be acknowledged, because cursor parks its terminal cursor
 # outside its composer and the composer verdict is therefore always `unknown`.
 # agy's `esc to cancel` and its 1.5.26 pinned spinner row are part of the union
-# for the same reason: an explicit tmux agy endpoint reaches the submit core
-# with no recorded harness, and its bare `>` composer verdict is `unknown`, so
-# the busy footer is the only turn-started acknowledgement that path can read.
+# for the same reason: a landed submit leaves an agy pane mid-turn with an
+# empty-looking `>` between its rules, and the identity-gated separated-shape
+# rule keeps a working agy strictly `unknown` (never `empty` mid-turn), so the
+# busy footer is the only turn-started acknowledgement that path can read.
 # kiro's `Kiro is working` is in the union for two reasons of its own: the
 # footer renders ON the composer row, so a mid-turn composer read is `pending`
 # and only a busy read lets
