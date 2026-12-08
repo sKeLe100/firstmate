@@ -320,14 +320,15 @@ WATCH_TRIAGE_PER_SCRIPT_TIMEOUT_SECS=
 # suite is where it matters: its hint-table entry is 856856 ms (the three
 # split-suite hints summed).
 # 1500s was too thin for it: the file before the split measured 296s standalone
-# but hit the then-900s --changed base under PC01 full-suite load, and the
-# split's own record has it exceeding a 1500s bound on a loaded PC01 without
-# recording by how much. No PC01 measurement of the folded suite exists, so
-# 1800s is a judgement above that base and the CI hint, not a measured margin;
-# it stays under the portable-serial lane's usable 1980s budget
-# (PORTABLE_SERIAL_JOB_TIMEOUT_SECS minus its setup reserve), so a wedged script
-# still fails with its output before the job cap. load_scaled_timeout_secs never
-# engages on that host.
+# but hit the then-900s --changed base under full-suite load on a busy local
+# host, and the split's own record has it exceeding a 1500s bound under local
+# load without recording by how much. No local measurement of the folded suite
+# exists, so 1800s is a judgement above that base and the CI hint, not a
+# measured margin. 1800s is the local --changed base kept below the 1980s CI
+# portable-serial usable budget (PORTABLE_SERIAL_JOB_TIMEOUT_SECS minus its
+# setup reserve), so a wedged script still fails with its output before the job
+# cap; load_scaled_timeout_secs never engages on a CI runner (which runs --lane,
+# not --changed).
 CHANGED_CAPTAIN_HOLD_TIMEOUT_SECS=1800
 CAPTAIN_HOLD_PER_SCRIPT_TIMEOUT_SECS=
 
