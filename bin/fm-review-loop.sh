@@ -21,13 +21,15 @@
 #       project are read from state/<review-task>.meta, never from the report.
 #       Refuses: a non-ship task; a review task that is not kind=scout, is the
 #       ship task, has a mismatched or missing project, or is already recorded
-#       for any task; a missing, unreadable, or malformed leading header
-#       (including duplicate header or findings keys); a reviewed-head missing
-#       from the ship's git worktree/project when present; a reviewer lane equal
-#       to the implementor's or containing whitespace; repeating a reviewed-head
-#       that already had findings without a new fix commit; and a fourth
-#       assessed round. Incomplete or inconclusive reviews are recorded for
-#       audit and reuse tracking without counting toward the 3-round cap.
+#       for any task, including a ship task cleaned up since; a missing,
+#       unreadable, or malformed leading header (including duplicate header or
+#       findings keys); a reviewed-head missing from the ship's git
+#       worktree/project when present; a reviewer lane equal to the
+#       implementor's or containing whitespace; repeating a reviewed-head that
+#       already had findings without a new fix commit; and any further round
+#       once 3 assessed rounds are recorded. Incomplete or inconclusive reviews
+#       are recorded for audit and reuse tracking without counting toward the
+#       3-round cap.
 #   fm-review-loop.sh status <ship-task>
 #       One line: review_loop=<on|off> rounds=<n> max=3
 #       last=<none|clean|findings|incomplete|inconclusive> last_head=<sha|none>
@@ -46,7 +48,10 @@
 #
 # The record lives in state/<ship-task>.review-loop, which bin/fm-teardown.sh
 # removes with the task's other runtime state, so a later task that reuses the
-# id starts with no rounds; a relaunch of the same task keeps them.
+# id starts with no rounds; a relaunch of the same task keeps them. A recorded
+# review task is marked used in state/<review-task>.review-loop-used, which only
+# that review task's own cleanup removes, so it stays used after the reviewed
+# ship task is cleaned up.
 set -u
 # No path globbing anywhere.
 set -f
@@ -116,8 +121,24 @@ lane_of() {
   printf '%s/%s\n' "$harness" "$model"
 }
 
+# same_lane <impl-lane> <rev-lane>: a lane is harness/model; a recorded
+# `default` model names no distinct model, so it never separates two tasks on
+# the same harness, and the same recorded model never separates them either.
+same_lane() {
+  local a=$1 b=$2
+  [ "$a" = "$b" ] && return 0
+  if [ "${a%%/*}" = "${b%%/*}" ]; then
+    { [ "${a#*/}" = default ] || [ "${b#*/}" = default ]; } && return 0
+  fi
+  [ "${a#*/}" != default ] && [ "${a#*/}" = "${b#*/}" ]
+}
+
 record_file() {
   printf '%s/%s.review-loop\n' "$STATE" "$1"
+}
+
+used_file() {
+  printf '%s/%s.review-loop-used\n' "$STATE" "$1"
 }
 
 # field <line> <key>: value of key= in a space-separated record line.
@@ -130,10 +151,22 @@ field() {
   done
 }
 
-# check_reviewer_unused <review-task> <ship-task>: refuse if <review-task> is
-# already recorded in any state/*.review-loop file.
+# check_reviewer_unused <review-task> <ship-task>: refuse if <review-task> has
+# already recorded a round for any ship task, including one whose own record was
+# removed by its cleanup.
 check_reviewer_unused() {
-  local review=$1 ship=$2 other_file other_id line rev
+  local review=$1 ship=$2 used used_ship other_file other_id line rev
+  used=$(used_file "$review")
+  if [ -e "$used" ] || [ -L "$used" ]; then
+    [ -f "$used" ] || die "$used: review-loop use record is not a regular file"
+    [ -r "$used" ] || die "$used: review-loop use record is not readable"
+    used_ship=''
+    while IFS= read -r line || [ -n "$line" ]; do
+      used_ship=$(field "$line" ship)
+      [ -z "$used_ship" ] || break
+    done < "$used"
+    die "review task $review was already used for a review${used_ship:+ of task $used_ship}; a review task reviews only one ship task"
+  fi
   [ -d "$STATE" ] || return 0
   while IFS= read -r -d '' other_file; do
     [ -f "$other_file" ] || die "$other_file: review-loop record is not a regular file"
@@ -277,8 +310,8 @@ cmd_record() {
     die "review task $review is for project $rev_project, not $ship's project $ship_project"
   impl_lane=$(lane_of "$ship") || exit 2
   rev_lane=$(lane_of "$review") || exit 2
-  if [ "$impl_lane" = "$rev_lane" ]; then
-    die "reviewer lane $rev_lane is the implementor's lane $impl_lane; dispatch the review on a different lane"
+  if same_lane "$impl_lane" "$rev_lane"; then
+    die "reviewer lane $rev_lane is not independent of the implementor's lane $impl_lane; dispatch the review on a different harness and model"
   fi
   report="$DATA/$review/report.md"
   [ -f "$report" ] || die "review report $report does not exist"
@@ -337,6 +370,8 @@ cmd_record() {
     "$((ENTRIES + 1))" "$review" "$rev_lane" "$head" "$verdict" "$coverage" \
     "$critical" "$high" "$medium" "$low" "$clean" "$(date +%s)" >> "$file" ||
     die "cannot append to $file"
+  printf 'ship=%s at=%s\n' "$ship" "$(date +%s)" > "$(used_file "$review")" ||
+    die "cannot record review task $review as used at $(used_file "$review")"
   read_record "$ship"
   if [ "$LAST_STATUS" = incomplete ] || [ "$LAST_STATUS" = inconclusive ]; then
     printf 'recorded uncounted %s review for %s (rounds=%s/%s, open medium+=%s), next=%s\n' \

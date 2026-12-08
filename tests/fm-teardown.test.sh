@@ -2795,8 +2795,9 @@ test_close_removes_opencode_session_and_gcs_the_routing_row() {
     && fail "opencode-routing-close: the routing row survived a real close"
   pass "closing a task removes its opencode session id file and its routing classification"
 }
-# The ship's review-loop record is task-scoped runtime state: cleanup removes
-# it, so a later task reusing the id cannot inherit an earlier clean round.
+# The ship's review-loop record and a review task's use marker are task-scoped
+# runtime state: cleanup removes them, so a later task reusing the id cannot
+# inherit an earlier clean round or stay marked as an already-used reviewer.
 test_close_removes_the_review_loop_record() {
   local case_dir out
   case_dir=$(make_case review-loop-close)
@@ -2805,16 +2806,19 @@ test_close_removes_the_review_loop_record() {
   wt_commit "$case_dir" "landed work"
   add_fork_with_pushed_branch "$case_dir"
   fm_test_review_loop_clean "$case_dir/state" task-x1
+  printf 'ship=other-task at=1\n' > "$case_dir/state/task-x1.review-loop-used"
   FM_HOME="$case_dir" FM_STATE_OVERRIDE="$case_dir/state" bash "$ROOT/bin/fm-review-loop.sh" gate task-x1 \
     || fail "review-loop-close: the seeded clean round did not open the gate"
 
   out=$(run_teardown "$case_dir") || fail "review-loop-close: teardown failed: $out"
   assert_absent "$case_dir/state/task-x1.review-loop" \
     "review-loop-close: teardown left the review-loop record behind"
+  assert_absent "$case_dir/state/task-x1.review-loop-used" \
+    "review-loop-close: teardown left the reviewer use marker behind"
   write_meta "$case_dir" no-mistakes ship
   FM_HOME="$case_dir" FM_STATE_OVERRIDE="$case_dir/state" bash "$ROOT/bin/fm-review-loop.sh" gate task-x1 2>/dev/null \
     && fail "review-loop-close: a reused task id inherited the earlier clean round"
-  pass "closing a ship task removes its review-loop record so a reused id starts unreviewed"
+  pass "closing a task removes its review-loop record and reviewer use marker so a reused id starts fresh"
 }
 test_retain_keeps_the_routing_row_for_the_still_open_item() {
   local case_dir out

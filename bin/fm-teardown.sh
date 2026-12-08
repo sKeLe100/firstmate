@@ -342,8 +342,10 @@
 # ledger. It runs before the task branch it attributes runs by is deleted and
 # before state/<id>.meta is removed, and is best effort: a failure warns and
 # never blocks cleanup.
-# The ship's review-loop record (bin/fm-review-loop.sh) is removed with the
-# other runtime state, so a later task reusing the id starts with no rounds.
+# The ship's review-loop record and a review task's use marker
+# (bin/fm-review-loop.sh) are removed with the other runtime state, so a later
+# task reusing the id starts with no rounds and a reused review id is not still
+# marked used.
 # Opt-in config/status-archive preserves retired status logs in
 # data/<id>/status.log, then status.<N>.log for reused IDs. The presentation
 # lock covers archive publication, cursor retirement, then the existing live
@@ -4268,6 +4270,7 @@ rm -f "$STATE/$ID.turn-ended" "$STATE/$ID.progress" \
   "$STATE/$ID.polytoken-busy.sh" "$STATE/$ID.pr-register-refused" \
   "$STATE/$ID.review-park" "$STATE/.review-park-closed-$ID" \
   "$STATE/$ID.review-loop" \
+  "$STATE/$ID.review-loop-used" \
   "$STATE/$ID.pr-register-timed-out" \
   "$STATE/.$ID.branch-outcome-index" \
   "$STATE/.secondmate-relaunch-$ID" "$STATE/.secondmate-relaunch-bound-$ID"

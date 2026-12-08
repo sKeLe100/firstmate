@@ -1037,8 +1037,8 @@ A task that records no kind counts as a ship task here, as it does in teardown a
 The ship-landing skill owns when firstmate dispatches each round.
 
 Lane identity is the reviewer and implementor task's recorded harness and model, with an absent model recorded as `default` and whitespace rejected.
-Two lanes are the same only when both the harness and the recorded model string match, so a different harness or a different recorded model string is a different lane and no recorded `default` widens the match.
-The reviewer must be a separate `kind=scout` task recorded for the same `project=` as the ship and unused by any other task's review loop; its `data/<review-task>/report.md` must open with a single leading header block (before the first blank line, with no duplicate keys or duplicate findings severities) validated by `bin/fm-review-loop.sh record`:
+Two lanes are the same when they record the same harness and model, when they share a harness and either records `default`, or when they share a model that is not `default`.
+The reviewer must be a separate `kind=scout` task recorded for the same `project=` as the ship and unused by any other task's review loop; a review task stays used after the reviewed ship task is cleaned up, and only its own cleanup makes it available again. Its `data/<review-task>/report.md` must open with a single leading header block (before the first blank line, with no duplicate keys or duplicate findings severities) validated by `bin/fm-review-loop.sh record`:
 
 ```text
 verdict: ship | ship-with-changes | rethink | inconclusive
@@ -1051,7 +1051,7 @@ When the ship's worktree or project repository is present on disk, `reviewed-hea
 A round is clean only when coverage is complete, the verdict is `ship` or `ship-with-changes`, and no finding is medium or higher; an incomplete or inconclusive review never counts as clean, does not count toward the 3-round cap, never opens the gate, and leaves `next=review`.
 After an assessed round with findings, the next review must examine a new `reviewed-head` commit rather than repeating a commit that already had findings.
 A round is recorded before the review task's cleanup, because its kind, project, and lane come from that task's metadata.
-Rounds are kept in the ship task's runtime state, which its cleanup removes, so a later task reusing the same id starts with no rounds while a relaunch of the same task keeps them; the script's header owns the commands and record format.
+Rounds are kept in the ship task's runtime state, which its cleanup removes, so a later task reusing the same id starts with no rounds while a relaunch of the same task keeps them; a review task's use is kept in its own runtime state, which only that task's cleanup removes, so the reviewer stays single use after the ship is cleaned up; the script's header owns the commands and record format.
 
 ## No-mistakes pipeline spend (config/pipeline-spend)
 

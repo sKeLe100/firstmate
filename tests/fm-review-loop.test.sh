@@ -67,27 +67,32 @@ test_same_lane_reviewer_refused() {
   make_home lane
   review r1 opencode deepseek-v4 ship complete 'critical=0 high=0 medium=0 low=1'
   rl record ship r1 2>/dev/null && fail 'the same harness and recorded model was accepted'
+  review r2 claude deepseek-v4 ship complete 'critical=0 high=0 medium=0 low=1'
+  rl record ship r2 2>/dev/null && fail 'the same recorded model on another harness was accepted'
+  review r3 opencode default ship complete 'critical=0 high=0 medium=0 low=1'
+  rl record ship r3 2>/dev/null && fail 'the implementor harness default model was accepted'
   rl record ship ship 2>/dev/null && fail 'the implementor was accepted as its own reviewer'
   [ ! -e "$H/state/ship.review-loop" ] || fail 'a refused reviewer recorded a round'
-  review r2 claude deepseek-v4 ship complete 'critical=0 high=0 medium=0 low=1'
-  rl record ship r2 >/dev/null || fail 'a different harness was refused'
-  review r3 opencode default ship complete 'critical=0 high=0 medium=0 low=1'
-  rl record ship r3 >/dev/null || fail 'another recorded model on the same harness was refused'
-  pass 'only an exactly matching harness and recorded model is the implementor lane'
+  review r4 opencode kimi-k2 ship complete 'critical=0 high=0 medium=0 low=1'
+  rl record ship r4 >/dev/null || fail 'a distinct explicit model on the implementor harness was refused'
+  review r5 claude opus ship complete 'critical=0 high=0 medium=0 low=1'
+  rl record ship r5 >/dev/null || fail 'a different harness with a different model was refused'
+  rl gate ship || fail 'independently reviewed rounds did not open the gate'
+  pass 'the implementor lane, its harness default, or its recorded model is refused while a distinct harness and model pair is accepted'
 }
 
-# A home with one crew harness records model=default on every spawn, so the
-# same harness at another recorded model must still count as a separate lane or
-# the always-on gate would deadlock there.
-test_default_model_implementor_is_reviewed_on_its_harness() {
+# An implementor spawned with no explicit model records model=default, which
+# names no distinct model: any reviewer on that harness is the same lane, so
+# independence needs a different harness.
+test_default_model_implementor_against_same_harness() {
   make_home default
   printf 'kind=ship\nproject=/projects/app\nharness=claude\n' > "$H/state/ship.meta"
-  review r1 claude default ship complete 'critical=0 high=0 medium=0 low=1'
-  rl record ship r1 2>/dev/null && fail 'the same harness and recorded default model was accepted'
-  review r2 claude opus ship complete 'critical=0 high=0 medium=0 low=1'
-  rl record ship r2 >/dev/null || fail 'a named model on the default-model implementor harness was refused'
-  rl gate ship || fail 'a single-harness home could not satisfy the gate'
-  pass 'a single-harness default-model implementor can be reviewed on another model of that harness'
+  review r1 claude opus ship complete 'critical=0 high=0 medium=0 low=1'
+  rl record ship r1 2>/dev/null && fail 'a named model on the default-model implementor harness was accepted'
+  review r2 codex default ship complete 'critical=0 high=0 medium=0 low=1'
+  rl record ship r2 >/dev/null || fail 'a default model on another harness was refused'
+  rl gate ship || fail 'the accepted different-harness review did not open the gate'
+  pass 'a default-model implementor refuses any reviewer on its own harness'
 }
 
 test_malformed_report_refused() {
@@ -326,19 +331,24 @@ test_medium_blocks_and_cap_proceeds() {
 }
 
 # The record is task-scoped runtime state, so a fresh task reusing the id after
-# cleanup starts with no rounds.
+# cleanup starts with no rounds, and the earlier instance's reviewer stays used
+# until that review task's own cleanup removes its use marker.
 test_teardown_record_does_not_leak_to_reused_id() {
   make_home reuse
   review r1 claude opus ship complete 'critical=0 high=0 medium=0 low=1'
   rl record ship r1 >/dev/null || fail 'round not recorded'
   rl gate ship || fail 'clean round did not open the gate'
   [ -f "$H/state/ship.review-loop" ] || fail 'the record is not task-scoped runtime state'
+  [ -f "$H/state/r1.review-loop-used" ] || fail 'a recorded reviewer was not marked used'
   rm -f "$H/state/ship.review-loop" "$H/state/ship.meta"
   printf 'kind=ship\nproject=/projects/app\nharness=opencode\nmodel=deepseek-v4\n' > "$H/state/ship.meta"
   rl gate ship 2>/dev/null && fail 'a reused id inherited an earlier clean round'
   review r1b claude opus ship complete 'critical=0 high=0 medium=0 low=1'
-  rl record ship r1 >/dev/null || fail 'a reused id refused an earlier instance reviewer id'
-  pass 'a reused task id starts with no rounds once the old record is retired'
+  rl record ship r1 2>/dev/null && fail 'a reused ship id accepted the earlier instance reviewer id'
+  [ ! -e "$H/state/ship.review-loop" ] || fail 'the refused stale reviewer recorded a round'
+  rl record ship r1b >/dev/null || fail 'a fresh reviewer was refused for a reused ship id'
+  rl gate ship || fail 'the fresh reviewer round did not open the gate'
+  pass 'a reused task id starts with no rounds and refuses its earlier reviewer until that reviewer is cleaned up'
 }
 
 # The gate binds to the loop's recorded rounds rather than to a commit, and the
@@ -373,7 +383,7 @@ test_relaunch_keeps_the_rounds() {
 }
 
 fm_test_run test_every_ship_task_is_gated_without_config test_task_without_recorded_kind_is_gated \
-  test_same_lane_reviewer_refused test_default_model_implementor_is_reviewed_on_its_harness \
+  test_same_lane_reviewer_refused test_default_model_implementor_against_same_harness \
   test_malformed_report_refused \
   test_clean_rules_and_gate test_review_task_binding_and_single_use \
   test_incomplete_and_inconclusive_never_burn_cap_or_open_gate \
