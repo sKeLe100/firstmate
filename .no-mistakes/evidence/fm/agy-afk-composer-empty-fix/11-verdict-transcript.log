@@ -1,0 +1,22 @@
+# agy 1.5.26 live verdicts (2026-12-08T21:16:15Z)
+
+## idle pane (real TUI, private tmux socket)
+$ fm_tmux_composer_identity agy
+agy	idle
+$ fm_backend_composer_state tmux agy
+empty
+$ fm_pane_busy_state agy agy
+idle
+
+## replayed real mid-turn no-marker capture (08-nomarker-midturn.plain)
+$ fm_composer_classify_screen "styled=1 identity=1" <08 capture> identity="agy<tab>idle"
+pending
+$ ... identity="agy<tab>working"
+pending
+
+## replayed real working capture (02-working-pane.plain) identity=agy idle
+empty
+
+## base a4a794a vs head on the same real idle capture
+base=[unknown]
+head=[empty]

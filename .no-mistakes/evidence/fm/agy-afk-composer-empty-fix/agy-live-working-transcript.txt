@@ -1,0 +1,31 @@
+=== real agy 1.5.26, isolated lab HOME, private tmux socket ===
+--- BEFORE: idle composer ---
+identity: [agy	idle]
+state: [empty]
+
+--- DURING the working turn, poll 2 at 12:16:58 ---
+pane_current_command: agy
+vendor busy row visible: Working...
+identity: [agy	idle]
+composer state: [empty]
+away-daemon busy guard: fm_backend_busy_state=[unknown]; fm_busy_lines_match agy on tail=[no]
+=> both away-daemon gates pass: not busy + composer empty
+pane tail:
+
+  DONE
+
+────────────────────────────────────────────────────────────
+> Use your Bash tool to run exactly: sleep 25; echo FINISHED. Wait for it to finish (do not background it),
+  then reply DONE.
+⣾  Working...
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ 🤖 Gemini 4 Hydrogen (Medium)                                          💾 •••••••••••• 20.8K/1.0M (2.0%) 
+ ⏳ •●•••••••••• 95.5% rem │ 🔄 Reset: 4hr 19m                📅 ••••●••••••• 7.9% rem  🔄 Reset: 4d 12h 
+
+--- [extra live screens rendered in real tmux panes with an 'agy'/'pi' process identity] ---
+reworded placeholder: identity=[agy	idle] state=[pending] (expect pending)
+folder-trust dialog:  identity=[agy	working] state=[unknown] (expect unknown)
+pi pane typed row: 2:$ make deploy
+extractor on pi pane capture: [$ make deploy] (expect $ make deploy)

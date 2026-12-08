@@ -1,0 +1,45 @@
+
+      ▄▀▀▄        Antigravity CLI 1.5.26
+     ▀▀▀▀▀▀       sean.morden1993@gmail.com (Google AI Pro)
+    ▀▀▀▀▀▀▀▀      Gemini 4 Hydrogen (Medium)
+   ▄▀▀    ▀▀▄     {run-worktree}
+  ▄▀▀      ▀▀▄
+
+────────────────────────────────────────────────────────────
+> ⁣FIRSTMATE_OP: v1 away-supervisor: AWAY PROBE: reply with DONE
+
+22.4k in | 587 out | 462 thinking
+● Bash(rg -n "AWAY PROBE") (ctrl+o to expand)
+
+  DONE
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+> : Firstmate instruction waiting: fm-task-inbox test-123
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ 🤖 Gemini 4 Hydrogen (Medium)                    💾 •••••••••••• 28.2K/1.0M (2.7%)                    🌿 cdb77b9 
+ ⏳ •••●•••••••• 88.3% rem │ 🔄 Reset: 3hr 20m                          📅 ••••●••••••• 6.1% rem  🔄 Reset: 4d 11h 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

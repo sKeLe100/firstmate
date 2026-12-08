@@ -1,0 +1,30 @@
+samples=126
+verdict histogram:
+     50 empty
+      1 pending
+     75 unknown
+identity histogram:
+    104 agy/idle
+     22 agy/working
+samples with empty composer:
+0	agy/idle	empty	idle	none
+0	agy/idle	empty	idle	none
+1	agy/idle	empty	idle	none
+2	agy/idle	empty	idle	none
+2	agy/idle	empty	idle	none
+52	agy/idle	empty	idle	none
+53	agy/idle	empty	idle	none
+53	agy/idle	empty	idle	none
+54	agy/idle	empty	idle	none
+55	agy/idle	empty	idle	none
+55	agy/idle	empty	idle	none
+56	agy/idle	empty	idle	none
+56	agy/idle	empty	idle	none
+57	agy/idle	empty	idle	none
+58	agy/idle	empty	idle	none
+58	agy/idle	empty	idle	none
+59	agy/idle	empty	idle	none
+60	agy/idle	empty	idle	none
+60	agy/idle	empty	idle	none
+61	agy/idle	empty	idle	none
+samples with empty composer and a spinner/esc mark:

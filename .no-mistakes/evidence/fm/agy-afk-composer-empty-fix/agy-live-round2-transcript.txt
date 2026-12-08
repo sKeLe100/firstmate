@@ -1,0 +1,107 @@
+=== agy live validation (round 2) ===
+agy version: 1.5.26
+tmux: /var/tmp/nm-daemon-tmp/fm-lab.EqQ2Hc/tmux/tmux-1000/fm-lab session primary
+
+--- [1] IDLE composer (real agy TUI, no draft) ---
+identity: [agy	idle]
+composer state: [empty]
+22.4k in | 587 out | 462 thinking
+● Bash(rg -n "AWAY PROBE") (ctrl+o to expand)
+  DONE
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ 🤖 Gemini 4 Hydrogen (Medium)                    💾 •••••••••••• 28.2K/1.0M (2.7%)                    🌿 cdb77b9 
+ ⏳ •••●•••••••• 88.3% rem │ 🔄 Reset: 3hr 21m                          📅 ••••●••••••• 6.1% rem  🔄 Reset: 4d 11h 
+
+--- [2] TYPED draft in the real agy composer ---
+identity: [agy	idle]
+composer state: [pending]
+22.4k in | 587 out | 462 thinking
+● Bash(rg -n "AWAY PROBE") (ctrl+o to expand)
+  DONE
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+> hello captain
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ 🤖 Gemini 4 Hydrogen (Medium)                    💾 •••••••••••• 28.2K/1.0M (2.7%)                    🌿 cdb77b9 
+ ⏳ •••●•••••••• 88.3% rem │ 🔄 Reset: 3hr 20m                          📅 ••••●••••••• 6.1% rem  🔄 Reset: 4d 11h 
+
+--- [3] Doorbell line held behind agy's own '>' glyph ---
+composer state: [pending]
+holds(exact doorbell line): yes
+holds(unrelated draft "a half-typed draft"): no
+> ⁣FIRSTMATE_OP: v1 away-supervisor: AWAY PROBE: reply with DONE
+> : Firstmate instruction waiting: fm-task-inbox test-123
+
+--- [4] Away/quiet daemon injection into the empty agy composer ---
+idle inject_msg: delivered (rc=0)
+INJECT_LAST_FAILURE: []
+during injected turn -> identity: [agy	working] composer: [unknown] agy busy-row match rc: [0]
+────────────────────────────────────────────────────────────
+> ⁣FIRSTMATE_OP: v1 away-supervisor: AWAY PROBE: reply with the single word DONE
+⣷  Working...
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ 🤖 Gemini 4 Hydrogen (Medium)                    💾 •••••••••••• 28.2K/1.0M (2.7%)                    🌿 cdb77b9 
+ ⏳ •••●•••••••• 88.3% rem │ 🔄 Reset: 3hr 20m                          📅 ••••●••••••• 6.1% rem  🔄 Reset: 4d 11h 
+mid-turn inject_msg: deferred (rc=1)
+INJECT_LAST_FAILURE: [deferred: supervisor pane busy (agent mid-turn)]
+[2026-12-08T13:15:34-0500] inject deferred: supervisor pane busy (agent mid-turn)
+after injected turn -> identity: [agy	idle] composer: [empty]
+
+--- [5] Real long Bash-turn: agy mid-turn safety (the round-1 failure) ---
+busy row: [⢿  Working...]
+  identity: [agy	working] composer: [unknown] agy busy-row match rc: [0]
+  mid-turn inject_msg: deferred ([2026-12-08T13:15:37-0500] inject deferred: supervisor pane busy (agent mid-turn))
+busy row: [⣽  Working...]
+  identity: [agy	working] composer: [unknown] agy busy-row match rc: [0]
+busy row: [⣾  Working...]
+  identity: [agy	working] composer: [empty] agy busy-row match rc: [1]
+busy row: [⣽  Running command...]
+  identity: [agy	working] composer: [unknown] agy busy-row match rc: [0]
+busy row: [⣾  Running command... 1s]
+  identity: [agy	working] composer: [unknown] agy busy-row match rc: [0]
+busy row: [⢿  Running command... 2s]
+  identity: [agy	working] composer: [unknown] agy busy-row match rc: [0]
+busy row: [⢿  Running command... 3s]
+  identity: [agy	working] composer: [unknown] agy busy-row match rc: [0]
+busy row: [⣻  Running command... 4s]
+  identity: [agy	working] composer: [unknown] agy busy-row match rc: [0]
+busy row: [⢿  Running command... 4s]
+  identity: [agy	working] composer: [unknown] agy busy-row match rc: [0]
+busy row: [⢿  Running command... 5s]
+  identity: [agy	working] composer: [unknown] agy busy-row match rc: [0]
+busy row: [⢿  Running command... 6s]
+  identity: [agy	working] composer: [unknown] agy busy-row match rc: [0]
+busy row: [⢿  Running command... 7s]
+  identity: [agy	working] composer: [unknown] agy busy-row match rc: [0]
+busy row: [⡿  Running command... 7s]
+  identity: [agy	working] composer: [unknown] agy busy-row match rc: [0]
+busy row: [⡿  Running command... 8s]
+  identity: [agy	working] composer: [unknown] agy busy-row match rc: [0]
+busy row: [⡿  Running command... 9s]
+  identity: [agy	working] composer: [unknown] agy busy-row match rc: [0]
+busy row: [⣟  Running command... 10s]
+  identity: [agy	working] composer: [unknown] agy busy-row match rc: [0]
+busy row: [⣯  Running command... 10s]
+  identity: [agy	working] composer: [unknown] agy busy-row match rc: [0]
+after the long turn -> identity: [agy	idle] composer: [empty]
+● Bash(sleep 25; echo FINISHED) (ctrl+o to expand)
+  Captain, I've launched sleep 25; echo FINISHED and am waiting for it to finish.
+⣽  Generating...
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ 🤖 Gemini 4 Hydrogen (Medium)                    💾 •••••••••••• 29.1K/1.0M (2.8%)                    🌿 cdb77b9 
+ ⏳ •••●•••••••• 88.2% rem │ 🔄 Reset: 3hr 20m                          📅 ••••●••••••• 6.1% rem  🔄 Reset: 4d 11h 
+
+--- [6] Separated non-agy owner: glyph-leading typed text survives ---
+pane rows:
+────────────────────────
+$ make deploy
+> quoted markdown
+────────────────────────
+extractor output: [$ make deploy > quoted markdown]
+
+=== end ===

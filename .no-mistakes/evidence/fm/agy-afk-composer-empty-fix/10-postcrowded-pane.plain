@@ -1,0 +1,50 @@
+
+2.8k in | 262 out | 109 thinking
+● Bash(curl -sS -X POST \) (ctrl+o to expand)
+
+  Received FIRSTMATE_OP: v1 away-supervisor: message while a draft is typed.
+
+  Fleet status remains unchanged: only this conversation (8c79fbb0-ee68-464b-8228-35019cb3b43f, RUN_STATE_RUNNING, updated 2026-12-08T20:47:51.233205646Z) is present. Let me know if you need any
+  action taken.
+
+────────────────────────────────────────────────────────────
+> Use the Bash tool to run: sleep 45 — then reply with the single word DONE.
+
+● Bash(sleep 45) (ctrl+o to expand)
+
+  Started sleep 45 in the background; waiting for it to finish.
+
+  DONE
+
+────────────────────────────────────────────────────────────
+> Use the Bash tool to run: sleep 70 — do not stream anything else, then reply DONE.
+
+● Bash(sleep 70) (ctrl+o to expand)
+
+  Waiting for sleep 70 to finish.
+
+  DONE
+
+────────────────────────────────────────────────────────────
+> Use the Bash tool to run: sleep 60 — then reply DONE.
+
+● Bash(sleep 60) (ctrl+o to expand)
+
+  Waiting for sleep 60 to finish.
+
+  DONE
+
+────────────────────────────────────────────────────────────
+> Use the Bash tool to run: seq 1 400; sleep 45 — then reply DONE.
+
+● Bash(seq 1 400; sleep 45) (ctrl+o to expand)
+
+  Waiting for seq 1 400; sleep 45 to finish.
+
+  DONE
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ 🤖 Gemini 4 Hydrogen (Medium)                                                                                                                                    💾 •••••••••••• 25.8K/1.0M (2.5%) 
+ ⏳ ••••••••••●• 64.6% rem │ 🔄 Reset: 31m                                                                                                               📅 ••••●••••••• 0.2% rem  🔄 Reset: 4d 8h 

@@ -1,0 +1,48 @@
+Live validation of agy empty-composer detection against the real Antigravity CLI
+agy 1.5.26 TUI, running on a private tmux socket in a disposable lab HOME.
+
+=== [1] IDLE composer (real agy) ===
+identity: [agy<TAB>idle]
+composer state: [empty]
+pane tail:
+────────────────────────────────────────────────────────────
+>
+────────────────────────────────────────────────────────────
+  🤖 Gemini 4 Hydrogen (Medium)    💾 •••••••••••• 0/1.0M (0.0%)
+  ⏳ •●•••••••••• 96.6% rem │ 🔄 Reset: 4hr 26m
+
+=== [2] TYPED draft in the real agy composer ===
+identity: [agy<TAB>idle]
+composer state: [pending]
+pane row: > hello captain
+
+=== [3] Doorbell glyph hold against the real agy composer ===
+The doorbell line was typed into agy without submitting; agy draws "> " ahead of it.
+composer row: > : Firstmate instruction waiting: fm-task-inbox test-123
+fm_task_inbox_composer_holds(exact doorbell line): yes
+fm_task_inbox_composer_holds(unrelated draft "a half-typed draft"): no
+
+=== [4] DURING a real working turn (Bash tool `sleep 25` still running) ===
+pane_current_command: agy
+vendor busy row visible: "Working..." (braille spinner) and later "Running command... 7s"
+identity: [agy<TAB>idle]        <-- wrong: the existing agy busy footer matcher only knows "esc to cancel"
+composer state: [empty]
+away-daemon busy guard: fm_backend_busy_state=[unknown]; fm_busy_lines_match agy on tail=[no]
+=> both away-daemon gates pass (not busy + composer empty), so away injection is authorized mid-turn.
+pane tail:
+────────────────────────────────────────────────────────────
+> Use your Bash tool to run exactly: sleep 25; echo FINISHED. Wait for it to finish...
+⣾  Working...
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  🤖 Gemini 4 Hydrogen (Medium)    💾 •••••••••••• 20.8K/1.0M (2.0%)
+
+Same working-pane capture replayed through the two classifier builds with identity agy:idle:
+  base a4a794a: unknown
+  change de8927a: empty
+
+=== [5] Extra real-tmux synthetic screens with an "agy"/"pi" foreground process identity ===
+reworded placeholder "Plan mode: no edits (shift+tab to cycle)": identity=[agy<TAB>idle] state=[pending] (expected pending)
+folder-trust dialog:                                                  identity=[agy<TAB>working] state=[unknown] (expected unknown)
+pi separated composer typed row "$ make deploy": extractor=[$ make deploy] (expected unchanged, no glyph stripped)

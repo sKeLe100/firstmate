@@ -1,0 +1,32 @@
+
+────────────────────────────────────────────────────────────
+> Use your Bash tool to run exactly: sleep 20; echo FINISHED. Wait for that command to finish (do not
+  background it), then reply DONE.
+
+● Bash(sleep 20; echo FINISHED) (ctrl+o to expand)
+
+  Launched sleep 20; echo FINISHED and waiting for it to finish.
+
+  DONE
+
+────────────────────────────────────────────────────────────
+> Use your Bash tool to run exactly: sleep 25; echo FINISHED. Wait for it to finish (do not background it),
+  then reply DONE.
+
+● Bash(sleep 25; echo FINISHED) (ctrl+o to expand)
+
+  Launched sleep 25; echo FINISHED and waiting for it to finish.
+
+  DONE
+
+────────────────────────────────────────────────────────────
+> Use your Bash tool to run exactly: sleep 25; echo FINISHED. Wait for it to finish (do not background it),
+  then reply DONE.
+
+● Bash(sleep 25; echo FINISHED) (ctrl+o to expand)
+⡿  Running command... 7s
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ 🤖 Gemini 4 Hydrogen (Medium)                                          💾 •••••••••••• 20.9K/1.0M (2.0%) 
+ ⏳ •●•••••••••• 95.5% rem │ 🔄 Reset: 4hr 19m                📅 ••••●••••••• 7.9% rem  🔄 Reset: 4d 12h 

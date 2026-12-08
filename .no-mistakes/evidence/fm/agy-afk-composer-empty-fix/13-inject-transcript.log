@@ -1,0 +1,69 @@
+# Console transcript of the live away-injection drives (agy 1.5.26, private
+# fm-lab tmux socket, FM_HOME=<lab>). Verbatim from the run; each block is one
+# `drive-agy.sh` invocation.
+
+## idle pane -> away daemon injection lands
+$ drive-agy.sh inject 'firstmate away check: report fleet status'
+inject_rc=0
+INJECT_LAST_FAILURE=
+INJECT_LAST_VERDICT=empty
+INJECT_SENT_MSG=⁣FIRSTMATE_OP: v1 away-supervisor: firstmate away check: report fleet status
+# the pane then shows that digest as agy's user row and a Bash tool call running
+# (02-working-pane.plain)
+
+## real mid-turn (spinner row visible)
+$ drive-agy.sh verdicts
+identity: agy<TAB>working
+composer state: unknown
+tmux pane busy state (agy harness): busy
+busy-row matcher on the pane tail (agy harness): busy
+daemon busy guard pane_is_busy (primary harness agy): busy
+daemon composer guard: defer (composer=unknown)
+
+$ drive-agy.sh inject 'second away message while busy'
+inject_rc=1
+INJECT_LAST_FAILURE=deferred: supervisor composer not confirmed-empty (state=unknown: composer not proven empty or pending (unrecognized screen, or harness not idle))
+INJECT_LAST_VERDICT=
+INJECT_SENT_MSG=
+
+## real mid-turn frame with NO spinner row (`Waiting for sleep 60 to finish.`)
+$ drive-agy.sh verdicts
+identity: agy<TAB>idle
+composer state: unknown
+tmux pane busy state (agy harness): idle
+daemon composer guard: defer (composer=unknown)
+
+$ drive-agy.sh inject 'second message during the long turn'
+inject_rc=1
+INJECT_LAST_FAILURE=deferred: supervisor composer not confirmed-empty (state=unknown: composer not proven empty or pending (unrecognized screen, or harness not idle))
+INJECT_LAST_VERDICT=
+INJECT_SENT_MSG=
+
+## a draft typed into the real composer
+$ drive-agy.sh verdicts
+identity: agy<TAB>idle
+composer state: pending
+daemon composer guard: defer (composer=pending)
+
+$ drive-agy.sh inject 'message while a draft is typed'
+inject_rc=1
+INJECT_LAST_FAILURE=deferred: supervisor composer not confirmed-empty (state=pending: unsubmitted text in the composer)
+INJECT_LAST_VERDICT=
+INJECT_SENT_MSG=
+
+## after the turn ends: composer proven empty again
+$ drive-agy.sh verdicts
+identity: agy<TAB>idle
+composer state: empty
+daemon composer guard: would-inject (composer=empty)
+
+## stuck doorbell with agy's own `>` glyph
+$ drive-agy.sh holds ': Firstmate instruction waiting: list "$FM_TASK_INBOX"/*.msg in your '\''inbox'\'' steering inbox, read and act on each in numeric order, then mv each into its handled/.'
+holds=yes
+extracted=[> : Firstmate instruction waiting: list "$FM_TASK_INBOX"/*.msg in your 'inbox' steering inbox, read and act on each in numeric order, then mv each into its handled/.]
+$ drive-agy.sh holds ': Firstmate instruction waiting: something else'
+holds=no
+
+## pi-shaped separated composer captured from a real tmux pane
+$ fm_composer_extract_selected_content styled=0 <piscreen capture>
+$ make deploy

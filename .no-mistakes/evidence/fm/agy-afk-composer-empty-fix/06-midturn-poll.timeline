@@ -1,0 +1,9 @@
+# live timeline across a real agy 1.5.26 sleep-45 turn (0.4s samples)
+# columns: count start_sec identity verdict busy mark
+      5 0	agy/idle	empty	idle	none
+      1 3	agy/idle	pending	idle	none
+      5 3	agy/working	unknown	busy	spinner-working
+     16 7	agy/working	unknown	busy	spinner-running
+      1 18	agy/working	unknown	idle	spinner-running
+     53 19	agy/idle	unknown	idle	none
+     45 52	agy/idle	empty	idle	none
