@@ -57,22 +57,19 @@ _agy_record_active_conversation_locked() {  # <conversation-id> <lock-owner-pid>
   order_file="$STATE/.agy-conversation-order.$owner"
   [ -f "$ACTIVE_CONVERSATION_FILE" ] \
     && IFS=' ' read -r fence_pid fence_conv < "$ACTIVE_CONVERSATION_FILE" 2>/dev/null || true
-  if [ "$fence_pid" != "$owner" ] || [ -z "$fence_conv" ]; then
-    grep -qxF -- "$id" "$order_file" 2>/dev/null \
-      || printf '%s\n' "$id" >> "$order_file" 2>/dev/null || return 1
-  else
+  tmp="$ACTIVE_CONVERSATION_FILE.tmp.$$"
+  if [ "$fence_pid" = "$owner" ] && [ -n "$fence_conv" ]; then
     grep -qxF -- "$fence_conv" "$order_file" 2>/dev/null \
       || printf '%s\n' "$fence_conv" >> "$order_file" 2>/dev/null || return 1
-    if grep -qxF -- "$id" "$order_file" 2>/dev/null; then
-      [ "$fence_conv" = "$id" ] || return 0
-    else
-      printf '%s\n' "$id" >> "$order_file" 2>/dev/null || return 1
+    if grep -qxF -- "$id" "$order_file" 2>/dev/null && [ "$fence_conv" != "$id" ]; then
+      return 0
     fi
   fi
-  tmp="$ACTIVE_CONVERSATION_FILE.tmp.$$"
-  if printf '%s %s\n' "$owner" "$id" > "$tmp" 2>/dev/null; then
-    mv -f "$tmp" "$ACTIVE_CONVERSATION_FILE" 2>/dev/null || rm -f "$tmp" 2>/dev/null
-  fi
+  printf '%s %s\n' "$owner" "$id" 2>/dev/null > "$tmp" || { rm -f "$tmp" 2>/dev/null; return 1; }
+  mv -f "$tmp" "$ACTIVE_CONVERSATION_FILE" 2>/dev/null \
+    || { rm -f "$tmp" 2>/dev/null; return 1; }
+  grep -qxF -- "$id" "$order_file" 2>/dev/null \
+    || printf '%s\n' "$id" >> "$order_file" 2>/dev/null
 }
 
 # Record a conversation this owner has already seen as older than the fence

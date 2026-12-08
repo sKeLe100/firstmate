@@ -551,6 +551,51 @@ test_sessionstart_agy_unretired_older_conversation_cannot_reclaim_fence() {
   pass "fm-sessionstart-agy: an older un-retired conversation cannot reclaim the fence after /clear"
 }
 
+test_sessionstart_agy_failed_fence_write_keeps_newest_takeable() {
+  local dir p_old p_new out_new fence_after_fail
+  dir=$(make_primary_dir "$TMP_ROOT/session-fence-write-fail")
+  install_digest_fixture "$dir"
+  cat > "$dir/bin/fence-write-fails.sh" <<'SH'
+#!/usr/bin/env bash
+# Stand in for a state directory that cannot take the fence's temp file: the
+# writer's own temp path is already an unusable directory.
+mkdir "$FM_HOME/state/.agy-active-conversation.tmp.$$"
+exec "$FM_HOME/bin/fm-sessionstart-agy.sh"
+SH
+  chmod +x "$dir/bin/fence-write-fails.sh"
+
+  p_old=$(printf '{"sessionId":"s-1","conversationId":"c-old","workspacePaths":["%s"],"source":"new"}' "$dir")
+  p_new=$(printf '{"sessionId":"s-1","conversationId":"c-new","workspacePaths":["%s"],"source":"new"}' "$dir")
+  # c-old owns the fence, then /clear opens c-new while that fence write cannot
+  # take effect, so the fence keeps naming c-old. The failed write must not
+  # record c-new as seen: c-old's next re-fire keeps the fence and c-new's own
+  # later open must still be able to claim it.
+  AGY_CHILD_CMD='
+    h="$FM_HOME/bin/fm-sessionstart-agy.sh"
+    printf "%s" "$P_OLD" | "$h" > "$FM_HOME/state/out-old"
+    printf "%s" "$P_NEW" | "$FM_HOME/bin/fence-write-fails.sh" > "$FM_HOME/state/out-new"
+    cp "$FM_HOME/state/.agy-active-conversation" "$FM_HOME/state/fence-after-fail"
+    rm -rf "$FM_HOME/state/.agy-active-conversation.tmp."*
+    printf "%s" "$P_OLD" | "$h" > "$FM_HOME/state/out-old-refire"
+    printf "%s" "$P_NEW" | "$h" > "$FM_HOME/state/out-new-refire"
+  '
+  printf '' | run_under_agy FM_HOME="$dir" \
+    P_OLD="$p_old" P_NEW="$p_new" 2>/dev/null
+
+  out_new=$(cat "$dir/state/out-new" 2>/dev/null)
+  printf '%s' "$out_new" | jq -e '.injectSteps[0].systemMessage.systemMessage | length > 0' >/dev/null 2>&1 \
+    || fail "the failed-write open delivered no digest, so its recording proves nothing: $out_new"
+  fence_after_fail=$(cat "$dir/state/fence-after-fail" 2>/dev/null)
+  assert_equals "$(cat "$dir/state/.lock") c-old" "$fence_after_fail" \
+    "the injected fence write failure must leave the previous fence in place"
+  out_new=$(cat "$dir/state/out-new-refire" 2>/dev/null)
+  printf '%s' "$out_new" | jq -e '.injectSteps[0].systemMessage.systemMessage | length > 0' >/dev/null 2>&1 \
+    || fail "the refused-then-retried conversation delivered no digest, so its fence write proves nothing: $out_new"
+  [ "$(cat "$dir/state/.agy-active-conversation" 2>/dev/null)" = "$(cat "$dir/state/.lock") c-new" ] \
+    || fail "a conversation whose own fence write failed must still take the fence on its next open: $(cat "$dir/state/.agy-active-conversation" 2>/dev/null)"
+  pass "fm-sessionstart-agy: a failed fence write leaves that conversation able to take the fence later"
+}
+
 test_sessionstart_agy_cold_start_clear_takes_fence() {
   local dir p_old p_new out_new out_refire
   dir=$(make_primary_dir "$TMP_ROOT/session-coldstart-clear")
@@ -1356,6 +1401,7 @@ fm_test_run \
   test_sessionstart_agy_fence_refusals \
   test_sessionstart_agy_retired_conversation_cannot_reclaim_fence \
   test_sessionstart_agy_unretired_older_conversation_cannot_reclaim_fence \
+  test_sessionstart_agy_failed_fence_write_keeps_newest_takeable \
   test_sessionstart_agy_cold_start_clear_takes_fence \
   test_sessionstart_agy_cold_start_first_open_wins \
   test_sessionstart_agy_resumed_conversation_never_reclaims_fence \
