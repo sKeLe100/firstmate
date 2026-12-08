@@ -1,0 +1,4 @@
+FENCE=271908 cCrewmate
+LOCK=271908
+ORDER=cA cCrewmate 
+OUT out-cA.json 10750 digest

@@ -1,0 +1,6 @@
+FENCE=251519 cA
+LOCK=251519
+ORDER=<absent>
+OUT out-cA.json 10750 digest
+OUT out-cB.json 10751 digest
+OUT out-cA-refire.json 10751 digest

@@ -1,0 +1,6 @@
+FENCE=242734 cB
+LOCK=242734
+ORDER=cA cB 
+OUT out-cA.json 10750 digest
+OUT out-cB.json 10750 digest
+OUT out-cA-refire.json 10751 digest

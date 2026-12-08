@@ -1,0 +1,4 @@
+FENCE=260410 cA
+LOCK=260410
+ORDER=cA 
+OUT out-cA.json 10750 digest

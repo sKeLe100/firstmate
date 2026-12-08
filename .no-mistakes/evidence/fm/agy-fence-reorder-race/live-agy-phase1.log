@@ -1,0 +1,56 @@
+# phase 1: fresh agy primary, conversation 1
+--- run 1 model output ---
+READY
+--- run 1 SessionStart hook output ---
+{"injectSteps":[{"systemMessage":{"systemMessage":"\n================================================================================\nSESSION START - /var/tmp/nm-mirror-tmp/fm-agy-fence-lab.RrDZQj/home\n================================================================================\n\nLOCK\n--------------------------------------------------------------------------------\nlock acquired: harness p
+### SNAPSHOT after run 1
+lock=165586
+fence=165586 6b453738-06bf-438f-939f-b4158e28801a
+session-start-conversation=6b453738-06bf-438f-939f-b4158e28801a
+order[165586]:
+  6b453738-06bf-438f-939f-b4158e28801a
+state-files: home-summary.json terminal-outcomes 
+brain dirs: 6b453738-06bf-438f-939f-b4158e28801a 
+# agy brain dir created by run 1: 6b453738-06bf-438f-939f-b4158e28801a
+ok - a real agy primary open wrote state/.agy-active-conversation (165586 6b453738-06bf-438f-939f-b4158e28801a)
+ok - the fence names the live state/.lock owner pid (165586)
+ok - the fence names the conversation id agy actually created (6b453738-06bf-438f-939f-b4158e28801a)
+ok - the per-owner ordering record lists the fence conversation as newest
+# phase 1: second fresh agy conversation
+--- run 2 model output ---
+READY
+--- run 2 SessionStart hook output ---
+{"injectSteps":[{"systemMessage":{"systemMessage":"\n================================================================================\nSESSION START - /var/tmp/nm-mirror-tmp/fm-agy-fence-lab.RrDZQj/home\n================================================================================\n\nLOCK\n--------------------------------------------------------------------------------\nlock acquired: harness p
+### SNAPSHOT after run 2
+lock=169500
+fence=169500 8885558e-50d6-47c9-ad04-c1f777a497cb
+session-start-conversation=8885558e-50d6-47c9-ad04-c1f777a497cb
+order[169500]:
+  8885558e-50d6-47c9-ad04-c1f777a497cb
+state-files: home-summary.json terminal-outcomes 
+brain dirs: 6b453738-06bf-438f-939f-b4158e28801a 8885558e-50d6-47c9-ad04-c1f777a497cb 
+# agy brain dir for run 2: 8885558e-50d6-47c9-ad04-c1f777a497cb
+ok - a newer agy process took the stale fence for its own conversation (8885558e-50d6-47c9-ad04-c1f777a497cb)
+ok - replacing a stale-owner fence pruned the dead owner's ordering record
+# phase 1: resume the first (older) conversation in a new agy process
+--- run 3 model output ---
+READY
+--- run 3 SessionStart hook output ---
+{"injectSteps":[{"systemMessage":{"systemMessage":"\n================================================================================\nSESSION START - /var/tmp/nm-mirror-tmp/fm-agy-fence-lab.RrDZQj/home\n================================================================================\n\nLOCK\n--------------------------------------------------------------------------------\nlock acquired: harness p
+### SNAPSHOT after run 3
+lock=174304
+fence=169500 8885558e-50d6-47c9-ad04-c1f777a497cb
+session-start-conversation=8885558e-50d6-47c9-ad04-c1f777a497cb
+order[169500]:
+  8885558e-50d6-47c9-ad04-c1f777a497cb
+state-files: home-summary.json terminal-outcomes 
+brain dirs: 6b453738-06bf-438f-939f-b4158e28801a 8885558e-50d6-47c9-ad04-c1f777a497cb 
+ok - resuming the older conversation did not let it reclaim the fence
+# real SessionStart payload fields captured per run:
+  
+  ===== RUN 1 =====
+  {"artifactDirectoryPath":"/var/tmp/nm-mirror-tmp/fm-agy-fence-lab.RrDZQj/user-home/.gemini/antigravity-cli/brain/6b453738-06bf-438f-939f-b4158e28801a","conversationId":"6b453738-06bf-438f-939f-b4158e28801a","cwd":"/var/tmp/nm-mirror-tmp/fm-agy-fence-lab.RrDZQj/home","hookEventName":"SessionStart","lastUserInput":"Reply with the single word READY and nothing else.","modelName":"gemini-4-neon-low","rootConversationId":"6b453738-06bf-438f-939f-b4158e28801a","transcriptPath":"/var/tmp/nm-mirror-tmp/fm-agy-fence-lab.RrDZQj/user-home/.gemini/antigravity-cli/brain/6b453738-06bf-438f-939f-b4158e28801a/.system_generated/logs/transcript_full.jsonl","workspacePaths":["/var/tmp/nm-mirror-tmp/fm-agy-fence-lab.RrDZQj/home"]}
+  ===== RUN 2 =====
+  {"artifactDirectoryPath":"/var/tmp/nm-mirror-tmp/fm-agy-fence-lab.RrDZQj/user-home/.gemini/antigravity-cli/brain/8885558e-50d6-47c9-ad04-c1f777a497cb","conversationId":"8885558e-50d6-47c9-ad04-c1f777a497cb","cwd":"/var/tmp/nm-mirror-tmp/fm-agy-fence-lab.RrDZQj/home","hookEventName":"SessionStart","lastUserInput":"Reply with the single word READY and nothing else.","modelName":"gemini-4-neon-low","rootConversationId":"8885558e-50d6-47c9-ad04-c1f777a497cb","transcriptPath":"/var/tmp/nm-mirror-tmp/fm-agy-fence-lab.RrDZQj/user-home/.gemini/antigravity-cli/brain/8885558e-50d6-47c9-ad04-c1f777a497cb/.system_generated/logs/transcript_full.jsonl","workspacePaths":["/var/tmp/nm-mirror-tmp/fm-agy-fence-lab.RrDZQj/home"]}
+  ===== RUN 3 =====
+RESULT fails=0

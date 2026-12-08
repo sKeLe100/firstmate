@@ -1,0 +1,59 @@
+# phase 2: target hook, cA open, /clear to cB, older cA re-fires
+FENCE=242734 cB
+LOCK=242734
+ORDER=cA cB 
+OUT out-cA.json 10750 digest
+OUT out-cB.json 10750 digest
+OUT out-cA-refire.json 10751 digest
+ok - the older un-retired conversation could not reclaim the fence after /clear (fence=242734 cB)
+ok - the ordering record kept cA older than cB
+ok - all three opens delivered a session-start digest, so the re-fire reached the post-digest path
+# phase 2 control: base-commit hook, same sequence (must reproduce the bug)
+FENCE=251519 cA
+LOCK=251519
+ORDER=<absent>
+OUT out-cA.json 10750 digest
+OUT out-cB.json 10751 digest
+OUT out-cA-refire.json 10751 digest
+ok - the base-commit hook lets the older conversation reclaim the fence after /clear (reproduces R3-1)
+# phase 2: target hook, primary open then a gate-agent open in the same process
+FENCE=260410 cA
+LOCK=260410
+ORDER=cA 
+OUT out-cA.json 10750 digest
+ok - a gate-agent SessionStart that shares the lock-owning ancestry never wrote the fence
+ok - a gate-agent SessionStart never appended to the ordering record
+# phase 2 control: pre-review-fix hook, same in-process gate-agent open (must write)
+FENCE=263853 cGate
+LOCK=263853
+ORDER=cA cGate 
+OUT out-cA.json 10750 digest
+ok - the pre-review-fix hook let the gate agent claim the fence, so the eligibility fix is load-bearing
+# phase 2: target hook, primary open then an out-of-primary-scope open in the same process
+FENCE=267843 cA
+LOCK=267843
+ORDER=cA 
+OUT out-cA.json 10750 digest
+ok - an out-of-primary-scope SessionStart that shares the lock-owning ancestry never wrote the fence
+ok - an out-of-primary-scope SessionStart never appended to the ordering record
+# phase 2 control: pre-review-fix hook, same in-process out-of-scope open (must write)
+FENCE=271908 cCrewmate
+LOCK=271908
+ORDER=cA cCrewmate 
+OUT out-cA.json 10750 digest
+ok - the pre-review-fix hook let the out-of-scope open claim the fence, so the scope check is load-bearing
+# phase 2: target hook, stale dead owner then a fresh process; retired conversation
+FENCE=276141 cNew
+LOCK=276141
+ORDER=cNew 
+OUT out-one.json 10750 digest
+ok - a new primary process took the stale fence from a dead owner (276141 cNew)
+ok - the dead owner's ordering record was pruned and only the new conversation was recorded
+ok - the dead owner's stale ordering file is gone
+FENCE=276141 cNew
+LOCK=280590
+ORDER=<absent>
+OUT out-one.json 10750 digest
+ok - a retired conversation never claimed the fence
+ok - a retired conversation was never recorded in the ordering record
+RESULT fails=0

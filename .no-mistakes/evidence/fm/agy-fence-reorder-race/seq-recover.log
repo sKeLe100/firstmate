@@ -1,0 +1,4 @@
+FENCE=276141 cNew
+LOCK=276141
+ORDER=cNew 
+OUT out-one.json 10750 digest
