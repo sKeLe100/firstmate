@@ -3235,10 +3235,11 @@ test_changed_watch_triage_gets_its_own_scaled_timeout() {
   assert_changed_script_gets_own_scaled_timeout fm-watch-triage watch_triage 1500
 }
 
-# 1500s proved too thin for the folded fm-captain-hold-lifecycle cases under
-# PC01 load, so they keep the wider judgement base the runner comment records.
+# The folded fm-captain-hold-lifecycle cases keep the wider base the runner
+# comment derives: its 856856 ms hint times the recorded 900/296 local blow-up,
+# rounded up to 2606s.
 test_changed_captain_hold_gets_its_own_scaled_timeout() {
-  assert_changed_script_gets_own_scaled_timeout fm-captain-hold-lifecycle captain_hold 1800
+  assert_changed_script_gets_own_scaled_timeout fm-captain-hold-lifecycle captain_hold 2606
 }
 
 # P2 item 3: the token-free retry re-runs exactly the load-plausible failures

@@ -145,7 +145,7 @@
 #                   --changed applies 1500s automatically, above the current
 #                   slowest CI hint with margin, except the captain-hold family
 #                   (tests/fm-captain-hold-*.test.sh), which keeps its own
-#                   1800s base; exceeding a bound becomes a bounded failure,
+#                   2606s base; exceeding a bound becomes a bounded failure,
 #                   not proof of a hang. --max-wall-ms is checked
 #                   after the run and so cannot catch a hang on its own.
 #                   External interruption cleanup is outside this runner's
@@ -321,15 +321,14 @@ WATCH_TRIAGE_PER_SCRIPT_TIMEOUT_SECS=
 # split-suite hints summed).
 # 1500s was too thin for it: the file before the split measured 296s standalone
 # but hit the then-900s --changed base under full-suite load on a busy local
-# host, and the split's own record has it exceeding a 1500s bound under local
-# load without recording by how much. No local measurement of the folded suite
-# exists, so 1800s is a judgement above that base and the CI hint, not a
-# measured margin. 1800s is the local --changed base kept below the 1980s CI
-# portable-serial usable budget (PORTABLE_SERIAL_JOB_TIMEOUT_SECS minus its
-# setup reserve), so a wedged script still fails with its output before the job
-# cap; load_scaled_timeout_secs never engages on a CI runner (which runs --lane,
-# not --changed).
-CHANGED_CAPTAIN_HOLD_TIMEOUT_SECS=1800
+# host, a recorded blow-up of 900/296 (~3.04x) over its own hint. Applying that
+# same recorded factor to the folded suite's 856856 ms hint gives ~2605s,
+# rounded up to 2606s, so a loaded local --changed run gets the margin the
+# pre-split file needed rather than a picked number. load_scaled_timeout_secs
+# never engages on that host, so this base carries the margin; a CI lane keeps
+# its own hint-derived, job-cap-clamped bound because it runs --lane, not
+# --changed.
+CHANGED_CAPTAIN_HOLD_TIMEOUT_SECS=2606
 CAPTAIN_HOLD_PER_SCRIPT_TIMEOUT_SECS=
 
 # Bound and cadence for the token-free retry's wait for load5 to drop back
