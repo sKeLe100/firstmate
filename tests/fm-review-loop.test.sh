@@ -7,6 +7,8 @@ set -u
 
 TMP_ROOT=$(fm_test_tmproot fm-review-loop)
 HEAD_A=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+HEAD_B=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+HEAD_C=cccccccccccccccccccccccccccccccccccccccc
 
 make_home() {
   H="$TMP_ROOT/$1"
@@ -18,12 +20,13 @@ rl() {
   FM_ROOT_OVERRIDE="$H" FM_HOME="$H" bash "$ROOT/bin/fm-review-loop.sh" "$@"
 }
 
-# review <id> <harness> <model> <verdict> <coverage> <findings>
+# review <id> <harness> <model> <verdict> <coverage> <findings> [head]
 review() {
+  local head=${7:-$HEAD_A}
   printf 'kind=scout\nproject=/projects/app\nharness=%s\nmodel=%s\n' "$2" "$3" > "$H/state/$1.meta"
   mkdir -p "$H/data/$1"
   printf 'verdict: %s\nreviewed-head: %s\ncoverage: %s\nfindings: %s\n\n# Review\n' \
-    "$4" "$HEAD_A" "$5" "$6" > "$H/data/$1/report.md"
+    "$4" "$head" "$5" "$6" > "$H/data/$1/report.md"
 }
 
 next_of() {
@@ -93,8 +96,26 @@ test_malformed_report_refused() {
   rl record ship r1 2>/dev/null && fail 'missing low count was accepted'
   review r2 claude opus maybe complete 'critical=0 high=0 medium=0 low=0'
   rl record ship r2 2>/dev/null && fail 'unknown verdict was accepted'
+  review r3 claude opus ship complete 'critical=0 high=0 medium=0 low=0' 'not-a-sha'
+  rl record ship r3 2>/dev/null && fail 'invalid reviewed-head was accepted'
+  review r4 claude opus ship partial 'critical=0 high=0 medium=0 low=0'
+  rl record ship r4 2>/dev/null && fail 'invalid coverage was accepted'
+  review r5 claude opus ship complete 'critical=0 high=0 medium=0 low=0 bogus=1'
+  rl record ship r5 2>/dev/null && fail 'unknown findings severity was accepted'
+  review r6 claude opus ship complete 'critical=3 critical=0 high=0 medium=0 low=0'
+  rl record ship r6 2>/dev/null && fail 'duplicate findings severity key was accepted'
+  printf 'kind=scout\nproject=/projects/app\nharness=claude\nmodel=opus\n' > "$H/state/r7.meta"
+  mkdir -p "$H/data/r7"
+  printf 'verdict: ship\nverdict: ship\nreviewed-head: %s\ncoverage: complete\nfindings: critical=0 high=0 medium=0 low=0\n' \
+    "$HEAD_A" > "$H/data/r7/report.md"
+  rl record ship r7 2>/dev/null && fail 'duplicate verdict header was accepted'
+  printf 'kind=scout\nproject=/projects/app\nharness=claude\nmodel=opus\n' > "$H/state/r8.meta"
+  mkdir -p "$H/data/r8"
+  printf '# Title\n\nverdict: ship\nreviewed-head: %s\ncoverage: complete\nfindings: critical=0 high=0 medium=0 low=0\n' \
+    "$HEAD_A" > "$H/data/r8/report.md"
+  rl record ship r8 2>/dev/null && fail 'headers after a blank line in the body were accepted'
   [ ! -e "$H/state/ship.review-loop" ] || fail 'a refused report recorded a round'
-  pass 'a report without the full header records no round'
+  pass 'a report without a valid leading header or with duplicate keys records no round'
 }
 
 test_clean_rules_and_gate() {
@@ -106,17 +127,161 @@ test_clean_rules_and_gate() {
     *'rounds=1 '*'last=clean '*'open=0 next=devops') ;;
     *) fail "unexpected status after a clean round: $(rl status ship)" ;;
   esac
+  make_home clean-swc
+  review r1 claude opus ship-with-changes complete 'critical=0 high=0 medium=0 low=2'
+  rl record ship r1 >/dev/null || fail 'ship-with-changes zero-medium+ round was not recorded'
+  rl gate ship || fail 'a complete ship-with-changes review with only low findings did not open the gate'
+  case "$(rl status ship)" in
+    *'rounds=1 '*'last=clean '*'open=0 next=devops') ;;
+    *) fail "unexpected status after clean ship-with-changes: $(rl status ship)" ;;
+  esac
   review r2 claude opus ship incomplete 'critical=0 high=0 medium=0 low=2'
   rl record ship r2 >/dev/null || fail 'incomplete round was not recorded'
   rl gate ship 2>/dev/null && fail 'an incomplete review opened the gate'
-  [ "$(next_of)" = fix ] || fail 'an incomplete review did not ask for another round'
+  [ "$(next_of)" = review ] || fail "an incomplete review did not ask for another review: $(rl status ship)"
+  case "$(rl status ship)" in
+    *'rounds=1 '*'last=incomplete '*'open=0 next=review') ;;
+    *) fail "an incomplete review incremented rounds or had wrong status: $(rl status ship)" ;;
+  esac
   review r3 claude opus rethink complete 'critical=0 high=0 medium=0 low=0'
   rl record ship r3 >/dev/null || fail 'rethink round was not recorded'
+  rl gate ship 2>/dev/null && fail 'a rethink round opened the gate before cap'
   case "$(rl status ship)" in
-    *'last=findings '*'open=0 next=devops') ;;
+    *'rounds=2 '*'last=findings '*'open=0 next=fix') ;;
     *) fail "an unclean verdict was reported clean: $(rl status ship)" ;;
   esac
-  pass 'a complete review with no medium+ finding is clean only for a ship verdict'
+  pass 'a complete review with no medium+ finding is clean for ship and ship-with-changes, while incomplete stays review and rethink stays findings'
+}
+
+test_review_task_binding_and_single_use() {
+  make_home bind
+  # Non-scout review task is refused.
+  printf 'kind=ship\nproject=/projects/app\nharness=claude\nmodel=opus\n' > "$H/state/r-ship.meta"
+  mkdir -p "$H/data/r-ship"
+  printf 'verdict: ship\nreviewed-head: %s\ncoverage: complete\nfindings: critical=0 high=0 medium=0 low=0\n' \
+    "$HEAD_A" > "$H/data/r-ship/report.md"
+  rl record ship r-ship 2>/dev/null && fail 'a kind=ship task was accepted as a reviewer'
+  printf 'project=/projects/app\nharness=claude\nmodel=opus\n' > "$H/state/r-nokind.meta"
+  mkdir -p "$H/data/r-nokind"
+  cp "$H/data/r-ship/report.md" "$H/data/r-nokind/report.md"
+  rl record ship r-nokind 2>/dev/null && fail 'a task with no kind was accepted as a reviewer'
+
+  # Mismatched or missing project is refused.
+  printf 'kind=scout\nproject=/projects/other\nharness=claude\nmodel=opus\n' > "$H/state/r-proj.meta"
+  mkdir -p "$H/data/r-proj"
+  cp "$H/data/r-ship/report.md" "$H/data/r-proj/report.md"
+  rl record ship r-proj 2>/dev/null && fail 'a reviewer for another project was accepted'
+  printf 'kind=scout\nharness=claude\nmodel=opus\n' > "$H/state/r-noproj.meta"
+  mkdir -p "$H/data/r-noproj"
+  cp "$H/data/r-ship/report.md" "$H/data/r-noproj/report.md"
+  rl record ship r-noproj 2>/dev/null && fail 'a reviewer with no project was accepted'
+
+  # Single use across different ship tasks.
+  printf 'kind=ship\nproject=/projects/app\nharness=opencode\nmodel=deepseek-v4\n' > "$H/state/ship2.meta"
+  review r-once claude opus ship complete 'critical=0 high=0 medium=0 low=0'
+  rl record ship r-once >/dev/null || fail 'first use of review task was refused'
+  rl record ship2 r-once 2>/dev/null && fail 'the same review task unlocked a second ship task'
+
+  # Real git repo verifies reviewed-head is an existing commit object.
+  make_home bind-git
+  local repo="$H/repo" head tree
+  fm_git_init_commit "$repo"
+  head=$(git -C "$repo" rev-parse HEAD)
+  tree=$(git -C "$repo" rev-parse 'HEAD^{tree}')
+  printf 'kind=ship\nproject=%s\nworktree=%s\nharness=opencode\nmodel=deepseek-v4\n' "$repo" "$repo" > "$H/state/ship.meta"
+  printf 'kind=scout\nproject=%s/\nharness=claude\nmodel=opus\n' "$repo" > "$H/state/r-bogus.meta"
+  mkdir -p "$H/data/r-bogus"
+  printf 'verdict: ship\nreviewed-head: 0000000000000000000000000000000000000000\ncoverage: complete\nfindings: critical=0 high=0 medium=0 low=0\n' \
+    > "$H/data/r-bogus/report.md"
+  rl record ship r-bogus 2>/dev/null && fail 'a non-existent commit SHA was accepted against a real git repo'
+  printf 'verdict: ship\nreviewed-head: %s\ncoverage: complete\nfindings: critical=0 high=0 medium=0 low=0\n' \
+    "$tree" > "$H/data/r-bogus/report.md"
+  rl record ship r-bogus 2>/dev/null && fail 'a tree SHA was accepted as reviewed-head'
+  printf 'verdict: ship\nreviewed-head: %s\ncoverage: complete\nfindings: critical=0 high=0 medium=0 low=0\n' \
+    "$head" > "$H/data/r-bogus/report.md"
+  rl record ship r-bogus >/dev/null || fail 'a real commit SHA in the ship worktree was refused'
+  rl gate ship || fail 'a verified real-commit clean review did not open the gate'
+  pass 'record binds the reviewer to scout kind, matching project, existing commit head, and single use'
+}
+
+test_incomplete_and_inconclusive_never_burn_cap_or_open_gate() {
+  make_home inc
+  review r1 claude opus inconclusive incomplete 'critical=0 high=0 medium=0 low=0' "$HEAD_A"
+  rl record ship r1 >/dev/null || fail 'first incomplete round was not recorded'
+  review r2 claude opus inconclusive complete 'critical=0 high=0 medium=0 low=0' "$HEAD_A"
+  rl record ship r2 >/dev/null || fail 'second inconclusive round was not recorded'
+  review r3 claude opus ship incomplete 'critical=0 high=0 medium=0 low=0' "$HEAD_A"
+  rl record ship r3 >/dev/null || fail 'third incomplete round was not recorded'
+  rl gate ship 2>/dev/null && fail 'three incomplete/inconclusive rounds opened the gate'
+  case "$(rl status ship)" in
+    *'rounds=0 '*'last=incomplete '*'open=0 next=review') ;;
+    *) fail "incomplete/inconclusive rounds burned the cap or asked for fix: $(rl status ship)" ;;
+  esac
+  # After an assessed findings round on HEAD_A, repeating HEAD_A is refused, while
+  # fixing to HEAD_B then getting an incomplete review leaves next=review without burning rounds.
+  review r4 claude opus rethink complete 'critical=0 high=0 medium=1 low=0' "$HEAD_A"
+  rl record ship r4 >/dev/null || fail 'assessed findings round was not recorded'
+  [ "$(next_of)" = fix ] || fail "findings round did not ask for fix: $(rl status ship)"
+  review r5 claude opus rethink complete 'critical=0 high=0 medium=1 low=0' "$HEAD_A"
+  rl record ship r5 2>/dev/null && fail 'repeating the same reviewed-head after findings was accepted'
+  review r6 claude opus inconclusive incomplete 'critical=0 high=0 medium=0 low=0' "$HEAD_B"
+  rl record ship r6 >/dev/null || fail 'incomplete round on fixed head was not recorded'
+  rl gate ship 2>/dev/null && fail 'incomplete round on fixed head opened the gate'
+  case "$(rl status ship)" in
+    *'rounds=1 '*'last=incomplete '*'open=0 next=review') ;;
+    *) fail "incomplete round on fixed head had wrong status: $(rl status ship)" ;;
+  esac
+  review r7 claude opus ship complete 'critical=0 high=0 medium=0 low=0' "$HEAD_B"
+  rl record ship r7 >/dev/null || fail 'complete clean retry on fixed head was not recorded'
+  rl gate ship || fail 'clean retry on fixed head did not open the gate'
+  case "$(rl status ship)" in
+    *'rounds=2 '*'last=clean '*'open=0 next=devops') ;;
+    *) fail "unexpected status after clean retry: $(rl status ship)" ;;
+  esac
+  pass 'incomplete and inconclusive rounds do not burn the cap, stay next=review, and findings require a new head'
+}
+
+test_record_parsing_hardening() {
+  local out
+  # Final line without a trailing newline is read.
+  make_home nonl
+  printf 'round n=1 reviewer=r1 lane=claude/opus head=%s verdict=ship coverage=complete critical=0 high=0 medium=0 low=0 clean=1 at=1' \
+    "$HEAD_A" > "$H/state/ship.review-loop"
+  rl gate ship || fail 'a clean record line without a trailing newline was dropped'
+  case "$(rl status ship)" in
+    *'rounds=1 '*'last=clean '*'next=devops') ;;
+    *) fail "trailing-newline-free line had wrong status: $(rl status ship)" ;;
+  esac
+
+  # Tampered clean=1 with critical>0 or invalid clean=bad is refused.
+  make_home tamper
+  printf 'round n=1 reviewer=r1 lane=claude/opus head=%s verdict=ship coverage=complete critical=5 high=0 medium=0 low=0 clean=1 at=1\n' \
+    "$HEAD_A" > "$H/state/ship.review-loop"
+  out=$(rl gate ship 2>&1) && fail "gate accepted inconsistent clean=1 with critical=5: $out"
+  assert_contains "$out" 'inconsistent clean=1' 'tampered clean=1 diagnostic was missing'
+  printf 'round n=1 reviewer=r1 lane=claude/opus head=%s verdict=ship coverage=complete critical=0 high=0 medium=0 low=0 clean=bad at=1\n' \
+    "$HEAD_A" > "$H/state/ship.review-loop"
+  out=$(rl status ship 2>&1) && fail "status accepted clean=bad: $out"
+  assert_contains "$out" 'invalid clean' 'invalid clean diagnostic was missing'
+
+  # Unreadable record file refuses cleanly rather than returning rounds=0 exit 0.
+  make_home unreadable
+  printf 'round n=1 reviewer=r1 lane=claude/opus head=%s verdict=ship coverage=complete critical=0 high=0 medium=0 low=0 clean=1 at=1\n' \
+    "$HEAD_A" > "$H/state/ship.review-loop"
+  chmod 000 "$H/state/ship.review-loop"
+  if [ "$(id -u)" -ne 0 ]; then
+    out=$(rl status ship 2>&1) && { chmod 600 "$H/state/ship.review-loop"; fail "status returned 0 on unreadable record: $out"; }
+    assert_contains "$out" 'not readable' 'unreadable record diagnostic was missing'
+  fi
+  chmod 600 "$H/state/ship.review-loop"
+
+  # Whitespace in harness or model metadata is refused.
+  make_home ws
+  printf 'kind=ship\nproject=/projects/app\nharness=open code\nmodel=deepseek-v4\n' > "$H/state/ship.meta"
+  review r1 claude opus ship complete 'critical=0 high=0 medium=0 low=0'
+  out=$(rl record ship r1 2>&1) && fail "record accepted whitespace in harness metadata: $out"
+  assert_contains "$out" 'whitespace' 'whitespace lane diagnostic was missing'
+  pass 'record parsing handles missing final newline, refuses tampered or unreadable records, and rejects whitespace lanes'
 }
 
 # A truncated or hand-edited round line must refuse with a diagnostic naming the
@@ -140,15 +305,15 @@ test_malformed_round_line_names_the_record() {
 
 test_medium_blocks_and_cap_proceeds() {
   make_home cap
-  review r1 claude opus ship complete 'critical=0 high=0 medium=1 low=0'
+  review r1 claude opus ship complete 'critical=0 high=0 medium=1 low=0' "$HEAD_A"
   rl record ship r1 >/dev/null || fail 'round 1 not recorded'
   rl gate ship 2>/dev/null && fail 'a medium finding did not block'
   [ "$(next_of)" = fix ] || fail 'a medium finding did not ask for a fix'
   rl record ship r1 2>/dev/null && fail 'the same review task was recorded twice'
-  review r2 claude opus rethink complete 'critical=0 high=2 medium=0 low=0'
+  review r2 claude opus rethink complete 'critical=0 high=2 medium=0 low=0' "$HEAD_B"
   rl record ship r2 >/dev/null || fail 'round 2 not recorded'
   rl gate ship 2>/dev/null && fail 'round 2 with findings opened the gate'
-  review r3 claude opus ship complete 'critical=1 high=0 medium=1 low=0'
+  review r3 claude opus ship complete 'critical=1 high=0 medium=1 low=0' "$HEAD_C"
   rl record ship r3 >/dev/null || fail 'round 3 not recorded'
   rl gate ship || fail 'the 3-round cap did not let the task proceed'
   case "$(rl status ship)" in
@@ -210,7 +375,9 @@ test_relaunch_keeps_the_rounds() {
 fm_test_run test_every_ship_task_is_gated_without_config test_task_without_recorded_kind_is_gated \
   test_same_lane_reviewer_refused test_default_model_implementor_is_reviewed_on_its_harness \
   test_malformed_report_refused \
-  test_clean_rules_and_gate test_malformed_round_line_names_the_record \
+  test_clean_rules_and_gate test_review_task_binding_and_single_use \
+  test_incomplete_and_inconclusive_never_burn_cap_or_open_gate \
+  test_record_parsing_hardening test_malformed_round_line_names_the_record \
   test_medium_blocks_and_cap_proceeds \
   test_clean_round_survives_a_later_head test_relaunch_keeps_the_rounds \
   test_teardown_record_does_not_leak_to_reused_id

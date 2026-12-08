@@ -3713,9 +3713,9 @@ test_review_loop_gates_the_merge() {
   assert_no_grep 'pr merge' "$case_dir/gh.log" \
     "review-loop-gate: gh pr merge ran before the review loop finished"
 
-  printf 'kind=scout\nharness=claude\nmodel=opus\n' > "$case_dir/state/rev.meta"
+  printf 'kind=scout\nproject=%s\nharness=claude\nmodel=opus\n' "$case_dir/project" > "$case_dir/state/rev.meta"
   printf 'verdict: ship\nreviewed-head: %s\ncoverage: complete\nfindings: critical=0 high=0 medium=0 low=1\n' \
-    6363636363636363636363636363636363636363 > "$case_dir/home/data/rev/report.md"
+    "$(git -C "$case_dir/wt" rev-parse HEAD)" > "$case_dir/home/data/rev/report.md"
   FM_HOME="$case_dir/home" FM_STATE_OVERRIDE="$case_dir/state" bash "$ROOT/bin/fm-review-loop.sh" record task-x1 rev >/dev/null ||
     fail "review-loop-gate: the clean round was not recorded"
   set +e

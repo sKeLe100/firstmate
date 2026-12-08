@@ -1028,16 +1028,17 @@ The flag is a home-local preference, is not inherited by secondmate homes, and t
 ## Review loop
 
 Every ship task in every project, not only this repository, runs an independent review loop before delivery; there is no configuration and no opt-out file.
-Each ship task runs implementor, then a reviewer on a different lane, then the same implementor fixing the findings, repeating until a round leaves no medium, high, or critical finding or 3 rounds are recorded, and only then the task's selected delivery path and CI.
+Each ship task runs implementor, then a reviewer on a different lane, then the same implementor fixing the findings, repeating until a round leaves no medium, high, or critical finding or 3 complete, conclusive rounds are recorded, and only then the task's selected delivery path and CI.
 At the 3-round cap the task proceeds to delivery automatically, and the medium or higher findings still open are recorded where that delivery mode's reviewer reads them: PR-delivered tasks (no-mistakes, direct-PR) record them in the PR description, while local-only tasks and PR-less forges (`forge=external`, Gerrit) record them in the task's ready status note and `data/<task>/review-loop.md`.
 The loop does not replace or duplicate the no-mistakes pipeline: it runs before delivery, and the pipeline still owns its own review, fixes, tests, and CI afterwards.
-`bin/fm-pr-merge.sh` and `bin/fm-merge-local.sh` refuse to land a ship task until `bin/fm-review-loop.sh gate` passes, which needs a clean last round or 3 recorded rounds.
+`bin/fm-pr-merge.sh`, `bin/fm-merge-local.sh`, `bin/fm-review-check.sh` (`forge=external`), and `bin/fm-pr-check.sh` (Gerrit) refuse to finish delivery for a ship task until `bin/fm-review-loop.sh gate` passes, which needs a clean last review or 3 complete, conclusive rounds with no trailing incomplete or inconclusive review.
+In `direct-PR` mode the worker opens the PR before the loop, so CI may start while `bin/fm-pr-merge.sh` still gates the merge.
 A task that records no kind counts as a ship task here, as it does in teardown and fleet snapshot; any other recorded kind is never gated.
 The ship-landing skill owns when firstmate dispatches each round.
 
-Lane identity is the reviewer and implementor task's recorded harness and model, with an absent model recorded as `default`.
+Lane identity is the reviewer and implementor task's recorded harness and model, with an absent model recorded as `default` and whitespace rejected.
 Two lanes are the same only when both the harness and the recorded model string match, so a different harness or a different recorded model string is a different lane and no recorded `default` widens the match.
-The reviewer is a separate review task whose `data/<review-task>/report.md` begins with these header lines, which `bin/fm-review-loop.sh record` validates before counting the round:
+The reviewer must be a separate `kind=scout` task recorded for the same `project=` as the ship and unused by any other task's review loop; its `data/<review-task>/report.md` must open with a single leading header block (before the first blank line, with no duplicate keys or duplicate findings severities) validated by `bin/fm-review-loop.sh record`:
 
 ```text
 verdict: ship | ship-with-changes | rethink | inconclusive
@@ -1046,8 +1047,10 @@ coverage: complete | incomplete
 findings: critical=N high=N medium=N low=N
 ```
 
-A round is clean only when coverage is complete, the verdict is `ship` or `ship-with-changes`, and no finding is medium or higher; an incomplete or inconclusive review never counts as clean.
-A round is recorded before the review task's cleanup, because its lane comes from that task's metadata.
+When the ship's worktree or project repository is present on disk, `reviewed-head` must exist as a commit in it.
+A round is clean only when coverage is complete, the verdict is `ship` or `ship-with-changes`, and no finding is medium or higher; an incomplete or inconclusive review never counts as clean, does not count toward the 3-round cap, never opens the gate, and leaves `next=review`.
+After an assessed round with findings, the next review must examine a new `reviewed-head` commit rather than repeating a commit that already had findings.
+A round is recorded before the review task's cleanup, because its kind, project, and lane come from that task's metadata.
 Rounds are kept in the ship task's runtime state, which its cleanup removes, so a later task reusing the same id starts with no rounds while a relaunch of the same task keeps them; the script's header owns the commands and record format.
 
 ## No-mistakes pipeline spend (config/pipeline-spend)

@@ -540,7 +540,7 @@ test_review_loop_gates_landing() {
   assert_contains "$out" 'no independent review round recorded' \
     'the refusal did not name the missing review round'
   [ "$(git -C "$PROJ" rev-parse HEAD)" = "$BASE" ] || fail 'the review-loop refusal moved main'
-  printf 'kind=scout\nharness=claude\nmodel=opus\n' > "$HOME_DIR/state/rev.meta"
+  printf 'kind=scout\nproject=%s\nharness=claude\nmodel=opus\n' "$PROJ" > "$HOME_DIR/state/rev.meta"
   mkdir -p "$HOME_DIR/data/rev"
   printf 'verdict: ship\nreviewed-head: %s\ncoverage: complete\nfindings: critical=0 high=0 medium=0 low=1\n' \
     "$X" > "$HOME_DIR/data/rev/report.md"
