@@ -229,8 +229,10 @@
 # start), its state directory, and its own bin directory still exist; when one
 # is gone it logs "watcher: exiting - <what> no longer exists: <path>" to stderr
 # and exits 1, so a watcher whose temporary home or disposable checkout was
-# deleted stops itself instead of running on as an orphan. That check is scoped
-# to this process alone and never signals another watcher.
+# deleted stops itself instead of running on as an orphan. A check later in the
+# same poll that fails because the world was torn down mid-poll reports that
+# same exit rather than its own failure, because the loss is the actual cause.
+# That check is scoped to this process alone and never signals another watcher.
 set -u
 
 SCRIPT_DIR="$(d=${BASH_SOURCE[0]%/*}; [ "$d" != "${BASH_SOURCE[0]}" ] || d=.; cd "${d:-/}" && pwd)"
@@ -4615,6 +4617,28 @@ rerecord_device_shifted_pr_poll() {  # <id>
   return 0
 }
 
+# The existence half of the poll loop's teardown check: a watcher whose home,
+# state directory, or code root is gone exits with that reason instead of
+# writing state into nothing. The loop calls it at the top of every cycle; a
+# fatal check later in the same cycle calls it first, because a world torn down
+# mid-cycle is the cause of that failure and must be reported as the teardown
+# it is, not as the check's own diagnosis. The singleton-lock device/inode test
+# stays in the loop: a lock a successor released is a normal handoff there.
+watcher_world_gone_exit() {
+  if [ "$WATCH_HOME_EXISTED" -eq 1 ] && [ ! -d "$FM_HOME" ]; then
+    echo "watcher: exiting - home no longer exists: $FM_HOME" >&2
+    exit 1
+  fi
+  if [ ! -d "$STATE" ]; then
+    echo "watcher: exiting - state directory no longer exists: $STATE" >&2
+    exit 1
+  fi
+  if [ ! -d "$SCRIPT_DIR" ]; then
+    echo "watcher: exiting - code root no longer exists: $SCRIPT_DIR" >&2
+    exit 1
+  fi
+}
+
 resurface_after_downtime() {
   # Handling successors already have a predecessor-delivered wake on the way.
   # Re-announcing from this cycle is what turned a lost handshake into an
@@ -4623,6 +4647,7 @@ resurface_after_downtime() {
   # main a recoverable downtime episode.
   if [ "${FM_WATCH_HANDLING_SUCCESSOR:-0}" = 1 ]; then
     if ! fm_recovery_marker_arm_check "$WATCHER_DOWNTIME_MARKER"; then
+      watcher_world_gone_exit
       echo "watcher: recovery state could not be consumed safely" >&2
       exit 1
     fi
@@ -4642,6 +4667,7 @@ resurface_after_downtime() {
   fi
   if [ "$WATCHER_RECOVERY_PENDING" -ne 1 ]; then
     if ! fm_recovery_marker_arm_check "$WATCHER_DOWNTIME_MARKER"; then
+      watcher_world_gone_exit
       echo "watcher: recovery state could not be consumed safely" >&2
       exit 1
     fi
@@ -4675,6 +4701,8 @@ while :; do
   # watcher's world is gone (a torn-down temporary home or a discarded
   # disposable checkout). Exit with a logged reason rather than writing state
   # into nothing, or into a live home from a checkout that no longer exists.
+  # watcher_world_gone_exit owns those existence checks because a fatal check
+  # later in a cycle calls the same function before reporting its own failure.
   # A detached helper this watcher started (home-summary refresh, reconcile)
   # can recreate a deleted state directory before the next poll, so a lock
   # with no holder at all is read as the same teardown when the state directory
@@ -4683,20 +4711,12 @@ while :; do
   # it reclaimed from this watcher, or one that already delivered its wake and
   # exited before this poll - so it is the self-eviction below.
   # Scoped to this process alone: no other watcher is signalled.
-  if [ "$WATCH_HOME_EXISTED" -eq 1 ] && [ ! -d "$FM_HOME" ]; then
-    echo "watcher: exiting - home no longer exists: $FM_HOME" >&2
-    exit 1
-  elif [ ! -d "$STATE" ]; then
-    echo "watcher: exiting - state directory no longer exists: $STATE" >&2
-    exit 1
-  elif [ ! -e "$WATCH_LOCK/pid" ] \
+  watcher_world_gone_exit
+  if [ ! -e "$WATCH_LOCK/pid" ] \
     && { [ -z "$WATCH_STATE_DEVINO" ] \
       || { STATE_DEVINO_NOW=$(stat_devino "$STATE") \
         && [ -n "$STATE_DEVINO_NOW" ] && [ "$STATE_DEVINO_NOW" != "$WATCH_STATE_DEVINO" ]; }; }; then
     echo "watcher: exiting - state directory was torn down (singleton lock removed): $STATE" >&2
-    exit 1
-  elif [ ! -d "$SCRIPT_DIR" ]; then
-    echo "watcher: exiting - code root no longer exists: $SCRIPT_DIR" >&2
     exit 1
   fi
 
