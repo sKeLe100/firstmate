@@ -1278,7 +1278,7 @@ tests/fm-teardown-browsers.test.sh 24607
 tests/fm-teardown-endpoint-safety.test.sh 70380
 tests/fm-teardown.test.sh 740019
 tests/fm-test-compute.test.sh 117607
-tests/fm-test-fixture-cleanup.test.sh 9061
+tests/fm-test-fixture-cleanup.test.sh 4992
 tests/fm-test-fixtures.test.sh 15518
 tests/fm-test-isolation-proof.test.sh 4824
 tests/fm-test-linux.test.sh 1500
@@ -1307,7 +1307,7 @@ tests/fm-wake-drain-outcome-backstop.test.sh 58165
 tests/fm-wake-drain-unread-status.test.sh 41228
 tests/fm-wake-pair-dedup.test.sh 61865
 tests/fm-wake-queue.test.sh 165906
-tests/fm-warm-compact-herdr-live-e2e.test.sh 664
+tests/fm-warm-compact-herdr-live-e2e.test.sh 274
 tests/fm-warm-compact.test.sh 1500
 tests/fm-watch-arm.test.sh 324685
 tests/fm-watch-checkpoint.test.sh 27227
