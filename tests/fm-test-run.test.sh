@@ -3174,11 +3174,12 @@ SH
   pass "the --changed default per-script timeout scales by max(1, load5/cpus)"
 }
 
-# assert_changed_script_gets_own_scaled_timeout <script-stem> <marker-field> [base]:
+# assert_changed_script_gets_own_scaled_timeout <script-stem> <marker-field> [base] [sibling-stem]:
 # on the --changed path <script-stem> retains its explicit load-scaled base
-# bound (1500s default).
+# bound (1500s default). When given, <sibling-stem> must keep the 1500s default.
 assert_changed_script_gets_own_scaled_timeout() {
-  local stem=$1 field=$2 base=${3:-1500} loaded=$(( ${3:-1500} * 2 )) tmp repo s
+  local stem=$1 field=$2 base=${3:-1500} sibling=${4:-} \
+    loaded=$(( ${3:-1500} * 2 )) default_loaded=$(( 1500 * 2 )) tmp repo s
   tmp=$(mktemp -d "${TMPDIR:-/tmp}/fm-test-run-$stem-timeout.XXXXXX")
   repo="$tmp/repo"
   mkdir -p "$repo/bin" "$repo/tests"
@@ -3198,7 +3199,7 @@ fm_run_timed() {
   "$@"
 }
 SH
-  for s in "$stem" fm-wake-queue; do
+  for s in "$stem" fm-wake-queue ${sibling:+"$sibling"}; do
     printf '#!/usr/bin/env bash\necho "ok - %s fixture"\n' "$s" >"$repo/tests/$s.test.sh"
     chmod +x "$repo/tests/$s.test.sh"
   done
@@ -3207,6 +3208,7 @@ SH
   git -C "$repo" -c user.name=test -c user.email=test@example.invalid commit -qm baseline
   printf '\n' >>"$repo/tests/$stem.test.sh"
   printf '\n' >>"$repo/tests/fm-wake-queue.test.sh"
+  [ -z "$sibling" ] || printf '\n' >>"$repo/tests/$sibling.test.sh"
 
   (cd "$repo" && FM_TIMEOUT_SEEN_FILE="$tmp/seen-idle" \
     FM_TEST_RUN_CPU_COUNT_OVERRIDE=4 FM_TEST_RUN_LOAD5_OVERRIDE=0 \
@@ -3216,6 +3218,10 @@ SH
     || { cat "$tmp/seen-idle"; rm -rf "$tmp"; fail "idle host must bound $stem at ${base}s"; }
   grep -qx 'fm-wake-queue.test.sh 1500' "$tmp/seen-idle" \
     || { cat "$tmp/seen-idle"; rm -rf "$tmp"; fail "other load-sensitive scripts must keep the 1500s base"; }
+  if [ -n "$sibling" ]; then
+    grep -qx "$sibling.test.sh 1500" "$tmp/seen-idle" \
+      || { cat "$tmp/seen-idle"; rm -rf "$tmp"; fail "$sibling must keep the 1500s default"; }
+  fi
   grep -q "^FM_TEST_HOST_LOAD .* per_script_timeout_secs=1500 .*${field}_timeout_secs=$base" "$tmp/idle.out" \
     || { cat "$tmp/idle.out"; rm -rf "$tmp"; fail "idle host-load marker did not report the $field bound"; }
 
@@ -3225,6 +3231,10 @@ SH
     || { cat "$tmp/loaded.err"; rm -rf "$tmp"; fail "loaded $stem timeout fixture run failed"; }
   grep -qx "$stem.test.sh $loaded" "$tmp/seen-loaded" \
     || { cat "$tmp/seen-loaded"; rm -rf "$tmp"; fail "load5=2x cpus must double the $stem bound"; }
+  if [ -n "$sibling" ]; then
+    grep -qx "$sibling.test.sh $default_loaded" "$tmp/seen-loaded" \
+      || { cat "$tmp/seen-loaded"; rm -rf "$tmp"; fail "load5=2x cpus must scale $sibling from the 1500s default"; }
+  fi
 
   rm -rf "$tmp"
   pass "the --changed path bounds $stem at its own load-scaled ${base}s base"
@@ -3237,9 +3247,11 @@ test_changed_watch_triage_gets_its_own_scaled_timeout() {
 
 # The folded fm-captain-hold-lifecycle cases keep the wider base the runner
 # comment derives: its 856856 ms hint times the recorded 900/296 local blow-up,
-# rounded up to 2606s.
+# rounded up to 2606s. The other captain-hold suite is not covered by that
+# derivation and must keep the 1500s default.
 test_changed_captain_hold_gets_its_own_scaled_timeout() {
-  assert_changed_script_gets_own_scaled_timeout fm-captain-hold-lifecycle captain_hold 2606
+  assert_changed_script_gets_own_scaled_timeout fm-captain-hold-lifecycle captain_hold 2606 \
+    fm-captain-hold-resolved-no-reopen
 }
 
 # P2 item 3: the token-free retry re-runs exactly the load-plausible failures
