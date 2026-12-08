@@ -370,6 +370,54 @@ test_sessionstart_agy_primary_secondmate_and_worktree_scope() {
   pass "fm-sessionstart-agy: runs in primary and seeded secondmate homes, stands down with {} in crewmate worktree"
 }
 
+test_sessionstart_agy_ineligible_open_never_claims_fence() {
+  local dir gate_wt crew_wt owner out_gate out_crew fence after_gate after_crew p_gate p_crew
+  dir=$(make_primary_dir "$TMP_ROOT/session-ineligible-fence")
+  install_digest_fixture "$dir"
+  gate_wt="$TMP_ROOT/session-gate-agent-wt"
+  crew_wt="$TMP_ROOT/session-exported-home-wt"
+  # Two sessions a primary agy can parent while state/.lock names that agy: a
+  # no-mistakes gate agent in a gate worktree, and a task worktree whose exported
+  # FM_HOME is the primary home. Both open this repo's SessionStart hook, both
+  # own the lock by ancestry, and both stand down with no digest, so neither may
+  # claim the primary's fence before or after that stand-down.
+  git -C "$dir" worktree add --quiet -b fm/agy-gate-agent-wt "$gate_wt"
+  git -C "$dir" worktree add --quiet -b fm/agy-exported-home-wt "$crew_wt"
+  : > "$gate_wt/AGENTS.md"
+  : > "$crew_wt/AGENTS.md"
+  install_scripts "$gate_wt"
+  install_scripts "$crew_wt"
+
+  p_gate=$(printf '{"sessionId":"s-1","conversationId":"c-gate","workspacePaths":["%s"],"source":"new"}' "$gate_wt")
+  p_crew=$(printf '{"sessionId":"s-1","conversationId":"c-crew","workspacePaths":["%s"],"source":"new"}' "$crew_wt")
+  AGY_CHILD_CMD='
+    printf "%s\n" "$PPID" > "$FM_HOME/state/owner"
+    printf "%s c-primary\n" "$PPID" > "$FM_HOME/state/.agy-active-conversation"
+    printf "%s\n" "$PPID" > "$FM_HOME/state/.lock"
+    printf "%s" "$P_GATE" | NO_MISTAKES_GATE=1 "$GATE_ROOT/bin/fm-sessionstart-agy.sh" > "$FM_HOME/state/out-gate"
+    cp "$FM_HOME/state/.agy-active-conversation" "$FM_HOME/state/fence-after-gate" 2>/dev/null || true
+    printf "%s" "$P_CREW" | "$CREW_ROOT/bin/fm-sessionstart-agy.sh" > "$FM_HOME/state/out-crew"
+    cp "$FM_HOME/state/.agy-active-conversation" "$FM_HOME/state/fence-after-crew" 2>/dev/null || true
+  '
+  printf '' | run_under_agy FM_HOME="$dir" GATE_ROOT="$gate_wt" CREW_ROOT="$crew_wt" \
+    P_GATE="$p_gate" P_CREW="$p_crew" 2>/dev/null
+
+  owner=$(cat "$dir/state/owner" 2>/dev/null)
+  [ -n "$owner" ] || fail "the ineligible opens never recorded their lock owner"
+  fence="$owner c-primary"
+  out_gate=$(cat "$dir/state/out-gate" 2>/dev/null)
+  assert_equals "{}" "$out_gate" "a gate agent's SessionStart must stand down"
+  out_crew=$(cat "$dir/state/out-crew" 2>/dev/null)
+  assert_equals "{}" "$out_crew" "a worktree outside primary scope must stand down"
+  after_gate=$(cat "$dir/state/fence-after-gate" 2>/dev/null)
+  assert_equals "$fence" "$after_gate" "a gate agent's open must never claim the home fence"
+  after_crew=$(cat "$dir/state/fence-after-crew" 2>/dev/null)
+  assert_equals "$fence" "$after_crew" "an out-of-scope worktree's open must never claim the home fence"
+  [ ! -e "$dir/state/.agy-conversation-order.$owner" ] \
+    || fail "an open that stands down must never record arrival order for the home lock owner: $(cat "$dir/state/.agy-conversation-order.$owner" 2>/dev/null)"
+  pass "fm-sessionstart-agy: a gate agent and an out-of-scope worktree stay off the fence their open stands down for"
+}
+
 test_sessionstart_agy_dedupes_a_mid_conversation_refire() {
   local dir p1 p2 p3
   dir=$(make_primary_dir "$TMP_ROOT/session-dedupe")
@@ -1477,6 +1525,7 @@ test_session_lock_agy_ancestry_and_supervision_model() {
 fm_test_run \
   test_agents_hooks_json_registration_and_cwd_contract \
   test_sessionstart_agy_primary_secondmate_and_worktree_scope \
+  test_sessionstart_agy_ineligible_open_never_claims_fence \
   test_sessionstart_agy_dedupes_a_mid_conversation_refire \
   test_sessionstart_agy_records_active_conversation \
   test_sessionstart_agy_fence_refusals \

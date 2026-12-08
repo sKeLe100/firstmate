@@ -19,15 +19,18 @@
 #
 # The authoritative active conversation for this home is recorded in
 # state/.agy-active-conversation as one line, "<lock-owner-pid> <conversation-id>",
-# on a fresh session start that delivered a digest while this process owns the
-# home lock, unless the per-owner ordering record already lists that
-# conversation as older than the fence. The Stop guard reads that file to retire
-# an older conversation after /clear: see bin/fm-turnend-guard-agy.sh, which
-# also treats a record whose pid is no longer the state/.lock owner as stale.
-# A malformed or missing id never writes, and neither does a conversation the
-# Stop guard already retired (state/.agy-retired-conversation.<id>), so a
-# foreign or crewmate session cannot claim the home's active conversation and a
-# retired one can never take it back through agy's mid-conversation re-fire.
+# on a fresh session start in a primary-scope home that is not a no-mistakes
+# gate agent, while this process owns the home lock, unless the per-owner
+# ordering record already lists that conversation as older than the fence. An
+# already-owned session records that arrival order before the digest runs, so a
+# slower older open cannot overwrite a newer one that finished first. The Stop
+# guard reads that file to retire an older conversation after /clear: see
+# bin/fm-turnend-guard-agy.sh, which also treats a record whose pid is no longer
+# the state/.lock owner as stale. A malformed or missing id never writes, and
+# neither does a conversation the Stop guard already retired
+# (state/.agy-retired-conversation.<id>), so a foreign or crewmate session
+# cannot claim the home's active conversation and a retired one can never take
+# it back through agy's mid-conversation re-fire.
 #
 # Every path exits 0 and prints valid JSON.
 set -u
@@ -150,15 +153,10 @@ record_conversation_if_owned() {  # <active|older> <conversation-id>
   # shellcheck source=bin/fm-session-lock-lib.sh
   . "$SCRIPT_DIR/fm-session-lock-lib.sh"
   command -v fm_session_lock_owned_by_self >/dev/null 2>&1 || return 0
-  if fm_session_lock_owned_by_self "$STATE"; then
-    _agy_record_conversation "$mode" "$id"
-    return 0
-  fi
-  # On resume/reload/fork in a fresh agy process before state/.lock is acquired,
-  # fm-sessionstart-run.sh delegates to the nudge wrapper without taking the
-  # lock. Record the resumed id under this process's future lock anchor pid so
-  # a later /clear cannot be reclaimed by a re-fire of the resumed conversation.
-  [ "$mode" = older ] || return 0
+  # The same two eligibility owners fm-sessionstart-run.sh applies before it
+  # serves this home. A gate agent or a worktree outside primary scope can have
+  # the lock owner anywhere in its ancestry, so ownership alone would let its
+  # conversation claim the fence for a home the open itself stands down for.
   if ! command -v fm_is_gate_agent >/dev/null 2>&1 && [ -f "$SCRIPT_DIR/fm-gate-refuse-lib.sh" ]; then
     # shellcheck source=bin/fm-gate-refuse-lib.sh
     . "$SCRIPT_DIR/fm-gate-refuse-lib.sh"
@@ -170,6 +168,15 @@ record_conversation_if_owned() {  # <active|older> <conversation-id>
   command -v fm_is_gate_agent >/dev/null 2>&1 && fm_is_gate_agent "$FM_ROOT" && return 0
   command -v fm_primary_scope_matches >/dev/null 2>&1 \
     && fm_primary_scope_matches "$FM_ROOT" "$STATE" || return 0
+  if fm_session_lock_owned_by_self "$STATE"; then
+    _agy_record_conversation "$mode" "$id"
+    return 0
+  fi
+  # On resume/reload/fork in a fresh agy process before state/.lock is acquired,
+  # fm-sessionstart-run.sh delegates to the nudge wrapper without taking the
+  # lock. Record the resumed id under this process's future lock anchor pid so
+  # a later /clear cannot be reclaimed by a re-fire of the resumed conversation.
+  [ "$mode" = older ] || return 0
   command -v fm_session_lock_foreign_owner_live >/dev/null 2>&1 \
     && fm_session_lock_foreign_owner_live "$STATE" && return 0
   command -v fm_session_lock_anchor_pid >/dev/null 2>&1 || return 0
