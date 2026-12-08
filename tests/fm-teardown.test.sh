@@ -5412,7 +5412,7 @@ EOF
 # A fake lsof marks the first reaper scan and writes the worker's last change
 # after the initial landed-work proof. No real endpoint or pool is touched.
 test_work_written_at_reap_boundary_is_preserved() {
-  local backend change case_dir before kind replay_rc failed=0
+  local backend change case_dir before kind reap_rc replay_rc failed=0
   for backend in orca tmux; do
     for change in reap-refusal tracked untracked commit clean force scout; do
       (

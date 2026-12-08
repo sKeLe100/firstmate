@@ -143,8 +143,10 @@
 #                   terminate a script that runs longer than N seconds and
 #                   record it as exit 124 (0 disables, the default). The
 #                   --changed applies 1500s automatically, above the current
-#                   slowest CI hint with margin; exceeding it becomes a bounded
-#                   failure, not proof of a hang. --max-wall-ms is checked
+#                   slowest CI hint with margin, except
+#                   tests/fm-captain-hold-lifecycle.test.sh, which keeps its
+#                   own 2606s base; exceeding a bound becomes a bounded failure,
+#                   not proof of a hang. --max-wall-ms is checked
 #                   after the run and so cannot catch a hang on its own.
 #                   External interruption cleanup is outside this runner's
 #                   guarantee; configured per-script bounds remain authoritative.
@@ -313,9 +315,19 @@ CHANGED_DEFAULT_TIMEOUT_SECS=1500
 # the 1500s base.
 CHANGED_WATCH_TRIAGE_TIMEOUT_SECS=1500
 WATCH_TRIAGE_PER_SCRIPT_TIMEOUT_SECS=
-# Same treatment for tests/fm-captain-hold-lifecycle.test.sh: the consolidated
-# suite (~857k ms summed CI hint) stays within the 1500s base.
-CHANGED_CAPTAIN_HOLD_TIMEOUT_SECS=1500
+# A wider base for tests/fm-captain-hold-lifecycle.test.sh only. The folded
+# suite's hint-table entry is 856856 ms (the three split-suite hints summed).
+# 1500s was too thin for it: the file before the split measured 296s standalone
+# but hit the then-900s --changed base under full-suite load on a busy local
+# host, a recorded blow-up of 900/296 (~3.04x) over its own hint. Applying that
+# same recorded factor to the folded suite's 856856 ms hint gives ~2605s,
+# rounded up to 2606s, so a loaded local --changed run gets the margin the
+# pre-split file needed rather than a picked number. load_scaled_timeout_secs
+# never engages on that host, so this base carries the margin; a CI lane keeps
+# its own hint-derived, job-cap-clamped bound because it runs --lane, not
+# --changed. Other tests/fm-captain-hold-*.test.sh scripts are not covered by
+# that derivation and keep the 1500s default.
+CHANGED_CAPTAIN_HOLD_TIMEOUT_SECS=2606
 CAPTAIN_HOLD_PER_SCRIPT_TIMEOUT_SECS=
 
 # Bound and cadence for the token-free retry's wait for load5 to drop back
@@ -1361,7 +1373,6 @@ portable_serial_max_hint_ms() {
 
 portable_serial_default_timeout_secs() {
   local max_ms limit clamp=0
-  [ "${1:-}" = --clamped ] && clamp=1
   if [ -n "${CI:-}" ] || [ -n "${GITHUB_ACTIONS:-}" ]; then
     clamp=1
   fi
@@ -3891,7 +3902,7 @@ run_script_bounded() {  # <script> <out> <stream> <id>
   : "$id"
   if [ -n "$WATCH_TRIAGE_PER_SCRIPT_TIMEOUT_SECS" ] && [ "$(basename "$script")" = fm-watch-triage.test.sh ]; then
     bound=$WATCH_TRIAGE_PER_SCRIPT_TIMEOUT_SECS
-  elif [ -n "$CAPTAIN_HOLD_PER_SCRIPT_TIMEOUT_SECS" ] && [[ "$(basename "$script")" == fm-captain-hold-*.test.sh ]]; then
+  elif [ -n "$CAPTAIN_HOLD_PER_SCRIPT_TIMEOUT_SECS" ] && [ "$(basename "$script")" = fm-captain-hold-lifecycle.test.sh ]; then
     bound=$CAPTAIN_HOLD_PER_SCRIPT_TIMEOUT_SECS
   fi
   set +e
