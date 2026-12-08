@@ -1,0 +1,7 @@
+# failed fence write scenario (live lab: /tmp/fm-lab-failedwrite.HMJrgH)
+## fence after the failed write:      1103362 7c4f2d44-1111-4aaa-8bbb-000000000001
+## fence after the older re-fire:     1103362 7c4f2d44-1111-4aaa-8bbb-000000000001
+## fence after the newest retried open: 1103362 7c4f2d44-1111-4aaa-8bbb-000000000002
+## ordering record:
+7c4f2d44-1111-4aaa-8bbb-000000000001
+7c4f2d44-1111-4aaa-8bbb-000000000002

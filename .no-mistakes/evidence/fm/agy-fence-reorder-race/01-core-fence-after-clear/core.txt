@@ -1,0 +1,16 @@
+# core fence-after-clear scenario (live lab: /tmp/fm-lab-core.fYZ11j, harness pid 1059592)
+## SessionStart command driven (from .agents/hooks.json):
+sh -c "[ -x ./bin/fm-sessionstart-agy.sh ] && exec ./bin/fm-sessionstart-agy.sh || exec ../bin/fm-sessionstart-agy.sh" || cd .
+## fence after c-old open:          1059592 4f1c0a11-1111-4aaa-8bbb-000000000001
+## fence after /clear opens c-new:  1059592 4f1c0a11-1111-4aaa-8bbb-000000000002
+## fence after c-new re-fires:      1059592 4f1c0a11-1111-4aaa-8bbb-000000000002
+## fence after c-old re-fires:      1059592 4f1c0a11-1111-4aaa-8bbb-000000000002
+## c-old re-fire still delivered a digest: yes
+## ordering record state/.agy-conversation-order.1059592
+4f1c0a11-1111-4aaa-8bbb-000000000001
+4f1c0a11-1111-4aaa-8bbb-000000000002
+## c-old Stop hook stdout: {"decision":"continue","reason":"FIRSTMATE CONVERSATION RETIRED - this Antigravity conversation (4f1c0a11-1111-4aaa-8bbb-000000000001) is no longer the active one; /clear created newer conversation 4f1c0a11-1111-4aaa-8bbb-000000000002. On Remote Control, switch to the newest conversation now. From this retired conversation do NOT drain wakes, spawn, steer, merge, or acknowledge anything. This is the only retirement notice for this conversation; every later turn here is allowed to stop without supervision."}
+## c-new Stop hook stdout: {}
+## retirement markers: .agy-retired-conversation.4f1c0a11-1111-4aaa-8bbb-000000000001 
+## c-old re-fire hook output (digest injected):
+{"injectSteps":[{"systemMessage":{"systemMessage":"\n================================================================================\nSESSION START - /tmp/fm-lab-core.fYZ11j\n================================================================================\n\nLOCK\n----------------------------------

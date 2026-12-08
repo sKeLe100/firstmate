@@ -1,0 +1,8 @@
+# foreign session scenario (live lab: /tmp/fm-lab-foreign.jisgG4)
+## owner lock pid: 1216774 ; fence after the owner's open: 1216774 9e6b4f66-1111-4aaa-8bbb-000000000001
+## fence after the foreign agy session's open:          1216774 9e6b4f66-1111-4aaa-8bbb-000000000001
+## fence when the owner session resumed:                1216774 9e6b4f66-1111-4aaa-8bbb-000000000001
+## foreign open exit: 0
+## ordering records present:
+.agy-active-conversation
+.agy-conversation-order.1216774

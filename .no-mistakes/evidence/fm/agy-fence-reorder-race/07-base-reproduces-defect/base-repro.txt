@@ -1,0 +1,4 @@
+# base-commit reproduction of the R3-1 defect (live lab: /tmp/fm-lab-baserepro.3jbkvU)
+## hook used: git show ed3dcf287ee16c5debd0b23f1c72352524ce0702:bin/fm-sessionstart-agy.sh
+## fence after /clear opens c-new: 1072377 4f1c0a11-1111-4aaa-8bbb-000000000002
+## fence after c-old re-fires:     1072377 4f1c0a11-1111-4aaa-8bbb-000000000001   <- c-old: the older conversation reclaimed it

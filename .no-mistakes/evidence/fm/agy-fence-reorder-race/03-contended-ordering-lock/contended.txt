@@ -1,0 +1,5 @@
+# contended ordering lock scenario (live lab: /tmp/fm-lab-contended.MQnuWi; lock held by live pid 1099655)
+## hook exit: 0 ; stderr: ''
+## fence: 1099698 6b3e1c33-1111-4aaa-8bbb-000000000001
+## hook stdout (digest injected):
+{"injectSteps":[{"systemMessage":{"systemMessage":"\n================================================================================\nSESSION START - /tmp/fm-lab-contended.MQnuWi\n================================================================================\n\nLOCK\n-----------------------------

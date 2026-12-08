@@ -1,0 +1,9 @@
+# resumed conversation scenario (live lab: /tmp/fm-lab-resumed.zfR9bJ)
+## fence after c-res resume:                  1087148 5a2d0b22-1111-4aaa-8bbb-000000000001
+## fence after /clear c-new then c-res re-fire: 1087148 5a2d0b22-1111-4aaa-8bbb-000000000002
+## ordering record:
+5a2d0b22-1111-4aaa-8bbb-000000000003
+5a2d0b22-1111-4aaa-8bbb-000000000001
+5a2d0b22-1111-4aaa-8bbb-000000000002
+## c-res re-fire output:
+{"injectSteps":[{"systemMessage":{"systemMessage":"\n================================================================================\nSESSION START - /tmp/fm-lab-resumed.zfR9bJ\n================================================================================\n\nLOCK\n-------------------------------

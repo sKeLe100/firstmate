@@ -1,0 +1,5 @@
+# fresh-home hook output contract (live lab: /tmp/fm-lab-contract.DB2ywK)
+## first open: exit 0, stderr bytes 0, fence '1112105 8d5a3e55-1111-4aaa-8bbb-000000000001'
+## malformed-id open: exit 0, stderr bytes 0, fence ''
+## stdout (digest injected):
+{"injectSteps":[{"systemMessage":{"systemMessage":"\n================================================================================\nSESSION START - /tmp/fm-lab-contract.DB2ywK\n====================
