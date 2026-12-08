@@ -167,6 +167,7 @@ config/herdr-presentation-spaces  Herdr visual projection on/off opt-in; inherit
 config/herdr-session  named Herdr session for the primary launcher (absent → default); NOT inherited; see "Primary Herdr session (config/herdr-session)"
 config/trace-context  W3C trace-context propagation flag; inherited; see "Trace context propagation (config/trace-context / FM_TRACE_CONTEXT)"
 config/lavish-axi-host  per-machine Lavish server address exported into every worker launch; LOCAL, gitignored; inherited; see "Lavish server address (config/lavish-axi-host)"
+config/repowise      project names whose worker work area excludes the RepoWise index from git status; LOCAL, gitignored; NOT inherited; see bin/fm-spawn.sh header
 config/upstream-autosync  upstream autosync auto-dispatch eligibility flag; inherited; see "Upstream autosync (config/upstream-autosync)"
 config/turnend-churn-absorb  opt-in absorb of bare turn-end wakes on pane churn; NOT inherited; see "Turn-end pane-churn absorb (config/turnend-churn-absorb)"
 config/wedge-defer-parked-gate  opt-in deferral of a wedge escalation for a lane parked at a validation gate awaiting the supervisor's own still-open decision; NOT inherited; see "Parked-gate wait deferral (config/wedge-defer-parked-gate)"
