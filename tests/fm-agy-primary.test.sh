@@ -370,6 +370,57 @@ test_sessionstart_agy_primary_secondmate_and_worktree_scope() {
   pass "fm-sessionstart-agy: runs in primary and seeded secondmate homes, stands down with {} in crewmate worktree"
 }
 
+test_sessionstart_agy_ineligible_open_never_claims_fence() {
+  local dir gate_wt crew_wt owner out_gate out_crew fence after_gate after_crew p_gate p_crew
+  dir=$(make_primary_dir "$TMP_ROOT/session-ineligible-fence")
+  install_digest_fixture "$dir"
+  gate_wt="$TMP_ROOT/session-gate-agent-wt"
+  crew_wt="$TMP_ROOT/session-exported-home-wt"
+  # Two sessions a primary agy can parent while state/.lock names that agy: a
+  # no-mistakes gate agent whose own home is an otherwise eligible plain
+  # checkout, and a task worktree whose exported FM_HOME is the primary home.
+  # Both open this repo's SessionStart hook, both own the lock by ancestry, and
+  # both stand down with no digest, so neither may claim the primary's fence
+  # before or after that stand-down. The gate home is a plain checkout outside
+  # the gate worktree layout so the gate marker, not the primary-scope check, is
+  # the refusal that keeps it off the fence.
+  git clone --quiet "$dir" "$gate_wt"
+  git -C "$dir" worktree add --quiet -b fm/agy-exported-home-wt "$crew_wt"
+  : > "$gate_wt/AGENTS.md"
+  : > "$crew_wt/AGENTS.md"
+  install_scripts "$gate_wt"
+  install_scripts "$crew_wt"
+
+  p_gate=$(printf '{"sessionId":"s-1","conversationId":"c-gate","workspacePaths":["%s"],"source":"new"}' "$gate_wt")
+  p_crew=$(printf '{"sessionId":"s-1","conversationId":"c-crew","workspacePaths":["%s"],"source":"new"}' "$crew_wt")
+  AGY_CHILD_CMD='
+    printf "%s\n" "$PPID" > "$FM_HOME/state/owner"
+    printf "%s c-primary\n" "$PPID" > "$FM_HOME/state/.agy-active-conversation"
+    printf "%s\n" "$PPID" > "$FM_HOME/state/.lock"
+    printf "%s" "$P_GATE" | env -u FM_GATE_REFUSE_BYPASS NO_MISTAKES_GATE=1 "$GATE_ROOT/bin/fm-sessionstart-agy.sh" > "$FM_HOME/state/out-gate"
+    cp "$FM_HOME/state/.agy-active-conversation" "$FM_HOME/state/fence-after-gate" 2>/dev/null || true
+    printf "%s" "$P_CREW" | "$CREW_ROOT/bin/fm-sessionstart-agy.sh" > "$FM_HOME/state/out-crew"
+    cp "$FM_HOME/state/.agy-active-conversation" "$FM_HOME/state/fence-after-crew" 2>/dev/null || true
+  '
+  printf '' | run_under_agy FM_HOME="$dir" GATE_ROOT="$gate_wt" CREW_ROOT="$crew_wt" \
+    P_GATE="$p_gate" P_CREW="$p_crew" 2>/dev/null
+
+  owner=$(cat "$dir/state/owner" 2>/dev/null)
+  [ -n "$owner" ] || fail "the ineligible opens never recorded their lock owner"
+  fence="$owner c-primary"
+  out_gate=$(cat "$dir/state/out-gate" 2>/dev/null)
+  assert_equals "{}" "$out_gate" "a gate agent's SessionStart must stand down"
+  out_crew=$(cat "$dir/state/out-crew" 2>/dev/null)
+  assert_equals "{}" "$out_crew" "a worktree outside primary scope must stand down"
+  after_gate=$(cat "$dir/state/fence-after-gate" 2>/dev/null)
+  assert_equals "$fence" "$after_gate" "a gate agent's open must never claim the home fence"
+  after_crew=$(cat "$dir/state/fence-after-crew" 2>/dev/null)
+  assert_equals "$fence" "$after_crew" "an out-of-scope worktree's open must never claim the home fence"
+  [ ! -e "$dir/state/.agy-conversation-order.$owner" ] \
+    || fail "an open that stands down must never record arrival order for the home lock owner: $(cat "$dir/state/.agy-conversation-order.$owner" 2>/dev/null)"
+  pass "fm-sessionstart-agy: a gate agent and an out-of-scope worktree stay off the fence their open stands down for"
+}
+
 test_sessionstart_agy_dedupes_a_mid_conversation_refire() {
   local dir p1 p2 p3
   dir=$(make_primary_dir "$TMP_ROOT/session-dedupe")
@@ -522,6 +573,336 @@ test_sessionstart_agy_retired_conversation_cannot_reclaim_fence() {
     "a retired conversation must not park or drain wakes after its SessionStart re-fire"
   [ ! -e "$dir/state/arm-ran" ] || fail "a retired conversation must never park on the watcher"
   pass "fm-sessionstart-agy: a retired conversation cannot reclaim the fence through its SessionStart re-fire, so it never parks"
+}
+
+test_sessionstart_agy_unretired_older_conversation_cannot_reclaim_fence() {
+  local dir p_old p_new out_refire
+  dir=$(make_primary_dir "$TMP_ROOT/session-unretired-refire")
+  install_digest_fixture "$dir"
+
+  p_old=$(printf '{"sessionId":"s-1","conversationId":"c-old","workspacePaths":["%s"],"source":"new"}' "$dir")
+  p_new=$(printf '{"sessionId":"s-1","conversationId":"c-new","workspacePaths":["%s"],"source":"new"}' "$dir")
+  # c-old starts first, then /clear starts c-new under the same lock-owning agy
+  # process. Before c-old hits Stop (so .agy-retired-conversation.c-old does not
+  # exist yet), c-old re-fires SessionStart and must not reclaim the fence.
+  AGY_CHILD_CMD='
+    h="$FM_HOME/bin/fm-sessionstart-agy.sh"
+    printf "%s" "$P_OLD" | "$h" > "$FM_HOME/state/out-old"
+    printf "%s" "$P_NEW" | "$h" > "$FM_HOME/state/out-new"
+    printf "%s" "$P_OLD" | "$h" > "$FM_HOME/state/out-refire"
+  '
+  printf '' | run_under_agy FM_HOME="$dir" \
+    P_OLD="$p_old" P_NEW="$p_new" 2>/dev/null
+
+  out_refire=$(cat "$dir/state/out-refire" 2>/dev/null)
+  printf '%s' "$out_refire" | jq -e '.injectSteps[0].systemMessage.systemMessage | length > 0' >/dev/null 2>&1 \
+    || fail "the un-retired older conversation re-fire delivered no digest, so its refusal proves nothing: $out_refire"
+  [ "$(cat "$dir/state/.agy-active-conversation" 2>/dev/null)" = "$(cat "$dir/state/.lock") c-new" ] \
+    || fail "an older un-retired conversation must never reclaim the fence after /clear: $(cat "$dir/state/.agy-active-conversation" 2>/dev/null)"
+  pass "fm-sessionstart-agy: an older un-retired conversation cannot reclaim the fence after /clear"
+}
+
+test_sessionstart_agy_failed_fence_write_keeps_newest_takeable() {
+  local dir p_old p_new out_new fence_after_fail
+  dir=$(make_primary_dir "$TMP_ROOT/session-fence-write-fail")
+  install_digest_fixture "$dir"
+  cat > "$dir/bin/fence-write-fails.sh" <<'SH'
+#!/usr/bin/env bash
+# Stand in for a state directory that cannot take the fence's temp file: the
+# writer's own temp path is already an unusable directory.
+mkdir "$FM_HOME/state/.agy-active-conversation.tmp.$$"
+exec "$FM_HOME/bin/fm-sessionstart-agy.sh"
+SH
+  chmod +x "$dir/bin/fence-write-fails.sh"
+
+  p_old=$(printf '{"sessionId":"s-1","conversationId":"c-old","workspacePaths":["%s"],"source":"new"}' "$dir")
+  p_new=$(printf '{"sessionId":"s-1","conversationId":"c-new","workspacePaths":["%s"],"source":"new"}' "$dir")
+  # c-old owns the fence, then /clear opens c-new while that fence write cannot
+  # take effect, so the fence keeps naming c-old. The failed write must not
+  # record c-new as seen: c-old's next re-fire keeps the fence and c-new's own
+  # later open must still be able to claim it.
+  AGY_CHILD_CMD='
+    h="$FM_HOME/bin/fm-sessionstart-agy.sh"
+    printf "%s" "$P_OLD" | "$h" > "$FM_HOME/state/out-old"
+    printf "%s" "$P_NEW" | "$FM_HOME/bin/fence-write-fails.sh" > "$FM_HOME/state/out-new"
+    cp "$FM_HOME/state/.agy-active-conversation" "$FM_HOME/state/fence-after-fail"
+    rm -rf "$FM_HOME/state/.agy-active-conversation.tmp."*
+    printf "%s" "$P_OLD" | "$h" > "$FM_HOME/state/out-old-refire"
+    printf "%s" "$P_NEW" | "$h" > "$FM_HOME/state/out-new-refire"
+  '
+  printf '' | run_under_agy FM_HOME="$dir" \
+    P_OLD="$p_old" P_NEW="$p_new" 2>/dev/null
+
+  out_new=$(cat "$dir/state/out-new" 2>/dev/null)
+  printf '%s' "$out_new" | jq -e '.injectSteps[0].systemMessage.systemMessage | length > 0' >/dev/null 2>&1 \
+    || fail "the failed-write open delivered no digest, so its recording proves nothing: $out_new"
+  fence_after_fail=$(cat "$dir/state/fence-after-fail" 2>/dev/null)
+  assert_equals "$(cat "$dir/state/.lock") c-old" "$fence_after_fail" \
+    "the injected fence write failure must leave the previous fence in place"
+  out_new=$(cat "$dir/state/out-new-refire" 2>/dev/null)
+  printf '%s' "$out_new" | jq -e '.injectSteps[0].systemMessage.systemMessage | length > 0' >/dev/null 2>&1 \
+    || fail "the refused-then-retried conversation delivered no digest, so its fence write proves nothing: $out_new"
+  [ "$(cat "$dir/state/.agy-active-conversation" 2>/dev/null)" = "$(cat "$dir/state/.lock") c-new" ] \
+    || fail "a conversation whose own fence write failed must still take the fence on its next open: $(cat "$dir/state/.agy-active-conversation" 2>/dev/null)"
+  pass "fm-sessionstart-agy: a failed fence write leaves that conversation able to take the fence later"
+}
+
+test_sessionstart_agy_cold_start_clear_takes_fence() {
+  local dir p_old p_new out_new out_refire
+  dir=$(make_primary_dir "$TMP_ROOT/session-coldstart-clear")
+  install_digest_fixture "$dir"
+
+  p_old=$(printf '{"sessionId":"s-1","conversationId":"c-old","workspacePaths":["%s"],"source":"new"}' "$dir")
+  p_new=$(printf '{"sessionId":"s-1","conversationId":"c-new","workspacePaths":["%s"],"source":"new"}' "$dir")
+  # c-old is the pre-existing fence written before the ordering record existed,
+  # as on an existing home after an upgrade. The record is lost after c-old,
+  # then /clear opens c-new with no order history; c-new is the first unseen
+  # open, so it must take the fence, and c-old's later re-fire must not.
+  AGY_CHILD_CMD='
+    h="$FM_HOME/bin/fm-sessionstart-agy.sh"
+    printf "%s" "$P_OLD" | "$h" > "$FM_HOME/state/out-old"
+    rm -f "$FM_HOME/state/.agy-conversation-order."*
+    printf "%s" "$P_NEW" | "$h" > "$FM_HOME/state/out-new"
+    printf "%s" "$P_OLD" | "$h" > "$FM_HOME/state/out-refire"
+  '
+  printf '' | run_under_agy FM_HOME="$dir" \
+    P_OLD="$p_old" P_NEW="$p_new" 2>/dev/null
+
+  out_new=$(cat "$dir/state/out-new" 2>/dev/null)
+  printf '%s' "$out_new" | jq -e '.injectSteps[0].systemMessage.systemMessage | length > 0' >/dev/null 2>&1 \
+    || fail "the cold-start /clear open delivered no digest, so its fence write proves nothing: $out_new"
+  [ "$(cat "$dir/state/.agy-active-conversation" 2>/dev/null)" = "$(cat "$dir/state/.lock") c-new" ] \
+    || fail "a /clear open with no ordering history must take the fence from the pre-existing conversation: $(cat "$dir/state/.agy-active-conversation" 2>/dev/null)"
+
+  out_refire=$(cat "$dir/state/out-refire" 2>/dev/null)
+  printf '%s' "$out_refire" | jq -e '.injectSteps[0].systemMessage.systemMessage | length > 0' >/dev/null 2>&1 \
+    || fail "the cold-start older conversation re-fire delivered no digest, so its refusal proves nothing: $out_refire"
+  [ "$(cat "$dir/state/.agy-active-conversation" 2>/dev/null)" = "$(cat "$dir/state/.lock") c-new" ] \
+    || fail "an older conversation already recorded before the fence moved must not reclaim it: $(cat "$dir/state/.agy-active-conversation" 2>/dev/null)"
+  pass "fm-sessionstart-agy: a cold-start /clear takes the fence and an older re-fire cannot reclaim it"
+}
+
+test_sessionstart_agy_cold_start_first_open_wins() {
+  local dir p_old p_new out_old out_new
+  dir=$(make_primary_dir "$TMP_ROOT/session-coldstart-first")
+  install_digest_fixture "$dir"
+
+  p_old=$(printf '{"sessionId":"s-1","conversationId":"c-old","workspacePaths":["%s"],"source":"new"}' "$dir")
+  p_new=$(printf '{"sessionId":"s-1","conversationId":"c-new","workspacePaths":["%s"],"source":"new"}' "$dir")
+  # The migration cannot order a pre-existing fence against an unseen open, so
+  # it makes the first open after the record appears newest. Pin both sides of
+  # that decision: an older re-fire first takes the fence and the recorded
+  # pre-existing fence conversation cannot reclaim it afterwards.
+  AGY_CHILD_CMD='
+    h="$FM_HOME/bin/fm-sessionstart-agy.sh"
+    printf "%s" "$P_OLD" | "$h" > "$FM_HOME/state/out-old"
+    printf "%s" "$P_NEW" | "$h" > "$FM_HOME/state/out-new"
+    rm -f "$FM_HOME/state/.agy-conversation-order."*
+    printf "%s" "$P_OLD" | "$h" > "$FM_HOME/state/out-old-first"
+    printf "%s" "$P_NEW" | "$h" > "$FM_HOME/state/out-new-refire"
+  '
+  printf '' | run_under_agy FM_HOME="$dir" \
+    P_OLD="$p_old" P_NEW="$p_new" 2>/dev/null
+
+  out_old=$(cat "$dir/state/out-old-first" 2>/dev/null)
+  printf '%s' "$out_old" | jq -e '.injectSteps[0].systemMessage.systemMessage | length > 0' >/dev/null 2>&1 \
+    || fail "the cold-start first open delivered no digest, so its fence write proves nothing: $out_old"
+  [ "$(cat "$dir/state/.agy-active-conversation" 2>/dev/null)" = "$(cat "$dir/state/.lock") c-old" ] \
+    || fail "the cold-start migration must treat its first open as newest: $(cat "$dir/state/.agy-active-conversation" 2>/dev/null)"
+
+  out_new=$(cat "$dir/state/out-new-refire" 2>/dev/null)
+  printf '%s' "$out_new" | jq -e '.injectSteps[0].systemMessage.systemMessage | length > 0' >/dev/null 2>&1 \
+    || fail "the recorded cold-start fence conversation re-fire delivered no digest, so its refusal proves nothing: $out_new"
+  [ "$(cat "$dir/state/.agy-active-conversation" 2>/dev/null)" = "$(cat "$dir/state/.lock") c-old" ] \
+    || fail "a conversation recorded as the cold-start seed must not reclaim the fence later: $(cat "$dir/state/.agy-active-conversation" 2>/dev/null)"
+  pass "fm-sessionstart-agy: the cold-start migration treats its first open as newest"
+}
+
+test_sessionstart_agy_resumed_conversation_never_reclaims_fence() {
+  local dir p_old p_resume p_new p_refire out_refire
+  dir=$(make_primary_dir "$TMP_ROOT/session-resumed-order")
+  install_digest_fixture "$dir"
+
+  p_old=$(printf '{"sessionId":"s-1","conversationId":"c-old","workspacePaths":["%s"],"source":"new"}' "$dir")
+  p_resume=$(printf '{"sessionId":"s-1","conversationId":"c-res","workspacePaths":["%s"],"source":"resume"}' "$dir")
+  p_new=$(printf '{"sessionId":"s-1","conversationId":"c-new","workspacePaths":["%s"],"source":"new"}' "$dir")
+  p_refire=$(printf '{"sessionId":"s-1","conversationId":"c-res","workspacePaths":["%s"],"source":"new"}' "$dir")
+  # A resumed conversation is seen while c-old owns the fence, then /clear opens
+  # c-new. The resumed id is older, so its later re-fire must not take the fence
+  # even though the resume open itself was silent.
+  AGY_CHILD_CMD='
+    h="$FM_HOME/bin/fm-sessionstart-agy.sh"
+    printf "%s" "$P_OLD" | "$h" > "$FM_HOME/state/out-old"
+    printf "%s" "$P_RESUME" | "$h" > "$FM_HOME/state/out-resume"
+    printf "%s" "$P_NEW" | "$h" > "$FM_HOME/state/out-new"
+    printf "%s" "$P_REFIRE" | "$h" > "$FM_HOME/state/out-refire"
+  '
+  printf '' | run_under_agy FM_HOME="$dir" \
+    P_OLD="$p_old" P_RESUME="$p_resume" P_NEW="$p_new" P_REFIRE="$p_refire" 2>/dev/null
+
+  out_refire=$(cat "$dir/state/out-refire" 2>/dev/null)
+  printf '%s' "$out_refire" | jq -e '.injectSteps[0].systemMessage.systemMessage | length > 0' >/dev/null 2>&1 \
+    || fail "the resumed conversation re-fire delivered no digest, so its refusal proves nothing: $out_refire"
+  [ "$(cat "$dir/state/.agy-active-conversation" 2>/dev/null)" = "$(cat "$dir/state/.lock") c-new" ] \
+    || fail "a resumed conversation must never reclaim the fence after /clear: $(cat "$dir/state/.agy-active-conversation" 2>/dev/null)"
+  pass "fm-sessionstart-agy: a resumed conversation cannot reclaim the fence after /clear"
+}
+
+test_sessionstart_agy_stale_fence_keeps_resumed_order() {
+  local dir p_resume p_new p_refire dead out_new out_refire
+  dir=$(make_primary_dir "$TMP_ROOT/session-stale-resume")
+  install_digest_fixture "$dir"
+  sh -c 'exit 0' &
+  dead=$!
+  wait "$dead" 2>/dev/null || true
+
+  p_resume=$(printf '{"sessionId":"s-1","conversationId":"c-res","workspacePaths":["%s"],"source":"resume"}' "$dir")
+  p_new=$(printf '{"sessionId":"s-1","conversationId":"c-new","workspacePaths":["%s"],"source":"new"}' "$dir")
+  p_refire=$(printf '{"sessionId":"s-1","conversationId":"c-res","workspacePaths":["%s"],"source":"new"}' "$dir")
+  # A fresh agy process starts with a stale state/.lock and stale fence from an
+  # exited pid. On source=resume, fm-sessionstart-run.sh nudges without taking
+  # state/.lock, so fm-sessionstart-agy.sh must record c-res under this
+  # process's future anchor pid. Once the agent runs fm-session-start.sh and
+  # /clear opens c-new, a later re-fire of c-res must not reclaim the fence.
+  AGY_CHILD_CMD='
+    h="$FM_HOME/bin/fm-sessionstart-agy.sh"
+    mkdir -p "$FM_HOME/state"
+    printf "%s\n" "$P_DEAD" > "$FM_HOME/state/.lock"
+    printf "%s c-old\n" "$P_DEAD" > "$FM_HOME/state/.agy-active-conversation"
+    printf "c-old\n" > "$FM_HOME/state/.agy-conversation-order.$P_DEAD"
+    printf "%s" "$P_RESUME" | "$h" > "$FM_HOME/state/out-resume"
+    "$FM_HOME/bin/fm-session-start.sh" >/dev/null 2>&1 || true
+    printf "%s" "$P_NEW" | "$h" > "$FM_HOME/state/out-new"
+    printf "%s" "$P_REFIRE" | "$h" > "$FM_HOME/state/out-refire"
+  '
+  printf '' | run_under_agy FM_HOME="$dir" P_DEAD="$dead" \
+    P_RESUME="$p_resume" P_NEW="$p_new" P_REFIRE="$p_refire" 2>/dev/null
+
+  out_new=$(cat "$dir/state/out-new" 2>/dev/null)
+  printf '%s' "$out_new" | jq -e '.injectSteps[0].systemMessage.systemMessage | length > 0' >/dev/null 2>&1 \
+    || fail "the stale-fence /clear open delivered no digest, so its fence write proves nothing: $out_new"
+  [ "$(cat "$dir/state/.agy-active-conversation" 2>/dev/null)" = "$(cat "$dir/state/.lock") c-new" ] \
+    || fail "a /clear open after a stale fence must take the fence without losing the resumed order: $(cat "$dir/state/.agy-active-conversation" 2>/dev/null)"
+  [ ! -e "$dir/state/.agy-conversation-order.$dead" ] \
+    || fail "replacing a stale fence must prune stale .agy-conversation-order.<dead> files"
+
+  out_refire=$(cat "$dir/state/out-refire" 2>/dev/null)
+  printf '%s' "$out_refire" | jq -e '.injectSteps[0].systemMessage.systemMessage | length > 0' >/dev/null 2>&1 \
+    || fail "the resumed conversation re-fire delivered no digest, so its refusal proves nothing: $out_refire"
+  [ "$(cat "$dir/state/.agy-active-conversation" 2>/dev/null)" = "$(cat "$dir/state/.lock") c-new" ] \
+    || fail "a resumed conversation recorded before a stale fence was replaced must not reclaim the fence: $(cat "$dir/state/.agy-active-conversation" 2>/dev/null)"
+  pass "fm-sessionstart-agy: a stale fence keeps the resumed conversation older than the new open"
+}
+
+test_sessionstart_agy_overlapping_clear_keeps_newest_fence() {
+  local dir p_1 p_2 p_3
+  dir=$(make_primary_dir "$TMP_ROOT/session-overlap-clear")
+  install_digest_fixture "$dir"
+  # Wrap fm-session-start.sh so c-2's digest pauses until c-3 has finished,
+  # reproducing an overlapping slow-digest open vs a fast /clear open.
+  mv "$dir/bin/fm-session-start.sh" "$dir/bin/fm-session-start.real.sh"
+  cat > "$dir/bin/fm-session-start.sh" <<'SH'
+#!/usr/bin/env bash
+if [ -f "$FM_HOME/state/slow-next" ]; then
+  rm -f "$FM_HOME/state/slow-next"
+  : > "$FM_HOME/state/slow-started"
+  waited=0
+  while [ ! -f "$FM_HOME/state/fast-done" ] && [ "$waited" -lt 100 ]; do
+    sleep 0.05
+    waited=$((waited + 1))
+  done
+fi
+exec "$FM_HOME/bin/fm-session-start.real.sh" "$@"
+SH
+  chmod +x "$dir/bin/fm-session-start.sh"
+
+  p_1=$(printf '{"sessionId":"s-1","conversationId":"c-1","workspacePaths":["%s"],"source":"new"}' "$dir")
+  p_2=$(printf '{"sessionId":"s-1","conversationId":"c-2","workspacePaths":["%s"],"source":"new"}' "$dir")
+  p_3=$(printf '{"sessionId":"s-1","conversationId":"c-3","workspacePaths":["%s"],"source":"clear"}' "$dir")
+  AGY_CHILD_CMD='
+    h="$FM_HOME/bin/fm-sessionstart-agy.sh"
+    printf "%s" "$P_1" | "$h" > "$FM_HOME/state/out-1"
+    : > "$FM_HOME/state/slow-next"
+    printf "%s" "$P_2" | "$h" > "$FM_HOME/state/out-2" &
+    p2_pid=$!
+    waited=0
+    while [ ! -f "$FM_HOME/state/slow-started" ] && [ "$waited" -lt 100 ]; do
+      sleep 0.05
+      waited=$((waited + 1))
+    done
+    printf "%s" "$P_3" | "$h" > "$FM_HOME/state/out-3"
+    : > "$FM_HOME/state/fast-done"
+    wait "$p2_pid" || true
+  '
+  printf '' | run_under_agy FM_HOME="$dir" P_1="$p_1" P_2="$p_2" P_3="$p_3" 2>/dev/null
+
+  [ "$(cat "$dir/state/.agy-active-conversation" 2>/dev/null)" = "$(cat "$dir/state/.lock") c-3" ] \
+    || fail "an older overlapping slow digest must not overwrite a newer /clear fence: $(cat "$dir/state/.agy-active-conversation" 2>/dev/null)"
+  pass "fm-sessionstart-agy: an overlapping slow digest cannot overwrite a newer /clear fence"
+}
+
+test_sessionstart_agy_same_id_no_rewrite_and_no_stderr_leak() {
+  local dir p_1 p_compact ino1 ino2 stderr_out
+  dir=$(make_primary_dir "$TMP_ROOT/session-same-id-inode")
+  install_digest_fixture "$dir"
+
+  p_1=$(printf '{"sessionId":"s-1","conversationId":"c-1","workspacePaths":["%s"],"source":"new"}' "$dir")
+  p_compact=$(printf '{"sessionId":"s-1","conversationId":"c-1","workspacePaths":["%s"],"source":"compact"}' "$dir")
+  AGY_CHILD_CMD='
+    h="$FM_HOME/bin/fm-sessionstart-agy.sh"
+    printf "%s" "$P_1" | "$h" > "$FM_HOME/state/out-1"
+    ls -i "$FM_HOME/state/.agy-active-conversation" | awk "{print \$1}" > "$FM_HOME/state/ino-1"
+    printf "%s" "$P_COMPACT" | "$h" > "$FM_HOME/state/out-2"
+    ls -i "$FM_HOME/state/.agy-active-conversation" | awk "{print \$1}" > "$FM_HOME/state/ino-2"
+    owner=$(cat "$FM_HOME/state/.lock")
+    rm -f "$FM_HOME/state/.agy-conversation-order.$owner"
+    mkdir -p "$FM_HOME/state/.agy-conversation-order.$owner"
+    printf "%s" "$P_COMPACT" | "$h" > "$FM_HOME/state/out-3" 2> "$FM_HOME/state/err-3"
+  '
+  printf '' | run_under_agy FM_HOME="$dir" P_1="$p_1" P_COMPACT="$p_compact" 2>/dev/null
+
+  ino1=$(cat "$dir/state/ino-1" 2>/dev/null)
+  ino2=$(cat "$dir/state/ino-2" 2>/dev/null)
+  [ -n "$ino1" ] && [ "$ino1" = "$ino2" ] \
+    || fail "same-id re-fire must not rewrite .agy-active-conversation (inodes $ino1 -> $ino2)"
+  stderr_out=$(cat "$dir/state/err-3" 2>/dev/null)
+  [ -z "$stderr_out" ] \
+    || fail "failed open on order file must not leak bash errors to stderr: $stderr_out"
+  pass "fm-sessionstart-agy: same-id re-fire preserves fence inode and failed opens leak no stderr"
+}
+
+test_sessionstart_agy_fence_lock_fallback() {
+  local dir payload out rc holder waited owner
+  dir=$(make_primary_dir "$TMP_ROOT/session-lock-fallback")
+  install_digest_fixture "$dir"
+  bash -c '
+    export FM_HOME=$1
+    . "$FM_HOME/bin/fm-wake-lib.sh"
+    fm_lock_try_acquire "$FM_HOME/state/.agy-conversation.lock" || exit 1
+    : > "$FM_HOME/state/lock-held"
+    sleep 30
+  ' _ "$dir" >/dev/null 2>&1 &
+  holder=$!
+  waited=0
+  while [ ! -e "$dir/state/lock-held" ]; do
+    sleep 0.05
+    waited=$((waited + 1))
+    [ "$waited" -lt 100 ] || fail "the fence lock holder never started"
+  done
+
+  payload=$(printf '{"sessionId":"s-1","conversationId":"c-busy","workspacePaths":["%s"],"source":"new"}' "$dir")
+  AGY_CHILD_CMD='"$FM_HOME/bin/fm-sessionstart-agy.sh"'
+  out=$(printf '%s' "$payload" | run_under_agy FM_HOME="$dir" 2>/dev/null); rc=$?
+  kill "$holder" 2>/dev/null || true
+  wait "$holder" 2>/dev/null || true
+
+  expect_code 0 "$rc" "a held ordering lock must not stop the session-start hook"
+  printf '%s' "$out" | jq -e '.injectSteps[0].systemMessage.systemMessage | length > 0' >/dev/null 2>&1 \
+    || fail "the held ordering lock suppressed the digest: $out"
+  owner=$(cat "$dir/state/.lock" 2>/dev/null)
+  [ "$(cat "$dir/state/.agy-active-conversation" 2>/dev/null)" = "$owner c-busy" ] \
+    || fail "a held ordering lock must fall back to the unlocked fence write: $(cat "$dir/state/.agy-active-conversation" 2>/dev/null)"
+  pass "fm-sessionstart-agy: a held ordering lock falls back to the unlocked fence write"
 }
 
 test_agy_hook_transport_depth_resolves_agy() {
@@ -1147,10 +1528,20 @@ test_session_lock_agy_ancestry_and_supervision_model() {
 fm_test_run \
   test_agents_hooks_json_registration_and_cwd_contract \
   test_sessionstart_agy_primary_secondmate_and_worktree_scope \
+  test_sessionstart_agy_ineligible_open_never_claims_fence \
   test_sessionstart_agy_dedupes_a_mid_conversation_refire \
   test_sessionstart_agy_records_active_conversation \
   test_sessionstart_agy_fence_refusals \
   test_sessionstart_agy_retired_conversation_cannot_reclaim_fence \
+  test_sessionstart_agy_unretired_older_conversation_cannot_reclaim_fence \
+  test_sessionstart_agy_failed_fence_write_keeps_newest_takeable \
+  test_sessionstart_agy_cold_start_clear_takes_fence \
+  test_sessionstart_agy_cold_start_first_open_wins \
+  test_sessionstart_agy_resumed_conversation_never_reclaims_fence \
+  test_sessionstart_agy_stale_fence_keeps_resumed_order \
+  test_sessionstart_agy_overlapping_clear_keeps_newest_fence \
+  test_sessionstart_agy_same_id_no_rewrite_and_no_stderr_leak \
+  test_sessionstart_agy_fence_lock_fallback \
   test_agy_hook_transport_depth_resolves_agy \
   test_turnend_guard_agy_actionable_wake_followup \
   test_turnend_guard_agy_supervision_host_park \
