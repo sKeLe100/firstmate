@@ -1,0 +1,99 @@
+== S12 a real Claude CLI worker indexes a 55KB corpus page by page
+--- dispatch spec handed to the worker (FM_HOME prefix, next/record/verify loop):
+You are the cheap indexing worker for one large resource. Work only inside /tmp/ri-live.x9v1hi. Do not modify anything else.
+
+The resource this is a long text corpus already ingested into a page archive with slug notes under the operational home /tmp/ri-live.x9v1hi/homes/s12. Prefix every command below with FM_HOME=/tmp/ri-live.x9v1hi/homes/s12 so the archive is found whatever your environment is.
+
+Commands:
+  FM_HOME=/tmp/ri-live.x9v1hi/homes/s12 {run-worktree}/bin/fm-resource-index.sh next notes --count 5
+    prints "<page><TAB><page-file>" lines
+  FM_HOME=/tmp/ri-live.x9v1hi/homes/s12 {run-worktree}/bin/fm-resource-index.sh record notes <page> --keywords "<terms>" --summary "<one line>"
+  FM_HOME=/tmp/ri-live.x9v1hi/homes/s12 {run-worktree}/bin/fm-resource-index.sh verify notes
+
+Loop: run next --count 5, read every listed page file in full, then record each listed page with keywords that are the specific names, identifiers, terms and numbers a later reader would search for on that page, plus a one-line summary. Include blank or boilerplate pages too. Repeat until next reports all pages recorded, then run verify.
+
+Do not write any other file. When finished, print the exact final verify output line.
+
+--- worker transcript (claude -p, machine login, Bash allowed):
+I read and recorded all 23 pages of the `notes` corpus, and verify confirms every page is indexed.
+
+The corpus holds service notes NS00001–NS00600, one per line. Each line has a service (svc00–svc28), an owner (team0–team6), a status and an incident number. Every note whose number divides by three is amber; the rest are green. Incident numbers run up by 7 and wrap after the 990s back to the low numbers (on pages 6, 11, 16 and 22). Each page's keywords list its range of note IDs, services and incidents, plus its amber note IDs. Page 23 is a short final page (NS00594–NS00600). No page was blank or boilerplate; page 1 just adds the "SERVICE NOTES corpus" header. I wrote no other files.
+
+Final verify output:
+
+```
+verified pages=23 indexed=23
+```
+exit=0
+
+--- $ FM_HOME=/tmp/ri-live.x9v1hi/homes/s12 fm-resource-index.sh verify notes   (firstmate's own confirmation)
+verified pages=23 indexed=23
+exit=0
+
+--- $ FM_HOME=/tmp/ri-live.x9v1hi/homes/s12 fm-resource-index.sh list
+notes	pages=23	indexed=23	verified=yes	source=/tmp/ri-live.x9v1hi/fx/notes.txt
+
+--- per-page entry grounding (does the recorded entry mention a token that actually occurs on that page?)
+page 1: entry=present grounding=yes | keywords: SERVICE NOTES corpus, NS00001-NS00026, svc01-svc26, team0-team6, incident-007-incident-182, status amber NS00003 NS00006 NS00009 NS00012 NS00015 NS00018 NS00021 NS00024, green, remediation
+page 2: entry=present grounding=yes | keywords: NS00027-NS00053, svc27 svc28 svc00-svc24, team0-team6, incident-189-incident-371, status amber NS00027 NS00030 NS00033 NS00036 NS00039 NS00042 NS00045 NS00048 NS00051, green, remediation
+page 3: entry=present grounding=yes | keywords: NS00054-NS00080, svc25-svc28 svc00-svc22, team0-team6, incident-378-incident-560, status amber NS00054 NS00057 NS00060 NS00063 NS00066 NS00069 NS00072 NS00075 NS00078, green, remediation
+page 4: entry=present grounding=yes | keywords: NS00081-NS00107, svc23-svc28 svc00-svc20, team0-team6, incident-567-incident-749, status amber NS00081 NS00084 NS00087 NS00090 NS00093 NS00096 NS00099 NS00102 NS00105, green, remediation
+page 5: entry=present grounding=yes | keywords: NS00108-NS00134, svc21-svc28 svc00-svc18, team0-team6, incident-756-incident-938, status amber NS00108 NS00111 NS00114 NS00117 NS00120 NS00123 NS00126 NS00129 NS00132, green, remediation
+page 6: entry=present grounding=yes | keywords: NS00135-NS00161, svc19-svc28 svc00-svc16, team0-team6, incident-945-incident-994 incident-004-incident-130 (incident numbering wraps after 994), status amber NS00135 NS00138 NS00141 NS00144 NS00147 NS00150 NS00153 NS00156 NS00159, green, remediation
+page 7: entry=present grounding=yes | keywords: NS00162-NS00188, svc17-svc28 svc00-svc14, team0-team6, incident-137-incident-319, status amber NS00162 NS00165 NS00168 NS00171 NS00174 NS00177 NS00180 NS00183 NS00186, green, remediation
+page 8: entry=present grounding=yes | keywords: NS00189-NS00215, svc15-svc28 svc00-svc12, team0-team6, incident-326-incident-508, status amber NS00189 NS00192 NS00195 NS00198 NS00201 NS00204 NS00207 NS00210 NS00213, green, remediation
+page 9: entry=present grounding=yes | keywords: NS00216-NS00242, svc13-svc28 svc00-svc10, team0-team6, incident-515-incident-697, status amber NS00216 NS00219 NS00222 NS00225 NS00228 NS00231 NS00234 NS00237 NS00240, green, remediation
+page 10: entry=present grounding=yes | keywords: NS00243-NS00269, svc11-svc28 svc00-svc08, team0-team6, incident-704-incident-886, status amber NS00243 NS00246 NS00249 NS00252 NS00255 NS00258 NS00261 NS00264 NS00267, green, remediation
+page 11: entry=present grounding=yes | keywords: NS00270-NS00296, svc09-svc28 svc00-svc06, team0-team6, incident-893-incident-991 incident-001-incident-078 (incident numbering wraps after 991), status amber NS00270 NS00273 NS00276 NS00279 NS00282 NS00285 NS00288 NS00291 NS00294, green, remediation
+page 12: entry=present grounding=yes | keywords: NS00297-NS00323, svc07-svc28 svc00-svc04, team0-team6, incident-085-incident-267, status amber NS00297 NS00300 NS00303 NS00306 NS00309 NS00312 NS00315 NS00318 NS00321, green, remediation
+page 13: entry=present grounding=yes | keywords: NS00324-NS00350, svc05-svc28 svc00-svc02, team0-team6, incident-274-incident-456, status amber NS00324 NS00327 NS00330 NS00333 NS00336 NS00339 NS00342 NS00345 NS00348, green, remediation
+page 14: entry=present grounding=yes | keywords: NS00351-NS00377, svc03-svc28 svc00, team0-team6, incident-463-incident-645, status amber NS00351 NS00354 NS00357 NS00360 NS00363 NS00366 NS00369 NS00372 NS00375, green, remediation
+page 15: entry=present grounding=yes | keywords: NS00378-NS00404, svc01-svc27, team0-team6, incident-652-incident-834, status amber NS00378 NS00381 NS00384 NS00387 NS00390 NS00393 NS00396 NS00399 NS00402, green, remediation
+page 16: entry=present grounding=yes | keywords: NS00405-NS00431, svc28 svc00-svc25, team0-team6, incident-841-incident-995 incident-005-incident-026 (incident numbering wraps after 995), status amber NS00405 NS00408 NS00411 NS00414 NS00417 NS00420 NS00423 NS00426 NS00429, green, remediation
+page 17: entry=present grounding=yes | keywords: NS00432-NS00458, svc26-svc28 svc00-svc23, team0-team6, incident-033-incident-215, status amber NS00432 NS00435 NS00438 NS00441 NS00444 NS00447 NS00450 NS00453 NS00456, green, remediation
+page 18: entry=present grounding=yes | keywords: NS00459-NS00485, svc24-svc28 svc00-svc21, team0-team6, incident-222-incident-404, status amber NS00459 NS00462 NS00465 NS00468 NS00471 NS00474 NS00477 NS00480 NS00483, green, remediation
+page 19: entry=present grounding=yes | keywords: NS00486-NS00512, svc22-svc28 svc00-svc19, team0-team6, incident-411-incident-593, status amber NS00486 NS00489 NS00492 NS00495 NS00498 NS00501 NS00504 NS00507 NS00510, green, remediation
+page 20: entry=present grounding=yes | keywords: NS00513-NS00539, svc20-svc28 svc00-svc17, team0-team6, incident-600-incident-782, status amber NS00513 NS00516 NS00519 NS00522 NS00525 NS00528 NS00531 NS00534 NS00537, green, remediation
+page 21: entry=present grounding=yes | keywords: NS00540-NS00566, svc18-svc28 svc00-svc15, team0-team6, incident-789-incident-971, status amber NS00540 NS00543 NS00546 NS00549 NS00552 NS00555 NS00558 NS00561 NS00564, green, remediation
+page 22: entry=present grounding=yes | keywords: NS00567-NS00593, svc16-svc28 svc00-svc13, team0-team6, incident-978-incident-992 incident-002-incident-163 (incident numbering wraps after 992), status amber NS00567 NS00570 NS00573 NS00576 NS00579 NS00582 NS00585 NS00588 NS00591, green, remediation
+page 23: entry=present grounding=yes | keywords: NS00594-NS00600, svc14-svc20, team0-team6, incident-170-incident-212, status amber NS00594 NS00597 NS00600, green, remediation, end of corpus, last note NS00600
+grounded entries: 23/23
+
+--- consumer lookup from the archive:
+$ lookup notes NS00301
+no pages match; source: /tmp/ri-live.x9v1hi/fx/notes.txt
+exit=1
+$ lookup notes incident-424
+no pages match; source: /tmp/ri-live.x9v1hi/fx/notes.txt
+exit=1
+$ lookup notes amber
+page 1: SERVICE NOTES corpus, NS00001-NS00026, svc01-svc26, team0-team6, incident-007-incident-182, status amber NS00003 NS00006 NS00009 NS00012 NS00015 NS00018 NS00021 NS00024, green, remediation | Corpus header plus service notes NS00001-NS00026 (svc01-svc26, incidents 007-182), every third amber
+page 2: NS00027-NS00053, svc27 svc28 svc00-svc24, team0-team6, incident-189-incident-371, status amber NS00027 NS00030 NS00033 NS00036 NS00039 NS00042 NS00045 NS00048 NS00051, green, remediation | Service notes NS00027-NS00053 (incidents 189-371), service ids wrap from svc28 to svc00
+page 3: NS00054-NS00080, svc25-svc28 svc00-svc22, team0-team6, incident-378-incident-560, status amber NS00054 NS00057 NS00060 NS00063 NS00066 NS00069 NS00072 NS00075 NS00078, green, remediation | Service notes NS00054-NS00080 (incidents 378-560)
+page 4: NS00081-NS00107, svc23-svc28 svc00-svc20, team0-team6, incident-567-incident-749, status amber NS00081 NS00084 NS00087 NS00090 NS00093 NS00096 NS00099 NS00102 NS00105, green, remediation | Service notes NS00081-NS00107 (incidents 567-749)
+page 5: NS00108-NS00134, svc21-svc28 svc00-svc18, team0-team6, incident-756-incident-938, status amber NS00108 NS00111 NS00114 NS00117 NS00120 NS00123 NS00126 NS00129 NS00132, green, remediation | Service notes NS00108-NS00134 (incidents 756-938)
+page 6: NS00135-NS00161, svc19-svc28 svc00-svc16, team0-team6, incident-945-incident-994 incident-004-incident-130 (incident numbering wraps after 994), status amber NS00135 NS00138 NS00141 NS00144 NS00147 NS00150 NS00153 NS00156 NS00159, green, remediation | Service notes NS00135-NS00161; incident numbers wrap from incident-994 to incident-004
+page 7: NS00162-NS00188, svc17-svc28 svc00-svc14, team0-team6, incident-137-incident-319, status amber NS00162 NS00165 NS00168 NS00171 NS00174 NS00177 NS00180 NS00183 NS00186, green, remediation | Service notes NS00162-NS00188 (incidents 137-319)
+page 8: NS00189-NS00215, svc15-svc28 svc00-svc12, team0-team6, incident-326-incident-508, status amber NS00189 NS00192 NS00195 NS00198 NS00201 NS00204 NS00207 NS00210 NS00213, green, remediation | Service notes NS00189-NS00215 (incidents 326-508)
+page 9: NS00216-NS00242, svc13-svc28 svc00-svc10, team0-team6, incident-515-incident-697, status amber NS00216 NS00219 NS00222 NS00225 NS00228 NS00231 NS00234 NS00237 NS00240, green, remediation | Service notes NS00216-NS00242 (incidents 515-697)
+page 10: NS00243-NS00269, svc11-svc28 svc00-svc08, team0-team6, incident-704-incident-886, status amber NS00243 NS00246 NS00249 NS00252 NS00255 NS00258 NS00261 NS00264 NS00267, green, remediation | Service notes NS00243-NS00269 (incidents 704-886)
+page 11: NS00270-NS00296, svc09-svc28 svc00-svc06, team0-team6, incident-893-incident-991 incident-001-incident-078 (incident numbering wraps after 991), status amber NS00270 NS00273 NS00276 NS00279 NS00282 NS00285 NS00288 NS00291 NS00294, green, remediation | Service notes NS00270-NS00296; incident numbers wrap from incident-991 to incident-001
+page 12: NS00297-NS00323, svc07-svc28 svc00-svc04, team0-team6, incident-085-incident-267, status amber NS00297 NS00300 NS00303 NS00306 NS00309 NS00312 NS00315 NS00318 NS00321, green, remediation | Service notes NS00297-NS00323 (incidents 085-267)
+page 13: NS00324-NS00350, svc05-svc28 svc00-svc02, team0-team6, incident-274-incident-456, status amber NS00324 NS00327 NS00330 NS00333 NS00336 NS00339 NS00342 NS00345 NS00348, green, remediation | Service notes NS00324-NS00350 (incidents 274-456)
+page 14: NS00351-NS00377, svc03-svc28 svc00, team0-team6, incident-463-incident-645, status amber NS00351 NS00354 NS00357 NS00360 NS00363 NS00366 NS00369 NS00372 NS00375, green, remediation | Service notes NS00351-NS00377 (incidents 463-645)
+page 15: NS00378-NS00404, svc01-svc27, team0-team6, incident-652-incident-834, status amber NS00378 NS00381 NS00384 NS00387 NS00390 NS00393 NS00396 NS00399 NS00402, green, remediation | Service notes NS00378-NS00404 (incidents 652-834)
+page 16: NS00405-NS00431, svc28 svc00-svc25, team0-team6, incident-841-incident-995 incident-005-incident-026 (incident numbering wraps after 995), status amber NS00405 NS00408 NS00411 NS00414 NS00417 NS00420 NS00423 NS00426 NS00429, green, remediation | Service notes NS00405-NS00431; incident numbers wrap from incident-995 to incident-005
+page 17: NS00432-NS00458, svc26-svc28 svc00-svc23, team0-team6, incident-033-incident-215, status amber NS00432 NS00435 NS00438 NS00441 NS00444 NS00447 NS00450 NS00453 NS00456, green, remediation | Service notes NS00432-NS00458 (incidents 033-215)
+page 18: NS00459-NS00485, svc24-svc28 svc00-svc21, team0-team6, incident-222-incident-404, status amber NS00459 NS00462 NS00465 NS00468 NS00471 NS00474 NS00477 NS00480 NS00483, green, remediation | Service notes NS00459-NS00485 (incidents 222-404)
+page 19: NS00486-NS00512, svc22-svc28 svc00-svc19, team0-team6, incident-411-incident-593, status amber NS00486 NS00489 NS00492 NS00495 NS00498 NS00501 NS00504 NS00507 NS00510, green, remediation | Service notes NS00486-NS00512 (incidents 411-593)
+page 20: NS00513-NS00539, svc20-svc28 svc00-svc17, team0-team6, incident-600-incident-782, status amber NS00513 NS00516 NS00519 NS00522 NS00525 NS00528 NS00531 NS00534 NS00537, green, remediation | Service notes NS00513-NS00539 (incidents 600-782)
+page 21: NS00540-NS00566, svc18-svc28 svc00-svc15, team0-team6, incident-789-incident-971, status amber NS00540 NS00543 NS00546 NS00549 NS00552 NS00555 NS00558 NS00561 NS00564, green, remediation | Service notes NS00540-NS00566 (incidents 789-971)
+page 22: NS00567-NS00593, svc16-svc28 svc00-svc13, team0-team6, incident-978-incident-992 incident-002-incident-163 (incident numbering wraps after 992), status amber NS00567 NS00570 NS00573 NS00576 NS00579 NS00582 NS00585 NS00588 NS00591, green, remediation | Service notes NS00567-NS00593; incident numbers wrap from incident-992 to incident-002
+page 23: NS00594-NS00600, svc14-svc20, team0-team6, incident-170-incident-212, status amber NS00594 NS00597 NS00600, green, remediation, end of corpus, last note NS00600 | Final short page: service notes NS00594-NS00600 (incidents 170-212), end of corpus
+
+--- $ page notes 7 (a page a lookup returned)
+NS00162 service=svc17 owner=team1 status=amber detail=incident-137 remediation zzzzzzzzzzzz
+NS00163 service=svc18 owner=team2 status=green detail=incident-144 remediation zzzzzzzzzzzz
+NS00164 service=svc19 owner=team3 status=green detail=incident-151 remediation zzzzzzzzzzzz
+NS00165 service=svc20 owner=team4 status=amber detail=incident-158 remediation zzzzzzzzzzzz
+NS00166 service=svc21 owner=team5 status=green detail=incident-165 remediation zzzzzzzzzzzz

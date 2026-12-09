@@ -1,0 +1,650 @@
+# Live drive: fm-resource-index.sh (branch fm/resource-index-archive @ e4b944be)
+# Worktree: {run-worktree}
+# Fixtures: /tmp/ri-live.x9v1hi/fx (real files; PDFs extracted through pypdf-backed pdftotext/pdfinfo)
+# Date: 2026-12-09T05:10:06Z
+
+== S1 needs: large resources cross the ~20-page / 50KB threshold
+--- $ FM_HOME=/tmp/ri-live.x9v1hi/homes/s1 fm-resource-index.sh needs /tmp/ri-live.x9v1hi/fx/small.txt
+small bytes=10 pages=1
+--- exit 1
+PASS  S1 small file is used directly (exit 1)
+PASS  S1 small verdict
+--- $ FM_HOME=/tmp/ri-live.x9v1hi/homes/s1 fm-resource-index.sh needs /tmp/ri-live.x9v1hi/fx/big.log
+needs-index bytes=421823 pages=169
+--- exit 0
+PASS  S1 412KB text needs an index (exit 0)
+PASS  S1 large verdict
+--- $ FM_HOME=/tmp/ri-live.x9v1hi/homes/s1 fm-resource-index.sh needs /tmp/ri-live.x9v1hi/fx/ff.log
+needs-index bytes=218042 pages=3
+--- exit 0
+PASS  S1 213KB text with a form feed needs an index (exit 0)
+PASS  S1 form-feed verdict
+--- $ FM_HOME=/tmp/ri-live.x9v1hi/homes/s1 fm-resource-index.sh needs /tmp/ri-live.x9v1hi/fx/doc-25pages.pdf
+needs-index bytes=15441 pages=25
+--- exit 0
+PASS  S1 25-page / 15KB PDF needs an index (exit 0)
+PASS  S1 PDF page count reported
+== s1 failures so far: 0 / checks 8
+
+== S2 needs on a PDF when pdfinfo is unavailable still counts pages
+--- $ PATH=/tmp/ri-live.x9v1hi/nopdfinfo fm-resource-index.sh needs doc-25pages.pdf   (pdfinfo absent)
+pdfinfo lookup: <not found>
+needs-index bytes=15441 pages=25
+--- exit 0
+PASS  S2 PDF without pdfinfo needs an index (exit 0)
+PASS  S2 page count from form feeds, not 0
+PASS  S2 no pages=0
+== s2 failures so far: 0 / checks 11
+
+== S3 ingest a 412KB log: every byte kept, every page under 2500 bytes
+--- $ FM_HOME=/tmp/ri-live.x9v1hi/homes/s3 fm-resource-index.sh ingest /tmp/ri-live.x9v1hi/fx/big.log --slug big
+ingested slug=big pages=171 archive=/tmp/ri-live.x9v1hi/homes/s3/data/resource-index/big
+--- exit 0
+PASS  S3 ingest accepted the log (exit 0)
+archive pages=171 source_bytes=421823
+PASS  S3 archive has multiple pages (171)
+PASS  S3 no page exceeds 2500 bytes (max=2493)
+PASS  S3 concatenated pages are byte-identical to the source
+PASS  S3 marker lines are all present exactly once
+--- $ FM_HOME=/tmp/ri-live.x9v1hi/homes/s3 fm-resource-index.sh page big 1
+L000001 audit-event user=u1 result=ok payload=p
+L000002 audit-event user=u2 result=ok payload=pp
+L000003 audit-event user=u3 result=ok payload=ppp
+L000004 audit-event user=u4 result=ok payload=pppp
+L000005 audit-event user=u5 result=ok payload=ppppp
+L000006 audit-event user=u6 result=ok payload=pppppp
+L000007 audit-event user=u7 result=ok payload=ppppppp
+L000008 audit-event user=u8 result=ok payload=pppppppp
+L000009 audit-event user=u9 result=ok payload=ppppppppp
+L000010 audit-event user=u10 result=ok payload=pppppppppp
+L000011 audit-event user=u11 result=ok payload=
+L000012 audit-event user=u12 result=ok payload=p
+L000013 audit-event user=u13 result=ok payload=pp
+L000014 audit-event user=u14 result=ok payload=ppp
+L000015 audit-event user=u15 result=ok payload=pppp
+L000016 audit-event user=u16 result=ok payload=ppppp
+L000017 audit-event user=u17 result=ok payload=pppppp
+L000018 audit-event user=u18 result=ok payload=ppppppp
+L000019 audit-event user=u19 result=ok payload=pppppppp
+L000020 audit-event user=u20 result=ok payload=ppppppppp
+L000021 audit-event user=u21 result=ok payload=pppppppppp
+L000022 audit-event user=u22 result=ok payload=
+L000023 audit-event user=u23 result=ok payload=p
+L000024 audit-event user=u24 result=ok payload=pp
+L000025 audit-event user=u25 result=ok payload=ppp
+L000026 audit-event user=u26 result=ok payload=pppp
+L000027 audit-event user=u27 result=ok payload=ppppp
+L000028 audit-event user=u28 result=ok payload=pppppp
+L000029 audit-event user=u29 result=ok payload=ppppppp
+L000030 audit-event user=u30 result=ok payload=pppppppp
+L000031 audit-event user=u31 result=ok payload=ppppppppp
+L000032 audit-event user=u32 result=ok payload=pppppppppp
+L000033 audit-event user=u33 result=ok payload=
+L000034 audit-event user=u34 result=ok payload=p
+L000035 audit-event user=u35 result=ok payload=pp
+L000036 audit-event user=u36 result=ok payload=ppp
+L000037 audit-event user=u0 result=ok payload=pppp
+L000038 audit-event user=u1 result=ok payload=ppppp
+L000039 audit-event user=u2 result=ok payload=pppppp
+L000040 audit-event user=u3 result=ok payload=ppppppp
+L000041 audit-event user=u4 result=ok payload=pppppppp
+L000042 audit-event user=u5 result=ok payload=ppppppppp
+L000043 audit-event user=u6 result=ok payload=pppppppppp
+L000044 audit-event user=u7 result=ok payload=
+L000045 audit-event user=u8 result=ok payload=p
+L000046 audit-event user=u9 result=ok payload=pp
+L000047 audit-event user=u10 result=ok payload=ppp
+--- exit 0
+PASS  S3 page 1 starts at the source's first line
+--- $ FM_HOME=/tmp/ri-live.x9v1hi/homes/s3 fm-resource-index.sh list
+big	pages=171	indexed=0	verified=no	source=/tmp/ri-live.x9v1hi/fx/big.log
+--- exit 0
+PASS  S3 list shows the archive page count
+PASS  S3 list shows the source path
+== s3 failures so far: 0 / checks 19
+
+== S4 an 80KB+ resource with one form feed splits further, not into 2 huge pages
+--- $ FM_HOME=/tmp/ri-live.x9v1hi/homes/s4 fm-resource-index.sh ingest /tmp/ri-live.x9v1hi/fx/ff.log --slug ff
+ingested slug=ff pages=89 archive=/tmp/ri-live.x9v1hi/homes/s4/data/resource-index/ff
+--- exit 0
+PASS  S4 ingest accepted the form-feed log (exit 0)
+PASS  S4 split kind recorded
+archive pages=89
+PASS  S4 the single form feed did not leave 2 huge pages (pages=89)
+PASS  S4 every page is within 2500 bytes (max=2495)
+PART1END on page 58, PART2START on page 60
+PASS  S4 markers survive and keep page order
+PASS  S4 the empty form-feed page is archived
+--- $ FM_HOME=/tmp/ri-live.x9v1hi/homes/s4 fm-resource-index.sh verify ff
+verified pages=89 indexed=89
+--- exit 0
+PASS  S4 verify passes after indexing every sub-split page (exit 0)
+PASS  S4 verify counts every page
+== s4 failures so far: 0 / checks 27
+
+== S5 a dense PDF keeps its real page numbers (page 1 is 4180 bytes of text)
+widest real PDF page = 4217 bytes (documented PDF pages are never sub-split)
+PASS  S5 the fixture really has a page over the 2500-byte cap
+--- $ FM_HOME=/tmp/ri-live.x9v1hi/homes/s5 fm-resource-index.sh ingest /tmp/ri-live.x9v1hi/fx/spec-dense.pdf --slug spec
+ingested slug=spec pages=5 archive=/tmp/ri-live.x9v1hi/homes/s5/data/resource-index/spec
+--- exit 0
+PASS  S5 PDF ingest accepted (exit 0)
+archive pages=5 pdf pages=5
+PASS  S5 archive page count equals the real PDF page count
+PASS  S5 archive page 1 is real PDF page 1 (byte-identical extracted text)
+PASS  S5 archive page 2 is real PDF page 2 (byte-identical extracted text)
+PASS  S5 archive page 3 is real PDF page 3 (byte-identical extracted text)
+PASS  S5 archive page 4 is real PDF page 4 (byte-identical extracted text)
+PASS  S5 archive page 5 is real PDF page 5 (byte-identical extracted text)
+PASS  S5 real page 1 was not split (size > 2500)
+worker: recorded page 1 keyword=PAGEMARK1
+worker: recorded page 2 keyword=page1
+worker: recorded page 3 keyword=page1
+worker: recorded page 4 keyword=PAGEMARK2
+worker: recorded page 5 keyword=PAGEMARK3
+--- $ FM_HOME=/tmp/ri-live.x9v1hi/homes/s5 fm-resource-index.sh verify spec
+verified pages=5 indexed=5
+--- exit 0
+PASS  S5 verify passes with real page numbering
+--- $ FM_HOME=/tmp/ri-live.x9v1hi/homes/s5 fm-resource-index.sh lookup spec PAGEMARK3
+page 5: PAGEMARK3 | pdf page 5
+--- exit 0
+PASS  S5 lookup answers with the real PDF page number (5)
+lookup hit: page 5: PAGEMARK3 | pdf page 5
+--- $ FM_HOME=/tmp/ri-live.x9v1hi/homes/s5 fm-resource-index.sh page spec 5
+PAGEMARK3 header for document page 3
+page3 line000 token-P3-000 value xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+page3 line001 token-P3-001 value xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+page3 line002 token-P3-002 value xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+page3 line003 token-P3-003 value xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+page3 line004 token-P3-004 value xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+page3 line005 token-P3-005 value xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+--- exit 0
+PASS  S5 reading that page returns the marker
+== s5 failures so far: 0 / checks 39
+
+== S6 a scanned PDF (and a text cover beside scanned pages) is refused, not indexed blank
+--- $ FM_HOME=/tmp/ri-live.x9v1hi/homes/s6 fm-resource-index.sh ingest /tmp/ri-live.x9v1hi/fx/mixed-scan.pdf --slug mixed
+error: '/tmp/ri-live.x9v1hi/fx/mixed-scan.pdf' is a PDF with no extractable text on page(s) 2 3 4 (probably scanned images); OCR it or convert it to text first
+--- exit 2
+PASS  S6 mixed PDF refused (exit 2)
+PASS  S6 refusal lists the text-less pages
+PASS  S6 refusal tells firstmate to OCR/convert
+PASS  S6 no archive published for the refused PDF
+--- $ FM_HOME=/tmp/ri-live.x9v1hi/homes/s6 fm-resource-index.sh ingest /tmp/ri-live.x9v1hi/fx/scanned.pdf --slug scanned
+error: '/tmp/ri-live.x9v1hi/fx/scanned.pdf' is a PDF with no extractable text on page(s) 1 2 3 (probably scanned images); OCR it or convert it to text first
+--- exit 2
+PASS  S6 fully scanned PDF refused (exit 2)
+PASS  S6 refusal lists every page
+PASS  S6 no archive published for the scanned PDF
+--- $ FM_HOME=/tmp/ri-live.x9v1hi/homes/s6 fm-resource-index.sh list
+
+--- exit 0
+PASS  S6 list stays empty (exit 0)
+PASS  S6 list shows no archive
+== s6 failures so far: 0 / checks 48
+
+== S7 PDF ingest refuses when pdftotext is unavailable
+--- $ PATH=/tmp/ri-live.x9v1hi/nopdftotext fm-resource-index.sh ingest spec-dense.pdf --slug nopdf
+error: '/tmp/ri-live.x9v1hi/fx/spec-dense.pdf' is a PDF and pdftotext is not installed; install poppler-utils or convert it to text first
+--- exit 2
+PASS  S7 ingest refused (exit 2)
+PASS  S7 refusal names the missing extractor
+PASS  S7 no archive published
+== s7 failures so far: 0 / checks 51
+
+== S8 a cheap worker indexes every page; verify/lookup/brief refuse skipped pages
+--- $ FM_HOME=/tmp/ri-live.x9v1hi/homes/s8 fm-resource-index.sh ingest /tmp/ri-live.x9v1hi/fx/ff.log --slug ff2
+ingested slug=ff2 pages=89 archive=/tmp/ri-live.x9v1hi/homes/s8/data/resource-index/ff2
+--- exit 0
+PASS  S8 ingest accepted (exit 0)
+--- $ FM_HOME=/tmp/ri-live.x9v1hi/homes/s8 fm-resource-index.sh next ff2 --count 5
+1	/tmp/ri-live.x9v1hi/homes/s8/data/resource-index/ff2/pages/0001.txt
+2	/tmp/ri-live.x9v1hi/homes/s8/data/resource-index/ff2/pages/0002.txt
+3	/tmp/ri-live.x9v1hi/homes/s8/data/resource-index/ff2/pages/0003.txt
+4	/tmp/ri-live.x9v1hi/homes/s8/data/resource-index/ff2/pages/0004.txt
+5	/tmp/ri-live.x9v1hi/homes/s8/data/resource-index/ff2/pages/0005.txt
+--- exit 0
+PASS  S8 next lists unindexed pages (exit 0)
+--- $ FM_HOME=/tmp/ri-live.x9v1hi/homes/s8 fm-resource-index.sh lookup ff2 PART2END
+error: archive 'ff2' is not verified; finish indexing and run: {run-worktree}/bin/fm-resource-index.sh verify ff2
+--- exit 3
+PASS  S8 lookup refuses an unverified archive (exit 3)
+PASS  S8 lookup names the unverified archive
+--- $ FM_HOME=/tmp/ri-live.x9v1hi/homes/s8 fm-resource-index.sh verify ff2
+unindexed page: 2
+unindexed page: 3
+unindexed page: 4
+unindexed page: 5
+unindexed page: 6
+unindexed page: 7
+unindexed page: 8
+unindexed page: 9
+unindexed page: 10
+unindexed page: 11
+unindexed page: 12
+unindexed page: 13
+unindexed page: 14
+unindexed page: 15
+unindexed page: 16
+unindexed page: 17
+unindexed page: 18
+unindexed page: 19
+unindexed page: 20
+unindexed page: 21
+unindexed page: 22
+unindexed page: 23
+unindexed page: 24
+unindexed page: 25
+unindexed page: 26
+unindexed page: 27
+unindexed page: 28
+unindexed page: 29
+unindexed page: 30
+unindexed page: 31
+unindexed page: 32
+unindexed page: 33
+unindexed page: 34
+unindexed page: 35
+unindexed page: 36
+unindexed page: 37
+unindexed page: 38
+unindexed page: 39
+unindexed page: 40
+unindexed page: 41
+unindexed page: 42
+unindexed page: 43
+unindexed page: 44
+unindexed page: 45
+unindexed page: 46
+unindexed page: 47
+unindexed page: 48
+unindexed page: 49
+unindexed page: 50
+unindexed page: 51
+unindexed page: 52
+unindexed page: 53
+unindexed page: 54
+unindexed page: 55
+unindexed page: 56
+unindexed page: 57
+unindexed page: 58
+unindexed page: 59
+unindexed page: 60
+unindexed page: 61
+unindexed page: 62
+unindexed page: 63
+unindexed page: 64
+unindexed page: 65
+unindexed page: 66
+unindexed page: 67
+unindexed page: 68
+unindexed page: 69
+unindexed page: 70
+unindexed page: 71
+unindexed page: 72
+unindexed page: 73
+unindexed page: 74
+unindexed page: 75
+unindexed page: 76
+unindexed page: 77
+unindexed page: 78
+unindexed page: 79
+unindexed page: 80
+unindexed page: 81
+unindexed page: 82
+unindexed page: 83
+unindexed page: 84
+unindexed page: 85
+unindexed page: 86
+unindexed page: 87
+unindexed page: 88
+unindexed page: 89
+incomplete pages=89 indexed=1 problems=88
+--- exit 1
+PASS  S8 verify refuses a skipped page (exit 1)
+PASS  S8 verify names the first skipped page
+PASS  S8 failed verify leaves no verified mark
+--- $ FM_HOME=/tmp/ri-live.x9v1hi/homes/s8 fm-resource-index.sh brief-section ff2
+error: archive 'ff2' is not verified; finish indexing and run: {run-worktree}/bin/fm-resource-index.sh verify ff2
+--- exit 3
+PASS  S8 brief-section refuses an unverified archive (exit 3)
+--- worker loop: next --count 5 / record for every listed page
+worker: read page 2, record keywords "P1L00070 P1L00071  "
+worker: read page 3, record keywords "P1L00139 P1L00140  "
+worker: read page 4, record keywords "P1L00208 P1L00209  "
+worker: read page 5, record keywords "P1L00277 P1L00278  "
+worker: read page 6, record keywords "P1L00346 P1L00347  "
+worker: read page 7, record keywords "P1L00415 P1L00416  "
+worker: read page 8, record keywords "P1L00484 P1L00485  "
+worker: read page 9, record keywords "P1L00553 P1L00554  "
+worker: read page 10, record keywords "P1L00622 P1L00623  "
+worker: read page 11, record keywords "P1L00691 P1L00692  "
+worker: read page 12, record keywords "P1L00760 P1L00761  "
+worker: read page 13, record keywords "P1L00829 P1L00830  "
+worker: read page 14, record keywords "P1L00898 P1L00899  "
+worker: read page 15, record keywords "P1L00967 P1L00968  "
+worker: read page 16, record keywords "P1L01036 P1L01037  "
+worker: read page 17, record keywords "P1L01105 P1L01106  "
+worker: read page 18, record keywords "P1L01174 P1L01175  "
+worker: read page 19, record keywords "P1L01243 P1L01244  "
+worker: read page 20, record keywords "P1L01312 P1L01313  "
+worker: read page 21, record keywords "P1L01381 P1L01382  "
+worker: read page 22, record keywords "P1L01450 P1L01451  "
+worker: read page 23, record keywords "P1L01519 P1L01520  "
+worker: read page 24, record keywords "P1L01588 P1L01589  "
+worker: read page 25, record keywords "P1L01657 P1L01658  "
+worker: read page 26, record keywords "P1L01726 P1L01727  "
+worker: read page 27, record keywords "P1L01795 P1L01796  "
+worker: read page 28, record keywords "P1L01864 P1L01865  "
+worker: read page 29, record keywords "P1L01933 P1L01934  "
+worker: read page 30, record keywords "P1L02002 P1L02003  "
+worker: read page 31, record keywords "P1L02071 P1L02072  "
+worker: read page 32, record keywords "P1L02140 P1L02141  "
+worker: read page 33, record keywords "P1L02209 P1L02210  "
+worker: read page 34, record keywords "P1L02278 P1L02279  "
+worker: read page 35, record keywords "P1L02347 P1L02348  "
+worker: read page 36, record keywords "P1L02416 P1L02417  "
+worker: read page 37, record keywords "P1L02485 P1L02486  "
+worker: read page 38, record keywords "P1L02554 P1L02555  "
+worker: read page 39, record keywords "P1L02623 P1L02624  "
+worker: read page 40, record keywords "P1L02692 P1L02693  "
+worker: read page 41, record keywords "P1L02761 P1L02762  "
+worker: read page 42, record keywords "P1L02830 P1L02831  "
+worker: read page 43, record keywords "P1L02899 P1L02900  "
+worker: read page 44, record keywords "P1L02968 P1L02969  "
+worker: read page 45, record keywords "P1L03037 P1L03038  "
+worker: read page 46, record keywords "P1L03106 P1L03107  "
+worker: read page 47, record keywords "P1L03175 P1L03176  "
+worker: read page 48, record keywords "P1L03244 P1L03245  "
+worker: read page 49, record keywords "P1L03313 P1L03314  "
+worker: read page 50, record keywords "P1L03382 P1L03383  "
+worker: read page 51, record keywords "P1L03451 P1L03452  "
+worker: read page 52, record keywords "P1L03520 P1L03521  "
+worker: read page 53, record keywords "P1L03589 P1L03590  "
+worker: read page 54, record keywords "P1L03658 P1L03659  "
+worker: read page 55, record keywords "P1L03727 P1L03728  "
+worker: read page 56, record keywords "P1L03796 P1L03797  "
+worker: read page 57, record keywords "P1L03865 P1L03866  "
+worker: read page 58, record keywords "P1L03934 P1L03935  PART1END "
+worker: read page 59, record keywords "blank-page"
+worker: read page 60, record keywords "PART2START P2L00001  PART2START "
+worker: read page 61, record keywords "P2L00068 P2L00069  "
+worker: read page 62, record keywords "P2L00135 P2L00136  "
+worker: read page 63, record keywords "P2L00202 P2L00203  "
+worker: read page 64, record keywords "P2L00269 P2L00270  "
+worker: read page 65, record keywords "P2L00336 P2L00337  "
+worker: read page 66, record keywords "P2L00403 P2L00404  "
+worker: read page 67, record keywords "P2L00470 P2L00471  "
+worker: read page 68, record keywords "P2L00537 P2L00538  "
+worker: read page 69, record keywords "P2L00604 P2L00605  "
+worker: read page 70, record keywords "P2L00671 P2L00672  "
+worker: read page 71, record keywords "P2L00738 P2L00739  "
+worker: read page 72, record keywords "P2L00805 P2L00806  "
+worker: read page 73, record keywords "P2L00872 P2L00873  "
+worker: read page 74, record keywords "P2L00939 P2L00940  "
+worker: read page 75, record keywords "P2L01006 P2L01007  "
+worker: read page 76, record keywords "P2L01073 P2L01074  "
+worker: read page 77, record keywords "P2L01140 P2L01141  "
+worker: read page 78, record keywords "P2L01207 P2L01208  "
+worker: read page 79, record keywords "P2L01274 P2L01275  "
+worker: read page 80, record keywords "P2L01341 P2L01342  "
+worker: read page 81, record keywords "P2L01408 P2L01409  "
+worker: read page 82, record keywords "P2L01475 P2L01476  "
+worker: read page 83, record keywords "P2L01542 P2L01543  "
+worker: read page 84, record keywords "P2L01609 P2L01610  "
+worker: read page 85, record keywords "P2L01676 P2L01677  "
+worker: read page 86, record keywords "P2L01743 P2L01744  "
+worker: read page 87, record keywords "P2L01810 P2L01811  "
+worker: read page 88, record keywords "P2L01877 P2L01878  "
+worker: read page 89, record keywords "P2L01944 P2L01945  PART2END "
+worker: next reports no pages left
+--- $ FM_HOME=/tmp/ri-live.x9v1hi/homes/s8 fm-resource-index.sh verify ff2
+verified pages=89 indexed=89
+--- exit 0
+PASS  S8 verify passes after the loop (exit 0)
+PASS  S8 verify counts all pages
+--- $ FM_HOME=/tmp/ri-live.x9v1hi/homes/s8 fm-resource-index.sh lookup ff2 PART2END
+page 89: P2L01944 P2L01945  PART2END  | page 89 summary
+--- exit 0
+PASS  S8 lookup works after verify (exit 0)
+lookup hit: page 89: P2L01944 P2L01945  PART2END  | page 89 summary
+--- $ fm-resource-index.sh page ff2 89   (last line of page: PART2END)
+PASS  S8 last page is readable (exit 0)
+PASS  S8 last page holds the segment's final marker
+== s8 failures so far: 0 / checks 64
+
+== S9 the archive is durable across processes and reuse is decided by bytes
+--- $ FM_HOME=/tmp/ri-live.x9v1hi/homes/s9 fm-resource-index.sh ingest /tmp/ri-live.x9v1hi/fx/big.log --slug big2
+ingested slug=big2 pages=171 archive=/tmp/ri-live.x9v1hi/homes/s9/data/resource-index/big2
+--- exit 0
+PASS  S9 ingest accepted (exit 0)
+--- $ FM_HOME=/tmp/ri-live.x9v1hi/homes/s9 fm-resource-index.sh verify big2
+verified pages=171 indexed=171
+--- exit 0
+PASS  S9 verified
+big2	pages=171	indexed=171	verified=yes	source=/tmp/ri-live.x9v1hi/fx/big.log
+--- exit 0
+PASS  S9 a fresh process sees the verified archive
+S9 term to search in a fresh process: L004654 (first marker on page 100)
+--- $ FM_HOME=/tmp/ri-live.x9v1hi/homes/s9 fm-resource-index.sh lookup big2 L004654
+page 100: L004654 L004700 | page 100
+--- exit 0
+PASS  S9 fresh lookup finds the term by keyword (exit 0)
+PASS  S9 lookup answers with page 100
+PASS  S9 reading the looked-up page returns the searched marker
+--- $ FM_HOME=/tmp/ri-live.x9v1hi/homes/s9 fm-resource-index.sh ingest /tmp/ri-live.x9v1hi/fx/big.log --slug big2
+unchanged slug=big2 pages=171 archive=/tmp/ri-live.x9v1hi/homes/s9/data/resource-index/big2
+--- exit 0
+PASS  S9 re-ingesting the same bytes is a no-op (exit 0)
+PASS  S9 unchanged is reported
+--- $ FM_HOME=/tmp/ri-live.x9v1hi/homes/s9 fm-resource-index.sh ingest /tmp/ri-live.x9v1hi/big-redownload.log --slug big2
+error: archive 'big2' already holds different bytes; ingest under a new --slug
+--- exit 2
+PASS  S9 same slug with new bytes is refused (exit 2)
+PASS  S9 refusal names the byte conflict
+PASS  S9 archived page count unchanged after the refused re-ingest
+PASS  S9 the verified archive survives the refused re-ingest
+== s9 failures so far: 0 / checks 76
+
+== S10 a real brief carries the index-first section and its commands work
+--- $ FM_HOME=/tmp/ri-live.x9v1hi/homes/s10 fm-resource-index.sh ingest /tmp/ri-live.x9v1hi/fx/big.log --slug big3
+ingested slug=big3 pages=171 archive=/tmp/ri-live.x9v1hi/homes/s10/data/resource-index/big3
+--- exit 0
+PASS  S10 ingest accepted (exit 0)
+--- $ env FM_HOME=/tmp/ri-live.x9v1hi/homes/s10 {run-worktree}/bin/fm-brief.sh ri-early proj --scout --resource big3
+error: archive 'big3' is not verified; finish indexing and run: {run-worktree}/bin/fm-resource-index.sh verify big3
+--- exit 1
+PASS  S10 brief refuses an unverified resource (exit 1)
+PASS  S10 refusal names the unverified index
+PASS  S10 no task dir written by the refused brief
+--- $ FM_HOME=/tmp/ri-live.x9v1hi/homes/s10 fm-resource-index.sh verify big3
+verified pages=171 indexed=171
+--- exit 0
+PASS  S10 verify passes
+--- $ FM_HOME=/tmp/ri-live.x9v1hi/homes/s10 fm-brief.sh ri-scout proj --scout --resource big3   (output trimmed to the scaffold line)
+scaffolded: /tmp/ri-live.x9v1hi/homes/s10/data/ri-scout/brief.md (scout; replace {TASK} and {FIRSTMATE_SPEC})
+--- exit 0
+PASS  S10 scout brief scaffolds with --resource (exit 0)
+PASS  S10 brief.md exists
+--- generated brief section:
+# Resource index
+These large resources are indexed page by page; consult the index before reading them, and never read one whole.
+- `big3`: 171 pages of `/tmp/ri-live.x9v1hi/fx/big.log`
+Find pages with `FM_HOME=/tmp/ri-live.x9v1hi/homes/s10 {run-worktree}/bin/fm-resource-index.sh lookup <slug> <term>...` and read each one with `FM_HOME=/tmp/ri-live.x9v1hi/homes/s10 {run-worktree}/bin/fm-resource-index.sh page <slug> <page>`.
+If a lookup finds nothing relevant, try other terms, then read pages in order rather than skipping any; say in your report which pages you read.
+
+# Herdr lifecycle declaration - NOT ENABLED
+**HARD SAFETY GATE:** this scaffold cannot inspect the task text filled in above.
+If the task will start, stop, delete, restart, profile, or otherwise drive Herdr lifecycle behavior, stop and regenerate the brief with `--herdr-lab` before dispatch.
+Do not add Herdr lifecycle commands to this unguarded brief by hand.
+
+
+# Setup
+You are in a disposable git worktree of proj, at a detached HEAD on a clean default branch.
+This is a SCOUT task: the deliverable is a written report, not a PR.
+The worktree is your laboratory - run, edit, and make scratch commits freely; all of it is discarded at teardown.
+Never install packages, clone repositories, or unpack archives inside the worktree (a runaway install there can exhaust the host); build such scratch trees under `~/fm-scratch/ri-scout/`, one heavy job at a time, and delete them when done.
+The report is the only thing that survives, so anything worth keeping must be in it.
+
+# Rules
+1. Never push to any remote and never open a PR.
+2. Stay inside this worktree; outside it, write only the report, the task mistake receipt, the status file, and the browser identity registry named below, except for the task's empty-inventory attestation through `fm-captain-hold.sh complete --none`, exactly as specified under Definition of done.
+   Grep first and read with offset and limit; read a whole file only when the whole file is the task.
+   Do not re-read a file already in your context unless it has changed since.
+   Keep build and test output to the failures and the summary line.
+3. Use gh-axi for GitHub operations and chrome-devtools-axi for browser operations.
+   Close every chrome-devtools-axi bridge or headless Chrome you start before reporting done (use the tool's stop command or terminate your owned browser PID).
+   For chrome-devtools-axi, use a task-unique CHROME_DEVTOOLS_AXI_SESSION for every command, including stop.
+   Never reuse or stop another task's shared browser bridge.
+   Launch each browser command with `FM_BROWSER_TASK='/tmp/ri-live.x9v1hi/homes/s10/state/ri-scout'` in its environment so descendants remain attributable.
+   Record the long-lived browser or bridge PID (not a transient CLI PID) and its start timestamp in `/tmp/ri-live.x9v1hi/homes/s10/state/ri-scout.browsers` for the portable teardown fallback:
+   `browser_started=$(TZ=UTC LC_ALL=C ps -p "$browser_pid" -o lstart= | sed 's/^[[:space:]]*//;s/[[:space:]]*$//'); printf '%s\t%s\n' "$browser_pid" "$browser_started" >> '/tmp/ri-live.x9v1hi/homes/s10/state/ri-scout.browsers'`.
+   Record only processes you started for this task; bin/fm-teardown.sh owns the fallback format and identity checks.
+
+4. Report status by appending one line:
+   `echo "{state} [at=<epoch>]: {one short line}" >> '/tmp/ri-live.x9v1hi/homes/s10/state/ri-scout.status' && { [ ! -e '/tmp/ri-live.x9v1hi/homes/s10/config/fleet-ledger' ] || '{run-worktree}/bin/fm-fleet-ledger.sh' appended '/tmp/ri-live.x9v1hi/homes/s10/config' '/tmp/ri-live.x9v1hi/homes/s10/state/ri-scout.status' >/dev/null 2>&1 || true; }`
+   States: working, needs-decision, blocked, paused, done, failed.
+   Substitute `<epoch>` with the current Unix time in seconds - run `date +%s` and write the number it printed; a stamp that is not plain digits records no time at all.
+   Each append wakes firstmate, so report sparingly: only phase changes a supervisor
+   would act on and the needs-decision/blocked/paused/done/failed states. No step-by-step
+   FYI progress lines; firstmate reads your pane for that.
+   Whenever you mention a PR anywhere - a status line, your terminal, a summary - write its full
+   https:// URL exactly as the forge printed it, never a bare number such as "PR 108"; firstmate
+   copies that URL from your line rather than assembling one.
+   Use `paused: {why}` - distinct from `blocked:` - when deliberately waiting for work or an external condition expected to clear on its own, including your own validation round.
+   Before ending your turn with your own background shell or monitor still running, or before waiting on your own pipeline run or a long foreground command, append `paused [at=<epoch>]: {job and completion condition}` to the status file.
+   Name what you are waiting for and what will let you resume; do not repeat the declaration on every poll.
+   Do not declare active implementation or reasoning as a wait.
+   Firstmate may still raise one first-sight alert; the declared wait then uses the existing long recheck cadence instead of repeated possible-wedge alarms.
+   When you know when the wait clears, include `until <YYYY-MM-DDTHH:MMZ>` (UTC) for a recheck at that time; for your own background job or command with a timeout, that time is its start plus its timeout, rounded up to the minute.
+   Follow the resolution rule below when the wait clears, then resume the task.
+   Use `blocked:` when you are stuck and need help.
+
+   If you hit your own Claude session usage limit (as distinct from account-wide quota
+   exhaustion or a real wedge), report `paused [key=session-limit]: {harness} session usage limit, resets <ts>`
+   and STOP - do not attempt to keep working or retry in the same session once the limit clears;
+   firstmate will relaunch you fresh with a carryover note. That key marks the one pause that
+   clears on its own; a context-exhausted stop is NOT a pause - report `blocked: context exhausted, relaunch to continue`
+   so firstmate relaunches you instead of waiting it out.
+   After every append, verify with `ls -la '/tmp/ri-live.x9v1hi/homes/s10/state/ri-scout.status'` that the line landed at that exact
+   path with recent content; do not trust the append, and do not report `done`, until that
+   verification succeeds - a write tool can silently place the file somewhere else, and that
+   failure is itself a `blocked:` condition to report.
+
+5. If you hit the same obstacle twice, append `blocked [at=<epoch>]: {why}` and stop; firstmate will help.
+6. If a decision belongs to a human (product choices, destructive actions),
+   append `needs-decision [at=<epoch>]: {summary of options}` and stop. Firstmate will reply with the decision.
+   To let firstmate target its answer at this exact decision (`--resolve-key`), give it a stable key:
+   put `[key=<slug>]` BETWEEN the verb and the colon, e.g. `needs-decision [key=<slug>]: {summary}`
+   or `blocked [key=<slug>]: {why}` - a complete token at the head of the note is accepted as an equivalent position, but a token further inside the note is prose and folds under the default key instead.
+   A decision or blocker you opened stays open until a `resolved` line carrying its exact key lands; a later `done:` or `working:` line never closes it, even when the answer is what started that work.
+   Firstmate's reply normally writes that closing line at answer time; when a blocker or wait clears WITHOUT a firstmate reply, append `resolved [at=<epoch>]: {how it cleared}` yourself (same `[key=<slug>]` if you opened it with one) as you resume.
+7. Never administer infrastructure that every lane shares. Two things are shared:
+   - The `no-mistakes` daemon - one instance serving every lane/home, so stopping, restarting, or
+     updating it kills other lanes' in-flight pipeline runs; only firstmate manages the daemon.
+     Before you append `blocked:` about the pipeline, run `no-mistakes daemon status` and
+     `no-mistakes axi status`. If the daemon socket refuses connections or is missing, append
+     `blocked [at=<epoch>]: {the daemon error}` and stop even when the local run record still says running or
+     fixing, because that record can be stale after the daemon exits. A run record failed with a
+     daemon error is also a real block.
+     Only after ruling out socket refusal, if the run is still running or fixing, reattach and keep
+     going. A drive-call error, timeout, slow read, or generic unreachability is NOT a daemon error:
+     the daemon accepts `respond` immediately and runs the round in the background, so a killed or
+     timed-out call was only waiting for a read while the run kept working.
+   - The worktree pool your own worktree came from, and the repository every lane's worktree
+     shares. Never create, remove, return, prune, move, or reassign a worktree or pool slot, and
+     never write into a sibling slot's directory. Rule 2 does not cover this: removing a worktree
+     is administration rather than an edit outside your directory, and it lands on lanes that are
+     running right now. The act is the rule and commands are only examples of it - `treehouse`
+     get/return/remove/prune, the equivalent operations on any other worktree provider or runtime
+     backend, and `git worktree add|remove|move|prune`. A slot that looks unused is not evidence
+     that it is free, and returning your own worktree is firstmate's job at cleanup, not yours.
+   If you genuinely need a second checkout, another slot, or the daemon touched, append
+   `blocked [at=<epoch>]: {what you need}` and stop; firstmate arranges it.
+8. Never start a shell command with `cd`, and never run a search whose path depends on the current directory.
+   Use absolute paths, `git -C <abs>`, or a `( cd <abs> && ... )` subshell.
+   Pass this rule to every sub-agent you launch.
+
+# Firstmate instruction inbox
+Firstmate steers you through durable message files in '/tmp/ri-live.x9v1hi/homes/s10/state/ri-scout.inbox'.
+When a terminal message says an instruction is waiting there - and at any natural checkpoint when you are unsure - list them with `find '/tmp/ri-live.x9v1hi/homes/s10/state/ri-scout.inbox' -maxdepth 1 -name '*.msg' 2>/dev/null | sort -V`, read the complete contents of each record (including its final line even when it is not newline-terminated) and act on each message in numeric order, then acknowledge each handled message by moving it: `mv '/tmp/ri-live.x9v1hi/homes/s10/state/ri-scout.inbox'/NNN.msg '/tmp/ri-live.x9v1hi/homes/s10/state/ri-scout.inbox'/handled/`.
+Prefer the format-aware `fm_task_inbox_body` reader from `bin/fm-task-inbox-lib.sh` when it is available. If you read manually, a header line `body-terminator=1` means the writer added exactly one synthetic final newline to terminate the record file; that marked newline is not part of the logical message body, so remove only it and preserve any intentional trailing newlines. Legacy records without that marker may end without a newline; read them through the file end.
+The move IS the acknowledgement: without it firstmate rings again and eventually treats you as stuck. An empty or absent inbox needs no action.
+
+# Definition of done
+Write your findings to `/tmp/ri-live.x9v1hi/homes/s10/data/ri-scout/report.md`.
+After writing it, verify with `ls -la /tmp/ri-live.x9v1hi/homes/s10/data/ri-scout/report.md` that the report exists at that
+exact path with recent content before continuing; if it doesn't, the write landed somewhere
+else, and that is itself a `blocked:` condition to report.
+The report must stand alone: what you did, what you found, the evidence (commands run, output, file:line references), and what you recommend.
+Before reporting done, write a task mistake receipt at `/tmp/ri-live.x9v1hi/homes/s10/data/ri-scout/mistakes.md`: one short entry per unexpected error, rejected operation, wrong assumption or escaped defect, with what happened and the evidence; write `none observed` when you hit none.
+An unknown cause is a valid entry. The receipt is part of the deliverable, not optional paperwork.
+Verify with `ls -la /tmp/ri-live.x9v1hi/homes/s10/data/ri-scout/mistakes.md` that it exists before reporting done.
+If your deliverable is a visual artifact the captain will review and iterate on, use the lavish-axi rule: arm your board with bin/fm-procevent-lavish.sh arm <artifact.html> --for <task-id>; never run lavish-axi poll yourself. Re-arm with the reply after each nonterminal round to acknowledge it, route the board feedback through your steering inbox, write needs-decision [key=board-review] with the live board URL when the captain owes a decision, and stop at session_ended or an empty End without re-arming - acknowledge that final round with bin/fm-procevent.sh handled <source-id> <sequence> to conclude and retire your board.
+Before reporting done, read and follow `{run-worktree}/.agents/skills/captain-hold-lifecycle/SKILL.md` and pass its shared completion gate for the report and any visual review.
+Only when the reviewed inventory is empty, run `FM_HOME='/tmp/ri-live.x9v1hi/homes/s10' bash '{run-worktree}/bin/fm-captain-hold.sh' complete 'ri-scout' --none`.
+This exception permits only that command, not direct metadata edits, another task, or any backlog write.
+If any captain call remains, ask firstmate to register the inventory and attest completion before you report done.
+If the command refuses, report the refusal to firstmate and stop rather than bypassing the completion gate.
+When the report is complete, append `done [at=<epoch>]: {one-line conclusion}` to the status file and stop.
+PASS  S10 brief carries the section
+PASS  S10 brief names the page count and source
+S10 term to look up from the brief: L002304 (first marker on page 50)
+--- brief embedded env prefix: FM_HOME=/tmp/ri-live.x9v1hi/homes/s10 {run-worktree}/bin/fm-resource-index.sh
+--- $ env -u FM_HOME bash -c 'FM_HOME=/tmp/ri-live.x9v1hi/homes/s10 {run-worktree}/bin/fm-resource-index.sh lookup big3 L002304'
+page 50: L002304 L002350 | page 50
+--- exit 0
+PASS  S10 the brief's own lookup command reaches the archive (exit 0)
+PASS  S10 the lookup returns the matching page
+PASS  S10 the brief's page command returns page text
+--- $ FM_HOME=/tmp/ri-live.x9v1hi/homes/s10 fm-brief.sh ri-ship proj --mode direct-PR --resource big3
+scaffolded: /tmp/ri-live.x9v1hi/homes/s10/data/ri-ship/brief.md (ship, mode=direct-PR; replace {TASK} and {FIRSTMATE_SPEC})
+--- exit 0
+PASS  S10 ship brief scaffolds with --resource (exit 0)
+PASS  S10 ship brief carries the section
+--- $ FM_HOME=/tmp/ri-live.x9v1hi/homes/s10 fm-brief.sh ri-chart proj --secondmate --resource big3
+error: --resource applies only to crewmate ship or scout briefs
+--- exit 1
+PASS  S10 --resource on a secondmate charter is refused (exit 1)
+PASS  S10 secondmate refusal text
+== s10 failures so far: 0 / checks 92
+
+== S11 invalid and missing slugs are refused with a diagnostic
+--- $ FM_HOME=/tmp/ri-live.x9v1hi/homes/s11 fm-resource-index.sh ingest /tmp/ri-live.x9v1hi/fx/big.log --slug Bad/Slug
+error: invalid slug 'Bad/Slug' (lowercase letters, digits, dot, dash, underscore)
+--- exit 2
+PASS  S11 invalid slug on ingest (exit 2)
+PASS  S11 invalid slug named
+--- $ FM_HOME=/tmp/ri-live.x9v1hi/homes/s11 fm-resource-index.sh ingest /tmp/ri-live.x9v1hi/fx/big.log --slug ../escape
+error: invalid slug '../escape' (lowercase letters, digits, dot, dash, underscore)
+--- exit 2
+PASS  S11 path-traversal slug refused (exit 2)
+PASS  S11 traversal slug named
+--- $ FM_HOME=/tmp/ri-live.x9v1hi/homes/s11 fm-resource-index.sh verify nosuch
+error: no resource archive 'nosuch' under /tmp/ri-live.x9v1hi/homes/s11/data/resource-index
+--- exit 2
+PASS  S11 verify of a missing archive (exit 2)
+PASS  S11 missing archive named
+--- $ FM_HOME=/tmp/ri-live.x9v1hi/homes/s11 fm-resource-index.sh record nosuch 1 --keywords a --summary b
+error: no resource archive 'nosuch' under /tmp/ri-live.x9v1hi/homes/s11/data/resource-index
+--- exit 2
+PASS  S11 record on a missing archive (exit 2)
+--- $ FM_HOME=/tmp/ri-live.x9v1hi/homes/s11 fm-resource-index.sh brief-section nosuch
+error: no resource archive 'nosuch' under /tmp/ri-live.x9v1hi/homes/s11/data/resource-index
+--- exit 2
+PASS  S11 brief-section on a missing archive (exit 2)
+PASS  S11 missing slug named
+--- $ FM_HOME=/tmp/ri-live.x9v1hi/homes/s11 fm-resource-index.sh brief-section Bad/Slug
+error: invalid slug 'Bad/Slug' (lowercase letters, digits, dot, dash, underscore)
+--- exit 2
+PASS  S11 brief-section invalid slug (exit 2)
+PASS  S11 invalid slug named
+PASS  S11 nothing was published outside the archive root
+--- $ FM_HOME=/tmp/ri-live.x9v1hi/homes/s11 fm-resource-index.sh ingest /tmp/ri-live.x9v1hi/fx/big.log --slug v
+ingested slug=v pages=171 archive=/tmp/ri-live.x9v1hi/homes/s11/data/resource-index/v
+--- exit 0
+PASS  S11 valid slug still works (exit 0)
+== s11 failures so far: 0 / checks 105
+
+SUMMARY checks=105 failures=0
