@@ -377,11 +377,14 @@ test_sessionstart_agy_ineligible_open_never_claims_fence() {
   gate_wt="$TMP_ROOT/session-gate-agent-wt"
   crew_wt="$TMP_ROOT/session-exported-home-wt"
   # Two sessions a primary agy can parent while state/.lock names that agy: a
-  # no-mistakes gate agent in a gate worktree, and a task worktree whose exported
-  # FM_HOME is the primary home. Both open this repo's SessionStart hook, both
-  # own the lock by ancestry, and both stand down with no digest, so neither may
-  # claim the primary's fence before or after that stand-down.
-  git -C "$dir" worktree add --quiet -b fm/agy-gate-agent-wt "$gate_wt"
+  # no-mistakes gate agent whose own home is an otherwise eligible plain
+  # checkout, and a task worktree whose exported FM_HOME is the primary home.
+  # Both open this repo's SessionStart hook, both own the lock by ancestry, and
+  # both stand down with no digest, so neither may claim the primary's fence
+  # before or after that stand-down. The gate home is a plain checkout outside
+  # the gate worktree layout so the gate marker, not the primary-scope check, is
+  # the refusal that keeps it off the fence.
+  git clone --quiet "$dir" "$gate_wt"
   git -C "$dir" worktree add --quiet -b fm/agy-exported-home-wt "$crew_wt"
   : > "$gate_wt/AGENTS.md"
   : > "$crew_wt/AGENTS.md"
@@ -394,7 +397,7 @@ test_sessionstart_agy_ineligible_open_never_claims_fence() {
     printf "%s\n" "$PPID" > "$FM_HOME/state/owner"
     printf "%s c-primary\n" "$PPID" > "$FM_HOME/state/.agy-active-conversation"
     printf "%s\n" "$PPID" > "$FM_HOME/state/.lock"
-    printf "%s" "$P_GATE" | NO_MISTAKES_GATE=1 "$GATE_ROOT/bin/fm-sessionstart-agy.sh" > "$FM_HOME/state/out-gate"
+    printf "%s" "$P_GATE" | env -u FM_GATE_REFUSE_BYPASS NO_MISTAKES_GATE=1 "$GATE_ROOT/bin/fm-sessionstart-agy.sh" > "$FM_HOME/state/out-gate"
     cp "$FM_HOME/state/.agy-active-conversation" "$FM_HOME/state/fence-after-gate" 2>/dev/null || true
     printf "%s" "$P_CREW" | "$CREW_ROOT/bin/fm-sessionstart-agy.sh" > "$FM_HOME/state/out-crew"
     cp "$FM_HOME/state/.agy-active-conversation" "$FM_HOME/state/fence-after-crew" 2>/dev/null || true
