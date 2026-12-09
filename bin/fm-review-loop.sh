@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # fm-review-loop.sh - the independent review loop every ship task runs, in
 # every project: implementor -> independent reviewer on a different lane ->
-# the same implementor fixes -> repeat until a round leaves no medium or higher
-# finding, or 3 rounds are recorded -> the selected delivery path (no-mistakes
-# pipeline, direct PR, or local landing) and CI.
+# the same implementor fixes -> repeat until a round is clean, or 3 rounds are
+# recorded -> the selected delivery path (no-mistakes pipeline, direct PR, or
+# local landing) and CI.
 # docs/configuration.md "Review loop" owns the lane, report-header, clean, and
 # cap rules and where findings still open at the cap are recorded; the
 # ship-landing skill owns when firstmate runs each step.
@@ -25,8 +25,8 @@
 #       unreadable, or malformed leading header (including duplicate header or
 #       findings keys); a reviewed-head missing from the ship's git
 #       worktree/project when present; a reviewer lane equal to the
-#       implementor's or containing whitespace; repeating a reviewed-head that
-#       already had findings without a new fix commit; and any further round
+#       implementor's or containing whitespace; repeating a reviewed-head from a
+#       round that was not clean without a new fix commit; and any further round
 #       once 3 assessed rounds are recorded. Incomplete or inconclusive reviews
 #       are recorded for audit and reuse tracking without counting toward the
 #       3-round cap. Concurrent records for one ship task are serialized, so

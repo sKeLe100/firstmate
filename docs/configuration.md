@@ -1028,7 +1028,7 @@ The flag is a home-local preference, is not inherited by secondmate homes, and t
 ## Review loop
 
 Every ship task in every project, not only this repository, runs an independent review loop before delivery; there is no configuration and no opt-out file.
-Each ship task runs implementor, then a reviewer on a different lane, then the same implementor fixing the findings, repeating until a round leaves no medium, high, or critical finding or 3 complete, conclusive rounds are recorded, and only then the task's selected delivery path and CI.
+Each ship task runs implementor, then a reviewer on a different lane, then the same implementor fixing the findings, repeating until a round is clean or 3 complete, conclusive rounds are recorded, and only then the task's selected delivery path and CI.
 At the 3-round cap the task proceeds to delivery automatically, and the medium or higher findings still open are recorded where that delivery mode's reviewer reads them: PR-delivered tasks (no-mistakes, direct-PR) record them in the PR description, while local-only tasks and PR-less forges (`forge=external`, Gerrit) record them in the task's ready status note and `data/<task>/review-loop.md`.
 The loop does not replace or duplicate the no-mistakes pipeline: it runs before delivery, and the pipeline still owns its own review, fixes, tests, and CI afterwards.
 `bin/fm-pr-merge.sh`, `bin/fm-merge-local.sh`, `bin/fm-review-check.sh` (`forge=external`), and `bin/fm-pr-check.sh` (Gerrit) refuse to finish delivery for a ship task until `bin/fm-review-loop.sh gate` passes, which needs a clean last review or 3 complete, conclusive rounds with no trailing incomplete or inconclusive review.
@@ -1049,7 +1049,7 @@ findings: critical=N high=N medium=N low=N
 
 When the ship's worktree or project repository is present on disk, `reviewed-head` must exist as a commit in it.
 A round is clean only when coverage is complete, the verdict is `ship` or `ship-with-changes`, and no finding is medium or higher; an incomplete or inconclusive review never counts as clean, does not count toward the 3-round cap, never opens the gate, and leaves `next=review`.
-After an assessed round with findings, the next review must examine a new `reviewed-head` commit rather than repeating a commit that already had findings.
+After an assessed round that is not clean, the next review must examine a new `reviewed-head` commit rather than repeating the commit that round reviewed.
 A round is recorded before the review task's cleanup, because its kind, project, and lane come from that task's metadata.
 Rounds are kept in the ship task's runtime state, which its cleanup removes, so a later task reusing the same id starts with no rounds while a relaunch of the same task keeps them; a review task's use is kept in its own runtime state, which only that task's cleanup removes, so the reviewer stays single use after the ship is cleaned up; the script's header owns the commands and record format.
 

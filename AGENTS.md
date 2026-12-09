@@ -194,7 +194,7 @@ Classify the deliverable:
 - Load `diagnostic-reasoning` before scoping a reported bug and before acting on a diagnostic report.
 
 At intake, before drafting a brief, search open backlog items and the home's mistakes index (`data/mistakes-index.md`) for findings in the requested scope, and name the matches (or "none") in the brief's Known facts.
-Every scout or review finding that needs action becomes its own backlog item the same turn, with `--repo` and `--priority`; a report is not complete while an actionable finding has no item.
+Every scout or review finding that needs action, other than one the ship's implementor is still fixing in the independent review loop, becomes its own backlog item the same turn, with `--repo` and `--priority`; a report is not complete while an actionable finding has no item.
 
 Resolve every ship task's concrete delivery mode and `yolo` merge posture at intake.
 Pass the mode explicitly to the brief, and pass both values explicitly to the spawn and any scout promotion; each command refuses to guess the values it consumes.
