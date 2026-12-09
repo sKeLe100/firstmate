@@ -15,6 +15,7 @@ Start with the directory layout, then use the setting reference for the behavior
 | Persistent secondmates | [Secondmate routes](#secondmate-routes-datasecondmatesmd) |
 | Review bots on owned GitHub pull requests | [Contribution review bots](#contribution-review-bots-configcontribution-review-bots) |
 | Stopping idle workers while a PR awaits review, and cleanup on merge | [Park on review](#park-on-review) |
+| The independent reviewer every ship task gets before delivery | [Review loop](#review-loop) |
 | Per-run overrides and tuning | [Environment variables](#environment-variables) |
 
 ## FM_HOME
@@ -1023,6 +1024,34 @@ The section is copied verbatim up to the next level-two heading, which leaves ou
 A PR body without that section, a PR whose text cannot be read, a merge method other than squash, and GitLab and Forgejo merges keep the repository's own squash text.
 Only while the flag is present does it override the repository's own squash commit message setting; it is off by default, and with the file absent `bin/fm-pr-merge.sh` reads no PR text and sends the same merge command as before.
 The flag is a home-local preference, is not inherited by secondmate homes, and takes effect on the next merge.
+
+## Review loop
+
+Every ship task in every project, not only this repository, runs an independent review loop before delivery; there is no configuration and no opt-out file.
+Each ship task runs implementor, then a reviewer on a different lane, then the same implementor fixing the findings, repeating until a round is clean or 3 complete, conclusive rounds are recorded, and only then the task's selected delivery path and CI.
+At the 3-round cap the task proceeds to delivery automatically, and the medium or higher findings still open are recorded where that delivery mode's reviewer reads them: PR-delivered tasks (no-mistakes, direct-PR) record them in the PR description, while local-only tasks and PR-less forges (`forge=external`, Gerrit) record them in the task's ready status note and `data/<task>/review-loop.md`.
+The loop does not replace or duplicate the no-mistakes pipeline: it runs before delivery, and the pipeline still owns its own review, fixes, tests, and CI afterwards.
+`bin/fm-pr-merge.sh`, `bin/fm-merge-local.sh`, `bin/fm-review-check.sh` (`forge=external`), and `bin/fm-pr-check.sh` (Gerrit) refuse to finish delivery for a ship task until `bin/fm-review-loop.sh gate` passes, which needs a clean last review or 3 complete, conclusive rounds with no trailing incomplete or inconclusive review.
+In `direct-PR` mode the worker opens the PR before the loop, so CI may start while `bin/fm-pr-merge.sh` still gates the merge.
+A task that records no kind counts as a ship task here, as it does in teardown and fleet snapshot; any other recorded kind is never gated.
+The ship-landing skill owns when firstmate dispatches each round.
+
+Lane identity is the reviewer and implementor task's recorded harness and model, with an absent model recorded as `default` and whitespace rejected.
+Two lanes are the same when they record the same harness and model, when they share a harness and either records `default`, or when they share a model family that is not `default`; models are compared by family, so alias spellings such as `opus` and `claude-opus-5-5`, or a Cursor-routed `cursor-grok-4.5-high` and `grok-4.7-build-fast`, are one model (the script's `model_family` owns the normalization).
+The reviewer must be a separate `kind=scout` task recorded for the same `project=` as the ship and unused by any other task's review loop; a review task stays used after the reviewed ship task is cleaned up, and only its own cleanup makes it available again. Its `data/<review-task>/report.md` must open with a single leading header block (before the first blank line, with no duplicate keys or duplicate findings severities) validated by `bin/fm-review-loop.sh record`; `bin/fm-brief.sh --scout --review-loop` writes this header into the reviewer's brief:
+
+```text
+verdict: ship | ship-with-changes | rethink | inconclusive
+reviewed-head: <full commit sha reviewed>
+coverage: complete | incomplete
+findings: critical=N high=N medium=N low=N
+```
+
+When the ship's worktree or project repository is present on disk, `reviewed-head` must exist as a commit in it.
+A round is clean only when coverage is complete, the verdict is `ship` or `ship-with-changes`, and no finding is medium or higher; an incomplete or inconclusive review never counts as clean, does not count toward the 3-round cap, never opens the gate, and leaves `next=review`.
+After an assessed round that is not clean, the next review must examine a new `reviewed-head` commit rather than repeating the commit that round reviewed.
+A round is recorded before the review task's cleanup, because its kind, project, and lane come from that task's metadata.
+Rounds are kept in the ship task's runtime state, which its cleanup removes, so a later task reusing the same id starts with no rounds while a relaunch of the same task keeps them; a review task's use is kept in its own runtime state, which only that task's cleanup removes, so the reviewer stays single use after the ship is cleaned up; the script's header owns the commands and record format.
 
 ## No-mistakes pipeline spend (config/pipeline-spend)
 

@@ -790,6 +790,30 @@ fm_test_tmproot() {
   printf '%s\n' "$root"
 }
 
+# fm_test_review_loop_clean <state-dir> <ship-task-id>: seed one clean
+# independent review round in the ship task's persisted review-loop record by
+# running bin/fm-review-loop.sh record against a throwaway fixture, so fixtures
+# that are not about the review loop reach their own subject past its
+# always-on gate without restating the record's format.
+fm_test_review_loop_clean() {
+  local state=$1 id=$2 tmp rc=0
+  tmp=$(mktemp -d "$(fm_test_tmpdir)/review-loop-seed.XXXXXX") || return 1
+  mkdir -p "$tmp/state" "$tmp/data/fm-test-review" "$tmp/home"
+  printf 'kind=ship\nproject=/projects/fm-test-fixture\nharness=fm-test-implementor\nmodel=fixture\n' > "$tmp/state/$id.meta"
+  printf 'kind=scout\nproject=/projects/fm-test-fixture\nharness=fm-test-reviewer\nmodel=reviewfixture\n' > "$tmp/state/fm-test-review.meta"
+  printf 'verdict: ship\nreviewed-head: %s\ncoverage: complete\nfindings: critical=0 high=0 medium=0 low=1\n' \
+    0000000000000000000000000000000000000000 > "$tmp/data/fm-test-review/report.md"
+  if FM_ROOT_OVERRIDE="$tmp/home" FM_HOME="$tmp/home" \
+    FM_STATE_OVERRIDE="$tmp/state" FM_DATA_OVERRIDE="$tmp/data" \
+    bash "$ROOT/bin/fm-review-loop.sh" record "$id" fm-test-review >/dev/null; then
+    mkdir -p "$state" && cat "$tmp/state/$id.review-loop" >> "$state/$id.review-loop" || rc=$?
+  else
+    rc=1
+  fi
+  rm -rf "$tmp"
+  return "$rc"
+}
+
 trap fm_test_cleanup EXIT
 trap 'fm_test_cleanup; exit 130' INT
 trap 'fm_test_cleanup; exit 143' TERM

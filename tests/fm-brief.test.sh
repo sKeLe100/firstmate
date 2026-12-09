@@ -774,6 +774,29 @@ test_perspective_flag_inserts_catalog_fragment_and_marker() {
   pass "fm-brief.sh: --perspective inserts the catalog fragment between Task and Setup with its marker"
 }
 
+test_review_loop_flag_embeds_header_template() {
+  local home brief out rc line
+  home="$TMP_ROOT/review-loop-home"
+  mkdir -p "$home/data"
+  FM_HOME="$home" "$ROOT/bin/fm-brief.sh" brief-rl-scout firstmate --scout --review-loop >/dev/null 2>&1 \
+    || fail "scout --review-loop refused"
+  brief="$home/data/brief-rl-scout/brief.md"
+  assert_grep "Perspective: independent-reviewer" "$brief" "--review-loop did not select the independent-reviewer perspective"
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    grep -qxF -- "$line" "$brief" || fail "review-loop brief lacks header-template line: $line"
+  done < <(bash "$ROOT/bin/fm-review-loop.sh" header-template)
+  out=$(FM_HOME="$home" "$ROOT/bin/fm-brief.sh" brief-rl-persp firstmate --scout --review-loop --perspective explorer 2>&1); rc=$?
+  [ "$rc" -ne 0 ] || fail "--review-loop accepted a different perspective"
+  printf '%s' "$out" | grep -F "independent-reviewer perspective" >/dev/null || fail "review-loop perspective error missing: $out"
+  out=$(FM_HOME="$home" "$ROOT/bin/fm-brief.sh" brief-rl-ship firstmate --mode no-mistakes --review-loop 2>&1); rc=$?
+  [ "$rc" -ne 0 ] || fail "--review-loop accepted a ship brief"
+  assert_absent "$home/data/brief-rl-ship/brief.md" "a ship brief was written despite --review-loop"
+  FM_HOME="$home" "$ROOT/bin/fm-brief.sh" brief-rl-none firstmate --scout >/dev/null 2>&1
+  assert_no_grep "reviewed-head:" "$home/data/brief-rl-none/brief.md" "a scout brief without --review-loop carries the review header"
+  pass "fm-brief.sh: --review-loop embeds the fm-review-loop.sh header template and the reviewer perspective"
+}
+
 test_perspective_flag_refuses_unknown_or_unsafe_slug() {
   local home out rc
   home="$TMP_ROOT/perspective-refuse-home"
@@ -2070,6 +2093,7 @@ test_ship_brief_teaches_fix_at_producer
 test_ship_brief_reproduce_before_fix
 test_herdr_lab_contract_is_explicit_and_complete
 test_perspective_flag_inserts_catalog_fragment_and_marker
+test_review_loop_flag_embeds_header_template
 test_perspective_flag_refuses_unknown_or_unsafe_slug
 test_perspective_strip_keeps_prose_around_comments
 test_perspective_catalog_fragments_stay_within_bounds
