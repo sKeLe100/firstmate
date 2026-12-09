@@ -21,18 +21,19 @@ If `bin/fm-resource-index.sh list` already shows a verified archive whose source
 ## 2. Ingest
 
 Run `bin/fm-resource-index.sh ingest <file> [--slug <slug>]`.
-Ingest refuses rather than archive a split that does not reproduce the source text, and refuses a PDF when `pdftotext` is missing or when any page extracts to no text (a scanned image); on that refusal, OCR or convert the document to text and ingest the result.
+Ingest refuses rather than archive a split that does not reproduce the source text, a binary non-PDF file, or a PDF whose pages cannot all be extracted as text (the script header lists each case); on that refusal, OCR or convert the document to text and ingest the result.
 
 ## 3. Dispatch a cheap indexing worker
 
 The indexing is mechanical work for the cheapest capable worker, not for firstmate or the worker that will use the resource.
 Scaffold a scout brief and dispatch it under the ordinary intake rules with purpose class `summarize` and low effort.
-Fill `## Captain's intent` with the captain's words that asked for the resource to be used, and fill `## Firstmate spec` with the loop below, naming the slug and the absolute script path:
+Fill `## Captain's intent` with the captain's words that asked for the resource to be used, and fill `## Firstmate spec` with the loop below, naming the slug and the absolute script path.
+The spec must also authorize the archive writes explicitly, because the scout's rules otherwise forbid writing outside its worktree: name the `record` and `verify` commands on that slug, which write only under the home's `data/resource-index/<slug>/`, as permitted writes.
 
 - Run `next <slug> --count 5`, read each listed page file in full, and run `record <slug> <page> --keywords "<terms>" --summary "<one line>"` for every page, including blank or boilerplate pages.
 - Keywords are the specific names, identifiers, terms, numbers, and topics a later reader would search for on that page.
 - Repeat until `next` reports all pages recorded, then run `verify <slug>` and fix every page it lists until it prints `verified`.
-- Report the `verified pages=<n> indexed=<n>` line as the result; no report beyond that is needed.
+- Write the ordinary scout report at `data/<task-id>/report.md` with the `verified pages=<n> indexed=<n>` line as its result; cleanup requires that report.
 
 ## 4. Confirm completion
 

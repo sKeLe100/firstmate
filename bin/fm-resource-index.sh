@@ -23,7 +23,9 @@
 #       single line longer than 2500 bytes is hard-split.
 #       A PDF with any page that extracts to no text (a scanned image) is
 #       refused, listing those pages, so firstmate OCRs or converts the
-#       document first.
+#       document first; so is a PDF whose extracted page count differs from
+#       the page count pdfinfo reports. A non-PDF file containing NUL bytes (a
+#       binary format such as .docx) is refused; convert it to text first.
 #       The slug defaults to the file name lowercased with other characters
 #       turned into dashes. Re-ingesting the same bytes under the same slug is a
 #       no-op; different bytes under an existing slug are refused.
@@ -32,16 +34,17 @@
 #       exit 1 with "all pages recorded" when none remain.
 #   fm-resource-index.sh record <slug> <page> --keywords <text> --summary <text>
 #       Write one page's index entry; both values must be non-empty single
-#       lines. Re-recording a page replaces its entry and clears verification.
+#       lines (--keywords=<text> and --summary=<text> also work). Re-recording
+#       a page replaces its entry and clears verification.
 #   fm-resource-index.sh verify <slug>
 #       Count check: the page files must be exactly 1..pages, their joined text
 #       must reproduce the ingested text byte for byte, and every page must have
 #       a non-empty entry. Prints "verified pages=<n> indexed=<n>" and marks the
 #       archive verified, or exits 1 listing every missing or bad page.
 #   fm-resource-index.sh lookup <slug> <term>...
-#       Print entries whose keywords or summary contain any term
-#       (case-insensitive) as "page <n>: <keywords> | <summary>". Refuses (exit
-#       3) until the archive is verified.
+#       Print entries, in page order, whose keywords or summary contain any
+#       term (case-insensitive) as "page <n>: <keywords> | <summary>". Terms
+#       must be non-empty. Refuses (exit 3) until the archive is verified.
 #   fm-resource-index.sh page <slug> <page>
 #       Print one page's text.
 #   fm-resource-index.sh list
@@ -55,7 +58,8 @@
 #   source         key=value lines: path, sha256 (of the original file),
 #                  text_sha256 (of the joined page text), bytes, pages, split
 #                  (pdf, formfeed, or bytes), ingested (epoch seconds)
-#   pages/NNNN.txt page text, 1-based, zero-padded to four digits
+#   pages/NNNN.txt page text, 1-based, zero-padded to four digits; an archive
+#                  always has at least one page
 #   seps           one line per page, the separator joining it to the page
 #                  before it: "ff" (one form feed) or "none"
 #   index/NNNN.txt two lines, "keywords: ..." and "summary: ..."
@@ -115,12 +119,33 @@ source_field() {  # <dir> <key>
 
 page_name() { printf '%04d' "$1"; }
 
+# Prefix a leading-dash path with ./ so no tool reads it as an option.
+safe_path() {  # <path>
+  case "$1" in -*) printf './%s' "$1" ;; *) printf '%s' "$1" ;; esac
+}
+
+# The page count pdfinfo reports, or nothing when it is absent or unusable.
+pdfinfo_pages() {  # <file>
+  local pages=''
+  if command -v pdfinfo >/dev/null 2>&1; then
+    pages=$(pdfinfo "$1" 2>/dev/null | awk '/^Pages:/{print $2; exit}')
+  fi
+  case "$pages" in ''|*[!0-9]*|0*) pages='' ;; esac
+  printf '%s' "$pages"
+}
+
+has_nul() {  # <file>
+  [ "$(LC_ALL=C tr -d '\000' < "$1" | wc -c | tr -d ' ')" != "$(wc -c < "$1" | tr -d ' ')" ]
+}
+
 # Extract the document's text to <out>; prints the split kind.
 extract_text() {  # <file> <out>
   if is_pdf "$1"; then
     command -v pdftotext >/dev/null 2>&1 \
       || die "'$1' is a PDF and pdftotext is not installed; install poppler-utils or convert it to text first"
     pdftotext -layout "$1" "$2" || die "pdftotext failed on '$1'"
+    [ -s "$2" ] \
+      || die "pdftotext extracted no text from '$1' (probably scanned images); OCR it or convert it to text first"
     local blank
     blank=$(LC_ALL=C awk 'BEGIN { RS = "\f"; blank = "" }
       { if ($0 !~ /[^[:space:]]/) blank = blank (blank == "" ? "" : " ") NR }
@@ -133,6 +158,8 @@ extract_text() {  # <file> <out>
       head -c "$(( $(wc -c < "$2") - 1 ))" "$2" > "$2.tmp" && mv -f "$2.tmp" "$2"
     fi
     echo pdf
+  elif has_nul "$1"; then
+    die "'$1' is a binary file (it contains NUL bytes); convert it to text first"
   elif LC_ALL=C grep -q $'\f' "$1"; then
     cp -- "$1" "$2"
     echo formfeed
@@ -144,11 +171,8 @@ extract_text() {  # <file> <out>
 
 page_count_of() {  # <file>; prints the page count, or "unknown" when it cannot be determined
   if is_pdf "$1"; then
-    local pages=''
-    if command -v pdfinfo >/dev/null 2>&1; then
-      pages=$(pdfinfo "$1" 2>/dev/null | awk '/^Pages:/{print $2; exit}')
-    fi
-    case "$pages" in ''|*[!0-9]*|0) pages='' ;; esac
+    local pages
+    pages=$(pdfinfo_pages "$1")
     if [ -z "$pages" ] && command -v pdftotext >/dev/null 2>&1; then
       # pdftotext ends every page, including the last, with one form feed.
       pages=$(pdftotext "$1" - 2>/dev/null | LC_ALL=C tr -cd '\f' | wc -c | tr -d ' ')
@@ -167,9 +191,10 @@ page_count_of() {  # <file>; prints the page count, or "unknown" when it cannot 
 cmd_needs() {
   [ "$#" -eq 1 ] || die "usage: needs <file>"
   [ -f "$1" ] || die "no such file '$1'"
-  local bytes pages
-  bytes=$(wc -c < "$1" | tr -d ' ')
-  pages=$(page_count_of "$1")
+  local file bytes pages
+  file=$(safe_path "$1")
+  bytes=$(wc -c < "$file" | tr -d ' ')
+  pages=$(page_count_of "$file")
   case "$pages" in
     ''|*[!0-9]*)
       echo "needs-index bytes=$bytes pages=$pages"
@@ -253,6 +278,7 @@ split_pages() {  # <text> <pagesdir> <kind> <seps>
 join_pages() {  # <dir> <pages>
   local dir=$1 pages=$2 i=1 tok
   local -a seps=()
+  [ -f "$dir/seps" ] || return 1
   while IFS= read -r tok; do
     seps+=("$tok")
   done < "$dir/seps"
@@ -269,19 +295,21 @@ cmd_ingest() {
     case "$1" in
       --slug) [ "$#" -ge 2 ] || die "--slug requires a value"; slug=$2; shift 2 ;;
       --slug=*) slug=${1#--slug=}; shift ;;
+      --) shift; [ "$#" -le 1 ] && [ -z "$file" ] || die "ingest takes one file"; file=${1:-}; shift "$#" ;;
       -*) die "unknown ingest option '$1'" ;;
       *) [ -z "$file" ] || die "ingest takes one file"; file=$1; shift ;;
     esac
   done
   [ -n "$file" ] || die "usage: ingest <file> [--slug <slug>]"
   [ -f "$file" ] && [ -s "$file" ] || die "no such non-empty file '$file'"
+  file=$(safe_path "$file")
   if [ -z "$slug" ]; then
     slug=$(basename -- "$file" | tr '[:upper:]' '[:lower:]' | LC_ALL=C sed 's/[^a-z0-9._-]/-/g; s/^[-.]*//')
   fi
   local dir sha abs
   dir=$(archive_dir "$slug") || exit 2
   sha=$(sha256_of "$file")
-  abs=$(cd "$(dirname -- "$file")" && printf '%s/%s' "$(pwd -P)" "$(basename -- "$file")")
+  abs=$(CDPATH='' cd -- "$(dirname -- "$file")" && printf '%s/%s' "$(pwd -P)" "$(basename -- "$file")")
   if [ -f "$dir/source" ]; then
     [ "$(source_field "$dir" sha256)" = "$sha" ] \
       || die "archive '$slug' already holds different bytes; ingest under a new --slug"
@@ -296,8 +324,15 @@ cmd_ingest() {
   mkdir -p "$tmp/pages" "$tmp/index"
   kind=$(extract_text "$file" "$tmp/text") || exit 2
   pages=$(split_pages "$tmp/text" "$tmp/pages" "$kind" "$tmp/seps") || die "page split failed"
+  case "$pages" in ''|*[!0-9]*|0*) die "page split produced no pages; refusing to archive" ;; esac
+  if [ "$kind" = pdf ]; then
+    local info_pages
+    info_pages=$(pdfinfo_pages "$file")
+    [ -z "$info_pages" ] || [ "$info_pages" = "$pages" ] \
+      || die "'$file' has $info_pages pages per pdfinfo but $pages extracted pages; refusing to archive a PDF with skipped pages"
+  fi
   text_sha=$(sha256_of "$tmp/text")
-  join_pages "$tmp" "$pages" > "$tmp/joined"
+  join_pages "$tmp" "$pages" > "$tmp/joined" || die "cannot join the split pages"
   [ "$(sha256_of "$tmp/joined")" = "$text_sha" ] \
     || die "page split does not reproduce the source text; refusing to archive"
   rm -f -- "$tmp/text" "$tmp/joined"
@@ -320,8 +355,8 @@ cmd_next() {
   local slug=$1 count=1 pages i shown=0
   shift
   case "${1:-}" in
-    --count) count=${2:-}; ;;
-    --count=*) count=${1#--count=} ;;
+    --count) count=${2:-}; [ "$#" -le 2 ] || die "next takes at most one --count" ;;
+    --count=*) count=${1#--count=}; [ "$#" -le 1 ] || die "next takes at most one --count" ;;
     '') ;;
     *) die "unknown next option '$1'" ;;
   esac
@@ -330,7 +365,7 @@ cmd_next() {
   pages=$(source_field "$DIR" pages)
   i=1
   while [ "$i" -le "$pages" ] && [ "$shown" -lt "$count" ]; do
-    if [ ! -s "$DIR/index/$(page_name "$i").txt" ]; then
+    if ! entry_ok "$DIR/index/$(page_name "$i").txt"; then
       printf '%s\t%s\n' "$i" "$DIR/pages/$(page_name "$i").txt"
       shown=$((shown + 1))
     fi
@@ -355,6 +390,8 @@ cmd_record() {
     case "$1" in
       --keywords) [ "$#" -ge 2 ] || die "--keywords requires a value"; keywords=$2; have_k=1; shift 2 ;;
       --summary) [ "$#" -ge 2 ] || die "--summary requires a value"; summary=$2; have_s=1; shift 2 ;;
+      --keywords=*) keywords=${1#--keywords=}; have_k=1; shift ;;
+      --summary=*) summary=${1#--summary=}; have_s=1; shift ;;
       *) die "unknown record option '$1'" ;;
     esac
   done
@@ -386,7 +423,7 @@ cmd_verify() {
   local pages expect_sha i missing=0 indexed=0 actual extra tmp
   pages=$(source_field "$DIR" pages)
   expect_sha=$(source_field "$DIR" text_sha256)
-  case "$pages" in ''|*[!0-9]*) die "archive '$1' has no valid page count" ;; esac
+  case "$pages" in ''|*[!0-9]*|0*) die "archive '$1' has no valid page count" ;; esac
   i=1
   while [ "$i" -le "$pages" ]; do
     if [ ! -f "$DIR/pages/$(page_name "$i").txt" ]; then
@@ -411,8 +448,10 @@ cmd_verify() {
     missing=$((missing + 1))
   fi
   tmp=$(mktemp) || die "cannot create a temporary file"
-  join_pages "$DIR" "$pages" > "$tmp"
-  if [ "$(sha256_of "$tmp")" != "$expect_sha" ]; then
+  if ! join_pages "$DIR" "$pages" > "$tmp"; then
+    echo "missing page separator record: $DIR/seps"
+    missing=$((missing + 1))
+  elif [ "$(sha256_of "$tmp")" != "$expect_sha" ]; then
     echo "joined pages do not reproduce the ingested text"
     missing=$((missing + 1))
   fi
@@ -422,7 +461,9 @@ cmd_verify() {
     echo "incomplete pages=$pages indexed=$indexed problems=$missing"
     return 1
   fi
-  printf 'pages=%s at=%s\n' "$pages" "$(date +%s)" > "$DIR/verified"
+  tmp=$(mktemp "$DIR/.verified.XXXXXX") || die "cannot write the verified mark"
+  printf 'pages=%s at=%s\n' "$pages" "$(date +%s)" > "$tmp"
+  mv -f -- "$tmp" "$DIR/verified" || die "cannot write the verified mark"
   echo "verified pages=$pages indexed=$indexed"
 }
 
@@ -433,25 +474,36 @@ require_verified() {  # <slug>
 
 cmd_lookup() {
   [ "$#" -ge 2 ] || die "usage: lookup <slug> <term>..."
-  local slug=$1 f n keywords summary term hit found=0 lc
+  local slug=$1 term terms=''
   shift
-  require_verified "$slug"
-  for f in "$DIR"/index/*.txt; do
-    [ -f "$f" ] || continue
-    keywords=$(sed -n 's/^keywords: *//p' "$f")
-    summary=$(sed -n 's/^summary: *//p' "$f")
-    lc=$(printf '%s %s' "$keywords" "$summary" | tr '[:upper:]' '[:lower:]')
-    hit=0
-    for term in "$@"; do
-      term=$(printf '%s' "$term" | tr '[:upper:]' '[:lower:]')
-      case "$lc" in *"$term"*) hit=1; break ;; esac
-    done
-    [ "$hit" -eq 1 ] || continue
-    n=$(basename -- "$f" .txt)
-    printf 'page %d: %s | %s\n' "$((10#$n))" "$keywords" "$summary"
-    found=$((found + 1))
+  for term in "$@"; do
+    single_line "$term" || die "lookup terms must be non-empty single lines"
+    terms="$terms$term
+"
   done
-  [ "$found" -gt 0 ] || { echo "no pages match; source: $(source_field "$DIR" path)"; return 1; }
+  require_verified "$slug"
+  # One pass over the entries in page order; plain substring match, no regex.
+  RI_TERMS=$terms LC_ALL=C awk -v dir="$DIR/index" -v pages="$(source_field "$DIR" pages)" '
+    BEGIN {
+      nt = split(tolower(ENVIRON["RI_TERMS"]), t, "\n")
+      found = 0
+      for (i = 1; i <= pages; i++) {
+        f = sprintf("%s/%04d.txt", dir, i)
+        k = ""; s = ""; hk = 0; hs = 0
+        while ((getline line < f) > 0) {
+          if (!hk && line ~ /^keywords:/) { k = line; sub(/^keywords: */, "", k); hk = 1 }
+          else if (!hs && line ~ /^summary:/) { s = line; sub(/^summary: */, "", s); hs = 1 }
+        }
+        close(f)
+        lc = tolower(k " " s)
+        for (j = 1; j <= nt; j++) {
+          if (t[j] != "" && index(lc, t[j])) { printf "page %d: %s | %s\n", i, k, s; found++; break }
+        }
+      }
+      exit (found ? 0 : 1)
+    }' && return 0
+  echo "no pages match; source: $(source_field "$DIR" path)"
+  return 1
 }
 
 cmd_page() {

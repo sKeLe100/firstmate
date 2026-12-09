@@ -318,6 +318,89 @@ test_brief_resource_hook() {
   pass "brief --resource inserts a working index-first section and refuses unverified archives"
 }
 
+test_pdf_empty_or_short_extraction_is_refused() {
+  local home src fakebin out rc
+  home=$(new_home pdfcount)
+  src="$TMP_ROOT/count.pdf"
+  printf '%%PDF-1.4 fake\n' > "$src"
+  fakebin=$(fm_fakebin "$TMP_ROOT/pdfcount-empty")
+  cat > "$fakebin/pdftotext" <<'SH'
+#!/usr/bin/env bash
+: > "${!#}"
+SH
+  chmod +x "$fakebin/pdftotext"
+  out=$(PATH="$fakebin:$PATH" FM_HOME="$home" "$RI" ingest "$src" --slug empty 2>&1); rc=$?
+  expect_code 2 "$rc" "pdf whose extraction is empty"
+  assert_contains "$out" "extracted no text" "the refusal names the empty extraction"
+  [ ! -e "$home/data/resource-index/empty" ] || fail "an empty pdf extraction must not publish an archive"
+  fakebin=$(fm_fakebin "$TMP_ROOT/pdfcount-short")
+  cat > "$fakebin/pdfinfo" <<'SH'
+#!/usr/bin/env bash
+printf 'Pages:          25\n'
+SH
+  cat > "$fakebin/pdftotext" <<'SH'
+#!/usr/bin/env bash
+printf 'only page one\n\f' > "${!#}"
+SH
+  chmod +x "$fakebin/pdfinfo" "$fakebin/pdftotext"
+  out=$(PATH="$fakebin:$PATH" FM_HOME="$home" "$RI" ingest "$src" --slug short 2>&1); rc=$?
+  expect_code 2 "$rc" "pdf whose extraction has fewer pages than pdfinfo reports"
+  assert_contains "$out" "25 pages per pdfinfo but 1 extracted" "the refusal names both page counts"
+  [ ! -e "$home/data/resource-index/short" ] || fail "a short pdf extraction must not publish an archive"
+  pass "ingest refuses a PDF whose extraction is empty or skips pages"
+}
+
+test_binary_and_dash_inputs() {
+  local home src dash out rc
+  home=$(new_home binary)
+  src="$TMP_ROOT/doc.docx"
+  { printf 'PK\003\004'; printf '\000\000binary'; seq 1 3000; } > "$src"
+  out=$(FM_HOME="$home" "$RI" ingest "$src" --slug bin 2>&1); rc=$?
+  expect_code 2 "$rc" "ingest of a binary non-pdf file"
+  assert_contains "$out" "binary file" "the refusal names the binary input"
+  [ ! -e "$home/data/resource-index/bin" ] || fail "a binary ingest must not publish an archive"
+  mkdir -p "$TMP_ROOT/dash"
+  dash="$TMP_ROOT/dash/-dash.txt"
+  seq 1 30000 > "$dash"
+  out=$( (cd "$TMP_ROOT/dash" && "$RI" needs -dash.txt) ); rc=$?
+  expect_code 0 "$rc" "needs on a leading-dash file name"
+  assert_contains "$out" "needs-index" "a leading-dash file is measured"
+  out=$( (cd "$TMP_ROOT/dash" && CDPATH="$TMP_ROOT" FM_HOME="$home" "$RI" ingest -- -dash.txt) ) || fail "ingest of a leading-dash file refused: $out"
+  assert_contains "$out" "slug=dash.txt" "a leading-dash file gets a valid default slug"
+  assert_grep "path=$dash" "$home/data/resource-index/dash.txt/source" "the leading-dash source path is absolute"
+  pass "ingest refuses binary files and handles leading-dash names"
+}
+
+test_next_and_lookup_edges() {
+  local home src dir out rc
+  home=$(new_home edges)
+  src="$TMP_ROOT/edges.txt"
+  seq 1 3000 > "$src"
+  FM_HOME="$home" "$RI" ingest "$src" --slug e >/dev/null || fail "ingest refused"
+  dir="$home/data/resource-index/e"
+  record_all "$home" e
+  printf 'garbage\n' > "$dir/index/0002.txt"
+  out=$(FM_HOME="$home" "$RI" next e); rc=$?
+  expect_code 0 "$rc" "next with a corrupt entry"
+  assert_contains "$out" $'2\t' "next lists the page whose entry verify would reject"
+  out=$(FM_HOME="$home" "$RI" next e --count 1 extra 2>&1); rc=$?
+  expect_code 2 "$rc" "next with a trailing argument"
+  FM_HOME="$home" "$RI" record e 2 --keywords=term2,Shared --summary='page 2' >/dev/null || fail "record with = forms refused"
+  FM_HOME="$home" "$RI" verify e >/dev/null || fail "verify refused"
+  out=$(FM_HOME="$home" "$RI" lookup e "" 2>&1); rc=$?
+  expect_code 2 "$rc" "lookup with an empty term"
+  out=$(FM_HOME="$home" "$RI" lookup e shared) || fail "lookup found nothing"
+  assert_equals "1 2" "$(printf '%s\n' "$out" | sed -n 's/^page \([0-9]*\):.*/\1/p' | head -n 2 | tr '\n' ' ' | sed 's/ $//')" "lookup lists pages in page order"
+  out=$(FM_HOME="$home" "$RI" lookup e nosuchterm); rc=$?
+  expect_code 1 "$rc" "lookup with no match"
+  assert_contains "$out" "no pages match" "lookup reports no match"
+  rm -f "$dir/seps"
+  out=$(FM_HOME="$home" "$RI" verify e); rc=$?
+  expect_code 1 "$rc" "verify without the separator record"
+  [ ! -e "$dir/verified" ] || fail "a verify missing separators must clear the verified mark"
+  pass "next, record, lookup, and verify handle their edge inputs"
+}
+
 fm_test_run \
   test_needs_threshold \
   test_byte_split_is_lossless_and_idempotent \
@@ -330,4 +413,7 @@ fm_test_run \
   test_verify_refuses_skipped_pages \
   test_record_validation_and_lookup_gate \
   test_archive_refusals \
-  test_brief_resource_hook
+  test_brief_resource_hook \
+  test_pdf_empty_or_short_extraction_is_refused \
+  test_binary_and_dash_inputs \
+  test_next_and_lookup_edges
