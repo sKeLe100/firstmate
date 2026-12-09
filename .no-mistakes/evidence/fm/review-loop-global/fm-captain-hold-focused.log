@@ -1,0 +1,21 @@
+FM_TEST_CASE_BEGIN 2026-12-09T20:30:20Z test_retained_row_artifacts_survive_captain_answers
+ok - release and scout report retention distinguish deliveries from rejected merge answers
+FM_TEST_CASE_END 2026-12-09T20:31:09Z test_retained_row_artifacts_survive_captain_answers rc=0
+FM_TEST_CASE_BEGIN 2026-12-09T20:31:09Z test_pr_merge_entrypoint_refuses_a_captain_held_task
+ok - the PR merge entrypoint refuses a captain-held task before merging
+FM_TEST_CASE_END 2026-12-09T20:31:12Z test_pr_merge_entrypoint_refuses_a_captain_held_task rc=0
+FM_TEST_CASE_BEGIN 2026-12-09T20:31:12Z test_pr_merge_entrypoint_separates_an_unreadable_record_from_an_absent_one
+ok - the PR merge entrypoint separates an unreadable authority record from an absent one
+FM_TEST_CASE_END 2026-12-09T20:31:16Z test_pr_merge_entrypoint_separates_an_unreadable_record_from_an_absent_one rc=0
+FM_TEST_CASE_BEGIN 2026-12-09T20:31:16Z test_local_merge_entrypoint_separates_an_unreadable_record_from_an_absent_one
+ok - the local merge entrypoint separates an unreadable authority record from an absent one
+FM_TEST_CASE_END 2026-12-09T20:31:18Z test_local_merge_entrypoint_separates_an_unreadable_record_from_an_absent_one rc=0
+FM_TEST_CASE_BEGIN 2026-12-09T20:31:18Z test_merge_entrypoints_refuse_a_reused_task_incarnation
+ok - merge entrypoints refuse a replacement incarnation after waiting for cleanup
+FM_TEST_CASE_END 2026-12-09T20:31:27Z test_merge_entrypoints_refuse_a_reused_task_incarnation rc=0
+FM_TEST_CASE_BEGIN 2026-12-09T20:31:27Z test_merge_entrypoints_serialize_forced_teardown_before_task_reads
+ok - merge entrypoints own task state before forced cleanup can retire it
+FM_TEST_CASE_END 2026-12-09T20:31:35Z test_merge_entrypoints_serialize_forced_teardown_before_task_reads rc=0
+FM_TEST_CASE_BEGIN 2026-12-09T20:31:35Z test_released_merge_passes_the_entrypoint_and_lands
+ok - a released merge passes the guarded entrypoint and remains recently landed
+FM_TEST_CASE_END 2026-12-09T20:31:44Z test_released_merge_passes_the_entrypoint_and_lands rc=0

@@ -1,0 +1,26 @@
+Targeted live validation for fm/review-loop-global (target b597f4a3)
+All commands ran in the gate worktree against disposable fixture homes under a temp root.
+
+Live product driver (real bin/*.sh entrypoints, no product stand-ins):
+  live-review-loop-transcript.log  52 checks, 0 failures
+    S1 always-on gate + no config opt-out (bin/fm-review-loop.sh status/gate/record)
+    S2 lane independence incl. default model, Opus alias, Cursor-routed Grok (record)
+    S3 bin/fm-brief.sh --scout --review-loop header round-trips through record
+    S4 medium findings, 3-round cap -> devops, 4th round refused, incomplete/inconclusive
+    S5 real bin/fm-merge-local.sh refuses an unreviewed ship, then lands the reviewed X
+    S6 reused id starts with no rounds; stale reviewer refused; fresh reviewer accepted
+  run-live-review-loop.sh          the driver used for the transcript above
+
+Targeted suites, each executed with bash and its own exit status:
+  tests/fm-review-loop.test.sh             EXIT:0  (1..18, FM_TEST_COMPLETE)      fm-review-loop.test.log
+  tests/fm-brief.test.sh                   EXIT:0  (62 checks)                    fm-brief.test.log
+  tests/fm-merge-local.test.sh             EXIT:0  (FM_TEST_COMPLETE)             fm-merge-local.test.log
+  tests/fm-review-check.test.sh            EXIT:0  (external-review gate)         fm-review-check.test.log
+  focused tests/fm-pr-merge.test.sh        EXIT:0  (review-loop merge gate)       pr-merge-review-loop-focused.log
+  focused tests/fm-pr-check-security.test.sh EXIT:0 (Gerrit review-loop gate)     pr-check-gerrit-review-loop-focused.log
+  focused tests/fm-teardown.test.sh        EXIT:0  (record/use-marker removal)    teardown-review-loop-focused.log
+
+The configured baseline command bin/fm-test-run.sh --changed --exclude-family real-herdr-gated
+--exclude-quarantined --pc02-if-idle already passed for this run before these checks.
+
+No UI surface exists for this CLI/gate change, so no screenshot artifacts were produced.

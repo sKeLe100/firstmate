@@ -1,0 +1,22 @@
+1..18
+ok - every ship task is gated with no configuration, and scouts are not
+ok - a task with no recorded kind is gated as a ship while an explicit non-ship kind is not
+ok - the implementor lane, its harness default, or its recorded model is refused while a distinct harness and model pair is accepted
+ok - a default-model implementor refuses any reviewer on its own harness
+ok - alias spellings of the implementor model are refused as the same lane
+ok - a Cursor-routed alias of the implementor model is refused as the same lane
+ok - a report filled from header-template is accepted by record
+ok - concurrent records stop at the 3-round cap and release their lock
+ok - a report without a valid leading header or with duplicate keys records no round
+ok - a complete review with no medium+ finding is clean for ship and ship-with-changes, while incomplete stays review and rethink stays findings
+ok - record binds the reviewer to scout kind, matching project, existing commit head, and single use
+ok - incomplete and inconclusive rounds do not burn the cap, stay next=review, and findings require a new head
+ok - record parsing handles missing final newline, refuses tampered or unreadable records, and rejects whitespace lanes
+ok - a malformed round line refuses with a diagnostic naming the record file and task
+ok - medium findings keep the loop going, and the 3-round cap proceeds reporting open findings
+ok - a clean round keeps the gate open when the ship advances to a later head
+ok - a relaunch of the same task keeps its recorded rounds
+ok - a reused task id starts with no rounds and refuses its earlier reviewer until that reviewer is cleaned up
+FM_TEST_COMPLETE
+DURATION:5.10
+EXIT:0

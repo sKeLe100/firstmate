@@ -1,0 +1,78 @@
+=== live review-loop validation: 2026-12-09T23:20:14Z
+worktree={run-worktree}
+
+=== S1: every ship task is gated with no configuration and no opt-out
+PASS: status with no config file: review_loop=on rounds=0 max=3 last=none last_head=none open=0 next=review
+PASS: gate refused an unreviewed ship task: error: task ship has no independent review round recorded; every ship task needs one before landing (bin/fm-review-loop.sh record)
+PASS: a config/review-loop opt-out file has no effect: review_loop=on rounds=0 max=3 last=none last_head=none open=0 next=review
+PASS: the gate still refuses with an opt-out file present
+PASS: a scout task is not gated
+PASS: scout status is review_loop=off: review_loop=off rounds=0 max=3 last=none last_head=none open=0 next=off
+--- S1 record clean independent review: rl /var/tmp/nm-mirror-tmp/rl-live.nTZ56d/home.always-on record ship r-clean
+    recorded round 1 for ship: clean (open medium+=0), next=devops
+    rc=0
+PASS: clean review reaches devops: review_loop=on rounds=1 max=3 last=clean last_head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa open=0 next=devops
+PASS: the gate opens after a clean independent review
+
+=== S2: reviewer lane independence, including aliases and Cursor routing
+PASS: same-harness-model: opencode/deepseek-v4 refused against opencode/deepseek-v4: error: reviewer lane opencode/deepseek-v4 is not independent of the implementor's lane opencode/deepseek-v4; dispatch the review on a different harness and model
+PASS: same-model-other-harness: claude/deepseek-v4 refused against opencode/deepseek-v4: error: reviewer lane claude/deepseek-v4 is not independent of the implementor's lane opencode/deepseek-v4; dispatch the review on a different harness and model
+PASS: default-model-same-harness: claude/opus refused against claude/default: error: reviewer lane claude/opus is not independent of the implementor's lane claude/default; dispatch the review on a different harness and model
+PASS: opus-alias: claude/claude-opus-5-5 refused against claude/opus: error: reviewer lane claude/claude-opus-5-5 is not independent of the implementor's lane claude/opus; dispatch the review on a different harness and model
+PASS: provider-prefixed-opus: pi/anthropic/Claude-Opus-5-5 refused against claude/opus: error: reviewer lane pi/anthropic/Claude-Opus-5-5 is not independent of the implementor's lane claude/opus; dispatch the review on a different harness and model
+PASS: cursor-routed-grok: cursor/cursor-grok-4.5-high refused against grok/grok-4.7-build-fast: error: reviewer lane cursor/cursor-grok-4.5-high is not independent of the implementor's lane grok/grok-4.7-build-fast; dispatch the review on a different harness and model
+PASS: distinct-lane: claude/opus accepted as independent of opencode/deepseek-v4: recorded round 1 for ship: clean (open medium+=0), next=devops
+PASS: distinct-family-same-harness: opencode/kimi-k2 accepted as independent of opencode/deepseek-v4: recorded round 1 for ship: clean (open medium+=0), next=devops
+
+=== S3: reviewer brief header round-trips through the real record command
+PASS: fm-brief --scout --review-loop scaffolded the reviewer brief
+PASS: the reviewer brief selects the independent-reviewer perspective
+PASS: the reviewer brief carries the required reviewed-head header
+    brief header: verdict: ship
+    brief header: reviewed-head: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    brief header: coverage: complete
+    brief header: findings: critical=0 high=0 medium=0 low=2
+PASS: a report filled from the brief header records: recorded round 1 for ship: clean (open medium+=0), next=devops
+PASS: the templated clean round opens the gate
+PASS: a duplicate header key is refused: error: /var/tmp/nm-mirror-tmp/rl-live.nTZ56d/home.brief/data/brief-review/report.md: duplicate verdict header
+PASS: the refused duplicate header recorded no round
+
+=== S4: medium findings, the 3-round cap, and incomplete reviews
+PASS: round 1 recorded: recorded round 1 for ship: findings (open medium+=1), next=fix
+    after round 1: review_loop=on rounds=1 max=3 last=findings last_head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa open=1 next=fix
+PASS: round 1 with findings keeps the gate closed
+PASS: round 1 asks the same implementor to fix
+PASS: round 2 recorded: recorded round 2 for ship: findings (open medium+=2), next=fix
+    after round 2: review_loop=on rounds=2 max=3 last=findings last_head=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb open=2 next=fix
+PASS: round 2 with findings keeps the gate closed
+PASS: round 2 asks the same implementor to fix
+PASS: round 3 recorded: recorded round 3 for ship: findings (open medium+=2), next=devops
+    after round 3: review_loop=on rounds=3 max=3 last=findings last_head=cccccccccccccccccccccccccccccccccccccccc open=2 next=devops
+PASS: the 3-round cap proceeds to devops with open findings: review_loop=on rounds=3 max=3 last=findings last_head=cccccccccccccccccccccccccccccccccccccccc open=2 next=devops
+PASS: the gate passes at the 3-round cap
+PASS: a fourth assessed round is refused at the cap: error: task ship already has the 3-round maximum recorded; no further round is recorded
+PASS: an inconclusive review is recorded: recorded uncounted inconclusive review for ship (rounds=0/3, open medium+=0), next=review
+PASS: an incomplete review is recorded: recorded uncounted incomplete review for ship (rounds=0/3, open medium+=0), next=review
+PASS: incomplete and inconclusive reviews do not burn the cap and ask for another review: review_loop=on rounds=0 max=3 last=incomplete last_head=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb open=0 next=review
+PASS: incomplete and inconclusive reviews keep the gate closed
+
+=== S5: real local landing refuses until the loop is clean, then lands
+PASS: the local-only done head a85705d40959e04ec314c385aac59f7b05125193 was accepted
+PASS: fm-merge-local refused an unreviewed ship: error: task live-task has no independent review round recorded; every ship task needs one before landing (bin/fm-review-loop.sh record)
+PASS: the refusal left main at the pre-landing commit
+PASS: clean independent round recorded: recorded round 1 for live-task: clean (open medium+=0), next=devops
+PASS: status advanced to devops: review_loop=on rounds=1 max=3 last=clean last_head=a85705d40959e04ec314c385aac59f7b05125193 open=0 next=devops
+PASS: fm-merge-local landed the reviewed commit after the clean round
+PASS: landing used the reviewed commit X
+
+=== S6: a reused task id starts clean and cannot reuse its old reviewer
+PASS: the first instance records a clean round: recorded round 1 for ship: clean (open medium+=0), next=devops
+PASS: the first instance's clean round opens the gate
+PASS: a reused id starts with no rounds: review_loop=on rounds=0 max=3 last=none last_head=none open=0 next=review
+PASS: a reused id is gated again
+PASS: the earlier reviewer is refused while its use marker remains: error: review task old-review was already used for a review of task ship; a review task reviews only one ship task
+PASS: the refused stale reviewer recorded no round
+PASS: a fresh reviewer records for the reused id: recorded round 1 for ship: clean (open medium+=0), next=devops
+PASS: the fresh reviewer opens the loop for the reused id
+
+SUMMARY pass=52 fail=0
