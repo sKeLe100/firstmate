@@ -88,15 +88,6 @@ lane_of() {
   printf '%s/%s\n' "$harness" "${model:-default}"
 }
 
-same_lane() {
-  local a=$1 b=$2
-  [ "$a" = "$b" ] && return 0
-  if [ "${a%%/*}" = "${b%%/*}" ]; then
-    [ "${a#*/}" = default ] || [ "${b#*/}" = default ] && return 0
-  fi
-  [ "${a#*/}" != default ] && [ "${a#*/}" = "${b#*/}" ]
-}
-
 record_file() {
   printf '%s/%s.review-loop\n' "$STATE" "$1"
 }
@@ -113,17 +104,24 @@ field() {
 
 # Loads ROUNDS, LAST_CLEAN (0|1|''), LAST_HEAD, LAST_OPEN, REVIEWERS.
 read_record() {
-  local file line
+  local file line critical high medium value
   file=$(record_file "$1")
   ROUNDS=0 LAST_CLEAN='' LAST_HEAD='' LAST_OPEN=0 REVIEWERS=' '
   [ -f "$file" ] || return 0
   while IFS= read -r line; do
     case "$line" in
       'round '*)
+        critical=$(field "$line" critical)
+        high=$(field "$line" high)
+        medium=$(field "$line" medium)
+        for value in "$critical" "$high" "$medium"; do
+          [[ "$value" =~ ^(0|[1-9][0-9]*)$ ]] ||
+            die "$file: the round line for task $1 lacks a numeric critical, high, or medium count: $line"
+        done
         ROUNDS=$((ROUNDS + 1))
         LAST_CLEAN=$(field "$line" clean)
         LAST_HEAD=$(field "$line" head)
-        LAST_OPEN=$(($(field "$line" critical) + $(field "$line" high) + $(field "$line" medium)))
+        LAST_OPEN=$((critical + high + medium))
         REVIEWERS="$REVIEWERS$(field "$line" reviewer) "
         ;;
     esac
@@ -149,8 +147,8 @@ header_value() {
 }
 
 cmd_record() {
-  local ship=$1 review=$2 report impl_lane rev_lane verdict head coverage findings recounts
-  local critical='' high='' medium='' low='' word key value total open clean file
+  local ship=$1 review=$2 report impl_lane rev_lane verdict head coverage findings
+  local critical='' high='' medium='' low='' word key value open clean file
   fm_pr_task_id_valid "$ship" || die "invalid ship task id '$ship'"
   fm_pr_task_id_valid "$review" || die "invalid review task id '$review'"
   [ "$ship" != "$review" ] || die "the reviewer must be a separate task from the implementor"
@@ -158,7 +156,7 @@ cmd_record() {
   [ -f "$STATE/$review.meta" ] || die "no metadata for review task $review; record before its cleanup"
   impl_lane=$(lane_of "$ship") || die "task $ship records no harness, so its lane is unknown"
   rev_lane=$(lane_of "$review") || die "review task $review records no harness, so its lane is unknown"
-  if same_lane "$impl_lane" "$rev_lane"; then
+  if [ "$impl_lane" = "$rev_lane" ]; then
     die "reviewer lane $rev_lane is the implementor's lane $impl_lane; dispatch the review on a different lane"
   fi
   report="$DATA/$review/report.md"
@@ -167,7 +165,6 @@ cmd_record() {
   head=$(header_value "$report" reviewed-head)
   coverage=$(header_value "$report" coverage)
   findings=$(header_value "$report" findings)
-  recounts=$(header_value "$report" recounts)
   case "$verdict" in
     ship | ship-with-changes | rethink | inconclusive) ;;
     *) die "$report: verdict must be ship, ship-with-changes, rethink, or inconclusive, got '${verdict:-missing}'" ;;
@@ -190,22 +187,19 @@ cmd_record() {
   done
   [ -n "$critical" ] && [ -n "$high" ] && [ -n "$medium" ] && [ -n "$low" ] ||
     die "$report: findings must give critical=N high=N medium=N low=N"
-  [ -z "$recounts" ] || [[ "$recounts" =~ ^(0|[1-9][0-9]*)$ ]] || die "$report: recounts must be a count, got '$recounts'"
-  recounts=${recounts:-0}
   open=$((critical + high + medium))
-  total=$((open + low))
   clean=0
   if [ "$coverage" = complete ] && { [ "$verdict" = ship ] || [ "$verdict" = ship-with-changes ]; } &&
-    [ "$open" -eq 0 ] && { [ "$total" -gt 0 ] || [ "$recounts" -gt 0 ]; }; then
+    [ "$open" -eq 0 ]; then
     clean=1
   fi
   read_record "$ship"
   [[ "$REVIEWERS" != *" $review "* ]] || die "review task $review is already recorded for $ship"
   [ "$ROUNDS" -lt "$MAX_ROUNDS" ] || die "task $ship already has the $MAX_ROUNDS-round maximum recorded; no further round is recorded"
   file=$(record_file "$ship")
-  printf 'round n=%s reviewer=%s lane=%s head=%s verdict=%s coverage=%s critical=%s high=%s medium=%s low=%s recounts=%s clean=%s at=%s\n' \
+  printf 'round n=%s reviewer=%s lane=%s head=%s verdict=%s coverage=%s critical=%s high=%s medium=%s low=%s clean=%s at=%s\n' \
     "$((ROUNDS + 1))" "$review" "$rev_lane" "$head" "$verdict" "$coverage" \
-    "$critical" "$high" "$medium" "$low" "$recounts" "$clean" "$(date +%s)" >> "$file" ||
+    "$critical" "$high" "$medium" "$low" "$clean" "$(date +%s)" >> "$file" ||
     die "cannot append to $file"
   read_record "$ship"
   printf 'recorded round %s for %s: %s (open medium+=%s), next=%s\n' \

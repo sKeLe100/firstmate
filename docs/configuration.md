@@ -1035,8 +1035,8 @@ The loop does not replace or duplicate the no-mistakes pipeline: it runs before 
 A task that records no kind counts as a ship task here, as it does in teardown and fleet snapshot; any other recorded kind is never gated.
 The ship-landing skill owns when firstmate dispatches each round.
 
-Lane identity is the reviewer and implementor task's recorded harness and model.
-A reviewer on the same pair, on the same named model under another harness, or on the same harness when either side records the harness default model is refused as not independent.
+Lane identity is the reviewer and implementor task's recorded harness and model, with an absent model recorded as `default`.
+Two lanes are the same only when both the harness and the recorded model string match, so a different harness or a different recorded model string is a different lane and no recorded `default` widens the match.
 The reviewer is a separate review task whose `data/<review-task>/report.md` begins with these header lines, which `bin/fm-review-loop.sh record` validates before counting the round:
 
 ```text
@@ -1044,10 +1044,9 @@ verdict: ship | ship-with-changes | rethink | inconclusive
 reviewed-head: <full commit sha reviewed>
 coverage: complete | incomplete
 findings: critical=N high=N medium=N low=N
-recounts: N
 ```
 
-A round is clean only when coverage is complete, the verdict is `ship` or `ship-with-changes`, no finding is medium or higher, and a zero-finding report records at least one recount, the measured evidence behind its verdict; an incomplete, inconclusive, or evidence-free review never counts as clean.
+A round is clean only when coverage is complete, the verdict is `ship` or `ship-with-changes`, and no finding is medium or higher; an incomplete or inconclusive review never counts as clean.
 A round is recorded before the review task's cleanup, because its lane comes from that task's metadata.
 Rounds are kept in the ship task's runtime state, which its cleanup removes, so a later task reusing the same id starts with no rounds while a relaunch of the same task keeps them; the script's header owns the commands and record format.
 

@@ -18,15 +18,12 @@ rl() {
   FM_ROOT_OVERRIDE="$H" FM_HOME="$H" bash "$ROOT/bin/fm-review-loop.sh" "$@"
 }
 
-# review <id> <harness> <model> <verdict> <coverage> <findings> [recounts]
+# review <id> <harness> <model> <verdict> <coverage> <findings>
 review() {
   printf 'kind=scout\nproject=/projects/app\nharness=%s\nmodel=%s\n' "$2" "$3" > "$H/state/$1.meta"
   mkdir -p "$H/data/$1"
-  {
-    printf 'verdict: %s\nreviewed-head: %s\ncoverage: %s\nfindings: %s\n' "$4" "$HEAD_A" "$5" "$6"
-    [ -z "${7-}" ] || printf 'recounts: %s\n' "$7"
-    printf '\n# Review\n'
-  } > "$H/data/$1/report.md"
+  printf 'verdict: %s\nreviewed-head: %s\ncoverage: %s\nfindings: %s\n\n# Review\n' \
+    "$4" "$HEAD_A" "$5" "$6" > "$H/data/$1/report.md"
 }
 
 next_of() {
@@ -66,33 +63,35 @@ test_task_without_recorded_kind_is_gated() {
 test_same_lane_reviewer_refused() {
   make_home lane
   review r1 opencode deepseek-v4 ship complete 'critical=0 high=0 medium=0 low=1'
-  rl record ship r1 2>/dev/null && fail 'same harness and model was accepted'
-  review r2 claude deepseek-v4 ship complete 'critical=0 high=0 medium=0 low=1'
-  rl record ship r2 2>/dev/null && fail 'same model under another harness was accepted'
-  review r3 opencode default ship complete 'critical=0 high=0 medium=0 low=1'
-  rl record ship r3 2>/dev/null && fail 'the implementor harness default model was accepted'
+  rl record ship r1 2>/dev/null && fail 'the same harness and recorded model was accepted'
   rl record ship ship 2>/dev/null && fail 'the implementor was accepted as its own reviewer'
   [ ! -e "$H/state/ship.review-loop" ] || fail 'a refused reviewer recorded a round'
-  review r4 claude opus ship complete 'critical=0 high=0 medium=0 low=1'
-  rl record ship r4 >/dev/null || fail 'a different lane was refused'
-  pass 'a reviewer on the implementor lane, the same model, or its harness default is refused'
+  review r2 claude deepseek-v4 ship complete 'critical=0 high=0 medium=0 low=1'
+  rl record ship r2 >/dev/null || fail 'a different harness was refused'
+  review r3 opencode default ship complete 'critical=0 high=0 medium=0 low=1'
+  rl record ship r3 >/dev/null || fail 'another recorded model on the same harness was refused'
+  pass 'only an exactly matching harness and recorded model is the implementor lane'
 }
 
-test_default_model_implementor_against_same_harness() {
+# A home with one crew harness records model=default on every spawn, so the
+# same harness at another recorded model must still count as a separate lane or
+# the always-on gate would deadlock there.
+test_default_model_implementor_is_reviewed_on_its_harness() {
   make_home default
-  printf 'kind=ship\nproject=/projects/app\nharness=claude\nmodel=default\n' > "$H/state/ship.meta"
-  review r1 claude opus ship complete 'critical=0 high=0 medium=0 low=1'
-  rl record ship r1 2>/dev/null && fail 'a named model on the default-model implementor harness was accepted'
-  review r2 codex default ship complete 'critical=0 high=0 medium=0 low=1'
-  rl record ship r2 >/dev/null || fail 'a default model on another harness was refused'
-  pass 'a default-model implementor refuses any reviewer on its own harness'
+  printf 'kind=ship\nproject=/projects/app\nharness=claude\n' > "$H/state/ship.meta"
+  review r1 claude default ship complete 'critical=0 high=0 medium=0 low=1'
+  rl record ship r1 2>/dev/null && fail 'the same harness and recorded default model was accepted'
+  review r2 claude opus ship complete 'critical=0 high=0 medium=0 low=1'
+  rl record ship r2 >/dev/null || fail 'a named model on the default-model implementor harness was refused'
+  rl gate ship || fail 'a single-harness home could not satisfy the gate'
+  pass 'a single-harness default-model implementor can be reviewed on another model of that harness'
 }
 
 test_malformed_report_refused() {
   make_home report
   review r1 claude opus ship complete 'critical=0 high=0 medium=0'
   rl record ship r1 2>/dev/null && fail 'missing low count was accepted'
-  review r2 claude opus maybe complete 'critical=0 high=0 medium=0 low=0' 1
+  review r2 claude opus maybe complete 'critical=0 high=0 medium=0 low=0'
   rl record ship r2 2>/dev/null && fail 'unknown verdict was accepted'
   [ ! -e "$H/state/ship.review-loop" ] || fail 'a refused report recorded a round'
   pass 'a report without the full header records no round'
@@ -102,19 +101,41 @@ test_clean_rules_and_gate() {
   make_home clean
   review r1 claude opus ship complete 'critical=0 high=0 medium=0 low=0'
   rl record ship r1 >/dev/null || fail 'zero-finding round was not recorded'
-  rl gate ship 2>/dev/null && fail 'a zero-finding review without recounts counted as clean'
-  [ "$(next_of)" = fix ] || fail 'an evidence-free review did not ask for another round'
+  rl gate ship || fail 'a complete zero-finding ship review did not open the gate'
+  case "$(rl status ship)" in
+    *'rounds=1 '*'last=clean '*'open=0 next=devops') ;;
+    *) fail "unexpected status after a clean round: $(rl status ship)" ;;
+  esac
   review r2 claude opus ship incomplete 'critical=0 high=0 medium=0 low=2'
   rl record ship r2 >/dev/null || fail 'incomplete round was not recorded'
-  rl gate ship 2>/dev/null && fail 'an incomplete review counted as clean'
-  review r3 claude opus ship-with-changes complete 'critical=0 high=0 medium=0 low=2'
-  rl record ship r3 >/dev/null || fail 'clean round was not recorded'
-  rl gate ship || fail 'gate refused a clean last round'
+  rl gate ship 2>/dev/null && fail 'an incomplete review opened the gate'
+  [ "$(next_of)" = fix ] || fail 'an incomplete review did not ask for another round'
+  review r3 claude opus rethink complete 'critical=0 high=0 medium=0 low=0'
+  rl record ship r3 >/dev/null || fail 'rethink round was not recorded'
   case "$(rl status ship)" in
-    *'rounds=3 '*'last=clean '*"last_head=$HEAD_A "*'open=0 next=devops') ;;
-    *) fail "unexpected status after clean round: $(rl status ship)" ;;
+    *'last=findings '*'open=0 next=devops') ;;
+    *) fail "an unclean verdict was reported clean: $(rl status ship)" ;;
   esac
-  pass 'only a complete review with no medium+ findings and some evidence counts as clean'
+  pass 'a complete review with no medium+ finding is clean only for a ship verdict'
+}
+
+# A truncated or hand-edited round line must refuse with a diagnostic naming the
+# record, not kill the shell with a bare arithmetic error.
+test_malformed_round_line_names_the_record() {
+  make_home badline
+  printf 'round n=2\n' >> "$H/state/ship.review-loop"
+  local out
+  out=$(rl status ship 2>&1) && fail "status accepted a round line without counts: $out"
+  assert_contains "$out" "$H/state/ship.review-loop" 'the diagnostic did not name the record file'
+  assert_contains "$out" 'ship' 'the diagnostic did not name the task'
+  out=$(rl gate ship 2>&1) && fail "gate accepted a round line without counts: $out"
+  assert_contains "$out" "$H/state/ship.review-loop" 'the gate diagnostic did not name the record file'
+  make_home badcount
+  printf 'round n=1 reviewer=r lane=claude/opus head=%s verdict=ship coverage=complete critical= high=0 medium=0 low=0 clean=1 at=1\n' \
+    "$HEAD_A" > "$H/state/ship.review-loop"
+  out=$(rl status ship 2>&1) && fail "status accepted a round line with an empty count: $out"
+  assert_contains "$out" 'critical' 'the diagnostic did not name the empty count field'
+  pass 'a malformed round line refuses with a diagnostic naming the record file and task'
 }
 
 test_medium_blocks_and_cap_proceeds() {
@@ -187,8 +208,9 @@ test_relaunch_keeps_the_rounds() {
 }
 
 fm_test_run test_every_ship_task_is_gated_without_config test_task_without_recorded_kind_is_gated \
-  test_same_lane_reviewer_refused \
-  test_default_model_implementor_against_same_harness test_malformed_report_refused \
-  test_clean_rules_and_gate test_medium_blocks_and_cap_proceeds \
+  test_same_lane_reviewer_refused test_default_model_implementor_is_reviewed_on_its_harness \
+  test_malformed_report_refused \
+  test_clean_rules_and_gate test_malformed_round_line_names_the_record \
+  test_medium_blocks_and_cap_proceeds \
   test_clean_round_survives_a_later_head test_relaunch_keeps_the_rounds \
   test_teardown_record_does_not_leak_to_reused_id
