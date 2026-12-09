@@ -1,0 +1,676 @@
+{
+  "schema": "fm-resource-snapshot.v1",
+  "generated": "2026-12-09T21:37:58Z",
+  "generated_et": "2026-12-09T16:37:58-0500",
+  "budget_exceeded": [],
+  "omitted": {
+    "workers": 0,
+    "panes": 0,
+    "strays": 0
+  },
+  "hosts": [
+    {
+      "machine": "PC01",
+      "load1": "0.35",
+      "cores": "16",
+      "mem_free_pct": "68",
+      "disk_free_gb": "7.2",
+      "disk_path": "/tmp/fm-lab.mKJPOh",
+      "uptime": "468769",
+      "read_utc": "2026-12-09T21:37:58Z"
+    },
+    {
+      "machine": "PC02",
+      "load1": "4.32",
+      "cores": "16",
+      "mem_free_pct": "93",
+      "disk_free_gb": "888.8",
+      "disk_path": "~",
+      "uptime": "54270",
+      "read_utc": "2026-12-09T21:37:58Z"
+    }
+  ],
+  "drives": [
+    {
+      "machine": "PC01",
+      "mount": "/",
+      "total_gb": "1006.9",
+      "free_gb": "717.3",
+      "pct_used": "28",
+      "warn": "ok",
+      "read_utc": "2026-12-09T21:37:58Z"
+    },
+    {
+      "machine": "PC01",
+      "mount": "C:",
+      "total_gb": "474.9",
+      "free_gb": "206.4",
+      "pct_used": "56",
+      "warn": "ok",
+      "read_utc": "2026-12-09T21:37:58Z"
+    },
+    {
+      "machine": "PC01",
+      "mount": "G:",
+      "total_gb": "3726.0",
+      "free_gb": "2442.5",
+      "pct_used": "34",
+      "warn": "ok",
+      "read_utc": "2026-12-09T21:37:58Z"
+    },
+    {
+      "machine": "PC02",
+      "mount": "/",
+      "total_gb": "1006.9",
+      "free_gb": "888.8",
+      "pct_used": "11",
+      "warn": "ok",
+      "read_utc": "2026-12-09T21:37:58Z"
+    },
+    {
+      "machine": "PC02",
+      "mount": "C:",
+      "total_gb": "892.0",
+      "free_gb": "53.9",
+      "pct_used": "93",
+      "warn": "ok",
+      "read_utc": "2026-12-09T21:37:58Z"
+    },
+    {
+      "machine": "PC02",
+      "mount": "D:",
+      "total_gb": "7451.9",
+      "free_gb": "1328.6",
+      "pct_used": "82",
+      "warn": "ok",
+      "read_utc": "2026-12-09T21:37:58Z"
+    },
+    {
+      "machine": "PC02",
+      "mount": "E:",
+      "total_gb": "13039.0",
+      "free_gb": "3413.2",
+      "pct_used": "73",
+      "warn": "ok",
+      "read_utc": "2026-12-09T21:37:58Z"
+    }
+  ],
+  "drive_health": [
+    {
+      "machine": "PC01",
+      "disk": "-",
+      "model": "-",
+      "smart": "stale",
+      "reallocated": "-",
+      "pending": "-",
+      "uncorrectable": "-",
+      "temp_c": "-",
+      "power_on_hours": "-",
+      "nvme_used_pct": "-",
+      "media_errors": "-",
+      "read_utc": "2026-11-24T01:06:20Z",
+      "reason": "snapshot is 15d old; max 1d"
+    },
+    {
+      "machine": "PC02",
+      "disk": "/dev/sda",
+      "model": "ST8000DM004-2CX188",
+      "smart": "PASSED",
+      "reallocated": "0",
+      "pending": "0",
+      "uncorrectable": "0",
+      "temp_c": "30",
+      "power_on_hours": "15102",
+      "nvme_used_pct": "-",
+      "media_errors": "-",
+      "read_utc": "2026-12-09T21:37:58Z",
+      "reason": "-"
+    },
+    {
+      "machine": "PC02",
+      "disk": "/dev/sdb",
+      "model": "WDC WD140EFGX-68B0GN0",
+      "smart": "PASSED",
+      "reallocated": "0",
+      "pending": "0",
+      "uncorrectable": "0",
+      "temp_c": "35",
+      "power_on_hours": "7539",
+      "nvme_used_pct": "-",
+      "media_errors": "-",
+      "read_utc": "2026-12-09T21:37:58Z",
+      "reason": "-"
+    },
+    {
+      "machine": "PC02",
+      "disk": "/dev/sdc",
+      "model": "Force MP510",
+      "smart": "PASSED",
+      "reallocated": "-",
+      "pending": "-",
+      "uncorrectable": "-",
+      "temp_c": "49",
+      "power_on_hours": "15072",
+      "nvme_used_pct": "14",
+      "media_errors": "0",
+      "read_utc": "2026-12-09T21:37:58Z",
+      "reason": "-"
+    }
+  ],
+  "gpu": [
+    {
+      "machine": "PC01",
+      "name": "missing-tool",
+      "util_pct": "-",
+      "vram_used_mib": "-",
+      "vram_total_mib": "-",
+      "read_utc": "2026-12-09T21:37:58Z",
+      "reason": "nvidia-smi not found"
+    },
+    {
+      "machine": "PC02",
+      "name": "NVIDIA GeForce RTX 3080",
+      "util_pct": "0",
+      "vram_used_mib": "10140",
+      "vram_total_mib": "12288",
+      "read_utc": "2026-12-09T21:37:58Z",
+      "reason": "-"
+    }
+  ],
+  "quota": [
+    {
+      "lane": "opencode-go",
+      "account": "-",
+      "plan": "OpenCode Go",
+      "window": "rolling",
+      "pct_remaining": 97,
+      "resets_et": "2026-12-09 18:42 EST",
+      "pace": "behind",
+      "state": "fresh",
+      "read_utc": "2026-12-09T21:37:58Z",
+      "reading_utc": "2026-12-09T21:37:58.694Z",
+      "reason": "-",
+      "spent_usd": null,
+      "stop_usd": null,
+      "remaining_usd": null,
+      "calls": null,
+      "spent_24h_usd": null,
+      "spent_7d_usd": null
+    },
+    {
+      "lane": "opencode-go",
+      "account": "-",
+      "plan": "OpenCode Go",
+      "window": "weekly",
+      "pct_remaining": 76,
+      "resets_et": "2026-12-13 19:00 EST",
+      "pace": "behind",
+      "state": "fresh",
+      "read_utc": "2026-12-09T21:37:58Z",
+      "reading_utc": "2026-12-09T21:37:58.694Z",
+      "reason": "-",
+      "spent_usd": null,
+      "stop_usd": null,
+      "remaining_usd": null,
+      "calls": null,
+      "spent_24h_usd": null,
+      "spent_7d_usd": null
+    },
+    {
+      "lane": "opencode-go",
+      "account": "-",
+      "plan": "OpenCode Go",
+      "window": "monthly",
+      "pct_remaining": 2,
+      "resets_et": "2026-12-16 17:31 EST",
+      "pace": "ahead",
+      "state": "fresh",
+      "read_utc": "2026-12-09T21:37:58Z",
+      "reading_utc": "2026-12-09T21:37:58.694Z",
+      "reason": "-",
+      "spent_usd": null,
+      "stop_usd": null,
+      "remaining_usd": null,
+      "calls": null,
+      "spent_24h_usd": null,
+      "spent_7d_usd": null
+    },
+    {
+      "lane": "codex",
+      "account": "-",
+      "plan": "free",
+      "window": "720h",
+      "pct_remaining": 100,
+      "resets_et": "2027-01-08 16:38 EST",
+      "pace": "on_pace",
+      "state": "fresh",
+      "read_utc": "2026-12-09T21:37:58Z",
+      "reading_utc": "2026-12-09T21:37:58.972Z",
+      "reason": "-",
+      "spent_usd": null,
+      "stop_usd": null,
+      "remaining_usd": null,
+      "calls": null,
+      "spent_24h_usd": null,
+      "spent_7d_usd": null
+    },
+    {
+      "lane": "agy",
+      "account": "-",
+      "plan": "Antigravity",
+      "window": "gemini_weekly",
+      "pct_remaining": 0,
+      "resets_et": "2026-12-13 00:39 EST",
+      "pace": "ahead",
+      "state": "fresh",
+      "read_utc": "2026-12-09T21:37:58Z",
+      "reading_utc": "2026-12-09T21:38:01.646Z",
+      "reason": "-",
+      "spent_usd": null,
+      "stop_usd": null,
+      "remaining_usd": null,
+      "calls": null,
+      "spent_24h_usd": null,
+      "spent_7d_usd": null
+    },
+    {
+      "lane": "agy",
+      "account": "-",
+      "plan": "Antigravity",
+      "window": "claude_gpt_weekly",
+      "pct_remaining": 0,
+      "resets_et": "2026-12-15 16:27 EST",
+      "pace": "ahead",
+      "state": "fresh",
+      "read_utc": "2026-12-09T21:37:58Z",
+      "reading_utc": "2026-12-09T21:38:01.646Z",
+      "reason": "-",
+      "spent_usd": null,
+      "stop_usd": null,
+      "remaining_usd": null,
+      "calls": null,
+      "spent_24h_usd": null,
+      "spent_7d_usd": null
+    },
+    {
+      "lane": "claude:unknown",
+      "account": "-",
+      "plan": "pro",
+      "window": "five_hour",
+      "pct_remaining": 54,
+      "resets_et": "2026-12-09 16:39 EST",
+      "pace": "behind",
+      "state": "fresh",
+      "read_utc": "2026-12-09T21:37:58Z",
+      "reading_utc": "2026-12-09T21:37:58.795Z",
+      "reason": "-",
+      "spent_usd": null,
+      "stop_usd": null,
+      "remaining_usd": null,
+      "calls": null,
+      "spent_24h_usd": null,
+      "spent_7d_usd": null
+    },
+    {
+      "lane": "claude:unknown",
+      "account": "-",
+      "plan": "pro",
+      "window": "seven_day",
+      "pct_remaining": 37,
+      "resets_et": "2026-12-14 04:59 EST",
+      "pace": "ahead",
+      "state": "fresh",
+      "read_utc": "2026-12-09T21:37:58Z",
+      "reading_utc": "2026-12-09T21:37:58.795Z",
+      "reason": "-",
+      "spent_usd": null,
+      "stop_usd": null,
+      "remaining_usd": null,
+      "calls": null,
+      "spent_24h_usd": null,
+      "spent_7d_usd": null
+    }
+  ],
+  "workers": [],
+  "panes": [
+    {
+      "machine": "PC01",
+      "session": "default",
+      "workspace": "firstmate",
+      "tab": "wGF:t1",
+      "pane": "wGF:p1",
+      "agent": "claude",
+      "agent_status": "blocked",
+      "task": "-",
+      "cwd": "~/firstmate",
+      "title": "Auto-clear start prompt",
+      "read_utc": "2026-12-09T21:37:58Z"
+    },
+    {
+      "machine": "PC01",
+      "session": "default",
+      "workspace": "firstmate",
+      "tab": "wGF:t10",
+      "pane": "wGF:p21",
+      "agent": "-",
+      "agent_status": "unknown",
+      "task": "-",
+      "cwd": "~/firstmate",
+      "title": "sean_@SeansMiniPC: ~/firstmate",
+      "read_utc": "2026-12-09T21:37:58Z"
+    },
+    {
+      "machine": "PC01",
+      "session": "default",
+      "workspace": "firstmate",
+      "tab": "wGF:t2E",
+      "pane": "wGF:p2F",
+      "agent": "-",
+      "agent_status": "unknown",
+      "task": "-",
+      "cwd": "~/.treehouse/firstmate-0c6912/23/firstmate",
+      "title": "sean_@SeansMiniPC: ~/.treehouse/firstmate-0c6912/23/firstmate",
+      "read_utc": "2026-12-09T21:37:58Z"
+    },
+    {
+      "machine": "PC01",
+      "session": "default",
+      "workspace": "└ review-loop-global · p:HFZTMHZAFTmbQLCpivCnPQ",
+      "tab": "wZ8:t2",
+      "pane": "wZ8:p2",
+      "agent": "claude",
+      "agent_status": "done",
+      "task": "-",
+      "cwd": "~/.treehouse/firstmate-0c6912/7/firstmate",
+      "title": "Firstmate operational inbox message",
+      "read_utc": "2026-12-09T21:37:58Z"
+    },
+    {
+      "machine": "PC01",
+      "session": "default",
+      "workspace": "└ agy-afk-composer-empty-fix · p:N3bt5BIMTjsXacg9IL-PuA",
+      "tab": "wZB:t2",
+      "pane": "wZB:p2",
+      "agent": "agy",
+      "agent_status": "done",
+      "task": "-",
+      "cwd": "~/.treehouse/firstmate-0c6912/22/firstmate",
+      "title": "sean_@SeansMiniPC: ~/.treehouse/firstmate-0c6912/22/firstmate",
+      "read_utc": "2026-12-09T21:37:58Z"
+    },
+    {
+      "machine": "PC01",
+      "session": "default",
+      "workspace": "└ pc02-test-files-archive · p:GcdA0dteteXIQHgTRPZ3Aw",
+      "tab": "w0P:t2",
+      "pane": "w0P:p2",
+      "agent": "opencode",
+      "agent_status": "working",
+      "task": "-",
+      "cwd": "~/.treehouse/pc02-llm-lab-tooling-7c3cfe/1/pc02-llm-lab-tooling",
+      "title": "OC | PC02 test file archive migration to E…",
+      "read_utc": "2026-12-09T21:37:58Z"
+    },
+    {
+      "machine": "PC01",
+      "session": "default",
+      "workspace": "└ plex-h-r2-apply · p:QuKfxejtBIct4eHiIknQNw",
+      "tab": "w0Q:t2",
+      "pane": "w0Q:p2",
+      "agent": "opencode",
+      "agent_status": "done",
+      "task": "-",
+      "cwd": "~/.treehouse/movie-aggregator-e41abe/1/movie-aggregator",
+      "title": "OC | Plex H: Phase 4 library cleanup apply",
+      "read_utc": "2026-12-09T21:37:58Z"
+    },
+    {
+      "machine": "PC01",
+      "session": "default",
+      "workspace": "└ plex-e-holdouts-r2 · p:-0_CaLIRDGtc2r_P3grsXQ",
+      "tab": "w0R:t2",
+      "pane": "w0R:p2",
+      "agent": "opencode",
+      "agent_status": "done",
+      "task": "-",
+      "cwd": "~/.treehouse/movie-aggregator-e41abe/2/movie-aggregator",
+      "title": "OC | Plex E: holdouts round-2 review sheet",
+      "read_utc": "2026-12-09T21:37:58Z"
+    },
+    {
+      "machine": "PC01",
+      "session": "default",
+      "workspace": "└ fleet-gpu-vram · p:ISMGRKfJ7j_6HGkwn3th-Q",
+      "tab": "w0S:t2",
+      "pane": "w0S:p2",
+      "agent": "claude",
+      "agent_status": "working",
+      "task": "-",
+      "cwd": "~/.treehouse/firstmate-0c6912/17/firstmate",
+      "title": "Firstmate operational inbox message",
+      "read_utc": "2026-12-09T21:37:58Z"
+    },
+    {
+      "machine": "PC01",
+      "session": "default",
+      "workspace": "└ plex-e-r2-review · p:jTNKe7-Y6ixeXwYL9CC00Q",
+      "tab": "w0T:t2",
+      "pane": "w0T:p2",
+      "agent": "claude",
+      "agent_status": "done",
+      "task": "-",
+      "cwd": "~/.treehouse/movie-aggregator-e41abe/3/movie-aggregator",
+      "title": "Firstmate operational inbox message",
+      "read_utc": "2026-12-09T21:37:58Z"
+    },
+    {
+      "machine": "PC02",
+      "session": "fm-remote",
+      "workspace": "~",
+      "tab": "w3:t1",
+      "pane": "w3:p1",
+      "agent": "-",
+      "agent_status": "unknown",
+      "task": "-",
+      "cwd": "~",
+      "title": "sean_@SeansDesktop: ~",
+      "read_utc": "2026-12-09T21:37:58Z"
+    }
+  ],
+  "strays": [
+    {
+      "machine": "PC01",
+      "pane": "wGF:p21",
+      "reason": "no-agent",
+      "workspace_label": "firstmate",
+      "foreground_cwd": "~/firstmate"
+    },
+    {
+      "machine": "PC01",
+      "pane": "wGF:p2F",
+      "reason": "no-agent",
+      "workspace_label": "firstmate",
+      "foreground_cwd": "~/.treehouse/firstmate-0c6912/23/firstmate"
+    },
+    {
+      "machine": "PC02",
+      "pane": "w3:p1",
+      "reason": "no-agent",
+      "workspace_label": "~",
+      "foreground_cwd": "~"
+    }
+  ],
+  "secondmates": [],
+  "roles": [
+    {
+      "role": "orchestrator",
+      "where": "PC01",
+      "account": "unknown",
+      "evidence": "config/claude-orchestrator-account (fm-claude-roles.sh verify)",
+      "read_utc": "2026-12-09T21:37:58Z"
+    },
+    {
+      "role": "supervision",
+      "where": "-",
+      "account": "-",
+      "evidence": "disabled",
+      "read_utc": "2026-12-09T21:37:58Z"
+    }
+  ],
+  "testing": [
+    {
+      "machine": "PC01",
+      "item": "forgejo-pc01",
+      "state": "active",
+      "detail": "forgejo.service (user unit)",
+      "read_utc": "2026-12-09T21:37:58Z"
+    },
+    {
+      "machine": "PC01",
+      "item": "forgejo-api",
+      "state": "000",
+      "detail": "GET /api/v1/version",
+      "read_utc": "2026-12-09T21:37:58Z"
+    },
+    {
+      "machine": "PC01",
+      "item": "forgejo-runners",
+      "state": "-",
+      "detail": "PC02 runner registered to PC01 Forgejo",
+      "read_utc": "2026-12-09T21:37:58Z"
+    },
+    {
+      "machine": "PC01",
+      "item": "forgejo-queued",
+      "state": "-",
+      "detail": "waiting+running workflow runs",
+      "read_utc": "2026-12-09T21:37:58Z"
+    },
+    {
+      "machine": "PC01",
+      "item": "pc01-test-slot",
+      "state": "free",
+      "detail": "pid=1149021 start=starttime=44442155 task=review-loop-global run=lint",
+      "read_utc": "2026-12-09T21:37:58Z"
+    },
+    {
+      "machine": "PC01",
+      "item": "test-runs",
+      "state": "0 running",
+      "detail": "",
+      "read_utc": "2026-12-09T21:37:58Z"
+    },
+    {
+      "machine": "PC02",
+      "item": "pc02-offload-slots",
+      "state": "0/3",
+      "detail": "locked slots under ~/.fm-pc02-test-slot-*.lock",
+      "read_utc": "2026-12-09T21:37:58Z"
+    },
+    {
+      "machine": "PC02",
+      "item": "pc02-personal-use",
+      "state": "off",
+      "detail": "-",
+      "read_utc": "2026-12-09T21:37:58Z"
+    },
+    {
+      "machine": "PC02",
+      "item": "forgejo-runner",
+      "state": "activating",
+      "detail": "-",
+      "read_utc": "2026-12-09T21:37:58Z"
+    },
+    {
+      "machine": "PC02",
+      "item": "test-runs",
+      "state": "6",
+      "detail": "-",
+      "read_utc": "2026-12-09T21:37:58Z"
+    }
+  ],
+  "android": [
+    {
+      "machine": "PC01",
+      "avd": "pt_pixel8pro",
+      "serial": "-",
+      "state": "stopped",
+      "boot_completed": "-",
+      "detail": "AVD listed; no running emulator",
+      "read_utc": "2026-12-09T21:37:58Z"
+    },
+    {
+      "machine": "PC02",
+      "avd": "pt_pixel8pro",
+      "serial": "-",
+      "state": "stopped",
+      "boot_completed": "-",
+      "detail": "AVD listed; no running emulator",
+      "read_utc": "2026-12-09T21:37:58Z"
+    }
+  ],
+  "compute": [
+    {
+      "rung": "forgejo",
+      "account": "fmadmin",
+      "plan": "self-hosted",
+      "used": "-",
+      "allowance": "-",
+      "reset": "-",
+      "status": "active",
+      "runs": "-",
+      "read_utc": "2026-12-09T21:37:58Z"
+    },
+    {
+      "rung": "github-actions",
+      "account": "sKeLe100",
+      "plan": "free/public",
+      "used": "45199 min MTD",
+      "allowance": "public unlimited; private 2000/mo",
+      "reset": "month rollover",
+      "status": "ok",
+      "runs": "-",
+      "read_utc": "2026-12-09T21:37:58Z"
+    },
+    {
+      "rung": "gitlab",
+      "account": "sean.morden1993",
+      "plan": "free",
+      "used": "22 min MTD",
+      "allowance": "400 min/mo",
+      "reset": "2027-01-01",
+      "status": "ok",
+      "runs": "relay rung",
+      "read_utc": "2026-12-09T21:37:58Z"
+    },
+    {
+      "rung": "github-storage",
+      "account": "sKeLe100",
+      "plan": "free",
+      "used": "111.627018 GB-h to 2026-12-07",
+      "allowance": "372 GB-h",
+      "reset": "month rollover",
+      "status": "ok",
+      "runs": "-",
+      "read_utc": "2026-12-09T21:37:58Z"
+    },
+    {
+      "rung": "github-runs",
+      "account": "sKeLe100",
+      "plan": "free",
+      "used": "-",
+      "allowance": "-",
+      "reset": "-",
+      "status": "ok",
+      "runs": "22 runs/24h",
+      "read_utc": "2026-12-09T21:37:58Z"
+    }
+  ],
+  "unavailable": [
+    {
+      "source": "forgejo:credentials",
+      "reason": "credential file not configured",
+      "read_utc": "2026-12-09T21:37:58Z"
+    }
+  ]
+}

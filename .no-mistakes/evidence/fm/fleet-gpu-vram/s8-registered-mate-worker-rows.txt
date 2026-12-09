@@ -1,0 +1,6 @@
+# A registered remote secondmate still yields its worker rows after the split into
+# collect_remote_workers / collect_remote_resources.
+# Lab /tmp/fm-lab.sbAUCp registers host pc02-lab (unreachable), so the fm-on.sh route fails
+#   and the bounded ssh worker batch runs; FM_SSH_BIN shim answers the worker batch with a W row.
+# Command: FM_HOME=<lab> bin/fm-resource-snapshot.sh --json ; exit=0
+{"workers":[{"machine":"PC02","home_lane":"pc02-mate","task":"lab-task","kind":"claude","model":"claude-sonnet-5-5","spend_lane":"claude#1","stage":"shipping","age":"2h","last_active":"-","ctx_band":"ok(22%)","pr":"PR#7","read_utc":"2026-12-09T21:40:48Z"}],"unavailable":[{"source":"remote-host","reason":"not configured","read_utc":"2026-12-09T21:40:48Z"},{"source":"forgejo:credentials","reason":"credential file not configured","read_utc":"2026-12-09T21:40:48Z"}]}

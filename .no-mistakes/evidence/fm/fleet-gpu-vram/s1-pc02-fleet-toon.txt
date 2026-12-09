@@ -1,0 +1,79 @@
+schema: fm-resource-snapshot.v1
+generated: "2026-12-09T21:38:23Z"
+generated_et: "2026-12-09T16:38:23-0500"
+budget_exceeded: []
+omitted: 
+  workers: 0
+  panes: 0
+  strays: 0
+hosts[2]{machine,load1,cores,mem_free_pct,disk_free_gb,disk_path,uptime,read_utc}:
+  PC01,"1.20","16","68","7.2",/tmp/fm-lab.mKJPOh,"468794","2026-12-09T21:38:23Z"
+  PC02,"4.04","16","93","888.8",~,"54295","2026-12-09T21:38:23Z"
+drives[7]{machine,mount,total_gb,free_gb,pct_used,warn,read_utc}:
+  PC01,/,"1006.9","717.3","28",ok,"2026-12-09T21:38:23Z"
+  PC01,"C:","474.9","206.4","56",ok,"2026-12-09T21:38:23Z"
+  PC01,"G:","3726.0","2442.5","34",ok,"2026-12-09T21:38:23Z"
+  PC02,/,"1006.9","888.8","11",ok,"2026-12-09T21:38:23Z"
+  PC02,"C:","892.0","53.9","93",ok,"2026-12-09T21:38:23Z"
+  PC02,"D:","7451.9","1328.6","82",ok,"2026-12-09T21:38:23Z"
+  PC02,"E:","13039.0","3413.2","73",ok,"2026-12-09T21:38:23Z"
+drive_health[4]{machine,disk,model,smart,reallocated,pending,uncorrectable,temp_c,power_on_hours,nvme_used_pct,media_errors,read_utc,reason}:
+  PC01,"-","-",stale,"-","-","-","-","-","-","-","2026-11-24T01:06:20Z",snapshot is 15d old; max 1d
+  PC02,/dev/sda,ST8000DM004-2CX188,PASSED,"0","0","0","30","15102","-","-","2026-12-09T21:38:23Z","-"
+  PC02,/dev/sdb,WDC WD140EFGX-68B0GN0,PASSED,"0","0","0","35","7539","-","-","2026-12-09T21:38:23Z","-"
+  PC02,/dev/sdc,Force MP510,PASSED,"-","-","-","49","15072","14","0","2026-12-09T21:38:23Z","-"
+gpu[2]{machine,name,util_pct,vram_used_mib,vram_total_mib,read_utc,reason}:
+  PC01,missing-tool,"-","-","-","2026-12-09T21:38:23Z",nvidia-smi not found
+  PC02,NVIDIA GeForce RTX 3080,"0","10140","12288","2026-12-09T21:38:23Z","-"
+quota[8]{lane,account,plan,window,pct_remaining,resets_et,pace,state,read_utc,reading_utc,reason,spent_usd,stop_usd,remaining_usd,calls,spent_24h_usd,spent_7d_usd}:
+  opencode-go,"-",OpenCode Go,rolling,97,"2026-12-09 18:42 EST",behind,stale,"2026-12-09T21:38:23Z","2026-12-09T21:37:58.694Z",cached reading,null,null,null,null,null,null
+  opencode-go,"-",OpenCode Go,weekly,76,"2026-12-13 19:00 EST",behind,stale,"2026-12-09T21:38:23Z","2026-12-09T21:37:58.694Z",cached reading,null,null,null,null,null,null
+  opencode-go,"-",OpenCode Go,monthly,2,"2026-12-16 17:31 EST",ahead,stale,"2026-12-09T21:38:23Z","2026-12-09T21:37:58.694Z",cached reading,null,null,null,null,null,null
+  codex,"-",free,720h,100,"2027-01-08 16:38 EST",on_pace,stale,"2026-12-09T21:38:23Z","2026-12-09T21:37:58.972Z",cached reading,null,null,null,null,null,null
+  agy,"-",Antigravity,gemini_weekly,0,"2026-12-13 00:39 EST",ahead,stale,"2026-12-09T21:38:23Z","2026-12-09T21:38:01.646Z",cached reading,null,null,null,null,null,null
+  agy,"-",Antigravity,claude_gpt_weekly,0,"2026-12-15 16:27 EST",ahead,stale,"2026-12-09T21:38:23Z","2026-12-09T21:38:01.646Z",cached reading,null,null,null,null,null,null
+  "claude:unknown","-",pro,five_hour,54,"2026-12-09 16:39 EST",behind,stale,"2026-12-09T21:38:23Z","2026-12-09T21:37:58.795Z",cached reading,null,null,null,null,null,null
+  "claude:unknown","-",pro,seven_day,37,"2026-12-14 04:59 EST",ahead,stale,"2026-12-09T21:38:23Z","2026-12-09T21:37:58.795Z",cached reading,null,null,null,null,null,null
+workers: []
+panes[11]{machine,session,workspace,tab,pane,agent,agent_status,task,cwd,title,read_utc}:
+  PC01,default,firstmate,"wGF:t1","wGF:p1",claude,blocked,"-",~/firstmate,Auto-clear start prompt,"2026-12-09T21:38:23Z"
+  PC01,default,firstmate,"wGF:t10","wGF:p21","-",unknown,"-",~/firstmate,"sean_@SeansMiniPC: ~/firstmate","2026-12-09T21:38:23Z"
+  PC01,default,firstmate,"wGF:t2E","wGF:p2F","-",unknown,"-",~/.treehouse/firstmate-0c6912/23/firstmate,"sean_@SeansMiniPC: ~/.treehouse/firstmate-0c6912/23/firstmate","2026-12-09T21:38:23Z"
+  PC01,default,"└ review-loop-global · p:HFZTMHZAFTmbQLCpivCnPQ","wZ8:t2","wZ8:p2",claude,done,"-",~/.treehouse/firstmate-0c6912/7/firstmate,Firstmate operational inbox message,"2026-12-09T21:38:23Z"
+  PC01,default,"└ agy-afk-composer-empty-fix · p:N3bt5BIMTjsXacg9IL-PuA","wZB:t2","wZB:p2",agy,done,"-",~/.treehouse/firstmate-0c6912/22/firstmate,"sean_@SeansMiniPC: ~/.treehouse/firstmate-0c6912/22/firstmate","2026-12-09T21:38:23Z"
+  PC01,default,"└ pc02-test-files-archive · p:GcdA0dteteXIQHgTRPZ3Aw","w0P:t2","w0P:p2",opencode,working,"-",~/.treehouse/pc02-llm-lab-tooling-7c3cfe/1/pc02-llm-lab-tooling,OC | PC02 test file archive migration to E…,"2026-12-09T21:38:23Z"
+  PC01,default,"└ plex-h-r2-apply · p:QuKfxejtBIct4eHiIknQNw","w0Q:t2","w0Q:p2",opencode,done,"-",~/.treehouse/movie-aggregator-e41abe/1/movie-aggregator,"OC | Plex H: Phase 4 library cleanup apply","2026-12-09T21:38:23Z"
+  PC01,default,"└ plex-e-holdouts-r2 · p:-0_CaLIRDGtc2r_P3grsXQ","w0R:t2","w0R:p2",opencode,done,"-",~/.treehouse/movie-aggregator-e41abe/2/movie-aggregator,"OC | Plex E: holdouts round-2 review sheet","2026-12-09T21:38:23Z"
+  PC01,default,"└ fleet-gpu-vram · p:ISMGRKfJ7j_6HGkwn3th-Q","w0S:t2","w0S:p2",claude,working,"-",~/.treehouse/firstmate-0c6912/17/firstmate,Firstmate operational inbox message,"2026-12-09T21:38:23Z"
+  PC01,default,"└ plex-e-r2-review · p:jTNKe7-Y6ixeXwYL9CC00Q","w0T:t2","w0T:p2",claude,done,"-",~/.treehouse/movie-aggregator-e41abe/3/movie-aggregator,Firstmate operational inbox message,"2026-12-09T21:38:23Z"
+  PC02,fm-remote,~,"w3:t1","w3:p1","-",unknown,"-",~,"sean_@SeansDesktop: ~","2026-12-09T21:38:23Z"
+strays[3]{machine,pane,reason,workspace_label,foreground_cwd}:
+  PC01,"wGF:p21",no-agent,firstmate,~/firstmate
+  PC01,"wGF:p2F",no-agent,firstmate,~/.treehouse/firstmate-0c6912/23/firstmate
+  PC02,"w3:p1",no-agent,~,~
+secondmates: []
+roles[2]{role,where,account,evidence,read_utc}:
+  orchestrator,PC01,unknown,config/claude-orchestrator-account (fm-claude-roles.sh verify),"2026-12-09T21:38:23Z"
+  supervision,"-","-",disabled,"2026-12-09T21:38:23Z"
+testing[10]{machine,item,state,detail,read_utc}:
+  PC01,forgejo-pc01,active,forgejo.service (user unit),"2026-12-09T21:38:23Z"
+  PC01,forgejo-api,"000",GET /api/v1/version,"2026-12-09T21:38:23Z"
+  PC01,forgejo-runners,"-",PC02 runner registered to PC01 Forgejo,"2026-12-09T21:38:23Z"
+  PC01,forgejo-queued,"-",waiting+running workflow runs,"2026-12-09T21:38:23Z"
+  PC01,pc01-test-slot,free,pid=1149021 start=starttime=44442155 task=review-loop-global run=lint,"2026-12-09T21:38:23Z"
+  PC01,test-runs,0 running,"","2026-12-09T21:38:23Z"
+  PC02,pc02-offload-slots,0/3,locked slots under ~/.fm-pc02-test-slot-*.lock,"2026-12-09T21:38:23Z"
+  PC02,pc02-personal-use,off,"-","2026-12-09T21:38:23Z"
+  PC02,forgejo-runner,activating,"-","2026-12-09T21:38:23Z"
+  PC02,test-runs,"4","-","2026-12-09T21:38:23Z"
+android[2]{machine,avd,serial,state,boot_completed,detail,read_utc}:
+  PC01,pt_pixel8pro,"-",stopped,"-",AVD listed; no running emulator,"2026-12-09T21:38:23Z"
+  PC02,pt_pixel8pro,"-",stopped,"-",AVD listed; no running emulator,"2026-12-09T21:38:23Z"
+compute[5]{rung,account,plan,used,allowance,reset,status,runs,read_utc}:
+  forgejo,fmadmin,self-hosted,"-","-","-",active,"-","2026-12-09T21:38:23Z"
+  gitlab,sean.morden1993,free,22 min MTD,400 min/mo,2027-01-01,ok,relay rung,"2026-12-09T21:38:23Z"
+  github-actions,sKeLe100,free/public,45199 min MTD,public unlimited; private 2000/mo,month rollover,ok,"-","2026-12-09T21:38:23Z"
+  github-storage,sKeLe100,free,111.627018 GB-h to 2026-12-07,372 GB-h,month rollover,ok,"-","2026-12-09T21:38:23Z"
+  github-runs,sKeLe100,free,"-","-","-",ok,22 runs/24h,"2026-12-09T21:38:23Z"
+unavailable[1]{source,reason,read_utc}:
+  "forgejo:credentials",credential file not configured,"2026-12-09T21:38:23Z"

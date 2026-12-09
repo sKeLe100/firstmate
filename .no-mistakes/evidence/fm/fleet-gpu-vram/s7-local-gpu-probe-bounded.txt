@@ -1,0 +1,8 @@
+# GPU probe is bounded and does not depend on a coreutils timeout binary (local PC01 leg)
+# Lab /tmp/fm-lab.qx2Qky, FM_RESOURCE_NVIDIA_SMI=<lab>/bin/hang-smi (sleeps 45s), FM_RESOURCE_GPU_TIMEOUT=2
+# Command: bin/fm-resource-snapshot.sh --json ; exit=0, wall clock 5s
+{"budget_exceeded":[],"gpu":[{"machine":"PC01","name":"failed","util_pct":"-","vram_used_mib":"-","vram_total_mib":"-","read_utc":"2026-12-09T21:40:11Z","reason":"nvidia-smi query failed (status 124)"}]}
+
+# Same probe with FM_TIMEOUT_MECHANISM_OVERRIDE=bash (the dependency-free fm_run_timed bound,
+# i.e. a host with no coreutils/BSD timeout), nvidia-smi returning a normal CSV line:
+{"budget_exceeded":[],"gpu":[{"machine":"PC01","name":"NVIDIA GeForce RTX 3080","util_pct":"12","vram_used_mib":"4096","vram_total_mib":"12288","read_utc":"2026-12-09T21:40:16Z","reason":"-"}]}

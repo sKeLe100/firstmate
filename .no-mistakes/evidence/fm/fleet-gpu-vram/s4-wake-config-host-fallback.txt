@@ -1,0 +1,18 @@
+# Scenario: PC02 host comes from bin/fm-pc02-wake.sh's own config when remote_host is absent
+# Lab home /tmp/fm-lab.Z2qB9v: no config/resource-snapshot, no data/secondmates.md,
+#   config/pc02-wake.conf holds only 'host=pc02'.
+# Command: FM_HOME=<lab> FM_PC02_WAKE_CONFIG=<lab>/config/pc02-wake.conf bin/fm-resource-snapshot.sh --json
+# This is the real PC02 over real ssh (no fixture, no FM_SSH_BIN shim). exit=0, elapsed 4.9s
+{"gpu":[{"machine":"PC01","name":"missing-tool","util_pct":"-","vram_used_mib":"-","vram_total_mib":"-","read_utc":"2026-12-09T21:39:01Z","reason":"nvidia-smi not found"},{"machine":"PC02","name":"NVIDIA GeForce RTX 3080","util_pct":"0","vram_used_mib":"10131","vram_total_mib":"12288","read_utc":"2026-12-09T21:39:01Z","reason":"-"}],"pc02_hosts":[{"machine":"PC02","load1":"2.51","cores":"16","mem_free_pct":"93","disk_free_gb":"888.8","disk_path":"~","uptime":"54332","read_utc":"2026-12-09T21:39:01Z"}],"secondmates":[]}
+## bin/fm-pc02-wake.sh host (the resolver the snapshot calls)
+== fm-pc02-wake.sh host with a configured wake conf ==
+pc02
+rc=0
+== with FM_PC02_WAKE_HOST override ==
+pc02-alt
+rc=0
+== with no config at all ==
+0000000
+rc=0
+== ssh/wake probe log (must be empty: host mode probes nothing) ==
+(no ssh or wake invocation)

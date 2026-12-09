@@ -1,0 +1,8 @@
+== pc02 non-interactive ssh: is nvidia-smi on PATH? ==
+PATH=~/.local/bin:~/.npm-global/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin
+on-PATH: NO (command -v nvidia-smi found nothing)
+-r-xr-xr-x 2 root root 934232 Oct 19 12:19 /usr/lib/wsl/lib/nvidia-smi
+NVIDIA GeForce RTX 3080, 0, 10131, 12288
+
+== same read as the snapshot's gpu[] PC02 row (from the real snapshot run) ==
+{"machine":"PC02","name":"NVIDIA GeForce RTX 3080","util_pct":"0","vram_used_mib":"10140","vram_total_mib":"12288","read_utc":"2026-12-09T21:37:58Z","reason":"-"}

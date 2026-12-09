@@ -1,0 +1,15 @@
+# Adversarial: an ssh option injection in remote_host is refused, and no remote batch is attempted
+# Lab /tmp/fm-lab.zr24gO: config/resource-snapshot has
+#   remote_host=-oProxyCommand=touch|/tmp/fm-pwned-s5
+# FM_SSH_BIN points at a logging shim, so any remote batch would leave a line.
+## (a) remote_host injection via config key
+{"gpu":[{"machine":"PC01","name":"missing-tool","util_pct":"-","vram_used_mib":"-","vram_total_mib":"-","read_utc":"2026-12-09T21:39:29Z","reason":"nvidia-smi not found"},{"machine":"PC02","name":"unavailable","util_pct":"-","vram_used_mib":"-","vram_total_mib":"-","read_utc":"2026-12-09T21:39:29Z","reason":"remote_host is unsafe"}],"unavailable":[{"source":"pc02","reason":"remote_host is unsafe","read_utc":"2026-12-09T21:39:29Z"},{"source":"forgejo:credentials","reason":"credential file not configured","read_utc":"2026-12-09T21:39:29Z"},{"source":"testing:pc02","reason":"PC02 testing probes unavailable","read_utc":"2026-12-09T21:39:29Z"}],"pc02_rows":[{"machine":"PC02","disk":"-","model":"-","smart":"unavailable","reallocated":"-","pending":"-","uncorrectable":"-","temp_c":"-","power_on_hours":"-","nvme_used_pct":"-","media_errors":"-","read_utc":"2026-12-09T21:39:29Z","reason":"remote_host is unsafe"}]}
+remote-batch ssh invocations logged by the FM_SSH_BIN shim: 0
+command-execution marker /tmp/fm-pwned-s5: not created
+
+## (b) same rule on the registered-secondmate worker path
+# Lab /tmp/fm-lab.3Rboxp: data/secondmates.md registers host
+#   -oProxyCommand=touch|/tmp/fm-pwned-s5b with no remote_host key
+{"secondmates":["pc02-mate"],"unavailable":[{"source":"workers:pc02","reason":"secondmate host is unsafe or empty","read_utc":"2026-12-09T21:39:41Z"},{"source":"remote-host","reason":"not configured","read_utc":"2026-12-09T21:39:41Z"},{"source":"forgejo:credentials","reason":"credential file not configured","read_utc":"2026-12-09T21:39:41Z"}]}
+remote-batch ssh invocations logged by the FM_SSH_BIN shim: 0
+command-execution marker /tmp/fm-pwned-s5b: not created
