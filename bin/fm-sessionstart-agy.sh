@@ -60,8 +60,9 @@ _AGY_FENCE_AT_DIGEST_START=' '
 # recorded is refused as active again; a recorded id may still take a stale or
 # absent fence, which is the migration's first open. A retired conversation is
 # never recorded. A fence that predates the record is seeded as an older entry,
-# so the next open is the newest and a later re-fire of an older conversation
-# cannot reclaim it.
+# so the first open after the record appears is the newest; an id the record has
+# never seen takes a current fence, so a conversation that predates the record
+# can still take it until it appears in the record or is retired.
 _agy_prune_stale_order_files() {  # <owner-key>
   local owner_key=$1 keep f
   keep="$STATE/.agy-conversation-order.$owner_key"
@@ -91,7 +92,8 @@ _agy_record_active_conversation_locked() {  # <conversation-id> <lock-owner-pid>
     fi
     # A newer open of this owner moved the fence while this open's digest ran
     # (for example this process's first open, before it owned state/.lock, so
-    # its arrival was never recorded up front): it is the newest conversation.
+    # its arrival was never recorded up front), so the conversation the fence
+    # now names is newer than this open, which is recorded as older.
     if [ "$_AGY_FENCE_SNAPSHOT_SET" = 1 ] \
        && [ "$fence_pid $fence_conv" != "$_AGY_FENCE_AT_DIGEST_START" ]; then
       { printf '%s\n' "$id" >> "$order_file"; } 2>/dev/null || true
