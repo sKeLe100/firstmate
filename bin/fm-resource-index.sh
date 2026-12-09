@@ -10,8 +10,8 @@
 #   fm-resource-index.sh needs <file>
 #       Exit 0 and print "needs-index bytes=<n> pages=<n>" when the file is
 #       large (more than 51200 bytes or more than 20 pages); exit 1 and print
-#       "small ..." otherwise. A PDF whose page count cannot be determined (no
-#       pdfinfo or pdftotext) prints pages=unknown and needs an index.
+#       "small ..." otherwise. A PDF whose page count neither pdfinfo nor
+#       pdftotext can report prints pages=unknown and needs an index.
 #   fm-resource-index.sh ingest <file> [--slug <slug>]
 #       Copy the document's text into a new archive as numbered pages.
 #       Page boundaries: a PDF splits on its real pages (needs pdftotext) and
