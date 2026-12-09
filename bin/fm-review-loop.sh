@@ -29,7 +29,12 @@
 #       already had findings without a new fix commit; and any further round
 #       once 3 assessed rounds are recorded. Incomplete or inconclusive reviews
 #       are recorded for audit and reuse tracking without counting toward the
-#       3-round cap.
+#       3-round cap. Concurrent records for one ship task are serialized, so
+#       two reviews reported at once can never exceed the cap.
+#   fm-review-loop.sh header-template
+#       Print the leading report header a review-loop reviewer must write, with
+#       its field rules; bin/fm-brief.sh --scout --review-loop embeds this
+#       output so the reviewer brief and this validator share one format.
 #   fm-review-loop.sh status <ship-task>
 #       One line: review_loop=<on|off> rounds=<n> max=3
 #       last=<none|clean|findings|incomplete|inconclusive> last_head=<sha|none>
@@ -121,16 +126,73 @@ lane_of() {
   printf '%s/%s\n' "$harness" "$model"
 }
 
+# model_family <model>: the model's family token, so alias spellings of one
+# model compare equal: lowercase, drop any provider path (`anthropic/`), drop a
+# leading `claude-`, then keep the leading run of letters (`claude-opus-5-5`
+# and `opus` are both `opus`; `gpt-5.1-codex` is `gpt`). A model with no
+# leading letters keeps its whole normalized spelling.
+model_family() {
+  local m fam
+  m=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
+  m=${m##*/}
+  m=${m#claude-}
+  fam=${m%%[!a-z]*}
+  printf '%s\n' "${fam:-$m}"
+}
+
 # same_lane <impl-lane> <rev-lane>: a lane is harness/model; a recorded
 # `default` model names no distinct model, so it never separates two tasks on
-# the same harness, and the same recorded model never separates them either.
+# the same harness, and the same model family never separates them either.
 same_lane() {
-  local a=$1 b=$2
+  local a=$1 b=$2 ma mb
   [ "$a" = "$b" ] && return 0
+  ma=${a#*/} mb=${b#*/}
   if [ "${a%%/*}" = "${b%%/*}" ]; then
-    { [ "${a#*/}" = default ] || [ "${b#*/}" = default ]; } && return 0
+    { [ "$ma" = default ] || [ "$mb" = default ]; } && return 0
   fi
-  [ "${a#*/}" != default ] && [ "${a#*/}" = "${b#*/}" ]
+  [ "$ma" != default ] && [ "$mb" != default ] &&
+    [ "$(model_family "$ma")" = "$(model_family "$mb")" ]
+}
+
+# with_record_lock <ship-task> <command...>: run the command while holding a
+# per-ship mkdir lock, so the round-count check and the append are atomic
+# across concurrent records. A lock older than 60 seconds is stale and removed.
+with_record_lock() {
+  local lock tries=0 rc
+  lock="$(record_file "$1").lock"
+  shift
+  until mkdir "$lock" 2>/dev/null; do
+    if [ -n "$(find "$lock" -maxdepth 0 -mmin +1 2>/dev/null)" ]; then
+      rmdir "$lock" 2>/dev/null || true
+      continue
+    fi
+    tries=$((tries + 1))
+    [ "$tries" -le 100 ] || die "review-loop record for $1 is locked by another record ($lock)"
+    sleep 0.1
+  done
+  trap 'rmdir "$lock" 2>/dev/null || true' EXIT
+  "$@"
+  rc=$?
+  rmdir "$lock" 2>/dev/null || true
+  trap - EXIT
+  return "$rc"
+}
+
+cmd_header_template() {
+  cat <<'TEMPLATE'
+verdict: <ship | ship-with-changes | rethink | inconclusive>
+reviewed-head: <full 40- or 64-hex commit sha you reviewed>
+coverage: <complete | incomplete>
+findings: critical=<N> high=<N> medium=<N> low=<N>
+TEMPLATE
+  cat <<'RULES'
+
+These four lines are the first lines of the report, each exactly once, followed by one blank line before any other content.
+verdict uses only those four words; a zero-finding pass whose checkable claims you did not all measure is inconclusive.
+reviewed-head is the full sha of the commit you diffed, not a branch name or abbreviation.
+coverage is complete only when you reviewed the whole diff; otherwise incomplete.
+findings counts every finding by severity, with each of the four severities given once, including zeros.
+RULES
 }
 
 record_file() {
@@ -288,6 +350,27 @@ header_value() {
   ' "$1"
 }
 
+# append_round <ship> <review> <lane> <head> <verdict> <coverage> <critical>
+# <high> <medium> <low> <clean> <report>: the reuse, cap, and repeated-head
+# checks plus the append; cmd_record runs it under with_record_lock.
+append_round() {
+  local ship=$1 review=$2 rev_lane=$3 head=$4 verdict=$5 coverage=$6
+  local critical=$7 high=$8 medium=$9 low=${10} clean=${11} report=${12} file
+  check_reviewer_unused "$review" "$ship"
+  read_record "$ship"
+  [ "$ROUNDS" -lt "$MAX_ROUNDS" ] || die "task $ship already has the $MAX_ROUNDS-round maximum recorded; no further round is recorded"
+  if [[ "$FINDINGS_HEADS" == *" $head "* ]]; then
+    die "$report: reviewed-head $head already had findings in an earlier round; commit a fix before recording the next review round"
+  fi
+  file=$(record_file "$ship")
+  printf 'round n=%s reviewer=%s lane=%s head=%s verdict=%s coverage=%s critical=%s high=%s medium=%s low=%s clean=%s at=%s\n' \
+    "$((ENTRIES + 1))" "$review" "$rev_lane" "$head" "$verdict" "$coverage" \
+    "$critical" "$high" "$medium" "$low" "$clean" "$(date +%s)" >> "$file" ||
+    die "cannot append to $file"
+  printf 'ship=%s at=%s\n' "$ship" "$(date +%s)" > "$(used_file "$review")" ||
+    die "cannot record review task $review as used at $(used_file "$review")"
+}
+
 cmd_record() {
   local ship=$1 review=$2 report impl_lane rev_lane verdict head coverage findings
   local rev_kind ship_project rev_project ship_wt repo
@@ -359,19 +442,8 @@ cmd_record() {
     [ "$open" -eq 0 ]; then
     clean=1
   fi
-  check_reviewer_unused "$review" "$ship"
-  read_record "$ship"
-  [ "$ROUNDS" -lt "$MAX_ROUNDS" ] || die "task $ship already has the $MAX_ROUNDS-round maximum recorded; no further round is recorded"
-  if [[ "$FINDINGS_HEADS" == *" $head "* ]]; then
-    die "$report: reviewed-head $head already had findings in an earlier round; commit a fix before recording the next review round"
-  fi
-  file=$(record_file "$ship")
-  printf 'round n=%s reviewer=%s lane=%s head=%s verdict=%s coverage=%s critical=%s high=%s medium=%s low=%s clean=%s at=%s\n' \
-    "$((ENTRIES + 1))" "$review" "$rev_lane" "$head" "$verdict" "$coverage" \
-    "$critical" "$high" "$medium" "$low" "$clean" "$(date +%s)" >> "$file" ||
-    die "cannot append to $file"
-  printf 'ship=%s at=%s\n' "$ship" "$(date +%s)" > "$(used_file "$review")" ||
-    die "cannot record review task $review as used at $(used_file "$review")"
+  with_record_lock "$ship" append_round "$ship" "$review" "$rev_lane" "$head" "$verdict" \
+    "$coverage" "$critical" "$high" "$medium" "$low" "$clean" "$report" || exit $?
   read_record "$ship"
   if [ "$LAST_STATUS" = incomplete ] || [ "$LAST_STATUS" = inconclusive ]; then
     printf 'recorded uncounted %s review for %s (rounds=%s/%s, open medium+=%s), next=%s\n' \
@@ -426,6 +498,10 @@ case "$sub" in
   record)
     [ "$#" -eq 2 ] || die "usage: fm-review-loop.sh record <ship-task> <review-task>"
     cmd_record "$1" "$2"
+    ;;
+  header-template)
+    [ "$#" -eq 0 ] || die "usage: fm-review-loop.sh header-template"
+    cmd_header_template
     ;;
   status)
     [ "$#" -eq 1 ] || die "usage: fm-review-loop.sh status <ship-task>"

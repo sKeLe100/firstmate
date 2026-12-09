@@ -382,8 +382,69 @@ test_relaunch_keeps_the_rounds() {
   pass 'a relaunch of the same task keeps its recorded rounds'
 }
 
+# Alias spellings of one model are one lane: the same harness with `opus` and
+# `claude-opus-5-5`, or a provider-prefixed spelling on another harness.
+test_model_alias_spellings_are_one_lane() {
+  make_home alias
+  printf 'kind=ship\nproject=/projects/app\nharness=claude\nmodel=opus\n' > "$H/state/ship.meta"
+  review r1 claude claude-opus-5-5 ship complete 'critical=0 high=0 medium=0 low=0'
+  rl record ship r1 2>/dev/null && fail 'claude/claude-opus-5-5 was accepted as independent of claude/opus'
+  review r2 pi anthropic/Claude-Opus-5-5 ship complete 'critical=0 high=0 medium=0 low=0'
+  rl record ship r2 2>/dev/null && fail 'a provider-prefixed alias of the implementor model was accepted on another harness'
+  [ ! -e "$H/state/ship.review-loop" ] || fail 'a refused alias reviewer recorded a round'
+  review r3 claude sonnet ship complete 'critical=0 high=0 medium=0 low=0'
+  rl record ship r3 >/dev/null || fail 'a different model family on the same harness was refused'
+  pass 'alias spellings of the implementor model are refused as the same lane'
+}
+
+# The reviewer brief embeds header-template; a report filled from it records.
+test_header_template_round_trips_through_record() {
+  local tpl
+  make_home template
+  tpl=$(rl header-template) || fail 'header-template failed'
+  printf 'kind=scout\nproject=/projects/app\nharness=claude\nmodel=opus\n' > "$H/state/r1.meta"
+  mkdir -p "$H/data/r1"
+  printf '%s\n' "$tpl" | sed -n '1,/^$/p' | sed \
+    -e 's/^verdict: .*/verdict: ship/' \
+    -e "s/^reviewed-head: .*/reviewed-head: $HEAD_A/" \
+    -e 's/^coverage: .*/coverage: complete/' \
+    -e 's/^findings: .*/findings: critical=0 high=0 medium=0 low=2/' > "$H/data/r1/report.md"
+  printf '# Review\n' >> "$H/data/r1/report.md"
+  [ "$(grep -c ':' "$H/data/r1/report.md")" -eq 4 ] || fail "the template header did not have four field lines: $tpl"
+  rl record ship r1 >/dev/null || fail 'a report filled from header-template was refused'
+  rl gate ship || fail 'the clean templated round did not open the gate'
+  pass 'a report filled from header-template is accepted by record'
+}
+
+# Two records reported at once can never push the loop past the cap.
+test_concurrent_records_respect_cap() {
+  local i ok=0 rounds
+  make_home concurrent
+  review r1 claude opus rethink complete 'critical=0 high=1 medium=0 low=0' "$HEAD_A"
+  rl record ship r1 >/dev/null || fail 'round 1 was refused'
+  review r2 claude opus rethink complete 'critical=0 high=1 medium=0 low=0' "$HEAD_B"
+  rl record ship r2 >/dev/null || fail 'round 2 was refused'
+  for i in 3 4 5 6; do
+    review "r$i" claude opus rethink complete 'critical=0 high=1 medium=0 low=0' "$(printf "%040d" "$i")"
+  done
+  for i in 3 4 5 6; do
+    ( rl record ship "r$i" >/dev/null 2>&1 && echo ok ) > "$H/out.$i" &
+  done
+  wait
+  for i in 3 4 5 6; do
+    grep -q ok "$H/out.$i" && ok=$((ok + 1))
+  done
+  rounds=$(grep -c '^round ' "$H/state/ship.review-loop")
+  [ "$ok" -eq 1 ] || fail "concurrent records accepted $ok rounds past round 2, expected exactly 1"
+  [ "$rounds" -eq 3 ] || fail "the record holds $rounds rounds after concurrent records, expected 3"
+  [ ! -e "$H/state/ship.review-loop.lock" ] || fail 'the record lock was left behind'
+  pass 'concurrent records stop at the 3-round cap and release their lock'
+}
+
 fm_test_run test_every_ship_task_is_gated_without_config test_task_without_recorded_kind_is_gated \
   test_same_lane_reviewer_refused test_default_model_implementor_against_same_harness \
+  test_model_alias_spellings_are_one_lane test_header_template_round_trips_through_record \
+  test_concurrent_records_respect_cap \
   test_malformed_report_refused \
   test_clean_rules_and_gate test_review_task_binding_and_single_use \
   test_incomplete_and_inconclusive_never_burn_cap_or_open_gate \

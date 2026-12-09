@@ -23,7 +23,7 @@
 # sibling file). The report budget defaults to 150 lines for a scout and to no
 # cap for a ship.
 # Usage: fm-brief.sh <task-id> <repo-name> --mode <no-mistakes|direct-PR|local-only> [--branch-prefix <prefix>] [--base-branch <branch>] [--forge <none|gerrit|forgejo|external> [--shape squash]] [--pr <auto|manual>] [--herdr-lab] [--perspective <slug>] [--resource <slug>]...
-#        fm-brief.sh <task-id> <repo-name> --scout [--base-branch <branch>] [--herdr-lab] [--perspective <slug>] [--resource <slug>]...
+#        fm-brief.sh <task-id> <repo-name> --scout [--review-loop] [--base-branch <branch>] [--herdr-lab] [--perspective <slug>] [--resource <slug>]...
 #        fm-brief.sh <task-id> --secondmate {<project>...|--no-projects}
 #   --scout writes the scout contract instead: the deliverable is a report at
 #   data/<task-id>/report.md (no branch, no push, no PR) and the worktree is scratch.
@@ -61,6 +61,12 @@
 #   an explicitly named slug is inserted with a warning, because every catalog stance
 #   refuses producing code. The perspective-catalog skill owns which slug an intake
 #   chooses; this script only inserts it.
+#   --review-loop applies only to a scout brief for an independent review-loop
+#   round (docs/configuration.md "Review loop"). It inserts the report header
+#   that `bin/fm-review-loop.sh header-template` prints into the definition of
+#   done, so the report `bin/fm-review-loop.sh record` validates opens with it,
+#   and it selects the independent-reviewer perspective; any other named
+#   perspective is refused.
 #   --resource <slug> (repeatable) inserts the "# Resource index" section that
 #   bin/fm-resource-index.sh brief-section prints for the named archives, so the
 #   worker consults the page index before reading a large resource; it refuses
@@ -269,6 +275,7 @@ fi
 KIND=ship
 HERDR_LAB=0
 UPSTREAM_SYNC=0
+REVIEW_LOOP=0
 PERSPECTIVE=
 NO_PROJECTS=0
 MODE=
@@ -317,6 +324,7 @@ for a in "$@"; do
     --secondmate) KIND=secondmate ;;
     --herdr-lab) HERDR_LAB=1 ;;
     --upstream-sync) UPSTREAM_SYNC=1 ;;
+    --review-loop) REVIEW_LOOP=1 ;;
     --no-projects) NO_PROJECTS=1 ;;
     --mode) want_value=mode ;;
     --mode=*) MODE=${a#--mode=}; MODE_SET=1 ;;
@@ -471,6 +479,29 @@ fi
 if [ "$UPSTREAM_SYNC" -eq 1 ] && [ "$KIND" != ship ]; then
   echo "error: --upstream-sync applies only to a ship brief" >&2
   exit 1
+fi
+
+# --review-loop: bin/fm-review-loop.sh owns the header format, so the brief
+# embeds its printed template rather than restating it.
+REVIEW_LOOP_SECTION=
+if [ "$REVIEW_LOOP" -eq 1 ]; then
+  [ "$KIND" = scout ] || { echo "error: --review-loop applies only to a scout brief" >&2; exit 1; }
+  if [ "$PERSPECTIVE_SET" -eq 1 ] && [ "$PERSPECTIVE" != independent-reviewer ]; then
+    echo "error: --review-loop uses the independent-reviewer perspective, not '$PERSPECTIVE'" >&2
+    exit 1
+  fi
+  PERSPECTIVE=independent-reviewer
+  PERSPECTIVE_SET=1
+  REVIEW_LOOP_HEADER=$(bash "$FM_ROOT/bin/fm-review-loop.sh" header-template) || {
+    echo "error: bin/fm-review-loop.sh header-template failed" >&2
+    exit 1
+  }
+  REVIEW_LOOP_SECTION="This is an independent review-loop round, so the report must open with this header block, which firstmate validates before counting the round:
+
+\`\`\`text
+$REVIEW_LOOP_HEADER
+\`\`\`
+"
 fi
 
 # --perspective inserts a catalog fragment; the perspective-catalog skill
@@ -947,7 +978,7 @@ After writing it, verify with \`ls -la $DATA/$ID/report.md\` that the report exi
 exact path with recent content before continuing; if it doesn't, the write landed somewhere
 else, and that is itself a \`blocked:\` condition to report.
 The report must stand alone: what you did, what you found, the evidence (commands run, output, file:line references), and what you recommend.
-$MISTAKE_RECEIPT
+$REVIEW_LOOP_SECTION$MISTAKE_RECEIPT
 $LAVISH_LINE
 Before reporting done, read and follow \`$FM_ROOT/.agents/skills/captain-hold-lifecycle/SKILL.md\` and pass its shared completion gate for the report and any visual review.
 Only when the reviewed inventory is empty, run \`FM_HOME=$(shell_quote "$FM_HOME") bash $(shell_quote "$FM_ROOT/bin/fm-captain-hold.sh") complete $(shell_quote "$ID") --none\`.
