@@ -16,7 +16,7 @@ A large resource is indexed page by page into a durable archive before anyone us
 
 Run `bin/fm-resource-index.sh needs <file>`; `needs-index` means index it first, `small` means use it directly.
 For a URL, save the content under the task's `data/<task>/` directory first and run the check on that file.
-If `bin/fm-resource-index.sh list` already shows a verified archive whose source is the same file, reuse it.
+If `bin/fm-resource-index.sh list` already shows a verified archive whose source is the same file, run `bin/fm-resource-index.sh ingest <file> --slug <slug>` and reuse that archive only when it prints `unchanged`; the path may now hold different bytes, so when ingest refuses, ingest the file under a new slug.
 
 ## 2. Ingest
 
@@ -27,7 +27,7 @@ Ingest refuses rather than archive a split that does not reproduce the source te
 
 The indexing is mechanical work for the cheapest capable worker, not for firstmate or the worker that will use the resource.
 Scaffold a scout brief and dispatch it under the ordinary intake rules with purpose class `summarize` and low effort.
-Fill `## Captain's intent` with the captain's words that asked for the resource to be used, and fill `## Firstmate spec` with the loop below, naming the slug and the absolute script path.
+Fill `## Captain's intent` with the captain's words that asked for the resource to be used, and fill `## Firstmate spec` with the loop below, naming the slug, the absolute script path, and the `FM_HOME=<home>` (or `FM_DATA_OVERRIDE=<data>`) prefix `brief-section` prints for that archive; put that prefix on every command in the spec so the worker finds the archive whatever its own environment.
 The spec must also authorize the archive writes explicitly, because the scout's rules otherwise forbid writing outside its worktree: name the `record` and `verify` commands on that slug, which write only under the home's `data/resource-index/<slug>/`, as permitted writes.
 
 - Run `next <slug> --count 5`, read each listed page file in full, and run `record <slug> <page> --keywords "<terms>" --summary "<one line>"` for every page, including blank or boilerplate pages.
