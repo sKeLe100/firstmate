@@ -23,7 +23,10 @@
 # gate agent, while this process owns the home lock, unless the per-owner
 # ordering record already lists that conversation as older than the fence. An
 # already-owned session records that arrival order before the digest runs, so a
-# slower older open cannot overwrite a newer one that finished first. The Stop
+# slower older open cannot overwrite a newer one that finished first; the
+# post-digest write also stands down when a newer open of the same owner moved
+# the fence after its pre-digest snapshot, which covers an open whose process
+# did not own the lock yet. The Stop
 # guard reads that file to retire an older conversation after /clear: see
 # bin/fm-turnend-guard-agy.sh, which also treats a record whose pid is no longer
 # the state/.lock owner as stale. A malformed or missing id never writes, and
@@ -40,6 +43,10 @@ FM_ROOT="${FM_ROOT_OVERRIDE:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 FM_HOME="${FM_HOME:-${FM_ROOT_OVERRIDE:-$FM_ROOT}}"
 STATE="${FM_STATE_OVERRIDE:-$FM_HOME/state}"
 ACTIVE_CONVERSATION_FILE="$STATE/.agy-active-conversation"
+# The fence as this open saw it just before its digest ran; set only for the
+# post-digest active write (see snapshot_fence_before_digest).
+_AGY_FENCE_SNAPSHOT_SET=0
+_AGY_FENCE_AT_DIGEST_START=' '
 
 # Write the active conversation atomically as "<lock-owner-pid> <id>": a
 # same-directory temp file renamed over the target. The gate in
@@ -80,6 +87,14 @@ _agy_record_active_conversation_locked() {  # <conversation-id> <lock-owner-pid>
       return 0
     fi
     if grep -qxF -- "$id" "$order_file" 2>/dev/null; then
+      return 0
+    fi
+    # A newer open of this owner moved the fence while this open's digest ran
+    # (for example this process's first open, before it owned state/.lock, so
+    # its arrival was never recorded up front): it is the newest conversation.
+    if [ "$_AGY_FENCE_SNAPSHOT_SET" = 1 ] \
+       && [ "$fence_pid $fence_conv" != "$_AGY_FENCE_AT_DIGEST_START" ]; then
+      { printf '%s\n' "$id" >> "$order_file"; } 2>/dev/null || true
       return 0
     fi
   else
@@ -234,6 +249,22 @@ case "${SOURCE:-startup}" in
     ;;
 esac
 
+# Snapshot the fence after any up-front record and before the digest, so the
+# post-digest write can tell when a newer open moved it meanwhile. This covers
+# an open that could not record its arrival up front because its process did
+# not own state/.lock yet (its first open, or the first after a stale lock).
+snapshot_fence_before_digest() {
+  local fence_pid='' fence_conv=''
+  if [ -f "$ACTIVE_CONVERSATION_FILE" ]; then
+    { IFS=' ' read -r fence_pid fence_conv < "$ACTIVE_CONVERSATION_FILE"; } 2>/dev/null || true
+  fi
+  _AGY_FENCE_AT_DIGEST_START="$fence_pid $fence_conv"
+}
+case "${SOURCE:-startup}" in
+  resume|reload|fork) ;;
+  *) snapshot_fence_before_digest ;;
+esac
+
 DIGEST=$("$SCRIPT_DIR/fm-sessionstart-run.sh" "${RUN_ARGS[@]}" </dev/null 2>/dev/null || true)
 
 # A resumed, reloaded, or forked session is not a new conversation, so it never
@@ -255,7 +286,10 @@ fi
 # a read-only, foreign, or crewmate session never overwrites it.
 case "${SOURCE:-startup}" in
   resume|reload|fork) ;;
-  *) record_conversation_if_owned active "$CONVERSATION_ID" ;;
+  *)
+    _AGY_FENCE_SNAPSHOT_SET=1
+    record_conversation_if_owned active "$CONVERSATION_ID"
+    ;;
 esac
 
 jq -cn --arg msg "$DIGEST" '{injectSteps:[{systemMessage:{systemMessage:$msg}}]}'

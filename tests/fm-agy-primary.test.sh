@@ -841,6 +841,69 @@ SH
   pass "fm-sessionstart-agy: an overlapping slow digest cannot overwrite a newer /clear fence"
 }
 
+test_sessionstart_agy_first_open_slow_digest_keeps_newest_fence() {
+  local dir p_1 p_3 lock_pid order
+  dir=$(make_primary_dir "$TMP_ROOT/session-first-open-clear")
+  install_digest_fixture "$dir"
+  # c-1 is this process's first open: no state/.lock exists yet, so its arrival
+  # cannot be recorded before its digest. Wrap fm-session-start.sh so c-1's
+  # digest takes the lock for real and then pauses until a /clear (c-3) has
+  # claimed the fence and finished.
+  mv "$dir/bin/fm-session-start.sh" "$dir/bin/fm-session-start.real.sh"
+  cat > "$dir/bin/fm-session-start.sh" <<'SH'
+#!/usr/bin/env bash
+if [ -f "$FM_HOME/state/slow-next" ]; then
+  rm -f "$FM_HOME/state/slow-next"
+  out=$("$FM_HOME/bin/fm-session-start.real.sh" "$@"); rc=$?
+  : > "$FM_HOME/state/slow-started"
+  waited=0
+  while [ ! -f "$FM_HOME/state/fast-done" ] && [ "$waited" -lt 100 ]; do
+    sleep 0.05
+    waited=$((waited + 1))
+  done
+  printf '%s\n' "$out"
+  exit "$rc"
+fi
+exec "$FM_HOME/bin/fm-session-start.real.sh" "$@"
+SH
+  chmod +x "$dir/bin/fm-session-start.sh"
+
+  p_1=$(printf '{"sessionId":"s-1","conversationId":"c-1","workspacePaths":["%s"],"source":"new"}' "$dir")
+  p_3=$(printf '{"sessionId":"s-1","conversationId":"c-3","workspacePaths":["%s"],"source":"clear"}' "$dir")
+  AGY_CHILD_CMD='
+    h="$FM_HOME/bin/fm-sessionstart-agy.sh"
+    mkdir -p "$FM_HOME/state"
+    : > "$FM_HOME/state/slow-next"
+    printf "%s" "$P_1" | "$h" > "$FM_HOME/state/out-1" &
+    p1_pid=$!
+    waited=0
+    while [ ! -f "$FM_HOME/state/slow-started" ] && [ "$waited" -lt 200 ]; do
+      sleep 0.05
+      waited=$((waited + 1))
+    done
+    printf "%s" "$P_3" | "$h" > "$FM_HOME/state/out-3"
+    cp "$FM_HOME/state/.agy-active-conversation" "$FM_HOME/state/fence-after-3" 2>/dev/null || true
+    : > "$FM_HOME/state/fast-done"
+    wait "$p1_pid" || true
+  '
+  printf '' | run_under_agy FM_HOME="$dir" P_1="$p_1" P_3="$p_3" 2>/dev/null
+
+  [ -e "$dir/state/slow-started" ] || fail "the slow first-open digest never ran"
+  lock_pid=$(cat "$dir/state/.lock" 2>/dev/null)
+  [ -n "$lock_pid" ] || fail "the first open must acquire state/.lock during its digest"
+  # Assert the race actually happened: c-3 owned the fence before c-1 finished.
+  [ "$(cat "$dir/state/fence-after-3" 2>/dev/null)" = "$lock_pid c-3" ] \
+    || fail "the /clear open must claim the fence while the first open's digest runs: $(cat "$dir/state/fence-after-3" 2>/dev/null)"
+  jq -e '.injectSteps[0].systemMessage.systemMessage | length > 0' "$dir/state/out-1" >/dev/null \
+    || fail "the slow first open must still deliver its digest"
+  [ "$(cat "$dir/state/.agy-active-conversation" 2>/dev/null)" = "$lock_pid c-3" ] \
+    || fail "a slow first-open digest must not overwrite a newer /clear fence: $(cat "$dir/state/.agy-active-conversation" 2>/dev/null)"
+  order=$(cat "$dir/state/.agy-conversation-order.$lock_pid" 2>/dev/null)
+  printf '%s\n' "$order" | grep -qxF c-1 \
+    || fail "the refused first open must be recorded as older so a re-fire cannot reclaim the fence: $order"
+  pass "fm-sessionstart-agy: a slow first-open digest cannot overwrite a newer /clear fence"
+}
+
 test_sessionstart_agy_same_id_no_rewrite_and_no_stderr_leak() {
   local dir p_1 p_compact ino1 ino2 stderr_out
   dir=$(make_primary_dir "$TMP_ROOT/session-same-id-inode")
@@ -1540,6 +1603,7 @@ fm_test_run \
   test_sessionstart_agy_resumed_conversation_never_reclaims_fence \
   test_sessionstart_agy_stale_fence_keeps_resumed_order \
   test_sessionstart_agy_overlapping_clear_keeps_newest_fence \
+  test_sessionstart_agy_first_open_slow_digest_keeps_newest_fence \
   test_sessionstart_agy_same_id_no_rewrite_and_no_stderr_leak \
   test_sessionstart_agy_fence_lock_fallback \
   test_agy_hook_transport_depth_resolves_agy \
