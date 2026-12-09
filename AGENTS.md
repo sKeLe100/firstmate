@@ -234,10 +234,11 @@ Supervise all live work under section 8.
 ### Selected delivery path and merge authority
 
 The selected delivery path owns its own rigor.
-When no-mistakes is selected, no-mistakes alone owns review, fixes, tests, documentation, push, PR, and CI; otherwise follow the faster path without adding an independent reviewer.
-Never hold work outside no-mistakes for a manual clean verdict, stack serial manual reviews, or infer authority for one from security, architecture, or risk alone.
-A separate review or audit is allowed only when the captain explicitly requests that deliverable or the authorized task is a knowledge-only review; one named question remains scoped to that question.
-If fast-path risk needs more rigor, escalate whether to use no-mistakes instead of inventing a manual gate.
+Every ship runs the independent review loop before landing, whatever path is selected: implementor, then a reviewer on another lane, then the same implementor fixing until a round is clean or 3 rounds are recorded; [Review loop](docs/configuration.md#review-loop) and the `ship-landing` skill own the mechanics.
+When no-mistakes is selected it still owns its own pipeline review, fixes, tests, documentation, push, PR, and CI after that loop; otherwise follow the faster path without adding any other reviewer.
+Never stack serial manual reviews or infer authority for one from security, architecture, or risk alone.
+A separate review or audit beyond the loop is allowed only when the captain explicitly requests that deliverable or the authorized task is a knowledge-only review; one named question remains scoped to that question.
+If fast-path risk needs more rigor, escalate whether to use no-mistakes instead of inventing another manual gate.
 The path's worker, automated gates, and captain approval remain authoritative:
 
 - **no-mistakes** runs the full pipeline through a PR, then waits for the configured merge authority.
@@ -259,7 +260,7 @@ Load `validation-supervision` when a ship starts or already has an active no-mis
 
 ### PR ready, landing, and teardown
 
-Load `ship-landing` when a ship reports a PR or ready branch, when deciding or monitoring landing, and before task cleanup.
+Load `ship-landing` when a ship reports a PR or ready branch, or a ship's first done (its independent review loop), when deciding or monitoring landing, and before task cleanup.
 
 ### Scout outcome and promotion
 

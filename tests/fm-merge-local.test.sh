@@ -531,11 +531,15 @@ test_project_without_gitignore_lands_cleanly() {
 # The always-on review loop gates local landing of a ship task until an
 # independent reviewer's clean round is recorded through the public command.
 test_review_loop_gates_landing() {
+  local out
   make_case review-loop
   record_done || fail 'review-loop done was not accepted'
   printf 'harness=opencode\nmodel=deepseek-v4\n' >> "$META"
   rm -f "$HOME_DIR/state/local-task.review-loop"
-  assert_refused
+  out=$(land 2>&1) && fail "a ship task with no review round landed: $out"
+  assert_contains "$out" 'no independent review round recorded' \
+    'the refusal did not name the missing review round'
+  [ "$(git -C "$PROJ" rev-parse HEAD)" = "$BASE" ] || fail 'the review-loop refusal moved main'
   printf 'kind=scout\nharness=claude\nmodel=opus\n' > "$HOME_DIR/state/rev.meta"
   mkdir -p "$HOME_DIR/data/rev"
   printf 'verdict: ship\nreviewed-head: %s\ncoverage: complete\nfindings: critical=0 high=0 medium=0 low=1\n' \

@@ -4,16 +4,16 @@
 # the same implementor fixes -> repeat until a round leaves no medium or higher
 # finding, or 3 rounds are recorded -> the selected delivery path (no-mistakes
 # pipeline, direct PR, or local landing) and CI.
-# docs/configuration.md "Review loop" owns the reviewer report header; the
+# docs/configuration.md "Review loop" owns the lane, report-header, clean, and
+# cap rules and where findings still open at the cap are recorded; the
 # ship-landing skill owns when firstmate runs each step.
 #
-# The loop applies to every kind=ship task; scouts and secondmates are never
-# selected and there is no configuration. bin/fm-pr-merge.sh and
-# bin/fm-merge-local.sh refuse to land a ship task until `gate` passes.
+# The loop applies to every ship task, including one that records no kind; any
+# other recorded kind is never selected, and there is no configuration.
+# bin/fm-pr-merge.sh and bin/fm-merge-local.sh refuse to land a ship task until
+# `gate` passes.
 #
 # Usage:
-#   fm-review-loop.sh applies <ship-task>
-#       exit 0 when the loop applies, 1 when it does not, 2 on error.
 #   fm-review-loop.sh record <ship-task> <review-task>
 #       Validate data/<review-task>/report.md's header and append one round to
 #       state/<ship-task>.review-loop. The reviewer lane is read from
@@ -25,9 +25,7 @@
 #       One line: review_loop=<on|off> rounds=<n> max=3 last=<none|clean|findings>
 #       last_head=<sha|none> open=<n> next=<off|review|fix|devops>
 #       open counts the last round's medium-or-higher findings. next=devops
-#       means the loop is finished and delivery may proceed; when it is
-#       reached at the cap with open > 0, those findings go in the PR
-#       description.
+#       means the loop is finished and delivery may proceed.
 #   fm-review-loop.sh gate <ship-task>
 #       exit 0 when the loop does not apply, its last round is clean, or 3
 #       rounds are recorded; otherwise exit 1 naming the missing step. The gate
@@ -39,22 +37,13 @@
 # The record lives in state/<ship-task>.review-loop, which bin/fm-teardown.sh
 # removes with the task's other runtime state, so a later task that reuses the
 # id starts with no rounds; a relaunch of the same task keeps them.
-#
-# Lane identity is <harness>/<model> from task metadata, with model `default`
-# when none is recorded. Two lanes are the same when that pair matches, when
-# both record the same named model under different harnesses, or when they
-# share a harness and either records `default`, because the harness default may
-# be the other model: the same model reviewing its own work is not independent.
-#
-# A round is clean when coverage is complete, the verdict is ship or
-# ship-with-changes, no finding is medium or higher, and a zero-finding report
-# also records at least one recount: a review with no findings and no measured
-# evidence is inconclusive, not clean.
 set -u
 # No path globbing anywhere.
 set -f
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=bin/fm-pr-lib.sh
+. "$SCRIPT_DIR/fm-pr-lib.sh"
 FM_ROOT="${FM_ROOT_OVERRIDE:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 FM_HOME="${FM_HOME:-${FM_ROOT_OVERRIDE:-$FM_ROOT}}"
 STATE="${FM_STATE_OVERRIDE:-$FM_HOME/state}"
@@ -71,12 +60,6 @@ die() {
   exit 2
 }
 
-valid_id() {
-  case "$1" in
-    '' | *[!A-Za-z0-9._-]* | .*) return 1 ;;
-  esac
-}
-
 valid_head() {
   [[ "$1" =~ ^[0-9a-f]{40}$|^[0-9a-f]{64}$ ]]
 }
@@ -87,12 +70,14 @@ meta_get() {
   awk -v k="$2" 'index($0, k "=") == 1 { v = substr($0, length(k) + 2) } END { if (v != "") print v }' "$1"
 }
 
-# task_applies <ship-task>: 0 applies, 1 not. Exits 2 for a task with no
-# metadata.
+# task_applies <ship-task>: 0 applies, 1 not. An absent kind counts as ship,
+# as bin/fm-teardown.sh and bin/fm-fleet-snapshot.sh also read it. Exits 2 for
+# a task with no metadata.
 task_applies() {
-  local meta="$STATE/$1.meta"
+  local meta="$STATE/$1.meta" kind
   [ -f "$meta" ] || die "no metadata for task $1"
-  [ "$(meta_get "$meta" kind)" = ship ]
+  kind=$(meta_get "$meta" kind)
+  [ -z "$kind" ] || [ "$kind" = ship ]
 }
 
 lane_of() {
@@ -166,8 +151,8 @@ header_value() {
 cmd_record() {
   local ship=$1 review=$2 report impl_lane rev_lane verdict head coverage findings recounts
   local critical='' high='' medium='' low='' word key value total open clean file
-  valid_id "$ship" || die "invalid ship task id '$ship'"
-  valid_id "$review" || die "invalid review task id '$review'"
+  fm_pr_task_id_valid "$ship" || die "invalid ship task id '$ship'"
+  fm_pr_task_id_valid "$review" || die "invalid review task id '$review'"
   [ "$ship" != "$review" ] || die "the reviewer must be a separate task from the implementor"
   task_applies "$ship" || die "task $ship is not a ship task; the review loop applies only to ship tasks"
   [ -f "$STATE/$review.meta" ] || die "no metadata for review task $review; record before its cleanup"
@@ -229,7 +214,7 @@ cmd_record() {
 
 cmd_status() {
   local ship=$1 last
-  valid_id "$ship" || die "invalid ship task id '$ship'"
+  fm_pr_task_id_valid "$ship" || die "invalid ship task id '$ship'"
   if ! task_applies "$ship"; then
     printf 'review_loop=off rounds=0 max=%s last=none last_head=none open=0 next=off\n' "$MAX_ROUNDS"
     return 0
@@ -246,7 +231,7 @@ cmd_status() {
 
 cmd_gate() {
   local ship=$1
-  valid_id "$ship" || die "invalid ship task id '$ship'"
+  fm_pr_task_id_valid "$ship" || die "invalid ship task id '$ship'"
   task_applies "$ship" || return 0
   read_record "$ship"
   case "$(next_step)" in
@@ -267,11 +252,6 @@ sub=$1
 shift
 case "$sub" in
   -h | --help) usage; exit 0 ;;
-  applies)
-    [ "$#" -eq 1 ] || die "usage: fm-review-loop.sh applies <ship-task>"
-    valid_id "$1" || die "invalid ship task id '$1'"
-    task_applies "$1"
-    ;;
   record)
     [ "$#" -eq 2 ] || die "usage: fm-review-loop.sh record <ship-task> <review-task>"
     cmd_record "$1" "$2"

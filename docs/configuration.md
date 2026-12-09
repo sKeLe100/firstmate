@@ -1029,10 +1029,10 @@ The flag is a home-local preference, is not inherited by secondmate homes, and t
 
 Every ship task in every project, not only this repository, runs an independent review loop before delivery; there is no configuration and no opt-out file.
 Each ship task runs implementor, then a reviewer on a different lane, then the same implementor fixing the findings, repeating until a round leaves no medium, high, or critical finding or 3 rounds are recorded, and only then the task's selected delivery path and CI.
-At the 3-round cap the task proceeds to delivery automatically, and any medium or higher findings still open are listed in the PR description.
+At the 3-round cap the task proceeds to delivery automatically, and the medium or higher findings still open are recorded where that delivery mode's reviewer reads them: a PR-delivered task lists them in the PR description, while a local-only task, and a `forge=external` or Gerrit task with no PR body firstmate writes, puts them in the task's ready status note and `data/<task>/review-loop.md`.
 The loop does not replace or duplicate the no-mistakes pipeline: it runs before delivery, and the pipeline still owns its own review, fixes, tests, and CI afterwards.
 `bin/fm-pr-merge.sh` and `bin/fm-merge-local.sh` refuse to land a ship task until `bin/fm-review-loop.sh gate` passes, which needs a clean last round or 3 recorded rounds.
-Scout tasks and persistent secondmates are never gated.
+A task that records no kind counts as a ship task here, as it does in teardown and fleet snapshot; any other recorded kind is never gated.
 The ship-landing skill owns when firstmate dispatches each round.
 
 Lane identity is the reviewer and implementor task's recorded harness and model.

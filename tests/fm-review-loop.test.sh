@@ -35,14 +35,32 @@ next_of() {
 
 test_every_ship_task_is_gated_without_config() {
   make_home on
-  rl applies ship || fail 'the loop did not apply to a ship task with no config'
   rl gate ship 2>/dev/null && fail 'gate passed a ship task with no review round'
   [ "$(rl status ship)" = 'review_loop=on rounds=0 max=3 last=none last_head=none open=0 next=review' ] ||
     fail "unexpected initial status: $(rl status ship)"
   printf 'kind=scout\nproject=/projects/app\nharness=x\n' > "$H/state/scout.meta"
-  rl applies scout && fail 'a scout task was selected'
   rl gate scout || fail 'gate refused a scout task'
+  [ "$(rl status scout)" = 'review_loop=off rounds=0 max=3 last=none last_head=none open=0 next=off' ] ||
+    fail "a scout task was selected: $(rl status scout)"
   pass 'every ship task is gated with no configuration, and scouts are not'
+}
+
+# bin/fm-teardown.sh and bin/fm-fleet-snapshot.sh read an absent kind as ship,
+# so the gate must too rather than let such a task land unreviewed.
+test_task_without_recorded_kind_is_gated() {
+  make_home nokind
+  printf 'project=/projects/app\nharness=opencode\nmodel=deepseek-v4\n' > "$H/state/ship.meta"
+  [ "$(rl status ship)" = 'review_loop=on rounds=0 max=3 last=none last_head=none open=0 next=review' ] ||
+    fail "a task with no recorded kind was not gated: $(rl status ship)"
+  rl gate ship 2>/dev/null && fail 'gate passed a task with no recorded kind and no review round'
+  review r1 claude opus ship complete 'critical=0 high=0 medium=0 low=1'
+  rl record ship r1 >/dev/null || fail 'a review round was refused for a task with no recorded kind'
+  rl gate ship || fail 'a clean round did not open the gate for a task with no recorded kind'
+  printf 'kind=secondmate\nproject=/projects/app\nharness=opencode\n' > "$H/state/mate.meta"
+  rl gate mate || fail 'gate refused a secondmate task'
+  [ "$(rl status mate)" = 'review_loop=off rounds=0 max=3 last=none last_head=none open=0 next=off' ] ||
+    fail "a secondmate task was selected: $(rl status mate)"
+  pass 'a task with no recorded kind is gated as a ship while an explicit non-ship kind is not'
 }
 
 test_same_lane_reviewer_refused() {
@@ -137,7 +155,40 @@ test_teardown_record_does_not_leak_to_reused_id() {
   pass 'a reused task id starts with no rounds once the old record is retired'
 }
 
-fm_test_run test_every_ship_task_is_gated_without_config test_same_lane_reviewer_refused \
+# The gate binds to the loop's recorded rounds rather than to a commit, and the
+# record is task runtime state: a clean round keeps opening the gate after the
+# ship advances its head or is relaunched on another lane.
+test_clean_round_survives_a_later_head() {
+  make_home later
+  review r1 claude opus ship complete 'critical=0 high=0 medium=0 low=1'
+  rl record ship r1 >/dev/null || fail 'clean round was not recorded'
+  printf 'kind=ship\nproject=/projects/app\nharness=opencode\nmodel=deepseek-v4\nlocal_done_head=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n' \
+    > "$H/state/ship.meta"
+  rl gate ship || fail 'a head the review never saw closed the gate'
+  case "$(rl status ship)" in
+    *'rounds=1 '*'last=clean '*"last_head=$HEAD_A "*) ;;
+    *) fail "a later head changed the recorded round: $(rl status ship)" ;;
+  esac
+  pass 'a clean round keeps the gate open when the ship advances to a later head'
+}
+
+test_relaunch_keeps_the_rounds() {
+  make_home relaunch
+  review r1 claude opus ship complete 'critical=0 high=0 medium=0 low=1'
+  rl record ship r1 >/dev/null || fail 'clean round was not recorded'
+  printf 'kind=ship\nproject=/projects/app\nharness=codex\nmodel=gpt-5\nspawn_gen=2\n' \
+    > "$H/state/ship.meta"
+  rl gate ship || fail 'a relaunch on another lane discarded the recorded rounds'
+  case "$(rl status ship)" in
+    *'rounds=1 '*'last=clean '*) ;;
+    *) fail "a relaunch discarded the recorded rounds: $(rl status ship)" ;;
+  esac
+  pass 'a relaunch of the same task keeps its recorded rounds'
+}
+
+fm_test_run test_every_ship_task_is_gated_without_config test_task_without_recorded_kind_is_gated \
+  test_same_lane_reviewer_refused \
   test_default_model_implementor_against_same_harness test_malformed_report_refused \
   test_clean_rules_and_gate test_medium_blocks_and_cap_proceeds \
+  test_clean_round_survives_a_later_head test_relaunch_keeps_the_rounds \
   test_teardown_record_does_not_leak_to_reused_id
