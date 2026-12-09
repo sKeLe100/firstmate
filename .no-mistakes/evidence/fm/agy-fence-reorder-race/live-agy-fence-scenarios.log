@@ -1,0 +1,81 @@
+worktree HEAD: 7274b41114227014b76c93a85b8f14ce3836d4b0
+script identity ok: bin/fm-sessionstart-agy.sh sha256=a10bc88e2afcf4ab8ac0eae815748140e76325f647c506c8484fb7fa28977f38
+script identity ok: bin/fm-turnend-guard-agy.sh sha256=eb577883aace6ab08015047b812f53e6132853bc9fbae78b8bbdade408ec6d62
+
+=== SCENARIO: fresh open records the newest conversation as the fence owner
+  PASS: the first fresh open delivered the digest
+  PASS: the second fresh open delivered the digest
+  PASS: the startup acquired a lock owner
+  PASS: the first conversation is recorded as the newest
+  PASS: a later conversation replaces it as the newest
+  PASS: the live fence names the newest conversation
+RESULT fresh open records the newest conversation as the fence owner: PASS (6 checks)
+
+=== SCENARIO: un-retired older conversation cannot reclaim the fence after /clear (R3-1)
+  PASS: the older conversation's re-fire still delivers a digest
+  PASS: the /clear conversation keeps the fence after the older un-retired re-fire
+RESULT un-retired older conversation cannot reclaim the fence after /clear (R3-1): PASS (2 checks)
+
+=== SCENARIO: slower older open finishing second cannot overwrite a newer /clear fence
+  PASS: the older open's digest really was slow (race actually overlapped)
+  PASS: the newer /clear open delivered its digest
+  PASS: the slow older digest finishing later does not overwrite the newer /clear fence
+RESULT slower older open finishing second cannot overwrite a newer /clear fence: PASS (3 checks)
+
+=== SCENARIO: resumed conversation cannot reclaim the fence after /clear
+  PASS: the resumed conversation's later re-fire delivers a digest
+  PASS: the resume stays older than the /clear conversation
+RESULT resumed conversation cannot reclaim the fence after /clear: PASS (2 checks)
+
+=== SCENARIO: retired conversation cannot reclaim the fence or park on re-fire
+  PASS: the retired conversation cannot reclaim the fence
+  PASS: the retired conversation's Stop neither parks nor drains wakes
+  PASS: the retired conversation never armed the watcher
+RESULT retired conversation cannot reclaim the fence or park on re-fire: PASS (3 checks)
+
+=== SCENARIO: gate agent and out-of-scope worktree never write the fence
+  PASS: the ineligible opens resolved a lock owner
+  PASS: a gate agent's SessionStart stands down
+  PASS: an out-of-scope worktree's SessionStart stands down
+  PASS: the gate agent never claims the home fence
+  PASS: the out-of-scope worktree never claims the home fence
+  PASS: an ineligible open records no arrival order for the home owner
+RESULT gate agent and out-of-scope worktree never write the fence: PASS (6 checks)
+
+=== SCENARIO: same-id re-fire keeps the fence in place and leaks no stderr
+  PASS: the fence exists after the first open
+  PASS: a same-id re-fire does not rewrite the fence inode
+  PASS: an unusable ordering record leaks no stderr from the hook
+  PASS: the failed same-id open leaves the fence naming its conversation
+RESULT same-id re-fire keeps the fence in place and leaks no stderr: PASS (4 checks)
+
+=== SCENARIO: cold-start migration: first open after the record appears becomes newest
+  PASS: the first open after the record's loss delivered a digest
+  PASS: a /clear open with no ordering history takes the fence from the pre-existing conversation
+  PASS: the pre-existing conversation's later re-fire cannot reclaim it
+  PASS: the migration treats its first open after the record's loss as newest
+  PASS: the recorded pre-existing conversation cannot reclaim the fence later
+RESULT cold-start migration: first open after the record appears becomes newest: PASS (5 checks)
+
+=== SCENARIO: a failed fence write leaves the conversation able to take the fence later
+  PASS: the injected write failure leaves the previous fence in place
+  PASS: the conversation whose fence write failed still delivered its digest
+  PASS: the conversation whose own fence write failed still takes the fence on its next open
+RESULT a failed fence write leaves the conversation able to take the fence later: PASS (3 checks)
+
+=== SCENARIO: a held ordering lock falls back without suppressing the digest
+  PASS: the session-start hook still exits 0
+  PASS: a held ordering lock does not suppress the hook output
+  PASS: the held ordering lock does not suppress the digest
+  PASS: the unlocked fallback still writes the fence
+RESULT a held ordering lock falls back without suppressing the digest: PASS (4 checks)
+
+=== SCENARIO: a stale fence keeps the resumed conversation older than the new open
+  PASS: the /clear open after a stale fence delivered its digest
+  PASS: the /clear open takes the fence from the stale one
+  PASS: the stale owner's ordering record is pruned
+  PASS: the resumed conversation's re-fire still delivers a digest
+  PASS: the resumed conversation cannot reclaim the fence
+RESULT a stale fence keeps the resumed conversation older than the new open: PASS (5 checks)
+
+SUMMARY: 11 scenarios passed, 0 failed

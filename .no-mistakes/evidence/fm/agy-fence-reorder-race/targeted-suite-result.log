@@ -1,0 +1,20 @@
+Targeted behavior suite run in the gate worktree (HEAD 7274b411):
+  command: bin/fm-test-run.sh tests/fm-agy-primary.test.sh
+  exit:    0
+  result:  1..40, all 40 ok, FM_TEST_SUMMARY total=1 failed=0 skipped_gate=0
+  duration: 143162 ms (FM_TEST_END tests/fm-agy-primary.test.sh exit=0)
+
+New fence/ordering tests observed green in that run:
+  ok - fm-sessionstart-agy: a gate agent and an out-of-scope worktree stay off the fence
+  ok - fm-sessionstart-agy: a fresh lock-owning session start records state/.agy-active-conversation
+  ok - fm-sessionstart-agy: a malformed id, a resumed open, and a foreign lock owner never write the fence
+  ok - fm-sessionstart-agy: a retired conversation cannot reclaim the fence through its SessionStart re-fire
+  ok - fm-sessionstart-agy: an older un-retired conversation cannot reclaim the fence after /clear
+  ok - fm-sessionstart-agy: a failed fence write leaves that conversation able to take the fence later
+  ok - fm-sessionstart-agy: a cold-start /clear takes the fence and an older re-fire cannot reclaim it
+  ok - fm-sessionstart-agy: the cold-start migration treats its first open as newest
+  ok - fm-sessionstart-agy: a resumed conversation cannot reclaim the fence after /clear
+  ok - fm-sessionstart-agy: a stale fence keeps the resumed conversation older than the new open
+  ok - fm-sessionstart-agy: an overlapping slow digest cannot overwrite a newer /clear fence
+  ok - fm-sessionstart-agy: same-id re-fire preserves fence inode and failed opens leak no stderr
+  ok - fm-sessionstart-agy: a held ordering lock falls back to the unlocked fence write
