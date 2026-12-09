@@ -28,7 +28,7 @@ Ingest refuses rather than archive a split that does not reproduce the source te
 The indexing is mechanical work for the cheapest capable worker, not for firstmate or the worker that will use the resource.
 Scaffold a scout brief and dispatch it under the ordinary intake rules with purpose class `summarize` and low effort.
 Fill `## Captain's intent` with the captain's words that asked for the resource to be used, and fill `## Firstmate spec` with the loop below, naming the slug and the absolute script path, and prefix every command in the spec with `FM_HOME=<home>`, firstmate's own resolved operational home, or with `FM_DATA_OVERRIDE=<data-dir>` when that is set, so the worker finds the archive whatever its own environment.
-The spec must also authorize the archive writes explicitly, because the scout's rules otherwise forbid writing outside its worktree: name the `record` and `verify` commands on that slug, which write only under the home's `data/resource-index/<slug>/`, as permitted writes.
+The scout's generated rule 2 permits outside-worktree writes only for the report, the mistake receipt, the status file, and the browser registry, so amend that rule in the brief to add the home's `data/resource-index/<slug>/` archive, written by its `record` and `verify` commands, as an allowed outside-worktree write; `AGENTS.md` section 11 allows altering a generated section when the task genuinely differs.
 
 - Run `next <slug> --count 5`, read each listed page file in full, and run `record <slug> <page> --keywords "<terms>" --summary "<one line>"` for every page, including blank or boilerplate pages.
 - Keywords are the specific names, identifiers, terms, numbers, and topics a later reader would search for on that page.
