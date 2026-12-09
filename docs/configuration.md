@@ -1037,7 +1037,7 @@ A task that records no kind counts as a ship task here, as it does in teardown a
 The ship-landing skill owns when firstmate dispatches each round.
 
 Lane identity is the reviewer and implementor task's recorded harness and model, with an absent model recorded as `default` and whitespace rejected.
-Two lanes are the same when they record the same harness and model, when they share a harness and either records `default`, or when they share a model family that is not `default`; models are compared by family, so alias spellings such as `opus` and `claude-opus-5-5` are one model (the script's `model_family` owns the normalization).
+Two lanes are the same when they record the same harness and model, when they share a harness and either records `default`, or when they share a model family that is not `default`; models are compared by family, so alias spellings such as `opus` and `claude-opus-5-5`, or a Cursor-routed `cursor-grok-4.5-high` and `grok-4.7-build-fast`, are one model (the script's `model_family` owns the normalization).
 The reviewer must be a separate `kind=scout` task recorded for the same `project=` as the ship and unused by any other task's review loop; a review task stays used after the reviewed ship task is cleaned up, and only its own cleanup makes it available again. Its `data/<review-task>/report.md` must open with a single leading header block (before the first blank line, with no duplicate keys or duplicate findings severities) validated by `bin/fm-review-loop.sh record`; `bin/fm-brief.sh --scout --review-loop` writes this header into the reviewer's brief:
 
 ```text

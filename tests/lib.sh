@@ -800,7 +800,7 @@ fm_test_review_loop_clean() {
   tmp=$(mktemp -d "$(fm_test_tmpdir)/review-loop-seed.XXXXXX") || return 1
   mkdir -p "$tmp/state" "$tmp/data/fm-test-review" "$tmp/home"
   printf 'kind=ship\nproject=/projects/fm-test-fixture\nharness=fm-test-implementor\nmodel=fixture\n' > "$tmp/state/$id.meta"
-  printf 'kind=scout\nproject=/projects/fm-test-fixture\nharness=fm-test-reviewer\nmodel=fixture-review\n' > "$tmp/state/fm-test-review.meta"
+  printf 'kind=scout\nproject=/projects/fm-test-fixture\nharness=fm-test-reviewer\nmodel=reviewfixture\n' > "$tmp/state/fm-test-review.meta"
   printf 'verdict: ship\nreviewed-head: %s\ncoverage: complete\nfindings: critical=0 high=0 medium=0 low=1\n' \
     0000000000000000000000000000000000000000 > "$tmp/data/fm-test-review/report.md"
   if FM_ROOT_OVERRIDE="$tmp/home" FM_HOME="$tmp/home" \

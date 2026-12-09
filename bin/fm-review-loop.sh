@@ -128,13 +128,15 @@ lane_of() {
 
 # model_family <model>: the model's family token, so alias spellings of one
 # model compare equal: lowercase, drop any provider path (`anthropic/`), drop a
-# leading `claude-`, then keep the leading run of letters (`claude-opus-5-5`
-# and `opus` are both `opus`; `gpt-5.1-codex` is `gpt`). A model with no
-# leading letters keeps its whole normalized spelling.
+# leading routing prefix (`cursor-`) and `claude-`, then keep the leading run
+# of letters (`claude-opus-5-5` and `opus` are both `opus`; `gpt-5.1-codex` is
+# `gpt`; `cursor-grok-4.5-high` is `grok`). A model with no leading letters
+# keeps its whole normalized spelling.
 model_family() {
   local m fam
   m=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
   m=${m##*/}
+  m=${m#cursor-}
   m=${m#claude-}
   fam=${m%%[!a-z]*}
   printf '%s\n' "${fam:-$m}"

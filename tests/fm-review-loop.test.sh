@@ -397,6 +397,21 @@ test_model_alias_spellings_are_one_lane() {
   pass 'alias spellings of the implementor model are refused as the same lane'
 }
 
+# Cursor routes another vendor's model as `cursor-<family>-*`, so a Cursor
+# reviewer of a ship on that same family is not an independent lane.
+test_cursor_routed_model_is_one_lane() {
+  make_home cursor
+  printf 'kind=ship\nproject=/projects/app\nharness=grok\nmodel=grok-4.7-build-fast\n' > "$H/state/ship.meta"
+  review r1 cursor cursor-grok-4.5-high ship complete 'critical=0 high=0 medium=0 low=0'
+  rl record ship r1 2>/dev/null && fail 'cursor/cursor-grok-4.5-high was accepted as independent of grok/grok-4.7-build-fast'
+  [ ! -e "$H/state/ship.review-loop" ] || fail 'a refused Cursor-routed alias reviewer recorded a round'
+  review r2 pi xai/grok-4 ship complete 'critical=0 high=0 medium=0 low=0'
+  rl record ship r2 2>/dev/null && fail 'a provider-prefixed alias of the implementor model was accepted on another harness'
+  review r3 cursor cursor-sonnet-4.5 ship complete 'critical=0 high=0 medium=0 low=0'
+  rl record ship r3 >/dev/null || fail 'a Cursor-routed different model family was refused'
+  pass 'a Cursor-routed alias of the implementor model is refused as the same lane'
+}
+
 # The reviewer brief embeds header-template; a report filled from it records.
 test_header_template_round_trips_through_record() {
   local tpl
@@ -443,7 +458,8 @@ test_concurrent_records_respect_cap() {
 
 fm_test_run test_every_ship_task_is_gated_without_config test_task_without_recorded_kind_is_gated \
   test_same_lane_reviewer_refused test_default_model_implementor_against_same_harness \
-  test_model_alias_spellings_are_one_lane test_header_template_round_trips_through_record \
+  test_model_alias_spellings_are_one_lane test_cursor_routed_model_is_one_lane \
+  test_header_template_round_trips_through_record \
   test_concurrent_records_respect_cap \
   test_malformed_report_refused \
   test_clean_rules_and_gate test_review_task_binding_and_single_use \
