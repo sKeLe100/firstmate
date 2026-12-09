@@ -393,6 +393,16 @@ test_ring_submits_its_own_stuck_doorbell() {
     || fail "the retry Enter should submit the stuck doorbell once, not retype it:"$'\n'"$(cat "$log")"
   [ ! -s "$composer" ] || fail "a lost Enter left the stuck doorbell unsubmitted"
 
+  # A separated-shape harness draws its own prompt glyph ahead of the text
+  # (agy's composer row is `>` + the input), so the read-back is glyph + line.
+  # Skipping it would strand the record for every later ring.
+  : > "$log"; printf '> %s' "$doorbell" > "$composer"
+  rc=0; ring || rc=$?
+  [ "$rc" = 0 ] || fail "a stuck doorbell behind the harness's own prompt glyph should be submitted, got rc $rc"
+  [ "$(cat "$log")" = "SUBMIT: > $doorbell" ] \
+    || fail "the glyph-prefixed stuck doorbell should be submitted once:"$'\n'"$(cat "$log")"
+  [ ! -s "$composer" ] || fail "the glyph-prefixed stuck doorbell was left unsubmitted"
+
   for other in 'a half-typed draft' "$doorbell and a draft"; do
     : > "$log"; printf '%s' "$other" > "$composer"
     rc=0; ring || rc=$?

@@ -65,7 +65,7 @@ Isolated runs in untrusted `/tmp` directories never reached the workspace until 
 One run left unanswered for several minutes wrote its file to agy's scratch directory instead of the workspace once finally answered.
 The mechanism behind the difference was not established; path, backend, and latency were all varied across runs without isolating a single cause.
 The spawn therefore does not depend on it: after pre-registration, `bin/fm-spawn.sh` runs a post-launch readiness gate (`agy_wait_for_working`) in the rovo/kimi launch-then-confirm shape as the backstop.
-It polls the pane capture, answers the dialog with a single Enter the first time the `Do you trust the contents of this project?` text renders, and reports success only once `fm_busy_classify` returns a busy verdict for the pane (Herdr's native `working` status or the pinned `esc to cancel` status row).
+It polls the pane capture, answers the dialog with a single Enter the first time the `Do you trust the contents of this project?` text renders, and reports success only once `fm_busy_classify` returns a busy verdict for the pane (Herdr's native `working` status or one of the pinned busy status rows recorded below).
 Because Herdr's native `working` verdict is known to coexist with an unanswered dialog, the gate is strict about order: a busy verdict counts as ready only when the worktree was pre-registered before launch or the dialog has already been seen and answered; on an unregistered path it keeps polling for the dialog instead of accepting the early busy verdict.
 When the brief cannot be confirmed to run within the window (an answered dialog never turns busy, a pre-trusted pane never turns busy, or an unregistered pane never shows the dialog), the spawn fails, records `failed:` in the task status, and closes the endpoint so no orphan worker survives outside task control.
 `tests/fm-agy-harness.test.sh` covers the helper's registration and scope refusals against a throwaway store, and drives a fake pane whose dialog decision reads the store the spawn just wrote: the pre-trusted launch with no dialog, a dialog that renders anyway answered exactly once, the premature busy verdict on an unregistered path waiting for the dialog, and both fail-and-close paths.
@@ -106,10 +106,22 @@ The completed turn showed the reply, then the idle composer:
 ? for shortcuts                                                         Gemini 3.8 Flash · low
 ```
 
-`fm_busy_agy_tail_busy` and the delivery guard in `bin/fm-composer-lib.sh` match the `esc to cancel` token alone: the TUI pins that status row to the bottom of the pane for the whole turn, and the idle row replaces it with `? for shortcuts`.
-The `Generating...` spinner word is deliberately not a signal: it is a free-floating output line, so ordinary worker output such as `Generating report...` would otherwise classify an idle worker as busy or acknowledge a submit that did not land.
-No busy phase without the status row was observed live; every captured mid-turn frame carried it.
-`fm_busy_classify` reports `unknown agy-regex` when the token is absent, because a long turn can scroll the marker out of the captured tail.
+`fm_busy_agy_tail_busy` and the delivery guard in `bin/fm-composer-lib.sh` match that `esc to cancel` token: the TUI pins the status row to the bottom of the pane for the whole turn, and the idle row replaces it with `? for shortcuts`.
+A later capture on `agy 1.5.26` (2026-12-08) shows the pinned row moved onto the active status line itself during a Bash tool `sleep 25` turn:
+
+```
+● Bash(sleep 25; echo FINISHED) (ctrl+o to expand)
+⡿  Running command... 7s
+──────────────────────────────────────────────────────────────────────────────
+>
+──────────────────────────────────────────────────────────────────────────────
+```
+
+The same turn also rendered `⣾  Working...` before the command elapsed cell appeared.
+Both matchers therefore accept a braille spinner followed by `Working...` or `Running command...`, in addition to the 1.2.0 `esc to cancel` token.
+The spinner anchor is required on the newer row because both phrases are ordinary words a worker can echo; the free-floating `Generating...` spinner word remains deliberately unmatched, so ordinary worker output such as `Generating report...` cannot classify an idle worker as busy or acknowledge a submit that did not land.
+No busy phase without one of these pinned rows was observed live; every captured mid-turn frame carried one.
+`fm_busy_classify` reports `unknown agy-regex` when none is present, because a long turn can scroll the marker out of the captured tail.
 The signature is hardcoded with no environment override, so a stray variable can never change worker-state classification.
 Herdr's own registry agreed throughout: `agent get` reported `agent_status=working` mid-turn and `idle` after, so on Herdr the native verdict carries busy with no new code.
 
@@ -135,14 +147,21 @@ Herdr tracks agy natively (`antigravity-cli` integration, detected as `agent=agy
 The tmux adapter classifies the anchored process name `agy` as `agent` through the shared name vocabulary in `bin/fm-agent-process-lib.sh`, the muse/omp precedent for short bare-word names.
 agy is included in the session-lock name vocabulary in `bin/fm-session-lock-lib.sh` (`FM_HARNESS_RE` and `FM_HARNESS_NAMES`), recognizing an agy ancestor process as a verified session-lock holder.
 
-## Composer: unknown by design
+## Composer: identity-gated empty
 
-Byte-level capture of the idle pane shows a bare unstyled `>` between two full-width `─` rules, with an unstyled `? for shortcuts` cell and a dim (`SGR 2`) model cell in the status row below.
-The shared classifier reads that bare `>` as `unknown` under the dead-shell rule, never `empty`.
-Steering still confirms delivery: the Herdr submit core leads with the native `idle`-to-`working` transition, which agy performs, and the delivery footer regex covers the tmux path.
+Byte-level capture of the idle pane on `agy 1.2.0` (2026-09-10) shows a bare unstyled `>` between two full-width `─` rules, with an unstyled `? for shortcuts` cell and a dim (`SGR 2`) model cell in the status row below.
+On its own that bare `>` is the dead-shell row and the shared classifier keeps it `unknown`.
+The separated pair is proven empty only through an agy identity: Herdr's native `agent get` reports `agent=agy`, and the tmux and Rex process-identity probes match the anchored foreground process name `agy`, so an idle agy reads `empty` between the rules while a working or blocked agy stays `unknown`.
+The 1.5.26 working row is still an empty-looking `>` between the rules, so that safety depends on the updated busy signature in the section above; the live run that captured the working pane also confirmed the identity probe reports `agy working` and the composer stays `unknown` there.
+A later capture on `agy 1.5.25` (2026-12-07) shows a bright-blue (`SGR 94`) `>` followed by a dim (`SGR 90`) `Auto mode: edits & safe commands auto-approved (shift+tab to cycle)` placeholder and a `🤖 ...` footer below the closing rule; the live `agy 1.5.26` idle pane driven on 2026-12-08 rendered the identical `SGR 94`/`SGR 90` row and classified `empty`.
+Between the rules, the classifier requires at least one bare `>` or named-placeholder row (matched after ANSI stripping, so blank-only or zero-row separator pairs stay `unknown`), and any other non-blank row - including typed text in that same dim colour, non-Auto `shift+tab` modes, or a narrow wrapped placeholder - stays `pending`, refusing rather than risking a false empty.
+On backends with no identity probe the pair still reads `unknown`, the same as pi.
+A live `agy 1.5.26` run on 2026-12-08 drove the away/quiet daemon's own `inject_msg` on the tmux backend: the idle pane's `empty` verdict let the digest land, while a spinner-bearing mid-turn pane, a spinner-less mid-turn frame, and a composer holding a typed draft each deferred on `unknown` or `pending`; the same run confirmed `fm_task_inbox_composer_holds` matches a doorbell line left stuck in that composer through agy's leading `>` glyph.
+Steering also confirms delivery through the Herdr `idle`-to-`working` transition, and the delivery footer regex covers the tmux path.
 agy renders the busy footer late for that confirm loop - about 1.5 s after Enter for a short steer and 4-5 s for a realistic longer brief, measured live on `agy 1.2.1` (2026-09-12) against the shared budget's 3 x 0.4 s - so `bin/fm-send.sh` gives agy typed targets a longer default submit-confirm budget (20 retries, about 8 s at the default cadence); an explicit `FM_SEND_RETRIES` still wins and every other harness keeps the shared 3-retry default.
-`tests/fm-send-agy-confirm.test.sh` pins the raised default and `tests/fm-agy-harness.test.sh` pins the Herdr transition path.
-This is the cursor precedent, not a gap to patch in shared code.
+`tests/fm-send-agy-confirm.test.sh` pins the raised default, `tests/fm-tmux-agent-liveness.test.sh` drives the tmux identity probe and the composer verdict on lab panes rendering agy's captured screens, `tests/fm-composer-lib.test.sh` pins the portable byte-capture verdicts, and `tests/fm-agy-harness.test.sh` pins the Herdr transition path.
+The composer shape is owned once by `bin/fm-composer-lib.sh`: the identity conjunction is the one pi and polytoken use, and agy adds only its own named idle literals to that shared owner rather than a backend-specific path.
+agy is not yet an arm of the live empty-composer matrix (`tests/fm-composer-matrix-live-e2e.test.sh`), so nothing re-checks that placeholder wording automatically; until agy joins the matrix the literal is held by the regression fixtures plus the dated 1.5.25 and 1.5.26 observations above.
 
 ## Supervised task: spawn, steer, relaunch, and exit through the new path
 
@@ -216,13 +235,15 @@ No slash-skill invocation form was verified, so skill invocation stays natural l
 A live `session start: PLAN` turn was never observed being held by the session-start ask guard; its decision logic is proven only against the transcript fixtures recorded above, so an agy change to that transcript schema would leave the guard silently inert instead of failing loudly.
 The active-conversation fence is proven only against synthetic payloads and the portable hook tests; no real `agy` hook payload was exercised for it, because a real `agy` print run evaluated neither `SessionStart` nor `Stop` and the TUI lab launch stopped at first-run onboarding.
 The `/clear` that moves the fence - a new conversation whose own `SessionStart` rewrites the file - was therefore never observed on the real harness, so an agy change to hook evaluation or to `/clear` semantics would leave the fence silently inert instead of failing loudly.
+Only the tmux arm of the identity-gated composer was driven live: Herdr and Rex supply the same agy identity through their own probes into the shared classifier, but no live Herdr or Rex pane was driven for the empty verdict, and no portable fixture pins those two probes' agy mapping either.
 
 ## Refreshing this record
 
-Run the portable suites and the live guard after any agy upgrade, because the process name, marker set, trust dialog text, and rendered busy/interrupt text are all vendor-controlled surfaces that the spawn gate and the busy fallback match verbatim, and the Stop payload's `transcriptPath` with its transcript record fields is the vendor-controlled surface the session-start ask guard parses:
+Run the portable suites and the live guard after any agy upgrade, because the process name, marker set, trust dialog text, rendered busy/interrupt text, and composer placeholder literal are all vendor-controlled surfaces that the spawn gate, the busy fallback, and the composer classifier match verbatim, and the Stop payload's `transcriptPath` with its transcript record fields is the vendor-controlled surface the session-start ask guard parses:
 
 ```
 bin/fm-test-run.sh tests/fm-agy-harness.test.sh
 bin/fm-test-run.sh tests/fm-agy-primary.test.sh
+bin/fm-test-run.sh tests/fm-composer-lib.test.sh
 FM_AGY_SIGNALS_LIVE=1 bin/fm-test-run.sh tests/fm-agy-signals-live-e2e.test.sh
 ```

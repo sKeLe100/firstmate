@@ -16,6 +16,10 @@
 # exact selections, each with or without the canonical --exclude-quarantined
 # filter, are distributed; other arguments (including --json, inspection and
 # custom selection) retain the existing PC02/local behavior.
+# Each hosted test partition runs under the per-script hang tripwire that
+# bin/fm-test-run.sh derives for the portable-serial lane (2x the slowest
+# measured hint, clamped under CI below the job cap); the worker asks
+# --check-coverage for it rather than pinning its own number.
 # The selection is split into hosted-capable and local-only scripts; no tests
 # are omitted. Scripts outside the portable lanes (the real-herdr-gated family)
 # and the host-facility scripts below run locally after the hosted subset
@@ -252,7 +256,7 @@ if [ "$mode" = worker ]; then
     lint-*) lint_count=$(lint_partition_count) || { echo 'fm-test-compute: canonical lint partition count unavailable' >&2; exit 1; } ;;
   esac
   python3 - "$partition" "$output" "$payload" "$lint_count" <<'PY'
-import json, os, pathlib, subprocess, sys
+import json, os, pathlib, re, subprocess, sys
 part, out, payload, lint_count=sys.argv[1:]
 p=json.load(open(payload)); out=pathlib.Path(out)
 assert subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()==p['sha']
@@ -262,7 +266,18 @@ if part.startswith('lint-'):
     cmd=['bin/fm-lint.sh','--partition',f'{n}of{count}','--telemetry',str(out/'lint.tsv')]
 else:
     selected=p['partitions'][part]
-    cmd=['bin/fm-test-run.sh',*selected,'--jobs','1','--per-script-timeout-secs','1500','--json',str(out/'timing.json')]
+    # The per-script hang tripwire belongs to the runner's lane derivation: 2x
+    # the slowest measured hint, clamped under CI below the job cap so a wedged
+    # script still fails with its captured output (bin/fm-test-run.sh owns that
+    # number and --check-coverage reports it). Pinning a number here meant a
+    # healthy partition holding the suite's slowest script was terminated as a
+    # hang the moment a hint outgrew the pinned value.
+    coverage=subprocess.run(['bin/fm-test-run.sh','--check-coverage'],capture_output=True,text=True)
+    m=re.search(r'\bportable_serial_timeout_secs=(\d+)\b', coverage.stdout)
+    if coverage.returncode != 0 or not m or int(m.group(1)) <= 0:
+        sys.stderr.write(coverage.stdout + coverage.stderr)
+        raise SystemExit('worker could not derive the per-script hang tripwire from bin/fm-test-run.sh --check-coverage')
+    cmd=['bin/fm-test-run.sh',*selected,'--jobs','1','--per-script-timeout-secs',m.group(1),'--json',str(out/'timing.json')]
 rc=0
 if part.startswith('lint-') or selected:
     with open(out/'run.log','w') as log:
