@@ -1,0 +1,6 @@
+## lab home: /var/tmp/nm-daemon-tmp/fm-lab.bvjeD6 (no config/resource-snapshot; wake config path does not exist)
+## no remote_host and no wake host: expected one explicit 'not configured' row and no PC02 resource rows
+
+{"gpu":[{"machine":"PC01","name":"missing-tool","util_pct":"-","vram_used_mib":"-","vram_total_mib":"-","read_utc":"2026-12-09T23:26:34Z","reason":"nvidia-smi not found"}],"unavailable":[{"source":"collie","reason":"collie not found","read_utc":"2026-12-09T23:26:34Z"},{"source":"quota","reason":"quota-axi not found","read_utc":"2026-12-09T23:26:34Z"},{"source":"remote-host","reason":"not configured","read_utc":"2026-12-09T23:26:34Z"},{"source":"herdr:pc01","reason":"herdr pane read failed","read_utc":"2026-12-09T23:26:34Z"},{"source":"herdr:pc02","reason":"herdr pane read failed","read_utc":"2026-12-09T23:26:34Z"},{"source":"gitlab","reason":"glab not found","read_utc":"2026-12-09T23:26:34Z"},{"source":"forgejo","reason":"not configured","read_utc":"2026-12-09T23:26:34Z"},{"source":"github","reason":"billing usage read failed","read_utc":"2026-12-09T23:26:34Z"}],"pc02_hosts":[],"pc02_testing":[],"pc02_drives":[]}
+
+## ssh invocations recorded: 0

@@ -1,0 +1,114 @@
+FM_TEST_ENV_RECORD v=1
+shell=bash version=5.3.9(1)-release flags=ehuB argv0=fm-test-run.sh pid=1703650 ppid=1703649
+runner_login_shell=no
+path_entries=~/.pi/agent/bin:~/.local/bin:~/.local/bin:~/.npm-global/bin:~/bin:~/.npm-global/bin:~/.local/bin:~/.local/bin:~/go/bin:~/.cargo/bin:~/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/local/sbin:/usr/bin:/bin:/usr/sbin:/sbin:/snap/bin:
+shell_options=braceexpand,errexit,hashall,interactive-comments,nounset
+os=Linux kernel=6.18.33.2-microsoft-standard-WSL2 machine=x86_64
+process_model=pid=1703650 ppid=1703649 pgid=1703649 sid=1703649 subreaper=not-exposed-by-procfs
+tmpdir_fs=ext4
+ulimit=real-time non-blocking time  (microseconds, -R) unlimited
+ulimit=core file size              (blocks, -c) 0
+ulimit=data seg size               (kbytes, -d) unlimited
+ulimit=scheduling priority                 (-e) 0
+ulimit=file size                   (blocks, -f) unlimited
+ulimit=pending signals                     (-i) 88019
+ulimit=max locked memory           (kbytes, -l) 65536
+ulimit=max memory size             (kbytes, -m) unlimited
+ulimit=open files                          (-n) 1048576
+ulimit=pipe size                (512 bytes, -p) 8
+ulimit=POSIX message queues         (bytes, -q) 819200
+ulimit=real-time priority                  (-r) 0
+ulimit=stack size                  (kbytes, -s) 8192
+ulimit=cpu time                   (seconds, -t) unlimited
+ulimit=max user processes                  (-u) 88019
+ulimit=virtual memory              (kbytes, -v) unlimited
+ulimit=file locks                          (-x) unlimited
+tool=bash path=/usr/bin/bash version=GNU bash, version 5.3.9(1)-release (x86_64-pc-linux-gnu)
+tool=node path=~/.local/bin/node version=v26.14.0
+tool=pi path=~/.npm-global/bin/pi version=1.8.0
+tool=tasks-axi path=~/.npm-global/bin/tasks-axi version=0.2.6
+tool=timeout path=/usr/bin/timeout version=timeout (GNU coreutils) 9.7
+tool=git path=/usr/bin/git version=git version 2.53.0
+tool=herdr path=~/.local/bin/herdr version=herdr 0.9.5
+tool=tmux path=/usr/bin/tmux version=tmux 3.6
+tool=rsync path=/usr/bin/rsync version=rsync  version 3.5.2  protocol version 33
+tool=no-mistakes path=~/.local/bin/no-mistakes version=no-mistakes version v1.106.1 (5732d1e) 2026-10-31T05:16:02Z
+chrome_startup=failed path=~/.local/bin/chromium
+FM_TEST_ENV_RECORD_END
+FM_TEST_HOST_LOAD load5=0.79 cpus=16 jobs=1 per_script_timeout_secs=0 watch_triage_timeout_secs=0 captain_hold_timeout_secs=0
+FM_TEST_BEGIN 2026-12-09T23:27:33Z tests/fm-resource-snapshot.test.sh family=unclassified expected_gate_skip=none
+ok - PC02 slot count is reported missing or invalid instead of assumed
+ok - every section renders and JSON/TOON share the same model
+ok - PC02 host, drives, testing, and GPU come from remote_host without a secondmate record
+ok - an unreachable remote host renders a labelled GPU row and its unavailable row
+ok - an unconfigured remote host renders one not-configured row and sshs nothing
+ok - an unset remote_host falls back to the host PC02's wake config names
+ok - a slow PC02 GPU read costs only the GPU row, never the host and testing rows
+ok - nvidia-smi off PATH resolves through the WSL path on both hosts
+ok - local GPU rows render per GPU; no GPU, a failed query, and no nvidia-smi each render one labelled row
+ok - a local GPU query is hard-bounded through fm-timeout-lib and labels the bound status
+ok - the Android fixture renders one row per host and clears the unavailable row
+ok - adb serials, AVD list, and boot_completed come from the bounded probes
+ok - an unnamed running emulator renders once as avd unknown, never also as a stopped AVD
+ok - a failed adb read renders the AVD unknown with its reason, never stopped
+ok - failed adb and emulator probes render as stated reasons, never as zero devices
+ok - clean empty Android reads render a none row
+ok - boot_completed renders 0, unknown for empty, and failed for an unanswered probe
+ok - a non-emulator adb serial leaves a stopped AVD rendered stopped
+ok - timed-out adb and emulator probes render as stated reasons
+ok - the shipped PC02 Android probe returns rows over the ssh boundary
+ok - a failed PC02 Android read is an unavailable row, never zero devices
+ok - an environment.json AVD home and declared adb port 5041 are discovered and read
+ok - a WSL-only ~/.android/avd AVD is discovered without an emulator binary
+ok - an unreadable known root is reported with its reason, never as none
+ok - a missing recorded root or AVD home is reported with its path, never as none
+ok - missing adb and emulator render as stated reasons, never as zero devices
+ok - an opencode worker's context band comes from its session store
+ok - github and gitlab identities come from the live gh/glab and the code root origin without a config file
+ok - forgejo url, account and repo come from the local instance without a config file
+ok - an undiscoverable provider keeps an honest not-configured row
+ok - a PC01 snapshot renders per-disk SMART counts, NVMe usage, and its own read time
+ok - stale, missing, and failed PC01 snapshots are labelled with reason and read time, never zero or healthy
+ok - the shipped PC02 smartctl probe parses ATA and NVMe health over the ssh boundary
+ok - missing-tool and unreachable PC02 reads are labelled with reason, never zero or healthy
+ok - PC02 parses CRLF smartctl.exe output, real FAILED verdicts, and verdict-less devices
+ok - PC01 snapshot fallbacks and failures are labelled, never healthy
+ok - a flock inherited by a child after its locker exits is read as a busy slot
+ok - a failed quota read is labelled and never rendered as zero
+ok - a rate-limited quota read shows state and retry, never 0 percent
+ok - Claude lane and account attribution follow the account path, not the provider array order
+ok - a keyless Claude row is attributed only when exactly one profile is configured
+ok - Antigravity gemini and claude_gpt windows render in order with percent, reset, pace, and staleness
+ok - an absent remote record neither raises nor drops the testing section
+ok - a Google ledger becomes one google-api row with spend, calls, windows, and pace
+ok - an absent Google ledger renders no row and no error
+ok - bad Google ledger rows are reported as a spend lower bound
+ok - an unreadable Google ledger is reported, not silent
+ok - a down PC02 yields unavailable rows and keeps PC01 complete
+ok - the remote fixture alone supplies PC02 hosts, drives, and the running session
+ok - worker-lane accounts follow the lane classification, not the orchestrator role
+ok - a remote worker with no recorded account reads the live Claude process lane
+ok - the remote launch pin is the fallback, and an unreadable account renders unknown
+ok - the ssh remote worker read reports the live Claude process lane
+ok - row caps hold and the omitted counts report the cut rows
+ok - the command creates no file and leaves fixture mtimes unchanged
+ok - home-only renders just one home's workers for the remote call
+skip: live: opt-in; set FM_FLEET_LIVE=1 to run
+FM_TEST_END 2026-12-09T23:28:33Z tests/fm-resource-snapshot.test.sh exit=0 duration_ms=60054 gate_skip=false
+FM_TEST_BEGIN 2026-12-09T23:28:33Z tests/fm-pc02-wake.test.sh family=unclassified expected_gate_skip=none
+ok - status reads an answering host awake without sending
+ok - status reads a silent host asleep without sending
+ok - FM_PC02_WAKE=0 disables the wake packet for ensure and wake
+ok - status --quiet keeps printing its one word
+ok - ensure sends the magic packet and returns once SSH answers
+ok - ensure reports asleep when a wake does not answer
+ok - an unmanaged host is a no-op
+ok - host prints the configured SSH target and probes nothing
+ok - discover caches the Wi-Fi MAC, LAN address, and broadcast
+ok - secondmate liveness reports a silent managed host as asleep, wakeable
+# all fm-pc02-wake tests passed
+FM_TEST_END 2026-12-09T23:28:36Z tests/fm-pc02-wake.test.sh exit=0 duration_ms=3000 gate_skip=false
+FM_TEST_SUMMARY total=2 failed=0 skipped_gate=0 duration_ms=71867
+FM_TEST_SUMMARY_FAMILY family=unclassified count=2 duration_ms=63054 failed=0
+FM_TEST_SLOWEST rank=1 script=tests/fm-resource-snapshot.test.sh duration_ms=60054
+FM_TEST_SLOWEST rank=2 script=tests/fm-pc02-wake.test.sh duration_ms=3000

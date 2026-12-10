@@ -1,0 +1,54 @@
+schema: fm-resource-snapshot.v1
+generated: "2026-12-09T23:26:10Z"
+generated_et: "2026-12-09T18:26:10-0500"
+budget_exceeded: []
+omitted: 
+  workers: 0
+  panes: 0
+  strays: 0
+hosts[2]{machine,load1,cores,mem_free_pct,disk_free_gb,disk_path,uptime,read_utc}:
+  PC01,"0.20","16","66","717.1",/var/tmp/nm-daemon-tmp/fm-lab.0Pk5te,"475262","2026-12-09T23:26:10Z"
+  PC02,"0.31","16","93","888.9",~,"60763","2026-12-09T23:26:10Z"
+drives[7]{machine,mount,total_gb,free_gb,pct_used,warn,read_utc}:
+  PC01,/,"1006.9","717.1","28",ok,"2026-12-09T23:26:10Z"
+  PC01,"C:","474.9","206.3","56",ok,"2026-12-09T23:26:10Z"
+  PC01,"G:","3726.0","2442.5","34",ok,"2026-12-09T23:26:10Z"
+  PC02,/,"1006.9","888.9","11",ok,"2026-12-09T23:26:10Z"
+  PC02,"C:","892.0","53.4","94",ok,"2026-12-09T23:26:10Z"
+  PC02,"D:","7451.9","1328.6","82",ok,"2026-12-09T23:26:10Z"
+  PC02,"E:","13039.0","3413.2","73",ok,"2026-12-09T23:26:10Z"
+drive_health[4]{machine,disk,model,smart,reallocated,pending,uncorrectable,temp_c,power_on_hours,nvme_used_pct,media_errors,read_utc,reason}:
+  PC01,"-","-",stale,"-","-","-","-","-","-","-","2026-11-24T01:06:20Z",snapshot is 15d old; max 1d
+  PC02,/dev/sda,ST8000DM004-2CX188,PASSED,"0","0","0","30","15103","-","-","2026-12-09T23:26:10Z","-"
+  PC02,/dev/sdb,WDC WD140EFGX-68B0GN0,PASSED,"0","0","0","35","7540","-","-","2026-12-09T23:26:10Z","-"
+  PC02,/dev/sdc,Force MP510,PASSED,"-","-","-","48","15074","14","0","2026-12-09T23:26:10Z","-"
+gpu[2]{machine,name,util_pct,vram_used_mib,vram_total_mib,read_utc,reason}:
+  PC01,missing-tool,"-","-","-","2026-12-09T23:26:10Z",nvidia-smi not found
+  PC02,NVIDIA GeForce RTX 3080,"35","10077","12288","2026-12-09T23:26:10Z","-"
+quota: []
+workers: []
+panes: []
+strays: []
+secondmates: []
+roles[2]{role,where,account,evidence,read_utc}:
+  orchestrator,PC01,unknown,config/claude-orchestrator-account (fm-claude-roles.sh verify),"2026-12-09T23:26:10Z"
+  supervision,"-","-",disabled,"2026-12-09T23:26:10Z"
+testing[6]{machine,item,state,detail,read_utc}:
+  PC01,pc01-test-slot,free,no holder recorded,"2026-12-09T23:26:10Z"
+  PC01,test-runs,0 running,"","2026-12-09T23:26:10Z"
+  PC02,pc02-offload-slots,0/3,locked slots under ~/.fm-pc02-test-slot-*.lock,"2026-12-09T23:26:10Z"
+  PC02,pc02-personal-use,off,"-","2026-12-09T23:26:10Z"
+  PC02,forgejo-runner,activating,"-","2026-12-09T23:26:10Z"
+  PC02,test-runs,"0","-","2026-12-09T23:26:10Z"
+android[2]{machine,avd,serial,state,boot_completed,detail,read_utc}:
+  PC01,pt_pixel8pro,"-",stopped,"-",AVD listed; no running emulator,"2026-12-09T23:26:10Z"
+  PC02,pt_pixel8pro,"-",stopped,"-",AVD listed; no running emulator,"2026-12-09T23:26:10Z"
+compute: []
+unavailable[7]{source,reason,read_utc}:
+  collie,collie not found,"2026-12-09T23:26:10Z"
+  quota,quota-axi not found,"2026-12-09T23:26:10Z"
+  "herdr:pc01",herdr pane read failed,"2026-12-09T23:26:10Z"
+  "herdr:pc02",herdr pane read failed,"2026-12-09T23:26:10Z"
+  gitlab,glab not found,"2026-12-09T23:26:10Z"
+  forgejo,not configured,"2026-12-09T23:26:10Z"
+  github,billing usage read failed,"2026-12-09T23:26:10Z"

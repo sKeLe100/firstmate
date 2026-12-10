@@ -1,0 +1,5 @@
+## lab home: /var/tmp/nm-daemon-tmp/fm-lab.1brbqK; remote_host=198.51.100.7 (TEST-NET-2 blackhole) over the real ssh client
+## the whole run must stay bounded and PC01 rows must still render
+
+## exit=0 elapsed=11s
+{"pc01_hosts":1,"pc02_hosts":0,"pc02_gpu":[{"machine":"PC02","name":"unreachable","util_pct":"-","vram_used_mib":"-","vram_total_mib":"-","read_utc":"2026-12-09T23:26:53Z","reason":"remote host read failed (status 255)"}],"pc02_unavailable":[{"source":"pc02:198.51.100.7","reason":"remote host read failed (status 255)","read_utc":"2026-12-09T23:26:53Z"},{"source":"herdr:pc02","reason":"herdr pane read failed","read_utc":"2026-12-09T23:26:53Z"},{"source":"testing:pc02","reason":"PC02 testing probes unavailable","read_utc":"2026-12-09T23:26:53Z"}],"pc02_testing":[]}

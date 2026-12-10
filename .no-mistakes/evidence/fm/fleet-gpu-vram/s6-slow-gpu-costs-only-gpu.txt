@@ -1,0 +1,3 @@
+## real PC02 over the real ssh client; only the GPU batch is delayed (FM_RESOURCE_GPU_TIMEOUT=1)
+## exit=0 elapsed=3s
+{"budget_exceeded":["gpu:pc02"],"pc02_hosts":[{"machine":"PC02","load1":"0.27","cores":"16","mem_free_pct":"93","disk_free_gb":"888.9","disk_path":"~","uptime":"60825","read_utc":"2026-12-09T23:27:13Z"}],"pc02_drives":4,"pc02_testing":["pc02-offload-slots","pc02-personal-use","forgejo-runner","test-runs"],"gpu_pc02":[{"machine":"PC02","name":"unreachable","util_pct":"-","vram_used_mib":"-","vram_total_mib":"-","read_utc":"2026-12-09T23:27:13Z","reason":"remote GPU read failed (status 124)"}]}

@@ -1,0 +1,11 @@
+# Independent oracle: what the real PC02 reports outside this change
+
+## ssh pc02 'command -v nvidia-smi' (a non-interactive ssh command's PATH):
+  (not found on PATH)
+
+## the WSL fallback path the change adds:
+  -r-xr-xr-x 2 root root 934232 Oct 19 12:19 /usr/lib/wsl/lib/nvidia-smi
+  NVIDIA GeForce RTX 3080, 7, 10077, 12288
+
+## the same reading as the fleet snapshot rendered it (s1-toon.txt):
+    PC02,NVIDIA GeForce RTX 3080,"35","10077","12288","2026-12-09T23:26:10Z","-"

@@ -1,0 +1,16 @@
+## FM_RESOURCE_REMOTE_HOST='pc02 -oProxyCommand=touch /var/tmp/nm-daemon-tmp/fm-lab.4fbOB5/PWNED'
+{"gpu_pc02":[{"machine":"PC02","name":"unavailable","util_pct":"-","vram_used_mib":"-","vram_total_mib":"-","read_utc":"2026-12-09T23:26:44Z","reason":"remote_host is unsafe"}],"unavailable":[{"source":"pc02","reason":"remote_host is unsafe","read_utc":"2026-12-09T23:26:44Z"},{"source":"herdr:pc01","reason":"herdr pane read failed","read_utc":"2026-12-09T23:26:44Z"},{"source":"herdr:pc02","reason":"herdr pane read failed","read_utc":"2026-12-09T23:26:44Z"},{"source":"github","reason":"billing usage read failed","read_utc":"2026-12-09T23:26:44Z"}],"ssh_calls_before_inspect":0}
+   ssh invocations: 0
+
+## FM_RESOURCE_REMOTE_HOST='-oProxyCommand=touch /var/tmp/nm-daemon-tmp/fm-lab.4fbOB5/PWNED2'
+{"gpu_pc02":[{"machine":"PC02","name":"unavailable","util_pct":"-","vram_used_mib":"-","vram_total_mib":"-","read_utc":"2026-12-09T23:26:45Z","reason":"remote_host is unsafe"}],"unavailable":[{"source":"pc02","reason":"remote_host is unsafe","read_utc":"2026-12-09T23:26:45Z"},{"source":"herdr:pc01","reason":"herdr pane read failed","read_utc":"2026-12-09T23:26:45Z"},{"source":"herdr:pc02","reason":"herdr pane read failed","read_utc":"2026-12-09T23:26:45Z"},{"source":"github","reason":"billing usage read failed","read_utc":"2026-12-09T23:26:45Z"}],"ssh_calls_before_inspect":0}
+   ssh invocations: 0
+
+## FM_RESOURCE_REMOTE_HOST='sean_@pc02'
+{"gpu_pc02":[{"machine":"PC02","name":"unreachable","util_pct":"-","vram_used_mib":"-","vram_total_mib":"-","read_utc":"2026-12-09T23:26:46Z","reason":"remote host read failed (status 255)"}],"unavailable":[{"source":"pc02:sean_@pc02","reason":"remote host read failed (status 255)","read_utc":"2026-12-09T23:26:46Z"},{"source":"android:sean_@pc02","reason":"remote Android read failed (status 255)","read_utc":"2026-12-09T23:26:46Z"},{"source":"herdr:pc01","reason":"herdr pane read failed","read_utc":"2026-12-09T23:26:46Z"},{"source":"herdr:pc02","reason":"herdr pane read failed","read_utc":"2026-12-09T23:26:46Z"},{"source":"github","reason":"billing usage read failed","read_utc":"2026-12-09T23:26:46Z"}],"ssh_calls_before_inspect":0}
+   ssh invocations: 3
+   ssh called: -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=5 -o ServerAliveCountMax=2 -- sean_@pc02 bash -s --  
+   ssh called: -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=5 -o ServerAliveCountMax=2 -- sean_@pc02 bash -s -- 
+   ssh called: -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=5 -o ServerAliveCountMax=2 -- sean_@pc02 bash -s -- 
+
+## injection artifacts created? PWNED=no PWNED2=no
