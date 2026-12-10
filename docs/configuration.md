@@ -1183,7 +1183,7 @@ The schema is versioned for compatible readers, but it is not a Firstmate comman
 
 ## Fleet resource snapshot (bin/fm-resource-snapshot.sh)
 
-The `/fleet` skill reads one bounded, read-only resource snapshot from [`bin/fm-resource-snapshot.sh`](../bin/fm-resource-snapshot.sh), whose header owns the complete section list, fields, source bounds, and fixture seams, and its versions summary from the separate daily snapshot documented under [Fleet versions](#fleet-versions-configversions-snapshotjson-and-stateversions-snapshotjson).
+The `/fleet` skill reads one bounded, read-only resource snapshot from [`bin/fm-resource-snapshot.sh`](../bin/fm-resource-snapshot.sh), whose header owns the complete section list, fields, source bounds, configuration keys, and fixture seams, and its versions summary from the separate daily snapshot documented under [Fleet versions](#fleet-versions-configversions-snapshotjson-and-stateversions-snapshotjson).
 That includes the paid Google Gemini API spend row, its source ledger, and its fixed stop.
 
 ## Underused-capacity threshold (config/underused-capacity-threshold)

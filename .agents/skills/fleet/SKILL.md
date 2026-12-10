@@ -1,7 +1,7 @@
 ---
 name: fleet
 description: >-
-  Show every fleet resource and live worker when the captain invokes /fleet or asks what hosts, drives, quota lanes and accounts, workers, panes, secondmates, roles, testing environments, connected compute accounts, or tool, runtime, service, project, and dependency versions the fleet has.
+  Show every fleet resource and live worker when the captain invokes /fleet or asks what hosts, drives, GPU and VRAM, quota lanes and accounts, workers, panes, secondmates, roles, testing environments, connected compute accounts, or tool, runtime, service, project, and dependency versions the fleet has.
 user-invocable: true
 metadata:
   internal: true
@@ -16,14 +16,14 @@ This is a resource and worker inventory, not a resume digest: use `bearings` for
 
 1. **Gather with one deterministic command.**
    Run `bin/fm-resource-snapshot.sh` at invocation time and read its TOON output.
-   It is the single bounded, read-only source for hosts, drives and per-disk SMART health, quota lanes, workers, Herdr panes and strays, secondmates, orchestrator/role assignment, testing environments, Android emulator availability, and connected compute accounts.
+   It is the single bounded, read-only source for hosts, drives and per-disk SMART health, GPU utilisation and VRAM, quota lanes, workers, Herdr panes and strays, secondmates, orchestrator/role assignment, testing environments, Android emulator availability, and connected compute accounts.
    Its header and `--help` output own the exact sections, fields, bounds, and fixture seams.
    Do not substitute a second fleet-state reader, a raw `/bearings` projection, or ad-hoc `gh`, `glab`, `ssh`, or `herdr` queries for what it already reports.
    Then run `bin/fm-versions-snapshot.sh --summary` (fast, cached) and hold its one line for step 2.
    It never probes anything: the daily background collector owns the snapshot, and a stale or absent one is reported as its own age, never refreshed from this skill.
 
 2. **Render the sections the captain asked for.**
-   Lead with the host and drive state, then the versions summary line, then quota lanes with every window in the order given, then the worker table with machine, lane, task, model, stage, age, context band, and PR, then panes and strays, then secondmates and roles, then testing environments and Android emulator availability, then compute accounts.
+   Lead with the host and drive state and GPU VRAM, then the versions summary line, then quota lanes with every window in the order given, then the worker table with machine, lane, task, model, stage, age, context band, and PR, then panes and strays, then secondmates and roles, then testing environments and Android emulator availability, then compute accounts.
    When the versions summary says nothing is collected yet, say so and point at `bin/fm-versions-collect.sh arm` as the one-time setup; never run the collector synchronously inside /fleet.
    For the `google-api` quota row, also report its budget, remaining, spend, and call-count figures alongside its pace, and relay any `google-api` entry in `unavailable[]`.
    For drive health, report each disk's `smart` verdict with its `reason`: `stale`, `failed`, `unavailable`, `missing-tool`, and `not-set-up` are read states, never a healthy verdict or a zero count.

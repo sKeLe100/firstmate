@@ -140,6 +140,18 @@ out=$(bash "$SCRIPT" status --host pc02.bad --if-managed)
 pass "an unmanaged host is a no-op"
 
 reset
+write_config
+out=$(bash "$SCRIPT" host)
+[ "$out" = pc02 ] || fail "host must print the configured SSH target: $out"
+out=$(FM_PC02_WAKE_HOST=pc02-alt bash "$SCRIPT" host)
+[ "$out" = pc02-alt ] || fail "FM_PC02_WAKE_HOST must win over the config host: $out"
+reset
+out=$(bash "$SCRIPT" host)
+[ -z "$out" ] || fail "an unconfigured host must print nothing: $out"
+[ ! -e "$FM_TEST_SSH_LOG" ] || fail "host must never probe the network: $(cat "$FM_TEST_SSH_LOG")"
+pass "host prints the configured SSH target and probes nothing"
+
+reset
 : >"$FM_TEST_AWAKE_FLAG"
 out=$(bash "$SCRIPT" discover --quiet)
 [ -z "$out" ] || fail "discover should be quiet on success by default"

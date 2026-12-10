@@ -339,7 +339,7 @@ HOST_LOAD_RETRY_POLL_SECS=${FM_TEST_RUN_LOAD_RETRY_POLL_SECS:-10}
 
 # How many separate-runner shards the portable serial remainder splits into.
 # One owner: CI lane names carry this count and are refused when they disagree.
-PORTABLE_SERIAL_SHARDS=19
+PORTABLE_SERIAL_SHARDS=20
 
 # Conservative balance hint for a portable-serial script with no measurement.
 # Rounded above the current CI mean, including the capability-skipped scripts.
@@ -1032,7 +1032,7 @@ tests/fm-calm-claude-mod.test.sh 4211
 tests/fm-calm-pi-extension.test.sh 56463
 tests/fm-calm-pi-queue-retention-live-e2e.test.sh 1723
 tests/fm-capacity-auto.test.sh 36243
-tests/fm-capacity.test.sh 11569
+tests/fm-capacity.test.sh 17875
 tests/fm-captain-hold-lifecycle.test.sh 856856
 tests/fm-captain-window.test.sh 498
 tests/fm-check-unregister.test.sh 1161
@@ -1084,7 +1084,7 @@ tests/fm-forge-detect.test.sh 607
 tests/fm-fork-free-helpers.test.sh 1635
 tests/fm-free-model-probe.test.sh 36885
 tests/fm-gate-refuse.test.sh 15336
-tests/fm-gemini-harness.test.sh 1773
+tests/fm-gemini-harness.test.sh 2670
 tests/fm-git-push-guard.test.sh 1856
 tests/fm-git-strip-ai-trailers.test.sh 5733
 tests/fm-gitignore-config.test.sh 76
@@ -1234,7 +1234,7 @@ tests/fm-send-cache-stale-guard.test.sh 20398
 tests/fm-send-inbox-doorbell-live-e2e.test.sh 422
 tests/fm-send-inbox.test.sh 50042
 tests/fm-send-remote-delivery.test.sh 36755
-tests/fm-send-resolve-key.test.sh 84222
+tests/fm-send-resolve-key.test.sh 133301
 tests/fm-send-secondmate-marker-herdr-e2e.test.sh 803
 tests/fm-send-secondmate-marker.test.sh 10224
 tests/fm-session-lock-ancestry.test.sh 18918
@@ -1258,7 +1258,7 @@ tests/fm-stalled-waits.test.sh 41952
 tests/fm-startup-growth-check.test.sh 9794
 tests/fm-startup-memory-budget.test.sh 19499
 tests/fm-startup-network.test.sh 114459
-tests/fm-stat-shadowing.test.sh 440
+tests/fm-stat-shadowing.test.sh 698
 tests/fm-stow-cascade.test.sh 12358
 tests/fm-stow-guard.test.sh 30000
 tests/fm-subagent-context.test.sh 401
@@ -1278,7 +1278,7 @@ tests/fm-teardown-browsers.test.sh 24607
 tests/fm-teardown-endpoint-safety.test.sh 70380
 tests/fm-teardown.test.sh 740019
 tests/fm-test-compute.test.sh 117607
-tests/fm-test-fixture-cleanup.test.sh 4992
+tests/fm-test-fixture-cleanup.test.sh 7997
 tests/fm-test-fixtures.test.sh 15518
 tests/fm-test-isolation-proof.test.sh 4824
 tests/fm-test-linux.test.sh 1500
@@ -1307,7 +1307,7 @@ tests/fm-wake-drain-outcome-backstop.test.sh 58165
 tests/fm-wake-drain-unread-status.test.sh 41228
 tests/fm-wake-pair-dedup.test.sh 61865
 tests/fm-wake-queue.test.sh 165906
-tests/fm-warm-compact-herdr-live-e2e.test.sh 274
+tests/fm-warm-compact-herdr-live-e2e.test.sh 583
 tests/fm-warm-compact.test.sh 1500
 tests/fm-watch-arm.test.sh 324685
 tests/fm-watch-checkpoint.test.sh 27227

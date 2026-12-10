@@ -15,6 +15,7 @@
 #   fm-pc02-wake.sh status [--host HOST] [--if-managed] [--quiet]
 #   fm-pc02-wake.sh wake   [--host HOST] [--if-managed] [--quiet]
 #   fm-pc02-wake.sh discover [--host HOST]
+#   fm-pc02-wake.sh host
 #   fm-pc02-wake.sh --help
 #
 # `ensure` returns 0 as soon as SSH answers; if it had to wake PC02 it waits up
@@ -27,6 +28,11 @@
 # `discover` must run while PC02 is reachable; it caches PC02's Wi-Fi MAC, LAN
 # address, and tailnet address in the wake config, and derives the LAN broadcast
 # from PC01's route to that LAN address.
+#
+# `host` prints the configured SSH target and exits 0: FM_PC02_WAKE_HOST, else
+# the wake config's host. It prints nothing when neither is set, so a caller can
+# tell an unconfigured PC02 from a configured one, and it never falls back to
+# the built-in default. It reads no network state and sends no packet.
 #
 # Config: $FM_PC02_WAKE_CONFIG, default ~/.config/firstmate/pc02-wake.conf,
 # one key=value per line: host, mac, broadcast, lan_ip, tailnet_ip.
@@ -62,13 +68,13 @@ die() {
 
 MODE=${1:-}
 case "$MODE" in
-  ensure | status | wake | discover) shift ;;
+  ensure | status | wake | discover | host) shift ;;
   -h | --help)
     usage
     exit 0
     ;;
   *)
-    echo "fm-pc02-wake.sh: usage: fm-pc02-wake.sh ensure|status|wake|discover [options]" >&2
+    echo "fm-pc02-wake.sh: usage: fm-pc02-wake.sh ensure|status|wake|discover|host [options]" >&2
     exit 2
     ;;
 esac
@@ -252,6 +258,10 @@ PY
 }
 
 case "$MODE" in
+  host)
+    [ -z "${FM_PC02_WAKE_HOST:-$config_host}" ] || printf '%s\n' "${FM_PC02_WAKE_HOST:-$config_host}"
+    exit 0
+    ;;
   discover)
     discover
     exit 0

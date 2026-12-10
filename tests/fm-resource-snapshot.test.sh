@@ -9,6 +9,7 @@ set -u
 
 BASE_PATH=${FM_TEST_BASE_PATH:-/usr/bin:/bin:/usr/sbin:/sbin}
 TMP_ROOT=$(fm_test_tmproot fm-resource-snapshot)
+export FM_PC02_WAKE_CONFIG="$TMP_ROOT/no-pc02-wake.conf"
 SNAP="$ROOT/bin/fm-resource-snapshot.sh"
 NOW=1795123200
 
@@ -50,6 +51,8 @@ EOF
   cat > "$home/data/secondmates.md" <<'EOF'
 - pc02-mate - fixture mate (host: pc02; root: /home/test/fork; home: /home/test/mate; scope: fixture; projects: ; added 2026-11-01)
 EOF
+
+  printf 'remote_host=pc02\n' > "$home/config/resource-snapshot"
 
   cat > "$home/config/claude-roles" <<'EOF'
 orchestrator=/home/test/.claude
@@ -120,6 +123,9 @@ write_fixtures() {  # <name>
     "hosts":[
       {"machine":"PC01","load1":0.5,"cores":16,"mem_free_pct":80,"disk_free_gb":850.0,"disk_path":"/home/test","uptime":1000,"read_utc":"2026-11-20T00:00:00Z"}
     ],
+    "gpu":[
+      {"machine":"PC01","name":"NVIDIA GeForce RTX 4090","util_pct":"37","vram_used_mib":"2048","vram_total_mib":"24564","read_utc":"2026-11-20T00:00:00Z","reason":"-"}
+    ],
     "drives":[
       {"machine":"PC01","mount":"/","total_gb":1000.0,"free_gb":850.0,"pct_used":15,"read_utc":"2026-11-20T00:00:00Z"},
       {"machine":"PC01","mount":"C:","total_gb":500.0,"free_gb":88.0,"pct_used":82,"read_utc":"2026-11-20T00:00:00Z"}
@@ -146,6 +152,7 @@ write_fixtures() {  # <name>
     ]}'
   write_json "$dir/remote.json" '{
     "hosts":[{"machine":"PC02","load1":1.5,"cores":16,"mem_free_pct":75,"disk_free_gb":900.0,"disk_path":"/home/test/mate","uptime":2000,"read_utc":"2026-11-20T00:00:00Z"}],
+    "gpu":[{"name":"NVIDIA GeForce RTX 3080","util_pct":"0","vram_used_mib":"10061","vram_total_mib":"12288","read_utc":"2026-11-20T00:00:00Z","reason":"-"}],
     "drives":[{"machine":"PC02","mount":"C:","total_gb":900.0,"free_gb":23.0,"pct_used":97,"read_utc":"2026-11-20T00:00:00Z"},
 {"machine":"PC02","mount":"B1","total_gb":100.0,"free_gb":19.9,"pct_used":50,"read_utc":"2026-11-20T00:00:00Z"},
 {"machine":"PC02","mount":"B2","total_gb":100.0,"free_gb":20.0,"pct_used":50,"read_utc":"2026-11-20T00:00:00Z"},
@@ -240,12 +247,15 @@ test_every_section_renders_and_agrees() {
   expect_code 0 "$rc" "full fixture render"
   printf '%s\n' "$out" > "$TMP_ROOT/model.json"
   local section
-  for section in hosts drives drive_health quota workers panes strays secondmates roles testing android compute unavailable; do
+  for section in hosts drives drive_health gpu quota workers panes strays secondmates roles testing android compute unavailable; do
     jq -e "has(\"$section\")" "$TMP_ROOT/model.json" >/dev/null || fail "missing section $section"
   done
   [ "$(count_json "$TMP_ROOT/model.json" '.hosts')" = 2 ] || fail "hosts count"
   [ "$(count_json "$TMP_ROOT/model.json" '.drives')" = 7 ] || fail "drives count"
   [ "$(count_json "$TMP_ROOT/model.json" '.drive_health')" = 3 ] || fail "drive health count: $(jq -c '.drive_health' "$TMP_ROOT/model.json")"
+  [ "$(count_json "$TMP_ROOT/model.json" '.gpu')" = 2 ] || fail "gpu count: $(jq -c '.gpu' "$TMP_ROOT/model.json")"
+  jq -e '[.gpu[] | select(.machine == "PC02" and .vram_used_mib == "10061" and .vram_total_mib == "12288" and .reason == "-")] | length == 1' \
+    "$TMP_ROOT/model.json" >/dev/null || fail "PC02 VRAM must render from the remote fixture: $(jq -c '.gpu' "$TMP_ROOT/model.json")"
   [ "$(count_json "$TMP_ROOT/model.json" '.quota')" = 8 ] || fail "quota rows: $(jq -c '.quota' "$TMP_ROOT/model.json")"
   [ "$(count_json "$TMP_ROOT/model.json" '.workers')" = 5 ] || fail "workers must union both homes"
   [ "$(count_json "$TMP_ROOT/model.json" '.panes')" = 4 ] || fail "panes count"
@@ -1879,8 +1889,284 @@ test_pc02_offload_slots_reports_missing_or_invalid_count() {
   pass "PC02 slot count is reported missing or invalid instead of assumed"
 }
 
+
+run_gpu_remote_live() {  # <name> <ssh-mode: run|down> [registry: keep|empty] -> JSON
+  local name=$1 mode=$2 registry=${3:-empty} rec home fb fake rhome
+  rec=$(make_home "gpu-$name" fresh); home=${rec%%|*}; fb=${rec#*|}
+  write_fixtures fixture
+  [ "$registry" = empty ] && : > "$home/data/secondmates.md"
+  fake="$TMP_ROOT/gpu-$name/fake"
+  rhome="$TMP_ROOT/gpu-$name/remote-home"
+  mkdir -p "$fake" "$rhome"
+  cat > "$fake/nvidia-smi" <<'SMI'
+#!/usr/bin/env bash
+printf 'NVIDIA GeForce RTX 3080, 0, 10061, 12288\n'
+SMI
+  cat > "$fake/ssh" <<SSH
+#!/usr/bin/env bash
+script=\$(cat)
+case "\$script" in
+  *pc02-offload-slots*) [ "$mode" = run ] && { printf '%s\n' "\$script" | HOME='$rhome' XDG_CONFIG_HOME='$rhome' bash -s -- "\${@: -2}"; exit \$?; } ;;
+  *gpu_probe*) [ "$mode" = run ] && { printf '%s\n' "\$script" | bash -s; exit \$?; } ;;
+esac
+exit 255
+SSH
+  chmod +x "$fake/nvidia-smi" "$fake/ssh"
+  env PATH="$fake:$fb:$BASE_PATH" FM_HOME="$home" FM_RESOURCE_NOW="$NOW" \
+    FM_SSH_BIN="$fake/ssh" FM_RESOURCE_REMOTE_FIXTURE= FM_RESOURCE_NVIDIA_SMI= \
+    FM_RESOURCE_HOSTS_JSON="$TMP_ROOT/fixture/hosts-pc01.json" \
+    FM_RESOURCE_HERDR_JSON_PC01="$TMP_ROOT/fixture/herdr-pc01.json" \
+    FM_RESOURCE_HERDR_JSON_PC02="$TMP_ROOT/fixture/herdr-pc02.json" \
+    FM_RESOURCE_ROLES_FILE="$TMP_ROOT/fixture/roles.json" \
+    FM_RESOURCE_CONTEXT_FIXTURE="$TMP_ROOT/fixture/context.json" \
+    FM_RESOURCE_ANDROID_FIXTURE="$TMP_ROOT/fixture/android.json" \
+    FM_RESOURCE_DRIVE_HEALTH_FIXTURE="$TMP_ROOT/fixture/drive-health.json" \
+    FAKE_QUOTA_JSON="$TMP_ROOT/fixture/quota.json" \
+    "$SNAP" --json 2>&1
+}
+
+test_remote_resources_need_no_secondmate_record() {
+  local out f="$TMP_ROOT/gpu-nomate.json"
+  out=$(run_gpu_remote_live nomate run empty)
+  printf '%s\n' "$out" > "$f"
+  jq -e '.hosts | map(.machine) | index("PC02") != null' "$f" >/dev/null \
+    || fail "PC02 host must render from remote_host with no secondmate record: $(jq -c '.hosts,.unavailable' "$f")"
+  jq -e '[.drives[] | select(.machine == "PC02")] | length >= 1' "$f" >/dev/null \
+    || fail "PC02 drives must render with no secondmate record"
+  jq -e '[.testing[] | select(.machine == "PC02" and .item == "pc02-personal-use")] | length == 1' "$f" >/dev/null \
+    || fail "PC02 testing rows must render with no secondmate record: $(jq -c '.testing' "$f")"
+  jq -e '[.gpu[] | select(.machine == "PC02" and .name == "NVIDIA GeForce RTX 3080" and .vram_used_mib == "10061" and .vram_total_mib == "12288" and .util_pct == "0" and .reason == "-")] | length == 1' "$f" >/dev/null \
+    || fail "PC02 GPU VRAM must render from the remote batch: $(jq -c '.gpu' "$f")"
+  jq -e '[.workers[] | select(.machine == "PC02")] | length == 0' "$f" >/dev/null \
+    || fail "no secondmate record must mean no remote worker rows"
+  pass "PC02 host, drives, testing, and GPU come from remote_host without a secondmate record"
+}
+
+test_remote_gpu_unreachable_is_labelled() {
+  local out f="$TMP_ROOT/gpu-down.json"
+  out=$(run_gpu_remote_live down down empty)
+  printf '%s\n' "$out" > "$f"
+  jq -e '[.gpu[] | select(.machine == "PC02" and .name == "unreachable" and .vram_used_mib == "-" and .reason != "-" and .reason != "")] | length == 1' "$f" >/dev/null \
+    || fail "an unreachable PC02 must render a labelled GPU row, never zero: $(jq -c '.gpu' "$f")"
+  jq -e '.unavailable[] | select(.source == "pc02:pc02")' "$f" >/dev/null \
+    || fail "an unreachable PC02 must keep its unavailable host row"
+  pass "an unreachable remote host renders a labelled GPU row and its unavailable row"
+}
+
+test_unconfigured_remote_host_is_stated_not_silent() {
+  local rec home fb out f="$TMP_ROOT/gpu-nohost.json" fake="$TMP_ROOT/gpu-nohost-fake"
+  rec=$(make_home gpu-nohost fresh); home=${rec%%|*}; fb=${rec#*|}
+  write_fixtures fixture
+  rm -f "$home/config/resource-snapshot"
+  : > "$home/data/secondmates.md"
+  mkdir -p "$fake"
+  printf '#!/usr/bin/env bash\necho called >> %q\nexit 255\n' "$fake/calls" > "$fake/ssh"
+  chmod +x "$fake/ssh"
+  out=$(env PATH="$fb:$BASE_PATH" FM_HOME="$home" FM_RESOURCE_NOW="$NOW" FM_SSH_BIN="$fake/ssh" \
+    FM_RESOURCE_REMOTE_FIXTURE= FM_RESOURCE_NVIDIA_SMI= FM_RESOURCE_REMOTE_HOST= \
+    FM_PC02_WAKE_CONFIG="$TMP_ROOT/gpu-nohost/pc02-wake.conf" \
+    FM_RESOURCE_HOSTS_JSON="$TMP_ROOT/fixture/hosts-pc01.json" \
+    FM_RESOURCE_HERDR_JSON_PC01="$TMP_ROOT/fixture/herdr-pc01.json" \
+    FM_RESOURCE_ROLES_FILE="$TMP_ROOT/fixture/roles.json" \
+    FM_RESOURCE_TESTING_FIXTURE="$TMP_ROOT/fixture/testing.json" \
+    FM_RESOURCE_CONTEXT_FIXTURE="$TMP_ROOT/fixture/context.json" \
+    FM_RESOURCE_ANDROID_FIXTURE="$TMP_ROOT/fixture/android.json" \
+    FM_RESOURCE_DRIVE_HEALTH_FIXTURE="$TMP_ROOT/fixture/drive-health.json" \
+    FAKE_QUOTA_JSON="$TMP_ROOT/fixture/quota.json" \
+    "$SNAP" --json 2>&1)
+  printf '%s\n' "$out" > "$f"
+  jq -e '[.hosts[], .gpu[] | select(.machine == "PC02")] | length == 0' "$f" >/dev/null \
+    || fail "no remote_host must collect no PC02 resources: $(jq -c '.hosts,.gpu' "$f")"
+  jq -e '[.unavailable[] | select(.source == "remote-host" and .reason == "not configured")] | length == 1' "$f" >/dev/null \
+    || fail "an unconfigured remote host must be stated, never silent: $(jq -c '.unavailable' "$f")"
+  [ ! -s "$fake/calls" ] || fail "an unconfigured remote host must not ssh for resources: $(wc -l < "$fake/calls") calls"
+  pass "an unconfigured remote host renders one not-configured row and sshs nothing"
+}
+
+test_remote_host_falls_back_to_pc02_wake_host() {
+  local rec home fb fake wake out f="$TMP_ROOT/remote-host-wake.json" rhome="$TMP_ROOT/remote-host-wake/remote-home"
+  rec=$(make_home remote-host-wake fresh); home=${rec%%|*}; fb=${rec#*|}
+  write_fixtures fixture
+  rm -f "$home/config/resource-snapshot"
+  : > "$home/data/secondmates.md"
+  fake="$TMP_ROOT/remote-host-wake/fake"; wake="$TMP_ROOT/remote-host-wake/pc02-wake.conf"
+  mkdir -p "$fake" "$rhome"
+  printf 'host=pc02-wake\n' > "$wake"
+  cat > "$fake/ssh" <<SSH
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >> '$fake/calls'
+script=\$(cat)
+case "\$script" in
+  *pc02-offload-slots*) printf '%s\n' "\$script" | HOME='$rhome' XDG_CONFIG_HOME='$rhome' bash -s -- "\${@: -2}"; exit \$? ;;
+esac
+exit 255
+SSH
+  chmod +x "$fake/ssh"
+  out=$(env PATH="$fake:$fb:$BASE_PATH" FM_HOME="$home" FM_RESOURCE_NOW="$NOW" FM_SSH_BIN="$fake/ssh" \
+    FM_RESOURCE_REMOTE_FIXTURE= FM_PC02_WAKE_CONFIG="$wake" \
+    FM_RESOURCE_HOSTS_JSON="$TMP_ROOT/fixture/hosts-pc01.json" \
+    FM_RESOURCE_HERDR_JSON_PC01="$TMP_ROOT/fixture/herdr-pc01.json" \
+    FM_RESOURCE_ROLES_FILE="$TMP_ROOT/fixture/roles.json" \
+    FM_RESOURCE_TESTING_FIXTURE="$TMP_ROOT/fixture/testing.json" \
+    FM_RESOURCE_CONTEXT_FIXTURE="$TMP_ROOT/fixture/context.json" \
+    FM_RESOURCE_ANDROID_FIXTURE="$TMP_ROOT/fixture/android.json" \
+    FM_RESOURCE_DRIVE_HEALTH_FIXTURE="$TMP_ROOT/fixture/drive-health.json" \
+    FAKE_QUOTA_JSON="$TMP_ROOT/fixture/quota.json" \
+    "$SNAP" --json 2>&1)
+  printf '%s\n' "$out" > "$f"
+  jq -e '.hosts | map(select(.machine == "PC02")) | length == 1' "$f" >/dev/null \
+    || fail "the PC02 wake host must supply PC02 rows with no remote_host key: $(jq -c '.hosts,.unavailable' "$f")"
+  grep -q -- '-- pc02-wake bash -s' "$fake/calls" \
+    || fail "PC02 reads must target the host the wake config names: $(cat "$fake/calls")"
+  pass "an unset remote_host falls back to the host PC02's wake config names"
+}
+
+test_slow_remote_gpu_keeps_host_rows() {
+  local rec home fb fake out f="$TMP_ROOT/gpu-slow.json" rhome="$TMP_ROOT/gpu-slow/remote-home"
+  rec=$(make_home gpu-slow fresh); home=${rec%%|*}; fb=${rec#*|}
+  write_fixtures fixture
+  fake="$TMP_ROOT/gpu-slow/fake"
+  mkdir -p "$fake" "$rhome"
+  cat > "$fake/ssh" <<SSH
+#!/usr/bin/env bash
+script=\$(cat)
+case "\$script" in
+  *pc02-offload-slots*) printf '%s\n' "\$script" | HOME='$rhome' XDG_CONFIG_HOME='$rhome' bash -s -- "\${@: -2}"; exit \$? ;;
+  *gpu_probe*) sleep 30 ;;
+esac
+exit 255
+SSH
+  chmod +x "$fake/ssh"
+  out=$(env PATH="$fake:$fb:$BASE_PATH" FM_HOME="$home" FM_RESOURCE_NOW="$NOW" FM_SSH_BIN="$fake/ssh" \
+    FM_RESOURCE_GPU_TIMEOUT=1 FM_RESOURCE_REMOTE_FIXTURE= \
+    FM_RESOURCE_HOSTS_JSON="$TMP_ROOT/fixture/hosts-pc01.json" \
+    FM_RESOURCE_HERDR_JSON_PC01="$TMP_ROOT/fixture/herdr-pc01.json" \
+    FM_RESOURCE_ROLES_FILE="$TMP_ROOT/fixture/roles.json" \
+    FM_RESOURCE_TESTING_FIXTURE="$TMP_ROOT/fixture/testing.json" \
+    FM_RESOURCE_CONTEXT_FIXTURE="$TMP_ROOT/fixture/context.json" \
+    FM_RESOURCE_ANDROID_FIXTURE="$TMP_ROOT/fixture/android.json" \
+    FM_RESOURCE_DRIVE_HEALTH_FIXTURE="$TMP_ROOT/fixture/drive-health.json" \
+    FAKE_QUOTA_JSON="$TMP_ROOT/fixture/quota.json" \
+    "$SNAP" --json 2>&1)
+  printf '%s\n' "$out" > "$f"
+  jq -e '.hosts | map(.machine) | index("PC02") != null' "$f" >/dev/null \
+    || fail "a slow PC02 GPU read must not discard the PC02 host rows: $(jq -c '.hosts,.gpu,.unavailable' "$f")"
+  jq -e '[.testing[] | select(.machine == "PC02" and .item == "pc02-personal-use")] | length == 1' "$f" >/dev/null \
+    || fail "a slow PC02 GPU read must not discard the PC02 testing rows: $(jq -c '.testing' "$f")"
+  jq -e '[.gpu[] | select(.machine == "PC02" and .name == "unreachable" and .reason != "-")] | length == 1' "$f" >/dev/null \
+    || fail "a GPU read that hits its bound must render one labelled row: $(jq -c '.gpu' "$f")"
+  pass "a slow PC02 GPU read costs only the GPU row, never the host and testing rows"
+}
+
+test_wsl_nvidia_smi_fallback_probes_both_hosts() {
+  local rec home fb fake wsl out f="$TMP_ROOT/gpu-wsl.json" rhome="$TMP_ROOT/gpu-wsl/remote-home"
+  rec=$(make_home gpu-wsl fresh); home=${rec%%|*}; fb=${rec#*|}
+  write_fixtures fixture
+  fake="$TMP_ROOT/gpu-wsl/fake"; wsl="$TMP_ROOT/gpu-wsl/wsl/nvidia-smi"
+  mkdir -p "$fake" "$rhome" "${wsl%/*}"
+  printf '#!/usr/bin/env bash\nprintf %q\n' 'NVIDIA GeForce RTX 3080 Laptop GPU, 5, 3000, 16384\n' > "$wsl"
+  cat > "$fake/ssh" <<SSH
+#!/usr/bin/env bash
+script=\$(cat)
+case "\$script" in
+  *pc02-offload-slots*) printf '%s\n' "\$script" | HOME='$rhome' XDG_CONFIG_HOME='$rhome' bash -s -- "\${@: -2}"; exit \$? ;;
+  *gpu_probe*) printf '%s\n' "\$script" | bash -s; exit \$? ;;
+esac
+exit 255
+SSH
+  chmod +x "$fake/ssh" "$wsl"
+  out=$(env -u FM_RESOURCE_NVIDIA_SMI PATH="$fake:$fb:$BASE_PATH" FM_HOME="$home" FM_RESOURCE_NOW="$NOW" \
+    FM_SSH_BIN="$fake/ssh" FM_RESOURCE_REMOTE_FIXTURE= \
+    FM_RESOURCE_NVIDIA_SMI_WSL="$wsl" \
+    FM_RESOURCE_TESTING_FIXTURE="$TMP_ROOT/fixture/testing.json" \
+    FM_RESOURCE_CONTEXT_FIXTURE="$TMP_ROOT/fixture/context.json" \
+    FM_RESOURCE_DRIVE_HEALTH_FIXTURE="$TMP_ROOT/fixture/drive-health.json" \
+    FAKE_QUOTA_JSON="$TMP_ROOT/fixture/quota.json" \
+    "$SNAP" --json 2>&1)
+  printf '%s\n' "$out" > "$f"
+  jq -e '[.gpu[] | select(.machine == "PC01" and .name == "NVIDIA GeForce RTX 3080 Laptop GPU" and .vram_used_mib == "3000" and .vram_total_mib == "16384")] | length == 1' "$f" >/dev/null \
+    || fail "a local GPU probe must fall back to the WSL nvidia-smi path: $(jq -c '.gpu' "$f")"
+  jq -e '[.gpu[] | select(.machine == "PC02" and .name == "NVIDIA GeForce RTX 3080 Laptop GPU" and .vram_used_mib == "3000" and .vram_total_mib == "16384")] | length == 1' "$f" >/dev/null \
+    || fail "a remote GPU probe must fall back to the WSL nvidia-smi path: $(jq -c '.gpu' "$f")"
+  pass "nvidia-smi off PATH resolves through the WSL path on both hosts"
+}
+
+test_local_gpu_rows_and_absence() {
+  local rec home fb fake out f
+  rec=$(make_home gpu-local fresh); home=${rec%%|*}; fb=${rec#*|}
+  write_fixtures fixture
+  fake="$TMP_ROOT/gpu-local/fake"
+  mkdir -p "$fake"
+  printf '#!/usr/bin/env bash\nprintf %q\n' 'NVIDIA GeForce RTX 4090, 37, 2048, 24564\nNVIDIA T400, 0, 5, 2048\n' > "$fake/smi-two"
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$fake/smi-none"
+  printf '#!/usr/bin/env bash\necho "NVIDIA-SMI has failed" >&2\nexit 9\n' > "$fake/smi-fail"
+  chmod +x "$fake"/smi-*
+  local mode smi
+  for mode in two none fail absent; do
+    f="$TMP_ROOT/gpu-local-$mode.json"
+    if [ "$mode" = absent ]; then smi=''; else smi="$fake/smi-$mode"; fi
+    out=$(env PATH="$fb:$BASE_PATH" FM_HOME="$home" FM_RESOURCE_NOW="$NOW" \
+      FM_RESOURCE_SKIP_REMOTE=1 FM_RESOURCE_NVIDIA_SMI="$smi" \
+      FM_RESOURCE_HOSTS_JSON="$TMP_ROOT/fixture/hosts-pc01.json" \
+      FM_RESOURCE_TESTING_FIXTURE="$TMP_ROOT/fixture/testing.json" \
+      FM_RESOURCE_ANDROID_FIXTURE="$TMP_ROOT/fixture/android.json" \
+      FM_RESOURCE_DRIVE_HEALTH_FIXTURE="$TMP_ROOT/fixture/drive-health.json" \
+      FAKE_QUOTA_JSON="$TMP_ROOT/fixture/quota.json" \
+      "$SNAP" --json 2>/dev/null)
+    printf '%s\n' "$out" > "$f"
+    case "$mode" in
+      two) jq -e '[.gpu[] | select(.machine == "PC01")] | map([.name, .util_pct, .vram_used_mib, .vram_total_mib, .reason]) == [["NVIDIA GeForce RTX 4090","37","2048","24564","-"],["NVIDIA T400","0","5","2048","-"]]' "$f" >/dev/null ;;
+      none) jq -e '[.gpu[] | select(.machine == "PC01")] | map([.name, .vram_used_mib, .reason]) == [["none","-","no GPU reported"]]' "$f" >/dev/null ;;
+      fail) jq -e '[.gpu[] | select(.machine == "PC01")] | map([.name, .vram_used_mib, .reason]) == [["failed","-","nvidia-smi query failed (status 9)"]]' "$f" >/dev/null ;;
+      absent) jq -e '[.gpu[] | select(.machine == "PC01")] | map([.name, .vram_used_mib, .reason]) == [["missing-tool","-","nvidia-smi not found"]]' "$f" >/dev/null ;;
+    esac || fail "local GPU $mode case rendered wrongly: $(jq -c '.gpu' "$f")"
+  done
+  out=$(env PATH="$fb:$BASE_PATH" FM_HOME="$home" FM_RESOURCE_NOW="$NOW" \
+    FM_RESOURCE_SKIP_REMOTE=1 FM_RESOURCE_NVIDIA_SMI="$fake/smi-two" \
+    FM_RESOURCE_HOSTS_JSON="$TMP_ROOT/fixture/hosts-pc01.json" \
+    FM_RESOURCE_TESTING_FIXTURE="$TMP_ROOT/fixture/testing.json" \
+    FM_RESOURCE_ANDROID_FIXTURE="$TMP_ROOT/fixture/android.json" \
+    FM_RESOURCE_DRIVE_HEALTH_FIXTURE="$TMP_ROOT/fixture/drive-health.json" \
+    FAKE_QUOTA_JSON="$TMP_ROOT/fixture/quota.json" \
+    "$SNAP" 2>/dev/null)
+  printf '%s\n' "$out" | grep -q '^gpu\[2\]{machine,name,util_pct,vram_used_mib,vram_total_mib,read_utc,reason}:' \
+    || fail "TOON must carry the gpu section: $(printf '%s\n' "$out" | grep -n gpu)"
+  pass "local GPU rows render per GPU; no GPU, a failed query, and no nvidia-smi each render one labelled row"
+}
+
+test_local_gpu_probe_is_bounded() {
+  local rec home fb fake out f="$TMP_ROOT/gpu-local-slow.json"
+  rec=$(make_home gpu-local-slow fresh); home=${rec%%|*}; fb=${rec#*|}
+  write_fixtures fixture
+  fake="$TMP_ROOT/gpu-local-slow/fake"
+  mkdir -p "$fake"
+  printf '#!/usr/bin/env bash\nsleep 30\n' > "$fake/smi-slow"
+  chmod +x "$fake/smi-slow"
+  out=$(env PATH="$fb:$BASE_PATH" FM_HOME="$home" FM_RESOURCE_NOW="$NOW" \
+    FM_RESOURCE_SKIP_REMOTE=1 FM_RESOURCE_NVIDIA_SMI="$fake/smi-slow" \
+    FM_RESOURCE_GPU_TIMEOUT=2 FM_TIMEOUT_MECHANISM_OVERRIDE=bash \
+    FM_RESOURCE_HOSTS_JSON="$TMP_ROOT/fixture/hosts-pc01.json" \
+    FM_RESOURCE_TESTING_FIXTURE="$TMP_ROOT/fixture/testing.json" \
+    FM_RESOURCE_ANDROID_FIXTURE="$TMP_ROOT/fixture/android.json" \
+    FM_RESOURCE_DRIVE_HEALTH_FIXTURE="$TMP_ROOT/fixture/drive-health.json" \
+    FAKE_QUOTA_JSON="$TMP_ROOT/fixture/quota.json" \
+    "$SNAP" --json 2>/dev/null)
+  printf '%s\n' "$out" > "$f"
+  jq -e '[.gpu[] | select(.machine == "PC01")] | map([.name, .vram_used_mib, .reason]) == [["failed","-","nvidia-smi query failed (status 124)"]]' "$f" >/dev/null \
+    || fail "a GPU query that hits its bound must render the bound status, never hang: $(jq -c '.gpu' "$f")"
+  pass "a local GPU query is hard-bounded through fm-timeout-lib and labels the bound status"
+}
+
 test_pc02_offload_slots_reports_missing_or_invalid_count
 test_every_section_renders_and_agrees
+test_remote_resources_need_no_secondmate_record
+test_remote_gpu_unreachable_is_labelled
+test_unconfigured_remote_host_is_stated_not_silent
+test_remote_host_falls_back_to_pc02_wake_host
+test_slow_remote_gpu_keeps_host_rows
+test_wsl_nvidia_smi_fallback_probes_both_hosts
+test_local_gpu_rows_and_absence
+test_local_gpu_probe_is_bounded
 test_android_fixture_renders_both_hosts
 test_android_probe_reads_fake_tools
 test_android_unresolved_name_is_not_stopped
