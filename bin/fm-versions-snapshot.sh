@@ -141,8 +141,8 @@ emit_section() {
       ;;
     projects)
       printf 'Projects\n'
-      table '.projects[] | [.machine,.name,(.current_release // "-"),(.merged_unreleased|tostring),((.last_worked // "") | if . == "" then "-" else . end),((.last_worked_author // "") | if . == "" then "-" else . end),(.last_merged_pr_url // "-")] | @tsv' \
-        'MACHINE|PROJECT|RELEASE|UNRELEASED|LAST WORKED|WORKER|LAST MERGED PR'
+      table '.projects[] | [.machine,.name,(.current_release // "-"),(.merged_unreleased|tostring),((.last_worked // "") | if . == "" then "-" else . end),((.last_worked_author // "") | if . == "" then "-" else . end),(.last_merged_pr_url // "-"),(.reason // "-")] | @tsv' \
+        'MACHINE|PROJECT|RELEASE|UNRELEASED|LAST WORKED|WORKER|LAST MERGED PR|REASON'
       ;;
     dependencies)
       printf 'Project dependencies\n'

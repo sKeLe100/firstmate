@@ -3294,6 +3294,7 @@ It reports only: it never installs, updates, restarts, or edits anything.
 - PC02: one bounded ssh batch reading its runtimes, services, project git facts, and per-project Node and Python dependency audits (outdated counts, major gaps, and security findings) when a host is configured.
   Its dependency audits stop at a project cap or the batch's own time bound and name that in `unavailable[]`.
   A batch that hits its own bound still reports the rows received before it and names the timeout in `unavailable[]`, and a record cut off mid-line is dropped rather than reported half-read.
+  A `systemctl` or `docker ps` read that fails is named in `unavailable[]` rather than parsed into a service row, and PC02 project rows carry the reason `merged PR not read on PC02` because the batch reads git facts only.
 
 **Schedule**
 

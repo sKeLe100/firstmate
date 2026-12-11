@@ -258,6 +258,7 @@ test_reader_summary_and_sections() {
   assert_contains "$out" 'proj' 'projects section name'
   assert_contains "$out" 'v1.0.0' 'projects section release'
   assert_contains "$out" 'worker1' 'projects worker is the author behind last worked'
+  assert_contains "$out" 'REASON' 'projects table has a reason column'
   out=$(run_fixture "$home" "$TMP_ROOT/shape/bin" "$READER" --section dependencies)
   assert_contains "$out" 'left-pad' 'dependency finding name'
   assert_contains "$out" 'major' 'dependency finding kind'
@@ -488,6 +489,12 @@ EOF
   assert_equals '2026-12-02T00:00:00Z' \
     "$(jq -r '.projects[] | select(.machine=="PC02" and .name=="shipped") | .last_worked' "$snap")" \
     'a remote commit recorded with an offset is stored in UTC'
+  assert_equals 'merged PR not read on PC02' \
+    "$(jq -r '.projects[] | select(.machine=="PC02" and .name=="shipped") | .reason' "$snap")" \
+    'a tagged PC02 project says why its merged-PR columns are empty'
+  assert_equals 'no release tag; merged PR not read on PC02' \
+    "$(jq -r '.projects[] | select(.machine=="PC02" and .name=="pybound") | .reason' "$snap")" \
+    'an untagged PC02 project keeps both reasons'
 
   row=$(jq -c '.dependencies[] | select(.machine=="PC02" and .project=="shipped")' "$snap")
   assert_contains "$row" '"outdated":1' 'PC02 outdated count'
@@ -635,6 +642,48 @@ EOF
   assert_equals '1' "$(jq '[.unavailable[] | select(.machine=="PC02" and (.reason|contains("unsafe PC02 host name")))] | length' "$snap")" \
     'unsafe PC02 host reason'
   pass "an unreachable or unsafe PC02 is named, never guessed"
+}
+
+test_pc02_failed_state_reads_are_unavailable_not_services() {
+  local home="$TMP_ROOT/pc02state/home" fb="$TMP_ROOT/pc02state/bin" root="$TMP_ROOT/pc02state/remote" snap
+  setup_world "$home" "$fb"
+  mkdir -p "$root"
+  cat > "$fb/systemctl" <<'EOF'
+#!/usr/bin/env bash
+printf 'Failed to connect to bus: No medium found\n' >&2
+exit 1
+EOF
+  cat > "$fb/docker" <<'EOF'
+#!/usr/bin/env bash
+case "$1" in
+  ps) printf 'Cannot connect to the Docker daemon at unix:///var/run/docker.sock\n' >&2; exit 1 ;;
+  --version) printf 'Docker version 27.0.0, build abc\n' ;;
+esac
+EOF
+  chmod +x "$fb/systemctl" "$fb/docker"
+  FIXTURE_SKIP_REMOTE=0 FIXTURE_PC02_HOST=pc02 FIXTURE_PC02_ROOT="$root" \
+    run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
+    || { fail "collector run failed with failing PC02 state reads"; return 1; }
+  snap=$(snapshot "$home")
+  assert_equals '0' "$(jq '[.services[] | select(.machine=="PC02")] | length' "$snap")" \
+    'a failed systemctl or docker ps read fabricates no PC02 service row'
+  assert_equals '1' "$(jq '[.unavailable[] | select(.machine=="PC02" and .source=="service:forgejo")] | length' "$snap")" \
+    'a failed forgejo state read is an unavailable row'
+  assert_equals '1' "$(jq '[.unavailable[] | select(.machine=="PC02" and .source=="docker" and (.reason|contains("docker ps failed (status 1)")))] | length' "$snap")" \
+    'a failed docker ps is an unavailable row with its status'
+
+  cat > "$fb/systemctl" <<'EOF'
+#!/usr/bin/env bash
+printf 'inactive\n'
+exit 3
+EOF
+  FIXTURE_SKIP_REMOTE=0 FIXTURE_PC02_HOST=pc02 FIXTURE_PC02_ROOT="$root" \
+    run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
+    || { fail "collector run failed with a stopped PC02 unit"; return 1; }
+  snap=$(snapshot "$home")
+  assert_equals 'inactive' "$(jq -r '.services[] | select(.machine=="PC02" and .name=="forgejo") | .state' "$snap")" \
+    'a stopped unit still reports its state despite the non-zero exit'
+  pass "failed PC02 state reads become unavailable rows, not fabricated services"
 }
 
 test_pc02_dependency_cap_and_budget_are_named_once() {
@@ -1323,6 +1372,7 @@ fm_test_run test_fixture_snapshot_shape test_reader_summary_and_sections \
   test_pc02_stdin_hungry_probe_keeps_the_batch \
   test_pc01_stdin_hungry_probe_keeps_runtime_rows \
   test_pc02_failures_are_named \
+  test_pc02_failed_state_reads_are_unavailable_not_services \
   test_pc02_dependency_cap_and_budget_are_named_once \
   test_pc02_timeout_keeps_the_partial_output \
   test_pc02_timeout_keeps_a_complete_last_row \

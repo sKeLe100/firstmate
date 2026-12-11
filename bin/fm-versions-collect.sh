@@ -1079,7 +1079,10 @@ probe() {  # <bound> <command...>; combined output, NUL-free, for version reads
     "$@" 2>&1 </dev/null
   fi | tr -d '\000'
 }
-probe_json() {  # <bound> <command...>; stdout only, so stderr cannot corrupt JSON
+# probe_json <bound> <command...>: stdout only, with the command's own exit
+# status, so stderr cannot corrupt JSON and a failed state read (systemctl,
+# docker ps) becomes an unavailable row instead of parsed as data.
+probe_json() {
   local bound=$1; shift
   if command -v timeout >/dev/null 2>&1; then
     timeout "$bound" "$@" 2>/dev/null </dev/null
@@ -1136,8 +1139,18 @@ p=$(real_path tailscale 2>/dev/null) && {
   printf 'S\ttailscale\t%s\t%s\n' "$v" "$s"
 }
 for unit in forgejo forgejo-runner; do
-  state=$(probe 6 systemctl --user is-active "$unit" 2>/dev/null | head -1)
-  [ -n "$state" ] || continue
+  # is-active exits non-zero for any state but active, so the exit status
+  # alone cannot tell a stopped unit from a failed read. A real answer is one
+  # of systemd's state words on stdout; anything else is an unread unit.
+  state=$(probe_json 6 systemctl --user is-active "$unit" | tr -d '\r' | head -1)
+  case "$state" in
+    active|inactive|failed|activating|deactivating|reloading|refreshing|maintenance) ;;
+    '')
+      command -v systemctl >/dev/null 2>&1 \
+        && printf 'U\tservice:%s\tsystemctl --user is-active %s gave no state\n' "$unit" "$unit"
+      continue ;;
+    *) printf 'U\tservice:%s\tsystemctl --user is-active %s gave an unrecognized answer\n' "$unit" "$unit"; continue ;;
+  esac
   unit_bin=$(real_path "$unit" 2>/dev/null) || unit_bin=
   v=-
   if [ -n "$unit_bin" ]; then
@@ -1148,9 +1161,15 @@ for unit in forgejo forgejo-runner; do
 done
 docker_bin=$(real_path docker 2>/dev/null) || docker_bin=
 if [ -n "$docker_bin" ]; then
-  probe 8 "$docker_bin" ps --format '{{.Names}}|{{.Image}}' 2>/dev/null | while IFS='|' read -r cname image; do
-    [ -n "$cname" ] && printf 'S\tdocker:%s\t%s\trunning\n' "$cname" "${image:--}"
-  done
+  containers=$(probe_json 8 "$docker_bin" ps --format '{{.Names}}|{{.Image}}')
+  rc=$?
+  if [ "$rc" -ne 0 ]; then
+    printf 'U\tdocker\tdocker ps failed (status %s); running containers not read\n' "$rc"
+  else
+    printf '%s\n' "$containers" | tr -d '\r' | while IFS='|' read -r cname image; do
+      [ -n "$cname" ] && printf 'S\tdocker:%s\t%s\trunning\n' "$cname" "${image:--}"
+    done
+  fi
 fi
 
 # dep_scan <dir> <name>: one D row plus an F row per major gap and security
@@ -1374,6 +1393,9 @@ collect_pc02() {
         last=$(iso_utc "$last")
         reason=
         [ -n "$release" ] || reason='no release tag'
+        # The PC02 batch reads git facts only; the merged-PR columns stay empty
+        # by design, so say so rather than leave a blank that reads as "none".
+        reason=${reason:+$reason; }'merged PR not read on PC02'
         jq -cn --arg machine PC02 --arg name "$(clean "$a")" --arg release "$(clean "$release")" \
           --arg unreleased "$(num_or "$c" 0)" --arg last "$(clean "$last")" \
           --arg author "$(clean "$e")" --arg reason "$reason" --arg read "$READ_ISO" \
