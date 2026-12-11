@@ -3286,6 +3286,10 @@ It reports only: it never installs, updates, restarts, or edits anything.
 - Hosted services: built-in probes for Tailscale, Forgejo (its own `/api/v1/version` when the service URL is reachable), and the Forgejo runner, plus any configured entries on PC01.
   Their latest versions come from the GitHub, Codeberg, or code.forgejo.org release feed, and their running state from `tailscale status --json` or `systemctl`.
   Running Docker containers are separate `docker:<container>` service rows with the image tag as `installed`, so a container never replaces the same-named service probe.
+- Toolkit launch checks: `bin/fm-toolkit-health-lib.sh` proves the worker toolkit can start, not only that it is installed, on PC01 and in the PC02 batch.
+  `browser-tool` opens `about:blank` through `chrome-devtools-axi` in a private session with the host's own `CHROME_DEVTOOLS_AXI_*` environment, then stops it; its `state` is `launches` or `broken`, and a broken row on a host with no stable Chrome names that cause first.
+  Each Android emulator binary found on `PATH` or under the usual SDK roots (including a Windows SDK under `/mnt/<drive>`) is an `android-emulator:<sdk>` row whose `state` is `launchable` when it reports a version, finds a usable accelerator, and lists an AVD, else `broken` with the failing step; no emulator is booted.
+  A host without chrome-devtools-axi or an Android SDK gets no toolkit row.
 - Projects: each `data/projects.md` clone's `git describe` tag, commits since that tag, last change and author, and `gh`'s latest merged PR.
 - Dependencies: each project's own tooling; `npm outdated`/`npm audit` for Node and `pip list --outdated`/`pip-audit` for a Python virtualenv, with `pip-audit` pointed at that virtualenv's interpreter (`PIPAPI_PYTHON_LOCATION`) rather than the environment pip-audit was installed into.
   `npm audit` counts only `high` and `critical` advisories, so a Node project's `security` of `0` means no high or critical finding, while `pip-audit` counts every vulnerable package.
@@ -3303,6 +3307,13 @@ It reports only: it never installs, updates, restarts, or edits anything.
   The reader uses the same `interval_seconds` value for its fresh/stale label.
 - A lock makes concurrent starts single-flight and reclaims a dead owner, and `disarm` removes the shim, its trust binding, and the snapshot record to stop the schedule.
 - Nothing here is a Windows scheduled task, and `/fleet` never collects synchronously.
+- Each collection compares its snapshot with the one it replaced and records one alert line in `state/versions-alerts.pending` naming every row newly behind (or behind a newer release) and every row newly `broken` or `failed`; the shim's next `start` prints and clears it, so the watcher wakes firstmate once per change rather than once per collection.
+
+**Update queue**
+
+`bin/fm-versions-queue.sh plan` prints, and `file` files, the update work the snapshot implies: patch and minor CLI updates and project security fixes become queued backlog items, while runtime, service, OS, driver, and every major update becomes a captain hold.
+It queues work only and installs nothing; its header owns the classification, the id scheme, and the deduplication against open items.
+`"queue_updates": true` in `config/versions-snapshot.json` makes every collection run `file` and add its result to the alert line.
 
 **`config/versions-snapshot.json` (optional, local, gitignored)**
 
@@ -3312,13 +3323,15 @@ It reports only: it never installs, updates, restarts, or edits anything.
   "pc02_projects_root": "/mnt/e/Projects",
   "projects_dir": "<home>/projects",
   "interval_seconds": 86400,
+  "queue_updates": false,
   "runtimes": [
     {
       "name": "<label>",
       "command": "<bare executable on PATH>",
       "version_args": ["<optional args, default --version>"],
       "published": {"source": "npm", "package": "<package>"},
-      "version_url": "<optional https URL whose body leads with the version>"
+      "version_url": "<optional https URL whose body leads with the version>",
+      "update_class": "cli"
     }
   ],
   "services": [
@@ -3338,6 +3351,7 @@ It reports only: it never installs, updates, restarts, or edits anything.
   `nodejs` selects the newest stable `x.y.z` entry from the Node dist index, so a prerelease at the top of that file is never reported as latest.
   The entry may also carry `announce_pattern`/`announce_args` like a watched tool.
 - `projects_dir` names the project clone root (default `<home>/projects`) and `interval_seconds` is the daily gate; both fall back to the built-in defaults.
+- `update_class: "cli"` on a `runtimes` or `services` entry marks it as a CLI or AI tool, so the update queue files its patch and minor updates as work items instead of captain holds; without it such an entry is treated as a runtime or service.
 - `pc02_host` is an ssh alias already in `~/.ssh/config`; when it is absent, PC02 is reported as not configured, never guessed from the secondmate records.
 - `pc02_projects_root` defaults to `/mnt/e/Projects`.
 - A malformed config never stops the sweep: the collector records the reason in `unavailable[]` and falls back to the built-in probes.
@@ -3348,7 +3362,7 @@ It reports only: it never installs, updates, restarts, or edits anything.
 
 Every section is a flat array; every row carries `read_utc`, and every row that could not be read carries a `reason`.
 
-- `tools[]`, `runtimes[]`, `services[]`: `machine, kind, name, installed, latest, behind, security, source, url, state, reason, read_utc`.
+- `tools[]`, `runtimes[]`, `services[]`: `machine, kind, name, installed, latest, behind, security, source, url, state, reason, read_utc`; a toolkit launch check is a `services[]` row with `kind` `toolkit` and `source` `launch-check`.
   `behind` is `current|patch|minor|major|ahead|unknown`, compared numerically part by part from `installed` to `latest`, so versions that differ only in trailing zero parts (WSL's `2.6.1.0` against `2.6.1`) count as `current`; `state` is `-` unless a service reports one.
   `security` is `unknown` on every tools, runtimes, and services row: the collector reads no advisories for them, so the summary says `security unmeasured` rather than claiming a measured zero.
   A Docker container row is named `docker:<container>` so it keeps its own row beside the service probe of the same name.

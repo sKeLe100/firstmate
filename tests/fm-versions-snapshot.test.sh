@@ -176,6 +176,11 @@ run_fixture() {
     "FM_VERSIONS_DEP_SECS=10"
     "FM_VERSIONS_BUDGET_SECS=${FIXTURE_BUDGET-60}"
     "FM_VERSIONS_MAX_PROJECTS=${FIXTURE_MAX_PROJECTS-5}"
+    "FM_VERSIONS_QUEUE=${FIXTURE_QUEUE-0}"
+    "FM_TOOLKIT_EMULATOR=${FIXTURE_EMULATOR-}"
+    "FM_TOOLKIT_STABLE_CHROME=${FIXTURE_STABLE_CHROME-/nonexistent/chrome}"
+    "FM_TOOLKIT_BROWSER_SECS=10"
+    "FM_TOOLKIT_EMULATOR_SECS=5"
   )
   [ "${FIXTURE_PC02_HOST+set}" = set ] && vars+=("FM_VERSIONS_PC02_HOST=$FIXTURE_PC02_HOST")
   env -u FM_VERSIONS_PC02_HOST "${vars[@]}" "$@"
@@ -333,9 +338,148 @@ EOF
 
 test_daily_gate_skips_a_current_snapshot() {
   local home="$TMP_ROOT/shape/home" out
+  out=$(run_fixture "$home" "$TMP_ROOT/shape/bin" "$COLLECT" start --quiet)
+  assert_contains "$out" 'versions: ' 'the first start reports the first snapshot alert'
   out=$(run_fixture "$home" "$TMP_ROOT/shape/bin" "$COLLECT" start)
   assert_equals '' "$out" 'silent gate'
   pass "start is silent while the snapshot is within its interval"
+}
+
+# fake_axi <fb> <ok|broken>: a chrome-devtools-axi stand-in that logs every
+# call with its session, so a test can prove the check stops what it opened.
+fake_axi() {
+  local fb=$1 mode=$2
+  cat > "$fb/chrome-devtools-axi" <<EOF
+#!/usr/bin/env bash
+printf '%s %s\n' "\${CHROME_DEVTOOLS_AXI_SESSION:-none}" "\$*" >> "$fb/axi.log"
+case "\$1" in
+  --version) printf '0.1.46\n' ;;
+  stop) printf 'status: stopped\n' ;;
+  open)
+    if [ "$mode" = ok ]; then printf 'page:\n  url: "about:blank"\n'
+    else printf 'error: Bridge is running but the attached CDP target appears to have gone away\ncode: BRIDGE_NOT_READY\n'; exit 1; fi ;;
+esac
+EOF
+  chmod +x "$fb/chrome-devtools-axi"
+}
+
+# fake_emulator <path> <ok|nolib|noavd>
+fake_emulator() {
+  local path=$1 mode=$2
+  mkdir -p "$(dirname "$path")"
+  cat > "$path" <<EOF
+#!/usr/bin/env bash
+case "\$1" in
+  -version)
+    [ "$mode" != nolib ] || { printf 'qemu-system-x86_64: error while loading shared libraries: libpulse.so.0\n'; exit 127; }
+    printf 'Android emulator version 37.1.11.0 (build_id 1)\r\n' ;;
+  -accel-check) printf 'accel:\n0\nWHPX is installed and usable.\naccel\n' ;;
+  -list-avds) [ "$mode" = noavd ] || printf 'pixel_fixture\r\n' ;;
+esac
+EOF
+  chmod +x "$path"
+}
+
+test_toolkit_checks_report_launchability() {
+  local home="$TMP_ROOT/toolkit/home" fb="$TMP_ROOT/toolkit/bin" sdk="$TMP_ROOT/toolkit/sdk" snap row session
+  setup_world "$home" "$fb"
+  fake_axi "$fb" ok
+  fake_emulator "$sdk/emulator/emulator" ok
+  FIXTURE_EMULATOR="$sdk/emulator/emulator" run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
+    || { fail "collector run failed with toolkit checks"; return 1; }
+  snap=$(snapshot "$home")
+  row=$(jq -c '.services[] | select(.machine=="PC01" and .name=="browser-tool")' "$snap")
+  assert_contains "$row" '"kind":"toolkit"' 'the browser check is a toolkit row'
+  assert_contains "$row" '"state":"launches"' 'a browser that opens a page launches'
+  assert_contains "$row" '"installed":"0.1.46"' 'the browser row names the bridge version'
+  session=$(awk '$2 == "open" { print $1; exit }' "$fb/axi.log")
+  assert_contains "$session" 'fm-toolkit-health-' 'the check opens a private session'
+  assert_equals '1' "$(awk -v s="$session" '$1 == s && $2 == "stop"' "$fb/axi.log" | wc -l | tr -d ' ')" \
+    'the check stops the session it opened'
+  row=$(jq -c --arg n "android-emulator:$sdk" '.services[] | select(.machine=="PC01" and .name==$n)' "$snap")
+  assert_contains "$row" '"state":"launchable"' 'an emulator with an accelerator and an AVD is launchable'
+  assert_contains "$row" '"installed":"37.1.11.0"' 'the emulator row names its version'
+  assert_contains "$row" 'AVDs: pixel_fixture; emulator is not on PATH' 'an off-PATH emulator is named and its AVDs listed'
+
+  fake_axi "$fb" broken
+  fake_emulator "$sdk/emulator/emulator" nolib
+  FIXTURE_EMULATOR="$sdk/emulator/emulator" FIXTURE_SKIP_REMOTE=0 FIXTURE_PC02_HOST=pc02 \
+    FIXTURE_PC02_ROOT="$TMP_ROOT/toolkit/none" run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
+    || { fail "collector run failed with broken toolkit checks"; return 1; }
+  snap=$(snapshot "$home")
+  row=$(jq -c '.services[] | select(.machine=="PC01" and .name=="browser-tool")' "$snap")
+  assert_contains "$row" '"state":"broken"' 'a browser that cannot open a page is broken'
+  assert_contains "$row" 'no stable Chrome at /nonexistent/chrome and CHROME_DEVTOOLS_AXI_EXECUTABLE_PATH is unset' \
+    'a broken browser names the missing stable Chrome first'
+  assert_contains "$row" 'error: Bridge is running but the attached CDP target' 'a broken browser keeps the bridge error'
+  row=$(jq -c --arg n "android-emulator:$sdk" '.services[] | select(.machine=="PC01" and .name==$n)' "$snap")
+  assert_contains "$row" '"state":"broken"' 'an emulator that cannot start is broken'
+  assert_contains "$row" 'libpulse.so.0' 'a broken emulator names the loader error'
+  assert_equals 'broken' "$(jq -r '.services[] | select(.machine=="PC02" and .name=="browser-tool") | .state' "$snap")" \
+    'PC02 runs the same browser check in its batch'
+  assert_equals 'broken' "$(jq -r --arg n "android-emulator:$sdk" '.services[] | select(.machine=="PC02" and .name==$n) | .state' "$snap")" \
+    'PC02 runs the same emulator check in its batch'
+
+  fake_emulator "$sdk/emulator/emulator" noavd
+  FIXTURE_EMULATOR="$sdk/emulator/emulator" run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
+    || { fail "collector run failed with no AVD"; return 1; }
+  assert_contains "$(jq -r --arg n "android-emulator:$sdk" '.services[] | select(.machine=="PC01" and .name==$n) | .reason' "$(snapshot "$home")")" \
+    'no AVD listed' 'an emulator with no AVD is named broken'
+  rm -f "$fb/chrome-devtools-axi"
+  run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "collector run failed with no toolkit"; return 1; }
+  assert_equals '0' "$(jq '[.services[] | select(.kind=="toolkit")] | length' "$(snapshot "$home")")" \
+    'a host without the toolkit gets no toolkit row'
+  pass "toolkit checks report whether the browser and emulator can launch, on PC01 and PC02"
+}
+
+test_alerts_wake_once_on_new_behind_and_broken_rows() {
+  local home="$TMP_ROOT/alerts/home" fb="$TMP_ROOT/alerts/bin" out
+  setup_world "$home" "$fb"
+  fake_axi "$fb" ok
+  run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "first collection failed"; return 1; }
+  out=$(cat "$home/state/versions-alerts.pending")
+  assert_contains "$out" 'newly behind: PC01 fake 1.0.0 -> 9.9.9 (major)' 'a first snapshot alerts on what is behind'
+  assert_not_contains "$out" 'newly broken' 'a working toolkit is not an alert'
+  out=$(FIXTURE_INTERVAL=86400 run_fixture "$home" "$fb" "$COLLECT" start --quiet)
+  assert_contains "$out" 'versions: 4 newly behind' 'start prints the pending alert even when quiet'
+  assert_contains "$out" 'full report: bin/fm-versions-snapshot.sh' 'the alert points at the full report'
+  assert_equals '1' "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" 'the alert is one wake line'
+  assert_absent "$home/state/versions-alerts.pending" 'a printed alert is cleared'
+  out=$(FIXTURE_INTERVAL=86400 run_fixture "$home" "$fb" "$COLLECT" start --quiet)
+  assert_equals '' "$out" 'an alert is printed only once'
+
+  run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "unchanged collection failed"; return 1; }
+  assert_absent "$home/state/versions-alerts.pending" 'an unchanged snapshot records no alert'
+
+  fake_axi "$fb" broken
+  run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "broken collection failed"; return 1; }
+  run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "repeat broken collection failed"; return 1; }
+  out=$(FIXTURE_INTERVAL=86400 run_fixture "$home" "$fb" "$COLLECT" start --quiet)
+  assert_contains "$out" 'versions: 1 newly broken: PC01 browser-tool broken: no stable Chrome' \
+    'a toolkit that breaks wakes firstmate'
+  assert_not_contains "$out" 'newly behind' 'an already-reported behind row is not repeated'
+  assert_not_contains "$out" ' | ' 'a row that stays broken is reported once, not per collection'
+
+  printf '{"queue_updates": true}\n' > "$home/config/versions-snapshot.json"
+  cat > "$fb/fake-tasks" <<'EOF'
+#!/usr/bin/env bash
+case "$1" in
+  list) printf 'count: 0 of 0 total\ntasks[0]{id,state,kind,repo,title}:\n' ;;
+  add) printf '%s\n' "$2" >> "${0%/*}/tasks.log" ;;
+esac
+EOF
+  cat > "$fb/fake-hold" <<'EOF'
+#!/usr/bin/env bash
+printf 'hold %s\n' "$2" >> "${0%/*}/tasks.log"
+EOF
+  chmod +x "$fb/fake-tasks" "$fb/fake-hold"
+  FIXTURE_QUEUE='' FM_VERSIONS_QUEUE_TASKS="$fb/fake-tasks" FM_VERSIONS_QUEUE_HOLD="$fb/fake-hold" \
+    run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "queueing collection failed"; return 1; }
+  out=$(cat "$home/state/versions-alerts.pending")
+  assert_contains "$out" 'versions: update queue: 2 queued, 5 held for the captain' \
+    'queue_updates files the plan and reports it in the alert'
+  assert_contains "$(cat "$fb/tasks.log")" 'vs-pc01-proj-node' 'the security dependency item was filed'
+  pass "new behind and broken rows wake firstmate once, with the update queue result"
 }
 
 test_malformed_config_falls_back() {
@@ -1373,6 +1517,8 @@ fm_test_run test_fixture_snapshot_shape test_reader_summary_and_sections \
   test_pc01_stdin_hungry_probe_keeps_runtime_rows \
   test_pc02_failures_are_named \
   test_pc02_failed_state_reads_are_unavailable_not_services \
+  test_toolkit_checks_report_launchability \
+  test_alerts_wake_once_on_new_behind_and_broken_rows \
   test_pc02_dependency_cap_and_budget_are_named_once \
   test_pc02_timeout_keeps_the_partial_output \
   test_pc02_timeout_keeps_a_complete_last_row \

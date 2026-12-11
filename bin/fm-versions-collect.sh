@@ -20,13 +20,16 @@
 #                                           once; the lock keeps concurrent
 #                                           starts single-flight and --force
 #                                           skips only the interval gate, not the
-#                                           lock; silent when --quiet (the shim
-#                                           uses it so the watcher wakes on
-#                                           nothing)
+#                                           lock; first prints and clears any
+#                                           pending alert line (see Alerts), and
+#                                           is otherwise silent when --quiet
+#                                           (the shim uses it, so the watcher
+#                                           wakes only on an alert)
 #   fm-versions-collect.sh arm              write and register the daily check
 #                                           shim (bin/fm-check-register.sh)
 #   fm-versions-collect.sh disarm           remove the shim, its trust binding,
-#                                           and the snapshot record
+#                                           the snapshot record, and pending
+#                                           alerts
 #   fm-versions-collect.sh status           print the snapshot's generated time,
 #                                           behind-tool count, project count,
 #                                           and unavailable count
@@ -41,6 +44,14 @@
 # bound, so `start` detaches it with nohup in its own process group and the shim
 # returns immediately. A lock file makes concurrent starts single-flight.
 #
+# Alerts. After writing a snapshot, `run` compares it with the one it replaced
+# and appends one line to state/versions-alerts.pending naming every row newly
+# behind (or behind a newer release) and every row newly broken or failed,
+# plus, when config "queue_updates" is true (FM_VERSIONS_QUEUE=1/0 overrides),
+# the result of bin/fm-versions-queue.sh file. The shim's next `start` prints
+# and clears those lines, and the watcher turns that output into one check
+# wake for firstmate. A collection that finds nothing new records nothing.
+#
 # Sources, reused rather than reimplemented:
 #   tools      config/watched-tools.json (same schema as fm-tool-update-check;
 #              docs/configuration.md's "Watched tool updates" owns it). Installed
@@ -54,14 +65,17 @@
 #              python3, pip3, git, docker, wsl, ubuntu, windows, and nvidia
 #              driver probes.
 #   services   config/versions-snapshot.json "services", plus built-in tailscale,
-#              forgejo, and forgejo-runner probes.
+#              forgejo, and forgejo-runner probes, plus kind=toolkit launch
+#              checks (browser bridge, Android emulator) from
+#              bin/fm-toolkit-health-lib.sh on PC01 and PC02.
 #   projects   data/projects.md, each clone's git tags and log, and gh's latest
 #              merged PR per GitHub project.
 #   deps       each project's native tooling: npm outdated/audit for Node,
 #              pip list --outdated / pip-audit for Python. A project with no
 #              Node or Python manifest gets no dependency row.
-#   PC02       one bounded ssh batch reading runtimes, services, project git
-#              facts, and project dependency audits. Host comes from config
+#   PC02       one bounded ssh batch reading runtimes, services, toolkit
+#              launch checks, project git facts, and project dependency
+#              audits. Host comes from config
 #              "pc02_host" or FM_VERSIONS_PC02_HOST; absent is reported as not
 #              configured, never guessed.
 #
@@ -119,6 +133,8 @@ LOCKDIR="$STATE/.versions-snapshot.lock.d"
 CHECK_ID=versions
 CHECK_SHIM="$STATE/$CHECK_ID.check.sh"
 CHECK_TRUST="$STATE/$CHECK_ID.check-trust"
+ALERTS="$STATE/versions-alerts.pending"
+QUEUE_BIN="$SCRIPT_DIR/fm-versions-queue.sh"
 REGISTER_BIN="$SCRIPT_DIR/fm-check-register.sh"
 GH_BIN=${FM_VERSIONS_GH-gh}
 SSH_BIN=${FM_VERSIONS_SSH-ssh}
@@ -136,6 +152,8 @@ FIELD_SEP=$(printf '\037')
 . "$SCRIPT_DIR/fm-pr-lib.sh"
 # shellcheck source=bin/fm-forgejo-lib.sh
 . "$SCRIPT_DIR/fm-forgejo-lib.sh"
+# shellcheck source=bin/fm-toolkit-health-lib.sh
+. "$SCRIPT_DIR/fm-toolkit-health-lib.sh"
 
 usage() {
   sed -n '2,/^set -u$/p' "$0" | sed '$d; s/^# \{0,1\}//'
@@ -731,6 +749,24 @@ collect_builtin_services() {
   done < <(builtin_entries service)
 }
 
+# toolkit_row <machine> <name> <installed> <state> <detail>: one launchability
+# record from bin/fm-toolkit-health-lib.sh as a services[] row of kind toolkit.
+toolkit_row() {
+  local inst=$3 detail=$5
+  [ "$inst" = - ] && inst=
+  [ "$detail" = - ] && detail=
+  tool_row "$SERVICES" "$1" toolkit "$2" "$inst" '' unknown launch-check "$detail" '' "$4"
+}
+
+collect_toolkit() {
+  local tag name inst state detail
+  budget_left || { unavailable_row PC01 toolkit 'sweep budget ran out before the toolkit checks'; return 0; }
+  while IFS=$'\t' read -r tag name inst state detail; do
+    [ "$tag" = K ] || continue
+    toolkit_row PC01 "$name" "$inst" "$state" "$detail"
+  done < <(fm_toolkit_checks 2>/dev/null)
+}
+
 collect_config_entries() {  # <section> <stream> <kind>
   local section=$1 stream=$2 kind=$3 rows
   [ "$config_ok" -eq 1 ] || return 0
@@ -1064,9 +1100,12 @@ collect_dependencies() {
 # --- PC02 ------------------------------------------------------------------
 
 remote_script() {
+  printf 'set -u\nexport LC_ALL=C\n'
+  # The toolkit checks ship as the same functions PC01 runs.
+  declare -f fm_toolkit_bounded fm_toolkit_one_line fm_toolkit_record \
+    fm_toolkit_browser_check fm_toolkit_find_emulators fm_toolkit_emulator_one \
+    fm_toolkit_emulator_check fm_toolkit_checks
   cat <<'REMOTE'
-set -u
-export LC_ALL=C
 # This batch is delivered on stdin (`bash -s`), so every probe must read its
 # own stdin from /dev/null. A Windows probe such as `wsl.exe --version` (or
 # `cmd.exe /c ver`) otherwise consumes the rest of the script, and every row
@@ -1171,6 +1210,7 @@ if [ -n "$docker_bin" ]; then
     done
   fi
 fi
+fm_toolkit_checks
 
 # dep_scan <dir> <name>: one D row plus an F row per major gap and security
 # issue for one project, using that project's own npm/pip tooling.
@@ -1412,9 +1452,79 @@ collect_pc02() {
         reason=$g; [ "$reason" = - ] && reason=
         dep_finding PC02 "$a" "$b" "$c" "$inst" "$latest" "$f" "$reason"
         ;;
+      K) toolkit_row PC02 "$a" "$b" "$c" "$d" ;;
       U) unavailable_row PC02 "$a" "$b" ;;
     esac
   done <<< "$out"
+}
+
+# --- alerts ----------------------------------------------------------------
+
+# alert_line <previous-snapshot> <new-snapshot>: one line naming every row that
+# became behind (or behind a newer release) or broken since the previous
+# snapshot, else nothing. A first snapshot has no previous one, so everything
+# behind or broken in it is new.
+alert_line() {
+  local prev=$1 new=$2
+  [ -f "$prev" ] || prev=/dev/null
+  jq -rn --slurpfile p "$prev" --slurpfile n "$new" '
+    def rows($s): ($s[0] // {}) as $x
+      | [ (($x.tools // []), ($x.runtimes // []), ($x.services // []))[] ];
+    def behind($s): [ rows($s)[] | select(.behind == "patch" or .behind == "minor" or .behind == "major")
+      | {k: "\(.machine)|\(.kind)|\(.name)|\(.latest)", t: "\(.machine) \(.name) \(.installed) -> \(.latest) (\(.behind))"} ];
+    def broken($s): [ rows($s)[] | select(.state == "broken" or .state == "failed")
+      | {k: "\(.machine)|\(.kind)|\(.name)", t: "\(.machine) \(.name) \(.state)\(if (.reason // "") != "" then ": " + (.reason | .[0:90]) else "" end)"} ];
+    def fresh($a; $b): ($b | map(.k)) as $old | [ $a[] | select(.k as $k | $old | index($k) | not) | .t ];
+    def list($xs): ($xs[0:6] | join(", ")) + (if ($xs | length) > 6 then ", and \(($xs | length) - 6) more" else "" end);
+    fresh(behind($n); behind($p)) as $b | fresh(broken($n); broken($p)) as $k
+    | [ (if ($b | length) > 0 then "\($b | length) newly behind: \(list($b))" else empty end),
+        (if ($k | length) > 0 then "\($k | length) newly broken: \(list($k))" else empty end) ]
+    | if length > 0 then "versions: " + join("; ") else empty end' 2>/dev/null
+}
+
+queue_enabled() {
+  case "${FM_VERSIONS_QUEUE:-}" in
+    1) return 0 ;;
+    0) return 1 ;;
+  esac
+  [ "$(cfg '.queue_updates')" = true ]
+}
+
+# queue_summary: run fm-versions-queue.sh file and condense its result lines.
+queue_summary() {
+  local out queued held failed
+  out=$(FM_VERSIONS_HOME="$FM_HOME" FM_VERSIONS_STATE_DIR="$STATE" FM_VERSIONS_CONFIG="$CONFIG" \
+    "$QUEUE_BIN" file 2>&1)
+  queued=$(printf '%s\n' "$out" | grep -c '^queued ')
+  held=$(printf '%s\n' "$out" | grep -c '^held ')
+  failed=$(printf '%s\n' "$out" | grep -c '^failed \|^fm-versions-queue: ')
+  [ $((queued + held + failed)) -gt 0 ] || return 0
+  printf 'update queue: %s queued, %s held for the captain%s' "$queued" "$held" \
+    "$([ "$failed" -eq 0 ] || printf ', %s failed (run bin/fm-versions-queue.sh plan)' "$failed")"
+}
+
+# record_alerts <previous-snapshot>: append this run's alert as one pending
+# line; `start` prints and clears pending lines so the watcher wakes on them.
+record_alerts() {
+  local prev=$1 line queue=''
+  line=$(alert_line "$prev" "$SNAPSHOT")
+  if queue_enabled; then queue=$(queue_summary); fi
+  if [ -n "$queue" ]; then
+    if [ -n "$line" ]; then line="$line; $queue"; else line="versions: $queue"; fi
+  fi
+  [ -n "$line" ] || return 0
+  printf '%s; full report: bin/fm-versions-snapshot.sh\n' "$line" >> "$ALERTS" 2>/dev/null \
+    || printf 'fm-versions-collect: could not record alerts in %s\n' "$ALERTS" >&2
+}
+
+# emit_alerts: print pending alert lines once and clear them. The rename makes
+# a concurrent run's append land in a fresh file instead of being lost.
+emit_alerts() {
+  local taken="$ALERTS.emitting.$$"
+  [ -s "$ALERTS" ] || return 0
+  mv -f -- "$ALERTS" "$taken" 2>/dev/null || return 0
+  paste -sd'|' "$taken" | sed 's/|/ | /g'
+  rm -f -- "$taken"
 }
 
 # --- assemble --------------------------------------------------------------
@@ -1456,13 +1566,16 @@ action_run() {  # <print-json>
   collect_builtin_runtimes
   collect_builtin_services
   collect_docker_containers
+  collect_toolkit
   collect_config_entries runtimes "$RUNTIMES" runtime
   collect_config_entries services "$SERVICES" service
   collect_projects
   collect_dependencies
   collect_pc02
   mkdir -p "$STATE" 2>/dev/null || true
+  if [ -f "$SNAPSHOT" ]; then cp -- "$SNAPSHOT" "$TMP/previous.json" 2>/dev/null || true; fi
   write_snapshot || { printf 'fm-versions-collect: could not write snapshot %s\n' "$SNAPSHOT" >&2; return 1; }
+  record_alerts "$TMP/previous.json"
   if [ "$print_json" = 1 ]; then cat "$SNAPSHOT"; fi
   return 0
 }
@@ -1501,6 +1614,7 @@ release_run_lock() { rm -rf -- "$LOCKDIR" 2>/dev/null || true; }
 
 action_start() {  # <force> <quiet>
   local force=$1 quiet=${2:-0} epoch now
+  emit_alerts
   now=$(now_epoch)
   if [ "$force" != 1 ] && [ "$INTERVAL" -ne 0 ]; then
     epoch=$(snapshot_epoch) || epoch=0
@@ -1602,7 +1716,7 @@ action_arm() {
 }
 
 action_disarm() {
-  rm -f -- "$CHECK_SHIM" "$CHECK_TRUST" "$SNAPSHOT"
+  rm -f -- "$CHECK_SHIM" "$CHECK_TRUST" "$SNAPSHOT" "$ALERTS"
   printf 'disarmed: state/%s.check.sh\n' "$CHECK_ID"
   printf 'removed: state/versions-snapshot.json\n'
 }

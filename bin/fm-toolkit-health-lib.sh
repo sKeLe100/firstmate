@@ -1,0 +1,159 @@
+#!/usr/bin/env bash
+# fm-toolkit-health-lib.sh - launchability checks for the worker toolkit.
+#
+# A version string proves a tool is installed, not that a worker can use it.
+# These checks answer the second question for the two toolkit surfaces that
+# have silently broken before: the chrome-devtools-axi browser bridge and the
+# Android emulator. bin/fm-versions-collect.sh sources this file for PC01 and
+# ships the same functions to PC02 with `declare -f`, so both hosts run one
+# implementation. Every function is read-only apart from the one short-lived
+# browser it starts and stops; no emulator is ever booted.
+#
+# Each check prints one tab-separated record, an empty field written as "-":
+#   K <name> <installed-version> <state> <detail>
+# state is `launches` or `broken` for the browser, `launchable` or `broken`
+# for each emulator binary found (named android-emulator:<sdk dir>). A host
+# with no Android SDK at all prints no emulator record, because a missing
+# optional toolkit is not a broken one.
+#
+# Seams (tests): FM_TOOLKIT_BROWSER_SECS (default 90), FM_TOOLKIT_EMULATOR_SECS
+# (default 20), FM_TOOLKIT_EMULATOR (explicit emulator path; empty means none),
+# FM_TOOLKIT_ANDROID_ROOTS (colon-separated SDK roots replacing the defaults),
+# FM_TOOLKIT_STABLE_CHROME (stable-channel Chrome path, default
+# /opt/google/chrome/chrome).
+
+# fm_toolkit_bounded <secs> <command...>: combined output, stdin closed, NUL
+# bytes and carriage returns stripped (Windows emulator.exe); status preserved.
+fm_toolkit_bounded() {
+  local bound=$1 rc
+  shift
+  local out
+  if command -v timeout >/dev/null 2>&1; then
+    out=$(timeout "$bound" "$@" 2>&1 </dev/null | tr -d '\000\r'; exit "${PIPESTATUS[0]}")
+  else
+    out=$("$@" 2>&1 </dev/null | tr -d '\000\r'; exit "${PIPESTATUS[0]}")
+  fi
+  rc=$?
+  printf '%s' "$out"
+  return "$rc"
+}
+
+fm_toolkit_one_line() { printf '%s' "$1" | tr '\t\n' '  ' | sed 's/  */ /g; s/^ //; s/ $//' | cut -c1-300; }
+
+fm_toolkit_record() {  # <name> <installed> <state> <detail>
+  printf 'K\t%s\t%s\t%s\t%s\n' "$1" "${2:--}" "$3" "$(fm_toolkit_one_line "${4:--}")"
+}
+
+# fm_toolkit_browser_check: open about:blank through chrome-devtools-axi in a
+# private session with the caller's own environment (so it sees exactly the
+# CHROME_DEVTOOLS_AXI_* settings a worker launched from here would), then stop
+# that session. Prints nothing when chrome-devtools-axi is not installed.
+fm_toolkit_browser_check() {
+  local axi ver out rc session detail stable
+  axi=$(command -v chrome-devtools-axi 2>/dev/null) || return 0
+  ver=$(fm_toolkit_bounded 10 "$axi" --version | grep -oE '[0-9]+(\.[0-9]+)+' | head -n 1)
+  session="fm-toolkit-health-$$-${RANDOM:-0}"
+  out=$(CHROME_DEVTOOLS_AXI_SESSION=$session fm_toolkit_bounded "${FM_TOOLKIT_BROWSER_SECS:-90}" \
+    "$axi" open about:blank)
+  rc=$?
+  CHROME_DEVTOOLS_AXI_SESSION=$session fm_toolkit_bounded 30 "$axi" stop >/dev/null 2>&1
+  if [ "$rc" -eq 0 ] && printf '%s\n' "$out" | grep -q 'url: "about:blank"'; then
+    fm_toolkit_record browser-tool "$ver" launches 'chrome-devtools-axi opened about:blank'
+    return 0
+  fi
+  detail=$(printf '%s\n' "$out" | grep -m1 -E '^(error|code):' || true)
+  [ -n "$detail" ] || detail=$(printf '%s\n' "$out" | grep -m1 . || true)
+  [ "$rc" -ne 124 ] || detail="open did not finish within ${FM_TOOLKIT_BROWSER_SECS:-90}s"
+  detail="open about:blank failed (status $rc): ${detail:-no output}"
+  stable=${FM_TOOLKIT_STABLE_CHROME-/opt/google/chrome/chrome}
+  if [ -z "${CHROME_DEVTOOLS_AXI_EXECUTABLE_PATH:-}" ] && [ ! -x "$stable" ]; then
+    detail="no stable Chrome at $stable and CHROME_DEVTOOLS_AXI_EXECUTABLE_PATH is unset; $detail"
+  fi
+  fm_toolkit_record browser-tool "$ver" broken "$detail"
+}
+
+# fm_toolkit_find_emulators: every distinct emulator binary, PATH first, then
+# the usual SDK roots, including a Windows SDK reached through /mnt/<drive>.
+# One path per line; nothing when there is no SDK.
+fm_toolkit_find_emulators() {
+  local c root f seen=$'\n'
+  if [ "${FM_TOOLKIT_EMULATOR+x}" = x ]; then
+    [ -n "$FM_TOOLKIT_EMULATOR" ] && [ -x "$FM_TOOLKIT_EMULATOR" ] && printf '%s\n' "$FM_TOOLKIT_EMULATOR"
+    return 0
+  fi
+  local -a found=() roots=()
+  for c in emulator emulator.exe; do
+    c=$(command -v "$c" 2>/dev/null) && [ -n "$c" ] && found+=("$c")
+  done
+  if [ "${FM_TOOLKIT_ANDROID_ROOTS+x}" = x ]; then
+    local IFS=:
+    # shellcheck disable=SC2206 # deliberate split on the colon list
+    roots=($FM_TOOLKIT_ANDROID_ROOTS)
+    unset IFS
+  else
+    for root in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" \
+      "$HOME/Android/Sdk" "$HOME/android-sdk" /usr/lib/android-sdk /mnt/*/Android; do
+      [ -n "$root" ] && [ -d "$root" ] && roots+=("$root")
+    done
+  fi
+  for root in ${roots[@]+"${roots[@]}"}; do
+    for f in "$root/emulator/emulator" "$root/emulator/emulator.exe" \
+      "$root/Sdk/emulator/emulator" "$root/Sdk/emulator/emulator.exe"; do
+      [ -f "$f" ] && [ -x "$f" ] && found+=("$f")
+    done
+  done
+  for f in ${found[@]+"${found[@]}"}; do
+    c=$(readlink -f -- "$f" 2>/dev/null) || c=$f
+    case "$seen" in *$'\n'"$c"$'\n'*) continue ;; esac
+    seen="$seen$c"$'\n'
+    printf '%s\n' "$f"
+  done
+}
+
+# fm_toolkit_emulator_one <path>: the binary runs, reports its version, finds a
+# usable hardware accelerator, and lists at least one AVD - what a worker needs
+# before it can boot a device. Nothing is booted here. The record is named for
+# the SDK that holds the binary, so two SDKs on one host stay two rows.
+fm_toolkit_emulator_one() {
+  local emu=$1 bound ver out rc avds name where=''
+  bound=${FM_TOOLKIT_EMULATOR_SECS:-20}
+  name="android-emulator:${emu%/emulator/*}"
+  case "$emu" in */emulator/*) ;; *) name="android-emulator:$emu" ;; esac
+  command -v emulator >/dev/null 2>&1 || command -v emulator.exe >/dev/null 2>&1 \
+    || where='; emulator is not on PATH'
+  out=$(fm_toolkit_bounded "$bound" "$emu" -version)
+  rc=$?
+  ver=$(printf '%s\n' "$out" | grep -i 'emulator version' | grep -oE '[0-9]+(\.[0-9]+)+' | head -n 1)
+  if [ "$rc" -ne 0 ] || [ -z "$ver" ]; then
+    fm_toolkit_record "$name" "$ver" broken \
+      "-version failed (status $rc): $(printf '%s\n' "$out" | grep -m1 . || true)$where"
+    return 0
+  fi
+  out=$(fm_toolkit_bounded "$bound" "$emu" -accel-check)
+  rc=$?
+  if [ "$rc" -ne 0 ]; then
+    fm_toolkit_record "$name" "$ver" broken \
+      "no usable hardware accelerator (-accel-check status $rc): $(printf '%s\n' "$out" | grep -v '^accel' | grep -m1 . || true)$where"
+    return 0
+  fi
+  out=$(fm_toolkit_bounded "$bound" "$emu" -list-avds)
+  rc=$?
+  avds=$(printf '%s\n' "$out" | grep -E '^[A-Za-z0-9._-]+$' | paste -sd, -)
+  if [ "$rc" -ne 0 ] || [ -z "$avds" ]; then
+    fm_toolkit_record "$name" "$ver" broken "no AVD listed (-list-avds status $rc)$where"
+    return 0
+  fi
+  fm_toolkit_record "$name" "$ver" launchable "AVDs: $avds$where"
+}
+
+fm_toolkit_emulator_check() {
+  local emu
+  while IFS= read -r emu; do
+    [ -n "$emu" ] && fm_toolkit_emulator_one "$emu"
+  done < <(fm_toolkit_find_emulators)
+}
+
+fm_toolkit_checks() {
+  fm_toolkit_browser_check
+  fm_toolkit_emulator_check
+}
