@@ -2369,6 +2369,7 @@ That one-worker cap applies while the primary orchestrator is Claude or its harn
 The cap counts this home's other live non-secondmate Claude tasks recorded on that account, excluding any with a recorded PR handoff.
 A fresh spawn and a relaunch that moves a task onto the account with `--account` are both gated, and `bin/fm-control.sh <id> relaunch` runs the same check before it stops the running worker; a relaunch that keeps the task on its recorded account is not re-gated.
 The allowance is derived from `config/claude-orchestrator-account`, not hardcoded to a file position or a host: whichever account that file names carries the one-worker cap, so a swap day changes both the orchestrator and its allowance at once.
+An optional `config/claude-orchestrator-worker-cap` holding one positive integer (comment lines allowed) raises that one-worker cap for the home; a malformed value refuses the launch rather than guessing.
 A list that omits the orchestrator account leaves the reserved-account refusal in place.
 
 While the list is present, every Claude ship or scout spawn must name one declared entry with `--account <entry>`.

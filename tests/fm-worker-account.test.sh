@@ -708,6 +708,28 @@ test_account_list_caps_the_orchestrator_account_at_one_worker() {
   pass "a declared account list caps the orchestrator account at one worker beside the orchestrator"
 }
 
+test_orchestrator_worker_cap_file_raises_or_refuses() {
+  local out rc id=acct-orch-capfile
+  new_case orchestrator-cap-file claude
+  signed_in_claude_root "$CASE/first"
+  signed_in_claude_root "$CASE/reserved"
+  declare_accounts "$CASE/first" "$CASE/reserved"
+  printf '%s\n' "$CASE/reserved" > "$HOME_DIR/config/claude-orchestrator-account"
+  printf '# one night\n2\n' > "$HOME_DIR/config/claude-orchestrator-worker-cap"
+  out=$(spawn_ship "$id-one" --account "$CASE/reserved"); rc=$?
+  expect_code 0 "$rc" "the first worker under a cap of 2 should launch: $out"
+  out=$(spawn_ship "$id-two" --account "$CASE/reserved"); rc=$?
+  expect_code 0 "$rc" "a second worker under a cap of 2 should launch: $out"
+  out=$(spawn_ship "$id-three" --account "$CASE/reserved"); rc=$?
+  expect_code 75 "$rc" "a third worker under a cap of 2 must defer"
+  assert_refused_before_launch "$id-three" "$out" "admits at most 2 worker beside the orchestrator"
+  printf 'two\n' > "$HOME_DIR/config/claude-orchestrator-worker-cap"
+  out=$(spawn_ship "$id-four" --account "$CASE/reserved"); rc=$?
+  [ "$rc" -ne 0 ] || fail "a malformed cap file must refuse the launch: $out"
+  assert_refused_before_launch "$id-four" "$out" "must hold one positive integer"
+  pass "config/claude-orchestrator-worker-cap raises the orchestrator-account cap and a malformed value refuses"
+}
+
 test_non_claude_orchestrator_does_not_cap_the_account() {
   local out rc id=acct-list-agy
   new_case list-orchestrator-agy claude
@@ -772,6 +794,7 @@ test_account_list_launches_the_named_entry
 test_account_list_refusals
 test_account_list_secondmate_needs_its_own_pin
 test_account_list_caps_the_orchestrator_account_at_one_worker
+test_orchestrator_worker_cap_file_raises_or_refuses
 test_non_claude_orchestrator_does_not_cap_the_account
 test_unknown_orchestrator_still_applies_the_cap
 

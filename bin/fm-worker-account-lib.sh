@@ -370,9 +370,22 @@ fm_worker_account_root() {
 # on a malformed config/claude-orchestrator-account.
 # Counts this home's non-secondmate Claude records on the root, minus a recorded
 # PR handoff and the task's own record, advisory under concurrent launches.
+# The cap defaults to 1; an optional <config-dir>/claude-orchestrator-worker-cap
+# holding one positive integer (comment lines allowed) raises it for this home,
+# and a malformed value returns 2 rather than guessing.
 fm_worker_account_orchestrator_cap_check() {
   local state=$1 config=$2 root=${3:-${HOME:-}/.claude} id=$4
-  local cap=1 reserved count=0 holders='' meta account
+  local cap=1 reserved count=0 holders='' meta account cap_file
+  cap_file="$config/claude-orchestrator-worker-cap"
+  if [ -f "$cap_file" ]; then
+    cap=$(grep -v '^[[:space:]]*#' "$cap_file" | tr -d '[:space:]')
+    case "$cap" in
+    '' | *[!0-9]* | 0*)
+      printf 'error: %s must hold one positive integer\n' "$cap_file" >&2
+      return 2
+      ;;
+    esac
+  fi
   reserved=$(fm_worker_account_orchestrator_root "$config") || return 2
   [ -n "$reserved" ] || return 0
   reserved=$(realpath -m -- "$reserved" 2>/dev/null || printf '%s\n' "$reserved")
