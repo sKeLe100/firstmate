@@ -69,11 +69,12 @@
 #
 # The list may include the account the orchestrator runs on
 # (config/claude-orchestrator-account). A home that declares it there opts in to
-# one worker beside the orchestrator: the launch guard above admits that root
-# only because the list declares it, and bin/fm-spawn.sh defers a second live
-# worker on it. Without the declaration the guard keeps refusing the reserved
-# account outright. That cap is harness-aware;
-# fm_worker_account_orchestrator_cap_check below owns when it applies and why.
+# a worker allowance beside the orchestrator: the launch guard above admits that
+# root only because the list declares it, and bin/fm-spawn.sh defers launches
+# past the allowance. Without the declaration the guard keeps refusing the
+# reserved account outright. The allowance defaults to one worker and is
+# harness-aware; fm_worker_account_orchestrator_cap_check below owns it, when
+# it applies, and why.
 
 # shellcheck source=bin/fm-timeout-lib.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/fm-timeout-lib.sh"
@@ -444,10 +445,10 @@ fm_worker_account_orchestrator_declared() {
 # Opt-in launch guard: when the home has config/claude-orchestrator-account
 # (one absolute path), a Claude launch whose effective config root equals it is
 # refused unless config/claude-accounts declares that same account, in which
-# case the spawn-time cap of one worker beside the orchestrator governs it
-# (bin/fm-spawn.sh owns that gate). An absent file returns 0 and changes
-# nothing. Prints one error naming the file and returns 1 on an undeclared
-# match or a malformed file.
+# case the spawn-time worker cap on that account (one by default, raised by
+# config/claude-orchestrator-worker-cap) governs it (bin/fm-spawn.sh owns that
+# gate). An absent file returns 0 and changes nothing. Prints one error
+# naming the file and returns 1 on an undeclared match or a malformed file.
 fm_worker_account_orchestrator_guard() {
   local config=$1 effective=$2 root reserved
   root=$(fm_worker_account_orchestrator_root "$config") || return 1
