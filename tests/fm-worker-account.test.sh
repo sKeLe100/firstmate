@@ -727,6 +727,15 @@ test_orchestrator_worker_cap_file_raises_or_refuses() {
   out=$(spawn_ship "$id-four" --account "$CASE/reserved"); rc=$?
   [ "$rc" -ne 0 ] || fail "a malformed cap file must refuse the launch: $out"
   assert_refused_before_launch "$id-four" "$out" "must hold one positive integer"
+  # Two numbers, however split, must refuse rather than concatenate into 23.
+  printf '2\n3\n' > "$HOME_DIR/config/claude-orchestrator-worker-cap"
+  out=$(spawn_ship "$id-five" --account "$CASE/reserved"); rc=$?
+  [ "$rc" -ne 0 ] || fail "a two-line cap file must refuse the launch: $out"
+  assert_refused_before_launch "$id-five" "$out" "must hold one positive integer"
+  printf '2 3\n' > "$HOME_DIR/config/claude-orchestrator-worker-cap"
+  out=$(spawn_ship "$id-six" --account "$CASE/reserved"); rc=$?
+  [ "$rc" -ne 0 ] || fail "a two-token cap file must refuse the launch: $out"
+  assert_refused_before_launch "$id-six" "$out" "must hold one positive integer"
   pass "config/claude-orchestrator-worker-cap raises the orchestrator-account cap and a malformed value refuses"
 }
 

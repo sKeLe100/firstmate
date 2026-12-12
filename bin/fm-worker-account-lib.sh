@@ -378,9 +378,14 @@ fm_worker_account_orchestrator_cap_check() {
   local cap=1 reserved count=0 holders='' meta account cap_file
   cap_file="$config/claude-orchestrator-worker-cap"
   if [ -f "$cap_file" ]; then
-    cap=$(grep -v '^[[:space:]]*#' "$cap_file" | tr -d '[:space:]')
+    cap=$(grep -v '^[[:space:]]*#' "$cap_file")
+    if [ "$(printf '%s\n' "$cap" | tr -s '[:space:]' '\n' | grep -c '[^[:space:]]')" -ne 1 ]; then
+      printf 'error: %s must hold one positive integer\n' "$cap_file" >&2
+      return 2
+    fi
+    cap=$(printf '%s\n' "$cap" | tr -d '[:space:]')
     case "$cap" in
-    '' | *[!0-9]* | 0*)
+    *[!0-9]* | 0*)
       printf 'error: %s must hold one positive integer\n' "$cap_file" >&2
       return 2
       ;;
