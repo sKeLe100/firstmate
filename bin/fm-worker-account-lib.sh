@@ -457,7 +457,7 @@ fm_worker_account_orchestrator_guard() {
   effective=$(realpath -m -- "$effective" 2>/dev/null || printf '%s\n' "$effective")
   if [ "$reserved" = "$effective" ]; then
     fm_worker_account_orchestrator_declared "$config" "$effective" && return 0
-    echo "error: this Claude launch would run on $effective, the orchestrator account reserved by $config/claude-orchestrator-account; declare it in config/claude-accounts to run up to one worker beside the orchestrator, choose another account, or remove $config/claude-orchestrator-account" >&2
+    echo "error: this Claude launch would run on $effective, the orchestrator account reserved by $config/claude-orchestrator-account; declare it in config/claude-accounts to run up to one worker beside the orchestrator, or raise that limit above one with $config/claude-orchestrator-worker-cap, choose another account, or remove $config/claude-orchestrator-account" >&2
     return 1
   fi
   return 0
