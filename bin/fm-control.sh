@@ -1184,7 +1184,7 @@ resolve_relaunch_profile() {
     account_root=${account_pick#*$'\t'}
     account_root=${account_root%%$'\t'*}
     cap_msg=$(fm_worker_account_orchestrator_cap_check "$STATE" "${FM_CONFIG_OVERRIDE:-$FM_HOME/config}" "$account_root" "$ID") || cap_rc=$?
-    [ "$cap_rc" -eq 0 ] || die "${cap_msg:-config/claude-orchestrator-account is malformed}"
+    [ "$cap_rc" -eq 0 ] || die "${cap_msg:-config/claude-orchestrator-account or config/claude-orchestrator-worker-cap is malformed}"
   fi
   fm_omp_profile_select "$TARGET_HARNESS" "${FM_CONFIG_OVERRIDE:-$FM_HOME/config}" \
     "$account_mate" >/dev/null || return 1

@@ -368,7 +368,8 @@ fm_worker_account_root() {
 # orchestrator, so it is not capped (captain 2026-12-04). Returns 0 when the root
 # is not that account, has room, or a non-Claude orchestrator is positively
 # detected; prints the deferral reason and returns 1 when it is held; returns 2
-# on a malformed config/claude-orchestrator-account.
+# on a malformed config/claude-orchestrator-account or
+# config/claude-orchestrator-worker-cap.
 # Counts this home's non-secondmate Claude records on the root, minus a recorded
 # PR handoff and the task's own record, advisory under concurrent launches.
 # The cap defaults to 1; an optional <config-dir>/claude-orchestrator-worker-cap
@@ -377,6 +378,15 @@ fm_worker_account_root() {
 fm_worker_account_orchestrator_cap_check() {
   local state=$1 config=$2 root=${3:-${HOME:-}/.claude} id=$4
   local cap=1 reserved count=0 holders='' meta account cap_file
+  reserved=$(fm_worker_account_orchestrator_root "$config") || return 2
+  [ -n "$reserved" ] || return 0
+  reserved=$(realpath -m -- "$reserved" 2>/dev/null || printf '%s\n' "$reserved")
+  root=$(realpath -m -- "$root" 2>/dev/null || printf '%s\n' "$root")
+  [ "$reserved" = "$root" ] || return 0
+  case "$(fm_supervision_host_primary)" in
+  claude | unknown) ;;
+  *) return 0 ;;
+  esac
   cap_file="$config/claude-orchestrator-worker-cap"
   if [ -f "$cap_file" ]; then
     cap=$(grep -v '^[[:space:]]*#' "$cap_file")
@@ -392,15 +402,6 @@ fm_worker_account_orchestrator_cap_check() {
       ;;
     esac
   fi
-  reserved=$(fm_worker_account_orchestrator_root "$config") || return 2
-  [ -n "$reserved" ] || return 0
-  reserved=$(realpath -m -- "$reserved" 2>/dev/null || printf '%s\n' "$reserved")
-  root=$(realpath -m -- "$root" 2>/dev/null || printf '%s\n' "$root")
-  [ "$reserved" = "$root" ] || return 0
-  case "$(fm_supervision_host_primary)" in
-  claude | unknown) ;;
-  *) return 0 ;;
-  esac
   for meta in "$state"/*.meta; do
     [ -f "$meta" ] && [ ! -L "$meta" ] || continue
     [ "$meta" != "$state/$id.meta" ] || continue
@@ -457,7 +458,7 @@ fm_worker_account_orchestrator_guard() {
   effective=$(realpath -m -- "$effective" 2>/dev/null || printf '%s\n' "$effective")
   if [ "$reserved" = "$effective" ]; then
     fm_worker_account_orchestrator_declared "$config" "$effective" && return 0
-    echo "error: this Claude launch would run on $effective, the orchestrator account reserved by $config/claude-orchestrator-account; declare it in config/claude-accounts to run up to one worker beside the orchestrator, or raise that limit above one with $config/claude-orchestrator-worker-cap, choose another account, or remove $config/claude-orchestrator-account" >&2
+    echo "error: this Claude launch would run on $effective, the orchestrator account reserved by $config/claude-orchestrator-account; declare it in config/claude-accounts to run up to one worker beside the orchestrator, which $config/claude-orchestrator-worker-cap can raise, choose another account, or remove $config/claude-orchestrator-account" >&2
     return 1
   fi
   return 0

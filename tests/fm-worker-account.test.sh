@@ -736,6 +736,10 @@ test_orchestrator_worker_cap_file_raises_or_refuses() {
   out=$(spawn_ship "$id-six" --account "$CASE/reserved"); rc=$?
   [ "$rc" -ne 0 ] || fail "a two-token cap file must refuse the launch: $out"
   assert_refused_before_launch "$id-six" "$out" "must hold one positive integer"
+  # A malformed cap file must not block launches on accounts that are not the
+  # orchestrator account.
+  out=$(spawn_ship "$id-other" --account "$CASE/first"); rc=$?
+  expect_code 0 "$rc" "a malformed cap file must not block a non-orchestrator account: $out"
   pass "config/claude-orchestrator-worker-cap raises the orchestrator-account cap and a malformed value refuses"
 }
 
