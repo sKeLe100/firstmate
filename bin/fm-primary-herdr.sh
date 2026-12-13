@@ -507,8 +507,21 @@ write_primary_record
 if [ "$REQUESTED" = claude ]; then
   if [ -n "$ORCHESTRATOR_ROOT" ]; then
     # Herdr starts the agent from the pane's own shell, not from this process,
-    # so export the orchestrator account into that shell before the launch.
-    if ! { fm_backend_herdr_cli "$SESSION" pane run "$PANE" \
+    # so export the orchestrator account into that shell before the launch, or
+    # unset CLAUDE_CONFIG_DIR when the orchestrator root is $HOME/.claude so an
+    # ordinary orchestrator stays unpinned while config/claude-orchestrator-account
+    # keeps the worker guard active.
+    ORD_ROOT=''
+    [ -z "${HOME:-}" ] || ORD_ROOT=$(realpath -m -- "$HOME/.claude" 2>/dev/null || printf '%s' "$HOME/.claude")
+    ORCH_CANON=$(realpath -m -- "$ORCHESTRATOR_ROOT" 2>/dev/null || printf '%s' "$ORCHESTRATOR_ROOT")
+    if [ -n "$ORD_ROOT" ] && [ "$ORCH_CANON" = "$ORD_ROOT" ]; then
+      if ! { fm_backend_herdr_cli "$SESSION" pane run "$PANE" \
+        "unset CLAUDE_CONFIG_DIR; printf 'fm-pin-ordinary\\n'" >/dev/null &&
+        fm_backend_herdr_cli "$SESSION" pane wait-output "$PANE" --match "fm-pin-ordinary" --timeout "$((START_TIMEOUT))" >/dev/null; }; then
+        echo "error: could not confirm the ordinary orchestrator Claude account in pane $PANE; refusing to launch" >&2
+        exit 1
+      fi
+    elif ! { fm_backend_herdr_cli "$SESSION" pane run "$PANE" \
       "export CLAUDE_CONFIG_DIR=$(printf '%q' "$ORCHESTRATOR_ROOT"); printf 'fm-pin-%s\\n' \"\$CLAUDE_CONFIG_DIR\"" >/dev/null &&
       fm_backend_herdr_cli "$SESSION" pane wait-output "$PANE" --match "fm-pin-$ORCHESTRATOR_ROOT" --timeout "$((START_TIMEOUT))" >/dev/null; }; then
       echo "error: could not confirm the orchestrator Claude account in pane $PANE; refusing to launch on an unpinned account" >&2

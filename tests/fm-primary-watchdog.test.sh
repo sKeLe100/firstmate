@@ -847,21 +847,21 @@ fi
 rm -f "$TMPHOME/config/claude-remote-control" "$TMPHOME/state/.primary-watchdog.account"
 printf '%s\n' "$ACCT_A" >"$TMPHOME/config/claude-orchestrator-account"
 
-# Switching to ordinary removes config/claude-orchestrator-account; switching back restores it
+# Switching to ordinary keeps config/claude-orchestrator-account at $HOME/.claude so the worker guard stays active
 fm_watchdog_record_account ordinary
-if [ ! -e "$TMPHOME/config/claude-orchestrator-account" ] \
+if [ "$(cat "$TMPHOME/config/claude-orchestrator-account" 2>/dev/null)" = "$HOME/.claude" ] \
   && [ "$(cat "$TMPHOME/state/.primary-watchdog.account" 2>/dev/null)" = ordinary ]; then
-  pass "record-account: switching to ordinary removes config/claude-orchestrator-account"
+  pass "record-account: switching to ordinary records ordinary and keeps orchestrator guard at \$HOME/.claude"
 else
-  fail "record-account: switching to ordinary must remove config/claude-orchestrator-account"
+  fail "record-account: switching to ordinary must keep config/claude-orchestrator-account at \$HOME/.claude"
 fi
 fm_watchdog_record_account "$ACCT_B"
 if [ "$(cat "$TMPHOME/config/claude-orchestrator-account" 2>/dev/null)" = "$ACCT_B" ]; then
-  pass "record-account: switching back to a path account restores config/claude-orchestrator-account"
+  pass "record-account: switching to a path account updates config/claude-orchestrator-account"
 else
-  fail "record-account: switching back to a path must restore config/claude-orchestrator-account"
+  fail "record-account: switching to a path must update config/claude-orchestrator-account"
 fi
-rm -f "$TMPHOME/state/.primary-watchdog.account" "$TMPHOME/state/.primary-watchdog.orchestrator-managed"
+rm -f "$TMPHOME/state/.primary-watchdog.account"
 printf '%s\n' "$ACCT_A" >"$TMPHOME/config/claude-orchestrator-account"
 
 # --- 26. cycle: a limit-blocked primary moves to the account with room -------
@@ -1170,9 +1170,59 @@ else
   fail "switch-fail: send-failed launch must fail and preserve account + pin (rc=$rc)"
 fi
 
+# 27i. bare-shell unknown verdict (exit 0) succeeds on launch and records the new account + repin marker
+printf '%s\n' "$ACCT_A" >"$TMPHOME/config/claude-orchestrator-account"
+printf '/tmp/old-pin.jsonl\n' >"$TMPHOME/state/.primary-watchdog.transcript"
+rm -f "$TMPHOME/state/.primary-watchdog.account" "$TMPHOME/state/.primary-watchdog.repin-after"
+fm_backend_send_text_submit() { printf 'unknown'; return 0; }
+fm_watchdog_switch_account "test:0" "tmux" "$ACCT_B" >/dev/null 2>&1
+rc=$?
+if [ "$rc" -eq 0 ] \
+  && [ "$(cat "$TMPHOME/state/.primary-watchdog.account" 2>/dev/null)" = "$ACCT_B" ] \
+  && [ "$(cat "$TMPHOME/config/claude-orchestrator-account")" = "$ACCT_B" ] \
+  && [ ! -e "$TMPHOME/state/.primary-watchdog.transcript" ] \
+  && [ -s "$TMPHOME/state/.primary-watchdog.repin-after" ]; then
+  pass "switch-launch: bare-shell unknown submit verdict succeeds and records account + repin"
+else
+  fail "switch-launch: unknown submit verdict must succeed on bare-shell launch (rc=$rc)"
+fi
+
+# 27j. pending verdict or nonzero submit exit fails launch
+printf '%s\n' "$ACCT_A" >"$TMPHOME/config/claude-orchestrator-account"
+rm -f "$TMPHOME/state/.primary-watchdog.account"
+fm_backend_send_text_submit() { printf 'pending'; return 0; }
+fm_watchdog_switch_account "test:0" "tmux" "$ACCT_B" >/dev/null 2>&1
+rc_pending=$?
+fm_backend_send_text_submit() { printf 'empty'; return 1; }
+fm_watchdog_switch_account "test:0" "tmux" "$ACCT_B" >/dev/null 2>&1
+rc_nonzero=$?
+if [ "$rc_pending" -ne 0 ] && [ "$rc_nonzero" -ne 0 ] \
+  && [ ! -e "$TMPHOME/state/.primary-watchdog.account" ]; then
+  pass "switch-fail: pending verdict and nonzero submit exit both fail launch"
+else
+  fail "switch-fail: pending ($rc_pending) and nonzero ($rc_nonzero) must fail launch"
+fi
+
+# 27k. fm_watchdog_account_quota_json unsets CLAUDE_CONFIG_DIR for $HOME/.claude as well as ordinary
+FAKE_QA_BIN="$TMPHOME/fake-qa-bin"
+mkdir -p "$FAKE_QA_BIN"
+cat >"$FAKE_QA_BIN/quota-axi" <<'EOF'
+#!/usr/bin/env bash
+printf '{"providers":[{"provider":"claude","ccd":"%s"}]}\n' "${CLAUDE_CONFIG_DIR-<unset>}"
+EOF
+chmod +x "$FAKE_QA_BIN/quota-axi"
+got_home=$(PATH="$FAKE_QA_BIN:$PATH" CLAUDE_CONFIG_DIR="/tmp/ambient" fm_watchdog_account_quota_json "$HOME/.claude" | jq -r '.providers[0].ccd')
+got_ord=$(PATH="$FAKE_QA_BIN:$PATH" CLAUDE_CONFIG_DIR="/tmp/ambient" fm_watchdog_account_quota_json ordinary | jq -r '.providers[0].ccd')
+got_other=$(PATH="$FAKE_QA_BIN:$PATH" CLAUDE_CONFIG_DIR="/tmp/ambient" fm_watchdog_account_quota_json "$ACCT_B" | jq -r '.providers[0].ccd')
+if [ "$got_home" = "<unset>" ] && [ "$got_ord" = "<unset>" ] && [ "$got_other" = "$ACCT_B" ]; then
+  pass "quota-json: \$HOME/.claude and ordinary both unset CLAUDE_CONFIG_DIR while other paths export it"
+else
+  fail "quota-json: expected <unset>/<unset>/$ACCT_B, got '$got_home'/'$got_ord'/'$got_other'"
+fi
+
 rm -f "$TMPHOME/state/demo-task.meta" "$TMPHOME/state/demo-task.status" "$TMPHOME/state/.wake-queue" \
   "$TMPHOME/state/.primary-watchdog.transcript" "$TMPHOME/state/.primary-watchdog.switch-handoff.json" \
-  "$TMPHOME/state"/precompact-checkpoint-*.json \
+  "$TMPHOME/state/.primary-watchdog.repin-after" "$TMPHOME/state"/precompact-checkpoint-*.json \
   "$TMPHOME/config/claude-orchestrator-account" "$TMPHOME/state/.primary-watchdog.account"
 
 # --- 16. always-on arming: singleton pidfile + idempotent arm ---------------

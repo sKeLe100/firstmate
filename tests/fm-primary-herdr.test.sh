@@ -523,6 +523,20 @@ test_claude_primary_pins_orchestrator_account_not_worker_pin() {
   pass 'a Claude primary launch pins the orchestrator account and never config/claude-account'
 }
 
+test_claude_primary_unsets_ccd_for_ordinary_orchestrator_root() {
+  local dir="$TMP_ROOT/account-ordinary" home="$TMP_ROOT/account-ordinary/home" fake="$TMP_ROOT/account-ordinary/fake" log="$TMP_ROOT/account-ordinary/log" fake_home="$TMP_ROOT/account-ordinary/userhome" out
+  make_home "$home"; make_fakebin "$fake"; mkdir -p "$home/config" "$fake_home/.claude"; : > "$log"
+  printf '%s\n' "$fake_home/.claude" > "$home/config/claude-orchestrator-account"
+  out=$(env HOME="$fake_home" PATH="$fake:$PATH" FAKE_LOG="$log" FAKE_HOME="$home" HERDR_SESSION=firstmate \
+    FAKE_READY_PID=$$ FAKE_PS_COMM=claude FAKE_PS_ARGS=claude \
+    FM_HOME="$home" FM_ROOT_OVERRIDE="$home" FM_PRIMARY_READY_TIMEOUT=1 \
+    "$SCRIPT" normal --no-attach)
+  printf '%s' "$out" | grep -F 'primary ready: harness=claude' >/dev/null || fail 'ordinary orchestrator launch did not report ready'
+  grep -F 'pane run w1:p1 unset CLAUDE_CONFIG_DIR' "$log" >/dev/null || fail 'ordinary orchestrator root must unset CLAUDE_CONFIG_DIR instead of exporting it'
+  ! grep -F 'export CLAUDE_CONFIG_DIR=' "$log" >/dev/null || fail 'ordinary orchestrator root must not export CLAUDE_CONFIG_DIR'
+  pass 'a Claude primary launch unsets CLAUDE_CONFIG_DIR when config/claude-orchestrator-account names the ordinary root'
+}
+
 test_orchestrator_pin_refuses_unconfirmed_or_missing_root() {
   local dir="$TMP_ROOT/account-unconfirmed" home="$TMP_ROOT/account-unconfirmed/home" fake="$TMP_ROOT/account-unconfirmed/fake" log="$TMP_ROOT/account-unconfirmed/log" out
   make_home "$home"; make_fakebin "$fake"; mkdir -p "$home/config" "$dir/orchestrator"; : > "$log"
@@ -565,6 +579,7 @@ test_primary_session_setting_defaults_to_default
 test_primary_session_setting_reads_config
 test_primary_session_setting_refuses_malformed
 test_claude_primary_pins_orchestrator_account_not_worker_pin
+test_claude_primary_unsets_ccd_for_ordinary_orchestrator_root
 test_orchestrator_pin_refuses_unconfirmed_or_missing_root
 test_malformed_orchestrator_account_refuses
 test_emergency_launch_is_explicit_and_completes

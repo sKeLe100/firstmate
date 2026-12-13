@@ -443,7 +443,7 @@ fm_watchdog_account_quota_json() {  # <entry-or-root>
   for name in $FM_WORKER_ACCOUNT_CLAUDE_SHED; do
     scrub+=(-u "$name")
   done
-  if [ "$target" = ordinary ]; then
+  if [ "$target" = ordinary ] || { [ -n "${HOME:-}" ] && fm_watchdog_same_root "$target" "$HOME/.claude"; }; then
     scrub+=(-u CLAUDE_CONFIG_DIR)
   else
     scrub+=("CLAUDE_CONFIG_DIR=$target")
@@ -643,34 +643,23 @@ fm_watchdog_switch_clear() {
 
 # fm_watchdog_record_account <entry>: remember the account the primary now runs
 # on, and keep config/claude-orchestrator-account in step when the home has
-# one, so the next boot launch (bin/fm-primary-herdr.sh) and the worker cap on
-# the orchestrator's account both follow the switch. Switching to `ordinary`
-# removes config/claude-orchestrator-account (and records a managed marker)
-# instead of writing $HOME/.claude, so boot launches keep CLAUDE_CONFIG_DIR
-# unset; switching back to a path entry restores the file. All writes are atomic
-# with mode 0600.
+# one, so the next boot launch (bin/fm-primary-herdr.sh, which unsets
+# CLAUDE_CONFIG_DIR when that file names $HOME/.claude) and the worker cap on
+# the orchestrator's account both follow the switch. All writes are atomic with
+# mode 0600.
 fm_watchdog_record_account() {  # <entry>
-  local entry=$1 file managed="$FM_WATCHDOG_STATE/.primary-watchdog.orchestrator-managed"
+  local entry=$1 file root
   fm_watchdog_write_state "$FM_WATCHDOG_STATE/.primary-watchdog.account" "$entry" || return 1
   file="$FM_WATCHDOG_CONFIG/claude-orchestrator-account"
-  if [ "$entry" = ordinary ]; then
-    [ -f "$file" ] || return 0
-    fm_watchdog_write_state "$managed" "1" || {
-      log "account switch: could not record orchestrator-managed marker before removing config/claude-orchestrator-account"
-      return 1
-    }
-    rm -f "$file" 2>/dev/null || {
-      log "account switch: could not remove config/claude-orchestrator-account for ordinary"
-      return 1
-    }
-    return 0
-  fi
-  [ -f "$file" ] || [ -e "$managed" ] || return 0
-  fm_watchdog_write_state "$file" "$entry" || {
+  [ -f "$file" ] || return 0
+  root=$(fm_watchdog_account_root "$entry") || {
+    log "account switch: could not resolve root for $entry to update config/claude-orchestrator-account"
+    return 1
+  }
+  fm_watchdog_write_state "$file" "$root" || {
     log "account switch: could not rewrite config/claude-orchestrator-account"
     return 1
   }
-  rm -f "$managed" 2>/dev/null || true
 }
 
 # fm_watchdog_launch_command [entry]: the fresh-session launch line. It starts
@@ -956,7 +945,7 @@ fm_watchdog_restart_primary() {  # <target> <backend> [account-entry]
 # With no account entry and the account switch on, it relaunches on the account
 # the last switch recorded (fm_watchdog_relaunch_account).
 fm_watchdog_launch_primary() {  # <target> <backend> [account-entry]
-  local target=$1 backend=$2 entry=${3:-} launch_cmd verdict
+  local target=$1 backend=$2 entry=${3:-} launch_cmd verdict submit_rc
   [ -n "$entry" ] || entry=$(fm_watchdog_relaunch_account)
   launch_cmd=$(fm_watchdog_launch_command "$entry")
   case " $launch_cmd " in
@@ -971,10 +960,18 @@ fm_watchdog_launch_primary() {  # <target> <backend> [account-entry]
   }
   log "launching a fresh primary session (target=$target backend=$backend)"
   verdict=$(fm_backend_send_text_submit "$backend" "$target" "$launch_cmd" 3 2 2 2>/dev/null)
-  if [ "$verdict" != empty ]; then
-    log "launch submit failed (verdict=${verdict:-unknown} target=$target backend=$backend)"
+  submit_rc=$?
+  if [ "$submit_rc" -ne 0 ]; then
+    log "launch submit exited $submit_rc (verdict=${verdict:-empty} target=$target backend=$backend)"
     return 1
   fi
+  case "$verdict" in
+    empty|unknown) ;;
+    *)
+      log "launch submit failed (verdict=${verdict:-empty} target=$target backend=$backend)"
+      return 1
+      ;;
+  esac
   rm -f "$FM_WATCHDOG_TRANSCRIPT_PIN" 2>/dev/null || true
   fm_watchdog_write_state "$FM_WATCHDOG_REPIN_MARKER" "${FM_WATCHDOG_NOW:-$(date +%s)}" || true
 }
