@@ -133,15 +133,18 @@ fm_rc_tree() {
 }
 
 # --- overridable process primitives (test doubles replace these) -------------
+# fm_rc_spawn records the launched PID in the FM_RC_SPAWN_PID global rather than
+# printing it, so callers (and test doubles) read it without a command
+# substitution that would isolate the assignment in a subshell.
+FM_RC_SPAWN_PID=""
 fm_rc_pid_alive() { kill -0 "$1" 2>/dev/null; }
 fm_rc_send_signal() { kill "-$1" "$2" 2>/dev/null || true; }
 fm_rc_sleep() { sleep "$1"; }
-fm_rc_spawn() {  # <cmd> <logfile> -> prints the new PID
+fm_rc_spawn() {  # <cmd> <logfile>; sets FM_RC_SPAWN_PID
   local cmd=$1 logfile=${2:-/dev/null}
   nohup bash -c "$cmd" >"$logfile" 2>&1 </dev/null &
-  local pid=$!
-  disown "$pid" 2>/dev/null || true
-  printf '%s\n' "$pid"
+  FM_RC_SPAWN_PID=$!
+  disown "$FM_RC_SPAWN_PID" 2>/dev/null || true
 }
 
 # fm_rc_wait_dead <tree...>: 0 once none of the listed PIDs is alive, 1 on
@@ -189,8 +192,8 @@ fm_rc_cmd() {
       [ -n "$name" ] || { fm_rc_log "--restart requires --name"; return 2; }
       [ -n "$launch" ] || { fm_rc_log "--restart requires --launch"; return 2; }
       case " $launch " in
-        *' --resume '*|*' --continue '*)
-          fm_rc_log "refusing to restart: --launch must never include --resume/--continue"
+        *' --resume'*|*' --continue'*)
+          fm_rc_log "refusing to restart: --launch must never include --resume/--continue (either --flag value or --flag=value)"
           return 1
           ;;
       esac
@@ -206,10 +209,10 @@ fm_rc_cmd() {
         fi
       done
       [ "$stopped" = 1 ] || return 1
-      local newpid
-      newpid=$(fm_rc_spawn "$launch" "$logfile") || { fm_rc_log "failed to launch --launch"; return 1; }
-      fm_rc_log "launched fresh session pid=$newpid name=$name"
-      printf '%s\n' "$newpid"
+      FM_RC_SPAWN_PID=""
+      fm_rc_spawn "$launch" "$logfile"
+      fm_rc_log "launched fresh session pid=$FM_RC_SPAWN_PID name=$name"
+      printf '%s\n' "$FM_RC_SPAWN_PID"
       ;;
     *)
       fm_rc_log "unknown mode: $mode"
