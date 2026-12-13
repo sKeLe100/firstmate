@@ -66,9 +66,14 @@
 # launches a fresh primary in the same pane on that account (the same restart
 # path and never-resume rule as step 3), records the account in
 # state/.primary-watchdog.account, and rewrites
-# config/claude-orchestrator-account to it when that file exists. No /stow is
-# injected first: a limit-blocked session cannot run a turn, and durable
-# records remain the source of truth for carryover. An account that cannot be
+# config/claude-orchestrator-account to it when that file exists. Before the
+# switch restart, the watchdog tries a guarded /stow injection with a short
+# bounded wait (FM_WATCHDOG_SWITCH_STOW_WINDOW, default 60s) in case the
+# session can still run a turn; if /stow cannot be injected or does not finish
+# in time (the normal case for a limit-blocked session), it runs a model-free
+# save (bin/fm-precompact-checkpoint.sh plus state/.primary-watchdog.switch-
+# handoff.json) so in-flight records and switch handoff state are persisted
+# without blocking or looping the switch. An account that cannot be
 # measured is never chosen. When no other account has room, the choice is
 # re-checked every FM_WATCHDOG_SWITCH_RECHECK seconds (default 1800) instead of
 # sleeping through a long reset, so whichever account frees up first is used.
@@ -125,8 +130,11 @@
 # watchdog" and its environment-variable listing.
 # Test seams: FM_WATCHDOG_POLL_INTERVAL (loop cadence, default 60s),
 # FM_WATCHDOG_RESET_JITTER (default 30s), FM_WATCHDOG_STOW_WINDOW (default
-# 1800s), FM_WATCHDOG_LAUNCH_CMD (overrides the fresh-session launch command,
-# default "claude" with no --resume/--continue flag ever appended),
+# 1800s), FM_WATCHDOG_SWITCH_STOW_WINDOW (default 60s),
+# FM_WATCHDOG_SWITCH_STOW_INTERVAL (default 5s), FM_WATCHDOG_LAUNCH_CMD
+# (overrides the fresh-session launch command, default "claude
+# --dangerously-skip-permissions" with optional remote-control registration and
+# no --resume/--continue flag ever appended),
 # FM_WATCHDOG_NOW (epoch seconds override for reset-wait math),
 # FM_WATCHDOG_QUOTA_JSON (path to a canned quota-axi --json response instead
 # of shelling out, for deterministic tests).
@@ -197,6 +205,7 @@ fm_watchdog_verified_target() {
 # reaches the harness as chat rather than as a parser command (bin/fm-send.sh
 # header), so a leading slash would never invoke the skill.
 FM_WATCHDOG_STOW_REQUEST=${FM_WATCHDOG_STOW_REQUEST:-"run the /stow skill now to checkpoint durable state; this session is about to be restarted for context"}
+FM_WATCHDOG_SWITCH_STOW_REQUEST=${FM_WATCHDOG_SWITCH_STOW_REQUEST:-"run the /stow skill now to checkpoint durable state; this session is about to be restarted on another account"}
 
 FM_WATCHDOG_TRANSCRIPT_PIN="$FM_WATCHDOG_STATE/.primary-watchdog.transcript"
 FM_WATCHDOG_REPIN_MARKER="$FM_WATCHDOG_STATE/.primary-watchdog.repin-after"
@@ -584,8 +593,10 @@ fm_watchdog_record_account() {  # <entry>
 }
 
 # fm_watchdog_launch_command [entry]: the fresh-session launch line. It starts
-# from FM_WATCHDOG_LAUNCH_CMD (default "claude"). With the default command and
-# config/claude-remote-control holding `on`, it adds the same
+# from FM_WATCHDOG_LAUNCH_CMD (default "claude"). With the default command it
+# adds the same `--dangerously-skip-permissions` flag bin/fm-primary-herdr.sh
+# uses at boot (so Claude does not stall at a permission/plan prompt), and when
+# config/claude-remote-control holds `on`, it adds the same
 # `--remote-control firstmate-primary` registration bin/fm-primary-herdr.sh
 # gives the primary, so a relaunched primary stays visible in the Claude app.
 # With an account entry, it runs on that account: a path is passed as
@@ -597,6 +608,7 @@ fm_watchdog_launch_command() {  # [entry]
   local entry=${1:-} cmd rc
   cmd=${FM_WATCHDOG_LAUNCH_CMD:-claude}
   if [ -z "${FM_WATCHDOG_LAUNCH_CMD:-}" ]; then
+    cmd="$cmd --dangerously-skip-permissions"
     rc=$(tr -d '[:space:]' 2>/dev/null <"$FM_WATCHDOG_CONFIG/claude-remote-control") || rc=
     [ "$rc" != on ] || cmd="$cmd --remote-control firstmate-primary"
   fi
@@ -773,18 +785,27 @@ fm_watchdog_context_band() {
 # newer than the injection time). Returns 0 on evidence
 # found, 1 on timeout - a timeout is NOT an error to the caller: report 11.4
 # open question 6 (captain-accepted) says proceed to restart anyway.
-fm_watchdog_wait_for_stow() {  # <injected-at-epoch>
-  local injected_at=$1 window=${FM_WATCHDOG_STOW_WINDOW:-1800} interval=15 waited=0 marker
+fm_watchdog_wait_for_stow() {  # <injected-at-epoch> [window-seconds] [interval-seconds]
+  local injected_at=$1 window=${2:-${FM_WATCHDOG_STOW_WINDOW:-1800}} interval=${3:-15} waited=0 marker step mtime
+  case "$window" in ''|*[!0-9]*) return 1 ;; esac
+  case "$interval" in ''|*[!0-9]*) interval=15 ;; esac
+  [ "$window" -gt 0 ] || return 1
+  [ "$interval" -gt 0 ] || interval=1
   marker="$FM_WATCHDOG_STATE/.stow-last-run"
   while [ "$waited" -lt "$window" ]; do
     if [ -e "$marker" ]; then
-      local mtime
       mtime=$(stat -c %Y "$marker" 2>/dev/null || stat -f %m "$marker" 2>/dev/null)
       [ -n "$mtime" ] && [ "$mtime" -ge "$injected_at" ] && return 0
     fi
-    sleep "$interval"
-    waited=$((waited + interval))
+    step=$interval
+    [ "$((waited + step))" -le "$window" ] || step=$((window - waited))
+    sleep "$step"
+    waited=$((waited + step))
   done
+  if [ -e "$marker" ]; then
+    mtime=$(stat -c %Y "$marker" 2>/dev/null || stat -f %m "$marker" 2>/dev/null)
+    [ -n "$mtime" ] && [ "$mtime" -ge "$injected_at" ] && return 0
+  fi
   return 1
 }
 
@@ -857,20 +878,182 @@ fm_watchdog_launch_primary() {  # <target> <backend> [account-entry]
   fm_backend_send_text_submit "$backend" "$target" "$launch_cmd" 3 2 2 >/dev/null 2>&1
 }
 
+# fm_watchdog_model_free_save <target-entry> [stow-reason]: persist in-flight
+# records and a switch handoff without invoking a model turn. Reuses
+# bin/fm-precompact-checkpoint.sh for the wake queue, open decisions, and
+# in-flight tasks snapshot, then writes state/.primary-watchdog.switch-handoff.json
+# atomically using --slurpfile. Always returns 0 so a save error never blocks
+# or loops the account switch.
+fm_watchdog_model_free_save() {  # <target-entry> [stow-reason]
+  local entry=$1 stow_reason=${2:-stow-unavailable}
+  local from_root to_root ts handoff tmp checkpoint_script checkpoint_file pinned
+  from_root=$(fm_watchdog_current_account_root)
+  to_root=$(fm_watchdog_account_root "$entry")
+  ts=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  pinned=$(cat "$FM_WATCHDOG_TRANSCRIPT_PIN" 2>/dev/null || true)
+
+  mkdir -p "$FM_WATCHDOG_STATE" 2>/dev/null || {
+    log "account switch: model-free save could not create $FM_WATCHDOG_STATE; proceeding anyway"
+    return 0
+  }
+
+  checkpoint_script=""
+  if [ -x "$FM_WATCHDOG_DIR/fm-precompact-checkpoint.sh" ]; then
+    checkpoint_script="$FM_WATCHDOG_DIR/fm-precompact-checkpoint.sh"
+  elif [ -x "$FM_ROOT/bin/fm-precompact-checkpoint.sh" ]; then
+    checkpoint_script="$FM_ROOT/bin/fm-precompact-checkpoint.sh"
+  fi
+
+  checkpoint_file=""
+  if [ -n "$checkpoint_script" ]; then
+    FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$FM_WATCHDOG_STATE" FM_ROOT_OVERRIDE="$FM_ROOT" \
+      "$checkpoint_script" >/dev/null 2>&1 \
+      || log "account switch: precompact checkpoint helper failed; continuing handoff write"
+    checkpoint_file=$(find "$FM_WATCHDOG_STATE" -maxdepth 1 -name 'precompact-checkpoint-*.json' 2>/dev/null | sort -r | head -1)
+  fi
+
+  handoff="$FM_WATCHDOG_STATE/.primary-watchdog.switch-handoff.json"
+  tmp=$(mktemp "$FM_WATCHDOG_STATE/.primary-watchdog.switch-handoff.XXXXXX" 2>/dev/null) || {
+    log "account switch: model-free save could not create temp handoff file; proceeding anyway"
+    return 0
+  }
+
+  if [ -n "$checkpoint_file" ] && [ -f "$checkpoint_file" ] && jq -e 'type == "object"' "$checkpoint_file" >/dev/null 2>&1; then
+    jq -n \
+      --arg ts "$ts" \
+      --arg reason "account-switch" \
+      --arg stow_outcome "$stow_reason" \
+      --arg from_account "$from_root" \
+      --arg to_account "$entry" \
+      --arg to_account_root "$to_root" \
+      --arg pinned_transcript "$pinned" \
+      --arg checkpoint_file "$checkpoint_file" \
+      --slurpfile cp "$checkpoint_file" \
+      '{
+        timestamp: $ts,
+        reason: $reason,
+        stow_completed: false,
+        stow_outcome: $stow_outcome,
+        from_account: $from_account,
+        to_account: $to_account,
+        to_account_root: $to_account_root,
+        pinned_transcript: $pinned_transcript,
+        checkpoint_file: $checkpoint_file,
+        wake_queue: ($cp[0].wake_queue // []),
+        open_decisions: ($cp[0].open_decisions // []),
+        tasks_in_flight: ($cp[0].tasks_in_flight // [])
+      }' >"$tmp" 2>/dev/null
+  else
+    jq -n \
+      --arg ts "$ts" \
+      --arg reason "account-switch" \
+      --arg stow_outcome "$stow_reason" \
+      --arg from_account "$from_root" \
+      --arg to_account "$entry" \
+      --arg to_account_root "$to_root" \
+      --arg pinned_transcript "$pinned" \
+      '{
+        timestamp: $ts,
+        reason: $reason,
+        stow_completed: false,
+        stow_outcome: $stow_outcome,
+        from_account: $from_account,
+        to_account: $to_account,
+        to_account_root: $to_account_root,
+        pinned_transcript: $pinned_transcript,
+        checkpoint_file: "",
+        wake_queue: [],
+        open_decisions: [],
+        tasks_in_flight: []
+      }' >"$tmp" 2>/dev/null
+  fi
+
+  if [ -s "$tmp" ] && mv -f "$tmp" "$handoff" 2>/dev/null; then
+    log "account switch: model-free handoff saved to $handoff"
+  else
+    rm -f "$tmp" 2>/dev/null || true
+    log "account switch: model-free handoff write failed; proceeding to restart anyway"
+  fi
+  return 0
+}
+
+# fm_watchdog_save_before_switch <target> <backend> <account-entry>: save state
+# before an account-switch restart. Tries a guarded /stow injection first with
+# a short bounded wait (FM_WATCHDOG_SWITCH_STOW_WINDOW, default 60s) in case
+# the session can still run a turn. Returns 2 only when a busy or pending-input
+# guard defers so a live captain turn is never exited; otherwise falls back to
+# fm_watchdog_model_free_save and returns 0 so the switch is never blocked or
+# looped.
+fm_watchdog_save_before_switch() {  # <target> <backend> <account-entry>
+  local target=$1 backend=$2 entry=$3 window interval composer injected_at rc
+  window=${FM_WATCHDOG_SWITCH_STOW_WINDOW:-60}
+  interval=${FM_WATCHDOG_SWITCH_STOW_INTERVAL:-5}
+  case "$window" in ''|*[!0-9]*) window=60 ;; esac
+  case "$interval" in ''|*[!0-9]*) interval=5 ;; esac
+  if [ "$window" -gt 0 ]; then
+    composer=$(fm_backend_composer_state "$backend" "$target" 2>/dev/null)
+    case "$composer" in
+      pending)
+        log "deferring the switch: primary composer has pending input"
+        return 2
+        ;;
+      empty)
+        injected_at=$(date +%s)
+        fm_watchdog_inject "$target" "$backend" "$FM_WATCHDOG_SWITCH_STOW_REQUEST"
+        rc=$?
+        case "$rc" in
+          0)
+            if fm_watchdog_wait_for_stow "$injected_at" "$window" "$interval"; then
+              log "account switch: /stow completed before switch"
+              return 0
+            fi
+            log "account switch: /stow did not complete within ${window}s; running model-free save"
+            fm_watchdog_model_free_save "$entry" "stow-timeout"
+            return 0
+            ;;
+          2)
+            log "deferring the switch: stow inject guard deferred, so the pane must not be exited"
+            return 2
+            ;;
+          *)
+            log "account switch: /stow injection failed; running model-free save"
+            fm_watchdog_model_free_save "$entry" "stow-inject-failed"
+            return 0
+            ;;
+        esac
+        ;;
+      *)
+        log "account switch: primary composer not empty (state=${composer:-unknown}); running model-free save instead of /stow"
+        fm_watchdog_model_free_save "$entry" "composer-${composer:-unknown}"
+        return 0
+        ;;
+    esac
+  fi
+  log "account switch: stow wait disabled (window=0); running model-free save"
+  fm_watchdog_model_free_save "$entry" "stow-skipped"
+  return 0
+}
+
 # fm_watchdog_switch_account: move a limit-blocked primary onto another
-# account (see "Account switch" in the header). No /stow is injected: a
-# limit-blocked session cannot run a turn, so the injection would only sit in
-# the input box. A busy pane defers (returns 2) so a session that has started
-# working again is never exited. On a confirmed relaunch the new account is
-# recorded.
+# account (see "Account switch" in the header). Before exiting the old harness,
+# saves state via fm_watchdog_save_before_switch (/stow with a short bounded
+# wait where the session can run it, else a model-free checkpoint and handoff
+# save). A busy pane or pending composer defers (returns 2) so a session that
+# has started working again or has unsent captain input is never exited. On a
+# confirmed relaunch the new account is recorded.
 fm_watchdog_switch_account() {  # <target> <backend> <account-entry>
-  local target=$1 backend=$2 entry=$3
+  local target=$1 backend=$2 entry=$3 save_rc
   fm_watchdog_liveness_target "$target" "$backend" >/dev/null || {
     log "abandoning the switch: liveness verdict unreadable for this target (target=$target backend=$backend)"
     return 1
   }
   if fm_watchdog_pane_busy "$target" "$backend"; then
     log "deferring the switch: the primary pane reads as busy"
+    return 2
+  fi
+  fm_watchdog_save_before_switch "$target" "$backend" "$entry"
+  save_rc=$?
+  if [ "$save_rc" -eq 2 ]; then
     return 2
   fi
   log "switching the primary to account $entry (target=$target backend=$backend)"
