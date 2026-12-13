@@ -1826,9 +1826,10 @@ It picks the first one whose five-hour window, and its seven-day window when one
 An account that cannot be measured, or whose config directory cannot be read, is never chosen.
 The watchdog then exits the old harness and launches a fresh primary in the same pane on that account, through the same restart path and never-resume rule as a reset restart, records the account in `state/.primary-watchdog.account`, and rewrites `config/claude-orchestrator-account` to that account's directory when the file exists, so the next boot launch and the [orchestrator account guard](#orchestrator-account-guard-configclaude-orchestrator-account) follow the switch.
 Before exiting the old harness, the watchdog tries a guarded `/stow` injection with a short bounded wait (`FM_WATCHDOG_SWITCH_STOW_WINDOW`, default 60 seconds) in case the session can still run a turn.
-When `/stow` cannot be injected or does not complete in time (the normal case for a limit-blocked session), the watchdog falls back to a model-free save (`bin/fm-precompact-checkpoint.sh` plus `state/.primary-watchdog.switch-handoff.json`) so in-flight records and switch handoff state are persisted without blocking or looping the switch.
+When `/stow` cannot be injected or does not complete in time (the normal case for a limit-blocked session), the watchdog falls back to a model-free checkpoint (`bin/fm-precompact-checkpoint.sh` plus a switch log line) so in-flight records are saved without blocking or looping the switch.
+A switch runs only when the current account's quota reading actually shows a used-up window, so a stale limit banner left in scrollback cannot switch a healthy primary.
 The durable records remain the source of truth for carryover, and the fresh session's SessionStart hook reclaims `state/.lock` once the old harness has exited.
-A busy pane or pending composer input defers the switch to a later poll.
+A busy pane (including after a `/stow` timeout) or pending composer input defers the switch to a later poll.
 
 When no other account has room, the watchdog re-checks every `FM_WATCHDOG_SWITCH_RECHECK` seconds (default 1800) instead of sleeping through a long reset, so whichever account frees up first is used; a reset closer than the re-check interval is waited for as before.
 A relaunch after a crash stays on the account the last switch recorded.
@@ -4483,7 +4484,7 @@ FM_WATCHDOG_DEAD_CONFIRMATIONS=2   # consecutive polls that must report the harn
 FM_WATCHDOG_SWITCH_MIN_WAIT=1800   # with config/primary-accounts, a blocking reset further away than this triggers an account switch; a nearer one is waited for
 FM_WATCHDOG_SWITCH_FLOOR=10        # with config/primary-accounts, percent remaining an account needs on its five-hour and seven-day windows to be switched onto
 FM_WATCHDOG_SWITCH_RECHECK=1800    # with config/primary-accounts, seconds between re-checks while no other account has room
-FM_WATCHDOG_SWITCH_STOW_WINDOW=60  # with config/primary-accounts, bounded seconds to wait for /stow before falling back to a model-free checkpoint and handoff save
+FM_WATCHDOG_SWITCH_STOW_WINDOW=60  # with config/primary-accounts, bounded seconds to wait for /stow before falling back to a model-free checkpoint save
 FM_WATCHDOG_SWITCH_STOW_INTERVAL=5 # with config/primary-accounts, poll interval in seconds during the bounded pre-switch /stow wait
 # spoken interface and captain inbox; see "Spoken interface and captain inbox" above
 FM_VOICE_REGION=        # overrides config/voice-region for one relay run

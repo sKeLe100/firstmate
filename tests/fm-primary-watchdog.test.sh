@@ -898,6 +898,22 @@ else
   fail "cycle: the due re-check must switch to the freed account (switched='$SWITCHED')"
 fi
 
+# 26c-stale. a stale limit banner with healthy current-account quota does not switch
+printf '%s\n' "$ACCT_A" >"$TMPHOME/config/claude-orchestrator-account"
+QUOTA_A='{"providers":[{"provider":"claude","windows":[{"id":"five_hour","percentRemaining":95,"resetsAt":"2026-01-01T04:40:00+00:00"},{"id":"seven_day","percentRemaining":60}]}]}'
+QUOTA_B='{"providers":[{"provider":"claude","windows":[{"id":"five_hour","percentRemaining":80},{"id":"seven_day","percentRemaining":60}]}]}'
+rm -f "$TMPHOME/state/.watchdog-last-action" "$TMPHOME/state/.watchdog-last-reset" "$TMPHOME/state/.watchdog-switch-next" "$TMPHOME/state/.primary-watchdog.account"
+fm_watchdog_pane_busy() { return 1; }
+SWITCHED=""
+HANDLED=""
+fm_watchdog_cycle 2>/dev/null
+if [ -z "$SWITCHED" ] && [ "$HANDLED" = "test:0 tmux" ] && [ ! -e "$TMPHOME/state/.primary-watchdog.account" ]; then
+  pass "cycle: a stale limit banner with healthy quota does not trigger an account switch"
+else
+  fail "cycle: healthy quota must not switch on a stale banner (switched='$SWITCHED' handled='$HANDLED')"
+fi
+QUOTA_A='{"providers":[{"provider":"claude","windows":[{"id":"five_hour","percentRemaining":0,"resetsAt":"2026-01-01T04:00:00+00:00"},{"id":"seven_day","percentRemaining":30}]}]}'
+
 # 26c. a busy pane defers the switch and records no new account
 printf '%s\n' "$ACCT_A" >"$TMPHOME/config/claude-orchestrator-account"
 rm -f "$TMPHOME/state/.watchdog-last-action" "$TMPHOME/state/.watchdog-switch-next" "$TMPHOME/state/.primary-watchdog.account"
@@ -945,20 +961,21 @@ rm -f "$TMPHOME/state/.primary-watchdog.switch-handoff.json" "$TMPHOME/state"/pr
 SWITCHED=""
 fm_watchdog_switch_account "test:0" "tmux" "$ACCT_B" >/dev/null 2>&1
 rc=$?
+cp_files=$(find "$TMPHOME/state" -maxdepth 1 -name 'precompact-checkpoint-*.json' 2>/dev/null)
 if [ "$rc" -eq 0 ] && [ "$SWITCHED" = "test:0 tmux $ACCT_B" ] \
   && grep -q '/stow' "$STOW_INJECTS" \
+  && [ -z "$cp_files" ] \
   && [ ! -e "$TMPHOME/state/.primary-watchdog.switch-handoff.json" ]; then
   pass "switch-save: /stow completion restarts without model-free fallback"
 else
-  fail "switch-save: expected /stow then switch without fallback (rc=$rc switched='$SWITCHED')"
+  fail "switch-save: expected /stow then switch without fallback (rc=$rc switched='$SWITCHED' cp='$cp_files')"
 fi
 
-# 27b. /stow times out (limit-blocked session): runs model-free save and still switches
+# 27b. /stow times out (limit-blocked session): runs model-free checkpoint and still switches
 printf '%s\n' "$ACCT_A" >"$TMPHOME/config/claude-orchestrator-account"
 printf 'task=demo\n' >"$TMPHOME/state/demo-task.meta"
 printf 'needs-decision [at=100]: pick option A or B\n' >"$TMPHOME/state/demo-task.status"
 printf '2026-01-01T00:00:00Z\t7\tstatus\tdemo-task\tline\n' >"$TMPHOME/state/.wake-queue"
-printf '/tmp/old-transcript.jsonl\n' >"$TMPHOME/state/.primary-watchdog.transcript"
 rm -f "$TMPHOME/state/.primary-watchdog.switch-handoff.json" "$TMPHOME/state"/precompact-checkpoint-*.json
 fm_backend_composer_state() { printf 'empty\n'; }
 fm_watchdog_inject() { return 0; }
@@ -966,45 +983,40 @@ fm_watchdog_wait_for_stow() { return 1; }
 SWITCHED=""
 fm_watchdog_switch_account "test:0" "tmux" "$ACCT_B" >/dev/null 2>&1
 rc=$?
-HANDOFF="$TMPHOME/state/.primary-watchdog.switch-handoff.json"
-if [ "$rc" -eq 0 ] && [ "$SWITCHED" = "test:0 tmux $ACCT_B" ] && [ -f "$HANDOFF" ] \
-  && jq -e --arg from "$ACCT_A" --arg to "$ACCT_B" '
-      .reason == "account-switch"
-      and .stow_completed == false
-      and .stow_outcome == "stow-timeout"
-      and .from_account == $from
-      and .to_account == $to
-      and .to_account_root == $to
-      and .pinned_transcript == "/tmp/old-transcript.jsonl"
-      and (.tasks_in_flight | index("demo-task") != null)
+CP_FILE=$(find "$TMPHOME/state" -maxdepth 1 -name 'precompact-checkpoint-*.json' 2>/dev/null | sort -r | head -1)
+if [ "$rc" -eq 0 ] && [ "$SWITCHED" = "test:0 tmux $ACCT_B" ] \
+  && [ -n "$CP_FILE" ] && [ -f "$CP_FILE" ] \
+  && [ ! -e "$TMPHOME/state/.primary-watchdog.switch-handoff.json" ] \
+  && jq -e '
+      (.tasks_in_flight | index("demo-task") != null)
       and (.open_decisions | length >= 1)
       and (.wake_queue | length == 1)
-      and (.checkpoint_file | length > 0)
-    ' "$HANDOFF" >/dev/null 2>&1; then
-  pass "switch-save: /stow timeout runs model-free checkpoint+handoff and still switches"
+    ' "$CP_FILE" >/dev/null 2>&1; then
+  pass "switch-save: /stow timeout runs model-free checkpoint and still switches"
 else
-  fail "switch-save: /stow timeout fallback handoff invalid or switch blocked (rc=$rc switched='$SWITCHED' handoff=$(cat "$HANDOFF" 2>/dev/null))"
+  fail "switch-save: /stow timeout fallback checkpoint invalid or switch blocked (rc=$rc switched='$SWITCHED' cp='$CP_FILE')"
 fi
 
-# 27c. composer unknown (limit banner hides prompt): skips /stow, runs model-free save, still switches
+# 27c. composer unknown (limit banner hides prompt): skips /stow, runs model-free checkpoint, still switches
 printf '%s\n' "$ACCT_A" >"$TMPHOME/config/claude-orchestrator-account"
-rm -f "$HANDOFF" "$TMPHOME/state"/precompact-checkpoint-*.json
+rm -f "$TMPHOME/state"/precompact-checkpoint-*.json
 INJECT_CALLED=""
 fm_backend_composer_state() { printf 'unknown\n'; }
 fm_watchdog_inject() { INJECT_CALLED=1; return 0; }
 SWITCHED=""
 fm_watchdog_switch_account "test:0" "tmux" "$ACCT_B" >/dev/null 2>&1
 rc=$?
+CP_FILE=$(find "$TMPHOME/state" -maxdepth 1 -name 'precompact-checkpoint-*.json' 2>/dev/null | sort -r | head -1)
 if [ "$rc" -eq 0 ] && [ -z "$INJECT_CALLED" ] && [ "$SWITCHED" = "test:0 tmux $ACCT_B" ] \
-  && jq -e '.stow_outcome == "composer-unknown" and .stow_completed == false' "$HANDOFF" >/dev/null 2>&1; then
-  pass "switch-save: unknown composer falls back directly to model-free save and switches"
+  && [ -n "$CP_FILE" ] && [ -f "$CP_FILE" ]; then
+  pass "switch-save: unknown composer falls back directly to model-free checkpoint and switches"
 else
-  fail "switch-save: unknown composer must fall back and switch (rc=$rc inject='$INJECT_CALLED' switched='$SWITCHED')"
+  fail "switch-save: unknown composer must fall back and switch (rc=$rc inject='$INJECT_CALLED' switched='$SWITCHED' cp='$CP_FILE')"
 fi
 
 # 27d. pending composer input defers the switch and never exits the pane
 printf '%s\n' "$ACCT_A" >"$TMPHOME/config/claude-orchestrator-account"
-rm -f "$HANDOFF" "$TMPHOME/state/.primary-watchdog.account"
+rm -f "$TMPHOME/state/.primary-watchdog.account"
 fm_backend_composer_state() { printf 'pending\n'; }
 SWITCHED=""
 fm_watchdog_switch_account "test:0" "tmux" "$ACCT_B" >/dev/null 2>&1
@@ -1015,22 +1027,22 @@ else
   fail "switch-save: pending composer must defer (rc=$rc switched='$SWITCHED')"
 fi
 
-# 27e. stow inject failure falls back to model-free save and still switches
+# 27e. stow inject failure falls back to model-free checkpoint and still switches
 printf '%s\n' "$ACCT_A" >"$TMPHOME/config/claude-orchestrator-account"
-rm -f "$HANDOFF"
+rm -f "$TMPHOME/state"/precompact-checkpoint-*.json
 fm_backend_composer_state() { printf 'empty\n'; }
 fm_watchdog_inject() { return 1; }
 SWITCHED=""
 fm_watchdog_switch_account "test:0" "tmux" "$ACCT_B" >/dev/null 2>&1
 rc=$?
-if [ "$rc" -eq 0 ] && [ "$SWITCHED" = "test:0 tmux $ACCT_B" ] \
-  && jq -e '.stow_outcome == "stow-inject-failed"' "$HANDOFF" >/dev/null 2>&1; then
-  pass "switch-save: /stow inject failure runs model-free save and switches"
+CP_FILE=$(find "$TMPHOME/state" -maxdepth 1 -name 'precompact-checkpoint-*.json' 2>/dev/null | sort -r | head -1)
+if [ "$rc" -eq 0 ] && [ "$SWITCHED" = "test:0 tmux $ACCT_B" ] && [ -n "$CP_FILE" ] && [ -f "$CP_FILE" ]; then
+  pass "switch-save: /stow inject failure runs model-free checkpoint and switches"
 else
-  fail "switch-save: inject failure must fall back and switch (rc=$rc switched='$SWITCHED')"
+  fail "switch-save: inject failure must fall back and switch (rc=$rc switched='$SWITCHED' cp='$CP_FILE')"
 fi
 
-# 27f. save failure never blocks the switch
+# 27f. checkpoint failure never blocks the switch
 printf '%s\n' "$ACCT_A" >"$TMPHOME/config/claude-orchestrator-account"
 FAIL_BIN="$TMPHOME/fail-checkpoint-bin"
 mkdir -p "$FAIL_BIN"
@@ -1038,21 +1050,44 @@ printf '#!/usr/bin/env bash\nexit 1\n' >"$FAIL_BIN/fm-precompact-checkpoint.sh"
 chmod +x "$FAIL_BIN/fm-precompact-checkpoint.sh"
 SAVE_DIR_SAVED="$FM_WATCHDOG_DIR"
 FM_WATCHDOG_DIR="$FAIL_BIN"
-rm -f "$HANDOFF" "$TMPHOME/state"/precompact-checkpoint-*.json
+rm -f "$TMPHOME/state"/precompact-checkpoint-*.json
 fm_backend_composer_state() { printf 'empty\n'; }
 fm_watchdog_inject() { return 1; }
 SWITCHED=""
 fm_watchdog_switch_account "test:0" "tmux" "$ACCT_B" >/dev/null 2>&1
 rc=$?
 FM_WATCHDOG_DIR="$SAVE_DIR_SAVED"
-if [ "$rc" -eq 0 ] && [ "$SWITCHED" = "test:0 tmux $ACCT_B" ] && [ -f "$HANDOFF" ]; then
+if [ "$rc" -eq 0 ] && [ "$SWITCHED" = "test:0 tmux $ACCT_B" ] \
+  && [ ! -e "$TMPHOME/state/.primary-watchdog.switch-handoff.json" ]; then
   pass "switch-save: a failing checkpoint helper never blocks the switch"
 else
   fail "switch-save: a failing checkpoint helper must not block the switch (rc=$rc switched='$SWITCHED')"
 fi
 
+# 27g. pane turning busy during/after /stow timeout defers instead of exiting
+printf '%s\n' "$ACCT_A" >"$TMPHOME/config/claude-orchestrator-account"
+rm -f "$TMPHOME/state/.primary-watchdog.account"
+BUSY_CALLS=0
+fm_watchdog_pane_busy() {
+  BUSY_CALLS=$((BUSY_CALLS + 1))
+  [ "$BUSY_CALLS" -ge 2 ]
+}
+fm_backend_composer_state() { printf 'empty\n'; }
+fm_watchdog_inject() { return 0; }
+fm_watchdog_wait_for_stow() { return 1; }
+SWITCHED=""
+fm_watchdog_switch_account "test:0" "tmux" "$ACCT_B" >/dev/null 2>&1
+rc=$?
+fm_watchdog_pane_busy() { return 1; }
+if [ "$rc" -eq 2 ] && [ -z "$SWITCHED" ] && [ ! -e "$TMPHOME/state/.primary-watchdog.account" ]; then
+  pass "switch-save: a pane busy after /stow timeout defers the switch instead of exiting"
+else
+  fail "switch-save: busy pane after /stow timeout must defer (rc=$rc switched='$SWITCHED' calls=$BUSY_CALLS)"
+fi
+
 rm -f "$TMPHOME/state/demo-task.meta" "$TMPHOME/state/demo-task.status" "$TMPHOME/state/.wake-queue" \
-  "$TMPHOME/state/.primary-watchdog.transcript" "$HANDOFF" "$TMPHOME/state"/precompact-checkpoint-*.json \
+  "$TMPHOME/state/.primary-watchdog.transcript" "$TMPHOME/state/.primary-watchdog.switch-handoff.json" \
+  "$TMPHOME/state"/precompact-checkpoint-*.json \
   "$TMPHOME/config/claude-orchestrator-account" "$TMPHOME/state/.primary-watchdog.account"
 
 # --- 16. always-on arming: singleton pidfile + idempotent arm ---------------

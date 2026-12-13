@@ -71,10 +71,9 @@
 # bounded wait (FM_WATCHDOG_SWITCH_STOW_WINDOW, default 60s) in case the
 # session can still run a turn; if /stow cannot be injected or does not finish
 # in time (the normal case for a limit-blocked session), it runs a model-free
-# save (bin/fm-precompact-checkpoint.sh plus state/.primary-watchdog.switch-
-# handoff.json) so in-flight records and switch handoff state are persisted
-# without blocking or looping the switch. An account that cannot be
-# measured is never chosen. When no other account has room, the choice is
+# save (bin/fm-precompact-checkpoint.sh plus a switch log line) so in-flight
+# records are checkpointed without blocking or looping the switch. An account
+# that cannot be measured is never chosen. When no other account has room, the
 # re-checked every FM_WATCHDOG_SWITCH_RECHECK seconds (default 1800) instead of
 # sleeping through a long reset, so whichever account frees up first is used.
 # The old harness exiting is what releases state/.lock; the fresh session
@@ -454,20 +453,20 @@ fm_watchdog_window_used_up() {
   awk -v p="$1" 'BEGIN { exit !(p != "" && p + 0 == p && p <= 0) }'
 }
 
-# fm_watchdog_blocking_reset_epoch <json>: the reset epoch that actually ends
-# the block. Among five_hour and seven_day, the windows reading as used up
-# decide, and the later reset wins, because the account stays blocked until
-# both are clear. When neither reads as used up (a banner can outlive its
-# window, or the reading may carry no percentages), the five_hour reset is
-# used, exactly as before. Returns 1 when no reset can be read.
-fm_watchdog_blocking_reset_epoch() {  # <json>
-  local json=$1 id pct at epoch best=''
+# fm_watchdog_blocking_reset_info <json>: prints "<reset-epoch> <used-up>"
+# where <used-up> is 1 when a used-up five_hour or seven_day window
+# (percentRemaining <= 0) decided the epoch, and 0 when neither read as used up
+# and the five_hour resetsAt fallback was used (a banner can outlive its window,
+# or the reading may carry no percentages). Returns 1 when no reset can be read.
+fm_watchdog_blocking_reset_info() {  # <json>
+  local json=$1 id pct at epoch best='' used_up=0
   for id in five_hour seven_day; do
     pct=$(fm_watchdog_window_field "$json" "$id" percentRemaining)
     fm_watchdog_window_used_up "$pct" || continue
     at=$(fm_watchdog_window_field "$json" "$id" resetsAt)
     [ -n "$at" ] || continue
     epoch=$(fm_watchdog_epoch_of "$at") || continue
+    used_up=1
     if [ -z "$best" ] || [ "$epoch" -gt "$best" ]; then
       best=$epoch
     fi
@@ -478,25 +477,44 @@ fm_watchdog_blocking_reset_epoch() {  # <json>
     best=$(fm_watchdog_epoch_of "$at") || return 1
   fi
   [ -n "$best" ] || return 1
-  printf '%s\n' "$best"
+  printf '%s %s\n' "$best" "$used_up"
 }
 
-# fm_watchdog_reset_wait_seconds: seconds to sleep until the reset that
-# actually blocks the primary's account (fm_watchdog_blocking_reset_epoch),
-# plus jitter. Reads fm_watchdog_quota_json and requires `jq`. Prints
-# "<seconds-to-sleep> <reset-epoch>" on stdout - the seconds are clamped at 0
-# for an already-past reset, while the epoch stays the unclamped identity of
-# the reset window so a caller can tell one window from the next. Returns 1 if
-# no reset can be determined.
-fm_watchdog_reset_wait_seconds() {
-  local json now reset_epoch wait jitter
+# fm_watchdog_blocking_reset_epoch <json>: the reset epoch that actually ends
+# the block (the epoch field of fm_watchdog_blocking_reset_info).
+fm_watchdog_blocking_reset_epoch() {  # <json>
+  local info
+  info=$(fm_watchdog_blocking_reset_info "$1") || return 1
+  printf '%s\n' "${info%% *}"
+}
+
+# fm_watchdog_reset_wait_info: "<seconds-to-sleep> <reset-epoch> <used-up>".
+# Reads fm_watchdog_quota_json once so fm_watchdog_cycle can tell whether a
+# used-up window actually blocks the current account before attempting a switch.
+fm_watchdog_reset_wait_info() {
+  local json info now reset_epoch used_up wait jitter
   json=$(fm_watchdog_quota_json) || return 1
   [ -n "$json" ] || return 1
-  reset_epoch=$(fm_watchdog_blocking_reset_epoch "$json") || return 1
+  info=$(fm_watchdog_blocking_reset_info "$json") || return 1
+  reset_epoch=${info%% *}
+  used_up=${info#* }
   now=${FM_WATCHDOG_NOW:-$(date +%s)}
   jitter=${FM_WATCHDOG_RESET_JITTER:-30}
   wait=$((reset_epoch - now + jitter))
   [ "$wait" -lt 0 ] && wait=0
+  printf '%s %s %s\n' "$wait" "$reset_epoch" "$used_up"
+}
+
+# fm_watchdog_reset_wait_seconds: seconds to sleep until the reset that
+# actually blocks the primary's account (fm_watchdog_blocking_reset_epoch),
+# plus jitter. Prints "<seconds-to-sleep> <reset-epoch>" on stdout - the
+# seconds are clamped at 0 for an already-past reset, while the epoch stays
+# the unclamped identity of the reset window so a caller can tell one window
+# from the next. Returns 1 if no reset can be determined.
+fm_watchdog_reset_wait_seconds() {
+  local info wait reset_epoch _used_up
+  info=$(fm_watchdog_reset_wait_info) || return 1
+  read -r wait reset_epoch _used_up <<<"$info"
   printf '%s %s\n' "$wait" "$reset_epoch"
 }
 
@@ -879,100 +897,31 @@ fm_watchdog_launch_primary() {  # <target> <backend> [account-entry]
 }
 
 # fm_watchdog_model_free_save <target-entry> [stow-reason]: persist in-flight
-# records and a switch handoff without invoking a model turn. Reuses
-# bin/fm-precompact-checkpoint.sh for the wake queue, open decisions, and
-# in-flight tasks snapshot, then writes state/.primary-watchdog.switch-handoff.json
-# atomically using --slurpfile. Always returns 0 so a save error never blocks
+# records without invoking a model turn by running
+# bin/fm-precompact-checkpoint.sh (wake queue, open decisions, in-flight tasks)
+# and logging the switch context. Always returns 0 so a save error never blocks
 # or loops the account switch.
 fm_watchdog_model_free_save() {  # <target-entry> [stow-reason]
   local entry=$1 stow_reason=${2:-stow-unavailable}
-  local from_root to_root ts handoff tmp checkpoint_script checkpoint_file pinned
+  local from_root to_root checkpoint_script=""
   from_root=$(fm_watchdog_current_account_root)
   to_root=$(fm_watchdog_account_root "$entry")
-  ts=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-  pinned=$(cat "$FM_WATCHDOG_TRANSCRIPT_PIN" 2>/dev/null || true)
 
-  mkdir -p "$FM_WATCHDOG_STATE" 2>/dev/null || {
-    log "account switch: model-free save could not create $FM_WATCHDOG_STATE; proceeding anyway"
-    return 0
-  }
-
-  checkpoint_script=""
   if [ -x "$FM_WATCHDOG_DIR/fm-precompact-checkpoint.sh" ]; then
     checkpoint_script="$FM_WATCHDOG_DIR/fm-precompact-checkpoint.sh"
   elif [ -x "$FM_ROOT/bin/fm-precompact-checkpoint.sh" ]; then
     checkpoint_script="$FM_ROOT/bin/fm-precompact-checkpoint.sh"
   fi
 
-  checkpoint_file=""
   if [ -n "$checkpoint_script" ]; then
-    FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$FM_WATCHDOG_STATE" FM_ROOT_OVERRIDE="$FM_ROOT" \
-      "$checkpoint_script" >/dev/null 2>&1 \
-      || log "account switch: precompact checkpoint helper failed; continuing handoff write"
-    checkpoint_file=$(find "$FM_WATCHDOG_STATE" -maxdepth 1 -name 'precompact-checkpoint-*.json' 2>/dev/null | sort -r | head -1)
-  fi
-
-  handoff="$FM_WATCHDOG_STATE/.primary-watchdog.switch-handoff.json"
-  tmp=$(mktemp "$FM_WATCHDOG_STATE/.primary-watchdog.switch-handoff.XXXXXX" 2>/dev/null) || {
-    log "account switch: model-free save could not create temp handoff file; proceeding anyway"
-    return 0
-  }
-
-  if [ -n "$checkpoint_file" ] && [ -f "$checkpoint_file" ] && jq -e 'type == "object"' "$checkpoint_file" >/dev/null 2>&1; then
-    jq -n \
-      --arg ts "$ts" \
-      --arg reason "account-switch" \
-      --arg stow_outcome "$stow_reason" \
-      --arg from_account "$from_root" \
-      --arg to_account "$entry" \
-      --arg to_account_root "$to_root" \
-      --arg pinned_transcript "$pinned" \
-      --arg checkpoint_file "$checkpoint_file" \
-      --slurpfile cp "$checkpoint_file" \
-      '{
-        timestamp: $ts,
-        reason: $reason,
-        stow_completed: false,
-        stow_outcome: $stow_outcome,
-        from_account: $from_account,
-        to_account: $to_account,
-        to_account_root: $to_account_root,
-        pinned_transcript: $pinned_transcript,
-        checkpoint_file: $checkpoint_file,
-        wake_queue: ($cp[0].wake_queue // []),
-        open_decisions: ($cp[0].open_decisions // []),
-        tasks_in_flight: ($cp[0].tasks_in_flight // [])
-      }' >"$tmp" 2>/dev/null
+    if FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$FM_WATCHDOG_STATE" FM_ROOT_OVERRIDE="$FM_ROOT" \
+      "$checkpoint_script" >/dev/null 2>&1; then
+      log "account switch: model-free checkpoint saved (reason=$stow_reason from=$from_root to=$to_root)"
+    else
+      log "account switch: precompact checkpoint helper failed (reason=$stow_reason from=$from_root to=$to_root); proceeding to restart anyway"
+    fi
   else
-    jq -n \
-      --arg ts "$ts" \
-      --arg reason "account-switch" \
-      --arg stow_outcome "$stow_reason" \
-      --arg from_account "$from_root" \
-      --arg to_account "$entry" \
-      --arg to_account_root "$to_root" \
-      --arg pinned_transcript "$pinned" \
-      '{
-        timestamp: $ts,
-        reason: $reason,
-        stow_completed: false,
-        stow_outcome: $stow_outcome,
-        from_account: $from_account,
-        to_account: $to_account,
-        to_account_root: $to_account_root,
-        pinned_transcript: $pinned_transcript,
-        checkpoint_file: "",
-        wake_queue: [],
-        open_decisions: [],
-        tasks_in_flight: []
-      }' >"$tmp" 2>/dev/null
-  fi
-
-  if [ -s "$tmp" ] && mv -f "$tmp" "$handoff" 2>/dev/null; then
-    log "account switch: model-free handoff saved to $handoff"
-  else
-    rm -f "$tmp" 2>/dev/null || true
-    log "account switch: model-free handoff write failed; proceeding to restart anyway"
+    log "account switch: precompact checkpoint helper unavailable (reason=$stow_reason from=$from_root to=$to_root); proceeding to restart anyway"
   fi
   return 0
 }
@@ -1056,6 +1005,10 @@ fm_watchdog_switch_account() {  # <target> <backend> <account-entry>
   if [ "$save_rc" -eq 2 ]; then
     return 2
   fi
+  if fm_watchdog_pane_busy "$target" "$backend"; then
+    log "deferring the switch: the primary pane reads as busy after save"
+    return 2
+  fi
   log "switching the primary to account $entry (target=$target backend=$backend)"
   fm_watchdog_restart_primary "$target" "$backend" "$entry" || return 1
   fm_watchdog_record_account "$entry" || log "account switch: launched on $entry but could not record it"
@@ -1063,13 +1016,19 @@ fm_watchdog_switch_account() {  # <target> <backend> <account-entry>
 }
 
 # fm_watchdog_try_switch: the account-switch branch of a limit-blocked cycle.
+# Requires a confirmed used-up window on the current account (used_up=1) so a
+# stale limit banner left in scrollback never switches a healthy primary.
 # Returns 0 when it handled the pass (switched, deferred, or chose to wait for
 # the next re-check), 1 when the caller should fall through to waiting for the
 # reset as before, and 3 when a switch was attempted and failed (the cooldown
 # recorded before it bounds the retry).
-fm_watchdog_try_switch() {  # <target> <backend> <wait-seconds>
-  local target=$1 backend=$2 wait=$3 entry rc
+fm_watchdog_try_switch() {  # <target> <backend> <wait-seconds> <used-up>
+  local target=$1 backend=$2 wait=$3 used_up=${4:-0} entry rc
   fm_watchdog_primary_accounts >/dev/null 2>&1 || return 1
+  if [ "$used_up" != 1 ]; then
+    log "account switch: current account has no used-up window; skipping switch on stale banner"
+    return 1
+  fi
   [ "$wait" -gt "${FM_WATCHDOG_SWITCH_MIN_WAIT:-1800}" ] || {
     log "account switch: reset is ${wait}s away, close enough to wait for it"
     return 1
@@ -1211,7 +1170,7 @@ fm_watchdog_dead_streak_clear() {
 # quota response and stub the sleep boundary via FM_WATCHDOG_SKIP_SLEEP=1
 # instead of sleeping for real hours).
 fm_watchdog_cycle() {
-  local tb rc target backend wait reset reason streak
+  local tb rc target backend wait reset used_up info reason streak
   fm_watchdog_enabled || return 0
   tb=$(fm_watchdog_verified_target)
   rc=$?
@@ -1248,13 +1207,12 @@ fm_watchdog_cycle() {
     return 0
   fi
   log "primary blocked (target=$target backend=$backend); computing reset wait"
-  reset=$(fm_watchdog_reset_wait_seconds) || {
+  info=$(fm_watchdog_reset_wait_info) || {
     log "could not determine reset time; deferring to next poll"
     return 1
   }
-  wait=${reset% *}
-  reset=${reset#* }
-  fm_watchdog_try_switch "$target" "$backend" "$wait"
+  read -r wait reset used_up <<<"$info"
+  fm_watchdog_try_switch "$target" "$backend" "$wait" "$used_up"
   case $? in
     0) return 0 ;;
     1) ;;
