@@ -51,6 +51,31 @@
 #                            SessionStart hook (bin/fm-session-start.sh)
 #                            already provides correct carryover.
 #
+#   The reset waited for in step 2 is the one that actually blocks the
+#   account: the later of the five_hour and seven_day windows that read as
+#   used up (percentRemaining <= 0), else the five_hour reset as before, so a
+#   weekly limit is not mistaken for a five-hour one.
+#
+# Account switch (opt-in, config/primary-accounts): a home that lists two or
+# more Claude accounts there lets a limit-blocked primary move to another
+# listed account instead of sitting idle until its own reset. When the
+# blocking reset is more than FM_WATCHDOG_SWITCH_MIN_WAIT seconds away
+# (default 1800) and another listed account reads with room on both its
+# five_hour and seven_day windows (percentRemaining above
+# FM_WATCHDOG_SWITCH_FLOOR, default 10), the watchdog exits the old harness and
+# launches a fresh primary in the same pane on that account (the same restart
+# path and never-resume rule as step 3), records the account in
+# state/.primary-watchdog.account, and rewrites
+# config/claude-orchestrator-account to it when that file exists. No /stow is
+# injected first: a limit-blocked session cannot run a turn, and durable
+# records remain the source of truth for carryover. An account that cannot be
+# measured is never chosen. When no other account has room, the choice is
+# re-checked every FM_WATCHDOG_SWITCH_RECHECK seconds (default 1800) instead of
+# sleeping through a long reset, so whichever account frees up first is used.
+# The old harness exiting is what releases state/.lock; the fresh session
+# reclaims it through its own session start. Without the file, behavior is
+# unchanged.
+#
 # Presence gate: config/primary-continuity. Per captain decision 2026-09-01
 # (report 11.4 open question 5), the watchdog runs ALWAYS ON, not just during
 # a nightwatch posture - this deliberately INVERTS the repo's usual
@@ -287,31 +312,311 @@ fm_watchdog_epoch_of() {  # <iso-8601>
   return 1
 }
 
-# fm_watchdog_reset_wait_seconds: seconds to sleep until the account's
-# five_hour session window resets, plus jitter. Reads quota-axi --json (or a
-# canned file at FM_WATCHDOG_QUOTA_JSON for tests) and requires `jq`. Prints
+# --- account selection (config/primary-accounts) -----------------------------
+# Shared by the reset reading below and the opt-in account switch described in
+# the header.
+
+# fm_watchdog_primary_accounts: print the entries of config/primary-accounts,
+# one per line, and return 0 when the home has opted in to the account switch.
+# Each line is `ordinary` or the absolute path of an existing Claude config
+# directory, written exactly as config/claude-accounts would hold it. An absent
+# file returns 1 silently (no switch, behavior unchanged). A file with fewer
+# than two entries, a blank or relative line, a repeated entry, or a control
+# character is malformed: it is logged and returns 1, so a bad file never moves
+# the primary onto an account nobody declared.
+fm_watchdog_primary_accounts() {
+  local file="$FM_WATCHDOG_CONFIG/primary-accounts" line count=0 seen=$'\n' out=''
+  [ -e "$file" ] || return 1
+  if [ ! -f "$file" ] || [ ! -r "$file" ]; then
+    log "account switch off: config/primary-accounts is not a readable file"
+    return 1
+  fi
+  if LC_ALL=C grep -q '[[:cntrl:]]' "$file" 2>/dev/null; then
+    log "account switch off: config/primary-accounts holds a control character"
+    return 1
+  fi
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+      ordinary|/*) ;;
+      *)
+        log "account switch off: config/primary-accounts line '$line' is neither ordinary nor an absolute path"
+        return 1
+        ;;
+    esac
+    case "$seen" in
+      *$'\n'"$line"$'\n'*)
+        log "account switch off: config/primary-accounts repeats '$line'"
+        return 1
+        ;;
+    esac
+    seen="$seen$line"$'\n'
+    out="$out$line"$'\n'
+    count=$((count + 1))
+  done <"$file"
+  if [ "$count" -lt 2 ]; then
+    log "account switch off: config/primary-accounts needs at least two accounts"
+    return 1
+  fi
+  printf '%s' "$out"
+}
+
+# fm_watchdog_account_root <entry>: the Claude config root an entry selects;
+# `ordinary` is the vendor default $HOME/.claude.
+fm_watchdog_account_root() {
+  if [ "$1" = ordinary ]; then
+    printf '%s\n' "${HOME:-}/.claude"
+  else
+    printf '%s\n' "$1"
+  fi
+}
+
+# fm_watchdog_same_root <a> <b>: 0 when two config roots name one directory.
+fm_watchdog_same_root() {
+  local a b
+  a=$(realpath -m -- "$1" 2>/dev/null || printf '%s' "$1")
+  b=$(realpath -m -- "$2" 2>/dev/null || printf '%s' "$2")
+  [ "$a" = "$b" ]
+}
+
+# fm_watchdog_current_account_root: the config root the primary runs on now.
+# config/claude-orchestrator-account wins when present (bin/fm-primary-herdr.sh
+# launches the primary on it, and a switch rewrites it); else the account the
+# last switch recorded; else this process's own CLAUDE_CONFIG_DIR, which the
+# Stop-hook arm chain inherits from the primary; else $HOME/.claude.
+fm_watchdog_current_account_root() {
+  local root='' recorded
+  root=$(head -1 "$FM_WATCHDOG_CONFIG/claude-orchestrator-account" 2>/dev/null) || root=
+  case "$root" in /*) ;; *) root='' ;; esac
+  if [ -z "$root" ]; then
+    recorded=$(head -1 "$FM_WATCHDOG_STATE/.primary-watchdog.account" 2>/dev/null) || recorded=
+    case "$recorded" in ordinary|/*) root=$(fm_watchdog_account_root "$recorded") ;; esac
+  fi
+  if [ -z "$root" ]; then
+    case ${CLAUDE_CONFIG_DIR:-} in
+      /*) root=$CLAUDE_CONFIG_DIR ;;
+      *) root="${HOME:-}/.claude" ;;
+    esac
+  fi
+  printf '%s\n' "$root"
+}
+
+# fm_watchdog_account_quota_json <root>: that account's own quota reading,
+# measured the way bin/fm-claude-account-quota.sh measures each declared
+# account (--profile-only under that config root, with any snapshot override
+# removed so one fixture cannot answer for every account). quota-axi can exit
+# nonzero while still printing a usable snapshot, so the output is kept when it
+# parses. Returns 1 when nothing usable comes back.
+fm_watchdog_account_quota_json() {  # <root>
+  local out
+  out=$(env -u QUOTA_AXI_SNAPSHOT CLAUDE_CONFIG_DIR="$1" quota-axi --provider claude --profile-only --json 2>/dev/null) || true
+  [ -n "$out" ] || return 1
+  printf '%s' "$out" | jq -e '.providers' >/dev/null 2>&1 || return 1
+  printf '%s\n' "$out"
+}
+
+# fm_watchdog_quota_json: the quota reading for the account the primary runs
+# on. FM_WATCHDOG_QUOTA_JSON (a canned file) wins for tests; a home with the
+# account switch reads the current account explicitly, because after a switch
+# this long-lived loop still carries the old account in its own environment;
+# any other home keeps the ambient reading it always used.
+fm_watchdog_quota_json() {
+  if [ -n "${FM_WATCHDOG_QUOTA_JSON:-}" ]; then
+    cat "$FM_WATCHDOG_QUOTA_JSON"
+    return
+  fi
+  if fm_watchdog_primary_accounts >/dev/null 2>&1; then
+    fm_watchdog_account_quota_json "$(fm_watchdog_current_account_root)"
+    return
+  fi
+  quota-axi --provider claude --json 2>/dev/null
+}
+
+# fm_watchdog_window_field <json> <window-id> <field>: one field of one claude
+# window, or nothing.
+fm_watchdog_window_field() {
+  printf '%s' "$1" \
+    | jq -r --arg id "$2" --arg f "$3" \
+      '[.providers[]? | select(.provider=="claude") | .windows[]? | select(.id==$id) | .[$f]][0] // empty' 2>/dev/null
+}
+
+# fm_watchdog_window_used_up <percent>: 0 when a percentRemaining reading says
+# the window is used up (zero or below).
+fm_watchdog_window_used_up() {
+  awk -v p="$1" 'BEGIN { exit !(p != "" && p + 0 == p && p <= 0) }'
+}
+
+# fm_watchdog_blocking_reset_epoch <json>: the reset epoch that actually ends
+# the block. Among five_hour and seven_day, the windows reading as used up
+# decide, and the later reset wins, because the account stays blocked until
+# both are clear. When neither reads as used up (a banner can outlive its
+# window, or the reading may carry no percentages), the five_hour reset is
+# used, exactly as before. Returns 1 when no reset can be read.
+fm_watchdog_blocking_reset_epoch() {  # <json>
+  local json=$1 id pct at epoch best=''
+  for id in five_hour seven_day; do
+    pct=$(fm_watchdog_window_field "$json" "$id" percentRemaining)
+    fm_watchdog_window_used_up "$pct" || continue
+    at=$(fm_watchdog_window_field "$json" "$id" resetsAt)
+    [ -n "$at" ] || continue
+    epoch=$(fm_watchdog_epoch_of "$at") || continue
+    if [ -z "$best" ] || [ "$epoch" -gt "$best" ]; then
+      best=$epoch
+    fi
+  done
+  if [ -z "$best" ]; then
+    at=$(fm_watchdog_window_field "$json" five_hour resetsAt)
+    [ -n "$at" ] || return 1
+    best=$(fm_watchdog_epoch_of "$at") || return 1
+  fi
+  [ -n "$best" ] || return 1
+  printf '%s\n' "$best"
+}
+
+# fm_watchdog_reset_wait_seconds: seconds to sleep until the reset that
+# actually blocks the primary's account (fm_watchdog_blocking_reset_epoch),
+# plus jitter. Reads fm_watchdog_quota_json and requires `jq`. Prints
 # "<seconds-to-sleep> <reset-epoch>" on stdout - the seconds are clamped at 0
 # for an already-past reset, while the epoch stays the unclamped identity of
 # the reset window so a caller can tell one window from the next. Returns 1 if
-# resetsAt cannot be determined.
+# no reset can be determined.
 fm_watchdog_reset_wait_seconds() {
   local json now reset_epoch wait jitter
-  if [ -n "${FM_WATCHDOG_QUOTA_JSON:-}" ]; then
-    json=$(cat "$FM_WATCHDOG_QUOTA_JSON") || return 1
-  else
-    json=$(quota-axi --provider claude --json 2>/dev/null) || return 1
-  fi
-  reset_epoch=$(printf '%s' "$json" \
-    | jq -r '.providers[]? | select(.provider=="claude") | .windows[]? | select(.id=="five_hour") | .resetsAt' \
-    | head -1) || return 1
-  [ -n "$reset_epoch" ] && [ "$reset_epoch" != null ] || return 1
-  reset_epoch=$(fm_watchdog_epoch_of "$reset_epoch") || return 1
-  [ -n "$reset_epoch" ] || return 1
+  json=$(fm_watchdog_quota_json) || return 1
+  [ -n "$json" ] || return 1
+  reset_epoch=$(fm_watchdog_blocking_reset_epoch "$json") || return 1
   now=${FM_WATCHDOG_NOW:-$(date +%s)}
   jitter=${FM_WATCHDOG_RESET_JITTER:-30}
   wait=$((reset_epoch - now + jitter))
   [ "$wait" -lt 0 ] && wait=0
   printf '%s %s\n' "$wait" "$reset_epoch"
+}
+
+# fm_watchdog_account_has_room <json>: 0 when an account's reading shows room
+# above FM_WATCHDOG_SWITCH_FLOOR percent on its five_hour window and, when
+# present, its seven_day window. A missing or non-numeric five_hour reading is
+# not room: an account that cannot be measured is never switched onto.
+fm_watchdog_account_has_room() {  # <json>
+  local json=$1 floor=${FM_WATCHDOG_SWITCH_FLOOR:-10} five seven
+  five=$(fm_watchdog_window_field "$json" five_hour percentRemaining)
+  awk -v p="$five" -v f="$floor" 'BEGIN { exit !(p != "" && p + 0 == p && p > f) }' || return 1
+  seven=$(fm_watchdog_window_field "$json" seven_day percentRemaining)
+  [ -z "$seven" ] && return 0
+  awk -v p="$seven" -v f="$floor" 'BEGIN { exit !(p + 0 == p && p > f) }'
+}
+
+# fm_watchdog_pick_switch_account: print the first entry of
+# config/primary-accounts, in file order, that is not the current account,
+# whose config directory exists, and whose own reading has room. Returns 1
+# when the home has not opted in or no account qualifies.
+fm_watchdog_pick_switch_account() {
+  local accounts entry root current json
+  accounts=$(fm_watchdog_primary_accounts) || return 1
+  current=$(fm_watchdog_current_account_root)
+  while IFS= read -r entry; do
+    [ -n "$entry" ] || continue
+    root=$(fm_watchdog_account_root "$entry")
+    fm_watchdog_same_root "$root" "$current" && continue
+    if [ ! -d "$root" ] || [ ! -r "$root" ]; then
+      log "account switch: skipping $entry, its config directory is not readable"
+      continue
+    fi
+    json=$(fm_watchdog_account_quota_json "$root") || {
+      log "account switch: skipping $entry, its quota could not be measured"
+      continue
+    }
+    if fm_watchdog_account_has_room "$json"; then
+      printf '%s\n' "$entry"
+      return 0
+    fi
+    log "account switch: skipping $entry, it has no room left"
+  done <<EOF
+$accounts
+EOF
+  return 1
+}
+
+# fm_watchdog_switch_due / fm_watchdog_switch_defer / fm_watchdog_switch_clear:
+# while no other account has room, the choice is re-checked every
+# FM_WATCHDOG_SWITCH_RECHECK seconds rather than on every poll, so a blocked
+# primary does not cost a quota reading per account per minute. The marker is
+# cleared as soon as the primary reads as unblocked.
+fm_watchdog_switch_due() {
+  local next now
+  next=$(cat "$FM_WATCHDOG_STATE/.watchdog-switch-next" 2>/dev/null)
+  case "$next" in ''|*[!0-9]*) return 0 ;; esac
+  now=${FM_WATCHDOG_NOW:-$(date +%s)}
+  [ "$now" -ge "$next" ]
+}
+
+fm_watchdog_switch_defer() {
+  local now
+  now=${FM_WATCHDOG_NOW:-$(date +%s)}
+  mkdir -p "$FM_WATCHDOG_STATE" 2>/dev/null || return 0
+  printf '%s\n' "$((now + ${FM_WATCHDOG_SWITCH_RECHECK:-1800}))" \
+    >"$FM_WATCHDOG_STATE/.watchdog-switch-next" 2>/dev/null || true
+}
+
+fm_watchdog_switch_clear() {
+  rm -f "$FM_WATCHDOG_STATE/.watchdog-switch-next" 2>/dev/null || true
+}
+
+# fm_watchdog_record_account <entry>: remember the account the primary now runs
+# on, and keep config/claude-orchestrator-account in step when the home has
+# one, so the next boot launch (bin/fm-primary-herdr.sh) and the worker cap on
+# the orchestrator's account both follow the switch. Both writes are atomic.
+fm_watchdog_record_account() {  # <entry>
+  local entry=$1 file tmp root
+  mkdir -p "$FM_WATCHDOG_STATE" 2>/dev/null || return 1
+  tmp=$(mktemp "$FM_WATCHDOG_STATE/.primary-watchdog.account.XXXXXX" 2>/dev/null) || return 1
+  printf '%s\n' "$entry" >"$tmp" && mv -f "$tmp" "$FM_WATCHDOG_STATE/.primary-watchdog.account" || {
+    rm -f "$tmp" 2>/dev/null
+    return 1
+  }
+  file="$FM_WATCHDOG_CONFIG/claude-orchestrator-account"
+  [ -f "$file" ] || return 0
+  root=$(fm_watchdog_account_root "$entry")
+  tmp=$(mktemp "$FM_WATCHDOG_CONFIG/.claude-orchestrator-account.XXXXXX" 2>/dev/null) || return 1
+  printf '%s\n' "$root" >"$tmp" && mv -f "$tmp" "$file" || {
+    rm -f "$tmp" 2>/dev/null
+    log "account switch: could not rewrite config/claude-orchestrator-account"
+    return 1
+  }
+}
+
+# fm_watchdog_launch_command [entry]: the fresh-session launch line. It starts
+# from FM_WATCHDOG_LAUNCH_CMD (default "claude"). With the default command and
+# config/claude-remote-control holding `on`, it adds the same
+# `--remote-control firstmate-primary` registration bin/fm-primary-herdr.sh
+# gives the primary, so a relaunched primary stays visible in the Claude app.
+# With an account entry, it runs on that account: a path is passed as
+# CLAUDE_CONFIG_DIR for this one command, and `ordinary` unsets the variable
+# (Claude reads $CLAUDE_CONFIG_DIR/.claude.json whenever it is set, so ordinary
+# must mean unset, not $HOME/.claude), overriding whatever account the pane's
+# shell exported.
+fm_watchdog_launch_command() {  # [entry]
+  local entry=${1:-} cmd rc
+  cmd=${FM_WATCHDOG_LAUNCH_CMD:-claude}
+  if [ -z "${FM_WATCHDOG_LAUNCH_CMD:-}" ]; then
+    rc=$(tr -d '[:space:]' 2>/dev/null <"$FM_WATCHDOG_CONFIG/claude-remote-control") || rc=
+    [ "$rc" != on ] || cmd="$cmd --remote-control firstmate-primary"
+  fi
+  case "$entry" in
+    '') ;;
+    ordinary) cmd="env -u CLAUDE_CONFIG_DIR $cmd" ;;
+    *) cmd="env CLAUDE_CONFIG_DIR=$(printf '%q' "$entry") $cmd" ;;
+  esac
+  printf '%s\n' "$cmd"
+}
+
+# fm_watchdog_relaunch_account: the entry a relaunch should use. With the
+# account switch on, a relaunch stays on the account recorded by the last
+# switch, so a crash after a switch does not fall back to the account the
+# pane's shell exported at boot. Prints nothing otherwise (launch unchanged).
+fm_watchdog_relaunch_account() {
+  local recorded
+  fm_watchdog_primary_accounts >/dev/null 2>&1 || return 0
+  recorded=$(head -1 "$FM_WATCHDOG_STATE/.primary-watchdog.account" 2>/dev/null) || recorded=
+  case "$recorded" in ordinary|/*) printf '%s\n' "$recorded" ;; esac
 }
 
 # fm_watchdog_pane_busy: the daemon's pane_is_busy guard
@@ -413,11 +718,17 @@ fm_watchdog_primary_transcript() {
 
 fm_watchdog_pin_primary_transcript() {
   local config_dir munged proj newest epoch after
-  case ${CLAUDE_CONFIG_DIR:-} in
-    '') config_dir="${HOME:-}/.claude" ;;
-    /*) config_dir="$CLAUDE_CONFIG_DIR" ;;
-    *) return 1 ;;
-  esac
+  if fm_watchdog_primary_accounts >/dev/null 2>&1; then
+    # After an account switch this loop's own environment still names the old
+    # account; the primary now writes under the account it was switched to.
+    config_dir=$(fm_watchdog_current_account_root)
+  else
+    case ${CLAUDE_CONFIG_DIR:-} in
+      '') config_dir="${HOME:-}/.claude" ;;
+      /*) config_dir="$CLAUDE_CONFIG_DIR" ;;
+      *) return 1 ;;
+    esac
+  fi
   munged=$(printf '%s' "$FM_HOME" | tr -c 'a-zA-Z0-9' '-')
   proj="$config_dir/projects/$munged"
   [ -d "$proj" ] || return 1
@@ -482,10 +793,12 @@ fm_watchdog_wait_for_stow() {  # <injected-at-epoch>
 # FM_WATCHDOG_EXIT_TIMEOUT seconds if the pane is still occupied) and launches
 # a FRESH session in the same pane. Never passes --resume/--continue. There is
 # no task-id/meta record for the primary (bin/fm-control.sh is worker-scoped),
-# so this drives the pane directly rather than through that script.
-fm_watchdog_restart_primary() {  # <target> <backend>
-  local target=$1 backend=$2 launch_cmd exit_cmd waited timeout
-  launch_cmd=${FM_WATCHDOG_LAUNCH_CMD:-claude}
+# so this drives the pane directly rather than through that script. An
+# optional account entry (from config/primary-accounts) launches the fresh
+# session on that account; see fm_watchdog_launch_command.
+fm_watchdog_restart_primary() {  # <target> <backend> [account-entry]
+  local target=$1 backend=$2 entry=${3:-} launch_cmd exit_cmd waited timeout
+  launch_cmd=$(fm_watchdog_launch_command "$entry")
   case " $launch_cmd " in
     *' --resume '*|*' --continue '*)
       log "refusing to restart: launch command must never include --resume/--continue"
@@ -516,14 +829,17 @@ fm_watchdog_restart_primary() {  # <target> <backend>
       return 1
     fi
   fi
-  fm_watchdog_launch_primary "$target" "$backend"
+  fm_watchdog_launch_primary "$target" "$backend" "$entry"
 }
 
 # fm_watchdog_launch_primary: launch a FRESH session in the pane, with no old
 # harness to exit first (the crashed-harness path). Same never-resume rule.
-fm_watchdog_launch_primary() {  # <target> <backend>
-  local target=$1 backend=$2 launch_cmd
-  launch_cmd=${FM_WATCHDOG_LAUNCH_CMD:-claude}
+# With no account entry and the account switch on, it relaunches on the account
+# the last switch recorded (fm_watchdog_relaunch_account).
+fm_watchdog_launch_primary() {  # <target> <backend> [account-entry]
+  local target=$1 backend=$2 entry=${3:-} launch_cmd
+  [ -n "$entry" ] || entry=$(fm_watchdog_relaunch_account)
+  launch_cmd=$(fm_watchdog_launch_command "$entry")
   case " $launch_cmd " in
     *' --resume '*|*' --continue '*)
       log "refusing to launch: launch command must never include --resume/--continue"
@@ -539,6 +855,58 @@ fm_watchdog_launch_primary() {  # <target> <backend>
   rm -f "$FM_WATCHDOG_TRANSCRIPT_PIN" 2>/dev/null || true
   printf '%s\n' "${FM_WATCHDOG_NOW:-$(date +%s)}" >"$FM_WATCHDOG_REPIN_MARKER" 2>/dev/null || true
   fm_backend_send_text_submit "$backend" "$target" "$launch_cmd" 3 2 2 >/dev/null 2>&1
+}
+
+# fm_watchdog_switch_account: move a limit-blocked primary onto another
+# account (see "Account switch" in the header). No /stow is injected: a
+# limit-blocked session cannot run a turn, so the injection would only sit in
+# the input box. A busy pane defers (returns 2) so a session that has started
+# working again is never exited. On a confirmed relaunch the new account is
+# recorded.
+fm_watchdog_switch_account() {  # <target> <backend> <account-entry>
+  local target=$1 backend=$2 entry=$3
+  fm_watchdog_liveness_target "$target" "$backend" >/dev/null || {
+    log "abandoning the switch: liveness verdict unreadable for this target (target=$target backend=$backend)"
+    return 1
+  }
+  if fm_watchdog_pane_busy "$target" "$backend"; then
+    log "deferring the switch: the primary pane reads as busy"
+    return 2
+  fi
+  log "switching the primary to account $entry (target=$target backend=$backend)"
+  fm_watchdog_restart_primary "$target" "$backend" "$entry" || return 1
+  fm_watchdog_record_account "$entry" || log "account switch: launched on $entry but could not record it"
+  return 0
+}
+
+# fm_watchdog_try_switch: the account-switch branch of a limit-blocked cycle.
+# Returns 0 when it handled the pass (switched, deferred, or chose to wait for
+# the next re-check), 1 when the caller should fall through to waiting for the
+# reset as before, and 3 when a switch was attempted and failed (the cooldown
+# recorded before it bounds the retry).
+fm_watchdog_try_switch() {  # <target> <backend> <wait-seconds>
+  local target=$1 backend=$2 wait=$3 entry rc
+  fm_watchdog_primary_accounts >/dev/null 2>&1 || return 1
+  [ "$wait" -gt "${FM_WATCHDOG_SWITCH_MIN_WAIT:-1800}" ] || {
+    log "account switch: reset is ${wait}s away, close enough to wait for it"
+    return 1
+  }
+  if entry=$(fm_watchdog_pick_switch_account); then
+    fm_watchdog_record_action
+    fm_watchdog_switch_account "$target" "$backend" "$entry"
+    rc=$?
+    case $rc in
+      0) fm_watchdog_switch_clear; return 0 ;;
+      2) return 0 ;;
+      *) return 3 ;;
+    esac
+  fi
+  fm_watchdog_switch_defer
+  if [ "$wait" -gt "${FM_WATCHDOG_SWITCH_RECHECK:-1800}" ]; then
+    log "account switch: no other account has room; re-checking in ${FM_WATCHDOG_SWITCH_RECHECK:-1800}s"
+    return 0
+  fi
+  return 1
 }
 
 # fm_watchdog_handle_reset: the reset-time branch (context band -> nudge or
@@ -669,6 +1037,7 @@ fm_watchdog_cycle() {
   backend=${tb#* }
   reason=$(fm_watchdog_primary_blocked "$target" "$backend") || {
     fm_watchdog_dead_streak_clear
+    fm_watchdog_switch_clear
     return 0
   }
   [ "$reason" = gone-harness ] || fm_watchdog_dead_streak_clear
@@ -692,6 +1061,9 @@ fm_watchdog_cycle() {
       ;;
   esac
   fm_watchdog_cooldown_clear || return 0
+  if fm_watchdog_primary_accounts >/dev/null && ! fm_watchdog_switch_due; then
+    return 0
+  fi
   log "primary blocked (target=$target backend=$backend); computing reset wait"
   reset=$(fm_watchdog_reset_wait_seconds) || {
     log "could not determine reset time; deferring to next poll"
@@ -699,6 +1071,12 @@ fm_watchdog_cycle() {
   }
   wait=${reset% *}
   reset=${reset#* }
+  fm_watchdog_try_switch "$target" "$backend" "$wait"
+  case $? in
+    0) return 0 ;;
+    1) ;;
+    *) return 1 ;;
+  esac
   fm_watchdog_reset_unhandled "$reset" || return 0
   if [ "${FM_WATCHDOG_SKIP_SLEEP:-0}" != 1 ] && [ "$wait" -gt 0 ]; then
     sleep "$wait"
