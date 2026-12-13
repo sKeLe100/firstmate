@@ -1716,6 +1716,7 @@ The restart mechanics reuse the existing owners rather than a parallel mechanism
   When the captain is not attending (a usage-limit block, or a wedged session at reset), the [primary continuity watchdog](#primary-continuity-watchdog) drives this same `/stow`-then-restart sequence unattended.
 - The wake back to the main session is the ordinary status/wake channel: a relaunched worker's next status append, or a secondmate's routed status line, wakes its supervisor.
 - Never send `/clear` through the steer channel: it is mechanically broken and the steer becomes chat the worker reasons about.
+- A `claude remote-control` session presents a Remote Control status screen rather than a conversation input, so a typed `/clear` never reaches it; `bin/fm-remote-control-restart.sh` replaces the process instead, stopping the old tree behind a confirm-dead gate and launching a fresh session that returns with a fresh context and a fresh app link.
 
 The restart band also drives an automatic stow wake for a primary session, so the checkpoint lands before automatic compaction can drop detail.
 The Stop-owned auto-arm (`bin/fm-claude-stop-autoarm.sh`, whose header owns the hook mechanics) reads the session's own transcript from the Stop payload and, at `band=restart`, emits one rewake telling the primary to run `/stow` and then recommend `/clear` to the captain.
