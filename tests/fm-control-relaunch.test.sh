@@ -3124,6 +3124,22 @@ test_account_list_relaunch_onto_orchestrator_account_obeys_the_cap() {
   assert_contains "$out" "$holder already holds its place" "the deferral should name the holder"
   cmp -s "$dir/meta-before" "$dir/home/state/$id.meta" || fail "a deferred move must leave the task record untouched"
   [ "$(meta_field "$dir" "$id" account)" = "$dir/second" ] || fail "a deferred move must keep the recorded account"
+  # A malformed worker-cap file must refuse the move before the running agent
+  # stops, and the fallback must name the cap file next to the account file.
+  printf 'two\n' > "$dir/home/config/claude-orchestrator-worker-cap"
+  printf 'claude' > "$dir/fake/command"
+  : > "$dir/fake/literal"
+  out=$(run_control "$dir" "$id" relaunch --account "$dir/first" --note "malformed cap"); rc=$?
+  [ "$rc" -ne 0 ] || fail "fm-control must refuse a relaunch under a malformed worker cap"$'\n'"$out"
+  assert_contains "$out" "must hold one positive integer" \
+    "the refusal should quote the cap file parse error"
+  assert_contains "$out" "claude-orchestrator-worker-cap is malformed" \
+    "the fallback should name the cap file, not just the account file"
+  [ "$(cat "$dir/fake/command")" = claude ] || fail "the malformed-cap refusal must happen before the running agent stops"
+  [ ! -s "$dir/fake/literal" ] || fail "the malformed-cap refusal must send no lifecycle input"
+  cmp -s "$dir/meta-before" "$dir/home/state/$id.meta" || fail "the malformed-cap refusal must leave the task record untouched"
+  rm -f "$dir/home/config/claude-orchestrator-worker-cap"
+
   # A task already recorded on the orchestrator account is admitted as the only lane.
   dir=$(new_case list-orch-same "$id")
   add_listed_task "$dir" "$id" "$dir/first"

@@ -498,6 +498,10 @@ test_orchestrator_account_launch_refusal() {
   out=$(spawn_ship "$id"); rc=$?
   expect_code 1 "$rc" "an unpinned launch on the orchestrator root must refuse"
   assert_refused_before_launch "$id" "$out" "config/claude-orchestrator-account"
+  # The hint must present the cap file as raising the allowance once the
+  # account is declared, not as an alternative to declaring it.
+  assert_contains "$out" "$HOME_DIR/config/claude-orchestrator-worker-cap can raise" \
+    "the refusal hint should say the cap file raises the declared account's allowance"
   rm -f "$HOME_DIR/config/claude-account"
   out=$(spawn_ship "$id-rawenv" --harness "FOO=1 CLAUDE_CONFIG_DIR=$CASE/ambient-claude claude --print raw"); rc=$?
   expect_code 1 "$rc" "a raw CLAUDE_CONFIG_DIR on the orchestrator root must refuse without a pin"

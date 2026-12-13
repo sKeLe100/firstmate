@@ -359,8 +359,9 @@ fm_worker_account_root() {
 # fm_worker_account_orchestrator_cap_check <state-dir> <config-dir> <root> <task-id>
 # The launch of <task-id> onto Claude config root <root> (empty selects
 # $HOME/.claude). While the primary orchestrator is Claude or its harness could
-# not be identified (`unknown`), that account admits at most one other live lane
-# (captain 2026-11-23: "Account 1 can handle 1 worker at a time alongside orch").
+# not be identified (`unknown`), that account admits one other live lane by default
+# (captain 2026-11-23: "Account 1 can handle 1 worker at a time alongside orch",
+# raised by the optional cap file described below).
 # An undetected harness (for example a manual launch from a plain terminal) is
 # treated like claude, because dropping the cap on unknown evidence would fail
 # open and silently oversubscribe the account. Under a positively detected
