@@ -568,19 +568,19 @@ fm_watchdog_record_account() {  # <entry>
   local entry=$1 file tmp root
   mkdir -p "$FM_WATCHDOG_STATE" 2>/dev/null || return 1
   tmp=$(mktemp "$FM_WATCHDOG_STATE/.primary-watchdog.account.XXXXXX" 2>/dev/null) || return 1
-  printf '%s\n' "$entry" >"$tmp" && mv -f "$tmp" "$FM_WATCHDOG_STATE/.primary-watchdog.account" || {
+  if ! { printf '%s\n' "$entry" >"$tmp" && mv -f "$tmp" "$FM_WATCHDOG_STATE/.primary-watchdog.account"; }; then
     rm -f "$tmp" 2>/dev/null
     return 1
-  }
+  fi
   file="$FM_WATCHDOG_CONFIG/claude-orchestrator-account"
   [ -f "$file" ] || return 0
   root=$(fm_watchdog_account_root "$entry")
   tmp=$(mktemp "$FM_WATCHDOG_CONFIG/.claude-orchestrator-account.XXXXXX" 2>/dev/null) || return 1
-  printf '%s\n' "$root" >"$tmp" && mv -f "$tmp" "$file" || {
+  if ! { printf '%s\n' "$root" >"$tmp" && mv -f "$tmp" "$file"; }; then
     rm -f "$tmp" 2>/dev/null
     log "account switch: could not rewrite config/claude-orchestrator-account"
     return 1
-  }
+  fi
 }
 
 # fm_watchdog_launch_command [entry]: the fresh-session launch line. It starts
