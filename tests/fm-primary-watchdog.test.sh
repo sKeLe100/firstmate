@@ -742,6 +742,12 @@ if fm_watchdog_pick_switch_account >/dev/null 2>&1; then
 else
   pass "pick: an account with its weekly window nearly used up is not chosen"
 fi
+QUOTA_B='{"providers":[{"provider":"claude","quotaSemantics":{"status":"unmeasured"},"windows":[{"id":"five_hour","percentRemaining":80},{"id":"seven_day","percentRemaining":60}]}]}'
+if fm_watchdog_pick_switch_account >/dev/null 2>&1; then
+  fail "pick: an account with non-known quotaSemantics.status must not be chosen"
+else
+  pass "pick: an account with unmeasured quotaSemantics.status is not chosen"
+fi
 QUOTA_B=''
 if fm_watchdog_pick_switch_account >/dev/null 2>&1; then
   fail "pick: an account that cannot be measured must not be chosen"
@@ -749,7 +755,17 @@ else
   pass "pick: an account that cannot be measured is not chosen"
 fi
 
+# Duplicate root detection: ordinary and $HOME/.claude name the same root
+printf 'ordinary\n%s/.claude\n' "$HOME" >"$PA"
+if fm_watchdog_primary_accounts >/dev/null 2>&1; then
+  fail "accounts: ordinary and \$HOME/.claude must be rejected as duplicate roots"
+else
+  pass "accounts: ordinary and \$HOME/.claude are rejected as duplicate roots"
+fi
+printf '%s\n%s\n' "$ACCT_A" "$ACCT_B" >"$PA"
+
 # --- 25. the launch command carries permission flags, account, and never resumes
+SHED_PREFIX=$(fm_worker_account_claude_shed)
 rm -f "$TMPHOME/config/claude-remote-control"
 got=$(fm_watchdog_launch_command)
 if [ "$got" = "claude --dangerously-skip-permissions" ]; then
@@ -758,14 +774,14 @@ else
   fail "launch: unexpected default command: $got"
 fi
 got=$(fm_watchdog_launch_command "$ACCT_B")
-if [ "$got" = "env CLAUDE_CONFIG_DIR=$(printf '%q' "$ACCT_B") claude --dangerously-skip-permissions" ]; then
-  pass "launch: a path account is passed as CLAUDE_CONFIG_DIR with --dangerously-skip-permissions"
+if [ "$got" = "$SHED_PREFIX CLAUDE_CONFIG_DIR=$(printf '%q' "$ACCT_B") claude --dangerously-skip-permissions" ]; then
+  pass "launch: a path account sheds credentials and sets CLAUDE_CONFIG_DIR with --dangerously-skip-permissions"
 else
   fail "launch: unexpected command for a path account: $got"
 fi
 got=$(fm_watchdog_launch_command ordinary)
-if [ "$got" = "env -u CLAUDE_CONFIG_DIR claude --dangerously-skip-permissions" ]; then
-  pass "launch: the ordinary account unsets CLAUDE_CONFIG_DIR with --dangerously-skip-permissions"
+if [ "$got" = "$SHED_PREFIX -u CLAUDE_CONFIG_DIR claude --dangerously-skip-permissions" ]; then
+  pass "launch: the ordinary account sheds credentials and unsets CLAUDE_CONFIG_DIR with --dangerously-skip-permissions"
 else
   fail "launch: unexpected command for the ordinary account: $got"
 fi
@@ -777,8 +793,8 @@ else
   fail "launch: unexpected command with remote control on: $got"
 fi
 got=$(fm_watchdog_launch_command "$ACCT_B")
-if [ "$got" = "env CLAUDE_CONFIG_DIR=$(printf '%q' "$ACCT_B") claude --dangerously-skip-permissions --remote-control firstmate-primary" ]; then
-  pass "launch: path account with remote control on carries both permission and remote-control flags"
+if [ "$got" = "$SHED_PREFIX CLAUDE_CONFIG_DIR=$(printf '%q' "$ACCT_B") claude --dangerously-skip-permissions --remote-control firstmate-primary" ]; then
+  pass "launch: path account with remote control on carries shed, permission, and remote-control flags"
 else
   fail "launch: unexpected path-account command with remote control on: $got"
 fi
@@ -823,12 +839,29 @@ fi
 # Path 3: account switch (fm_watchdog_switch_account -> fm_watchdog_restart_primary)
 : >"$SENT_PATHS"
 fm_watchdog_switch_account "test:0" "tmux" "$ACCT_B" >/dev/null 2>&1
-if grep -qx "env CLAUDE_CONFIG_DIR=$(printf '%q' "$ACCT_B") claude --dangerously-skip-permissions --remote-control firstmate-primary" "$SENT_PATHS"; then
-  pass "launch-paths: account switch uses boot permission and remote-control flags"
+if grep -qx "$SHED_PREFIX CLAUDE_CONFIG_DIR=$(printf '%q' "$ACCT_B") claude --dangerously-skip-permissions --remote-control firstmate-primary" "$SENT_PATHS"; then
+  pass "launch-paths: account switch uses shed, boot permission, and remote-control flags"
 else
   fail "launch-paths: account switch missing flags ($(cat "$SENT_PATHS"))"
 fi
 rm -f "$TMPHOME/config/claude-remote-control" "$TMPHOME/state/.primary-watchdog.account"
+printf '%s\n' "$ACCT_A" >"$TMPHOME/config/claude-orchestrator-account"
+
+# Switching to ordinary removes config/claude-orchestrator-account; switching back restores it
+fm_watchdog_record_account ordinary
+if [ ! -e "$TMPHOME/config/claude-orchestrator-account" ] \
+  && [ "$(cat "$TMPHOME/state/.primary-watchdog.account" 2>/dev/null)" = ordinary ]; then
+  pass "record-account: switching to ordinary removes config/claude-orchestrator-account"
+else
+  fail "record-account: switching to ordinary must remove config/claude-orchestrator-account"
+fi
+fm_watchdog_record_account "$ACCT_B"
+if [ "$(cat "$TMPHOME/config/claude-orchestrator-account" 2>/dev/null)" = "$ACCT_B" ]; then
+  pass "record-account: switching back to a path account restores config/claude-orchestrator-account"
+else
+  fail "record-account: switching back to a path must restore config/claude-orchestrator-account"
+fi
+rm -f "$TMPHOME/state/.primary-watchdog.account" "$TMPHOME/state/.primary-watchdog.orchestrator-managed"
 printf '%s\n' "$ACCT_A" >"$TMPHOME/config/claude-orchestrator-account"
 
 # --- 26. cycle: a limit-blocked primary moves to the account with room -------
@@ -898,7 +931,7 @@ else
   fail "cycle: the due re-check must switch to the freed account (switched='$SWITCHED')"
 fi
 
-# 26c-stale. a stale limit banner with healthy current-account quota does not switch
+# 26c-stale. a stale limit banner with healthy current-account quota returns immediately (no switch, no sleep/reset)
 printf '%s\n' "$ACCT_A" >"$TMPHOME/config/claude-orchestrator-account"
 QUOTA_A='{"providers":[{"provider":"claude","windows":[{"id":"five_hour","percentRemaining":95,"resetsAt":"2026-01-01T04:40:00+00:00"},{"id":"seven_day","percentRemaining":60}]}]}'
 QUOTA_B='{"providers":[{"provider":"claude","windows":[{"id":"five_hour","percentRemaining":80},{"id":"seven_day","percentRemaining":60}]}]}'
@@ -907,24 +940,52 @@ fm_watchdog_pane_busy() { return 1; }
 SWITCHED=""
 HANDLED=""
 fm_watchdog_cycle 2>/dev/null
-if [ -z "$SWITCHED" ] && [ "$HANDLED" = "test:0 tmux" ] && [ ! -e "$TMPHOME/state/.primary-watchdog.account" ]; then
-  pass "cycle: a stale limit banner with healthy quota does not trigger an account switch"
+if [ -z "$SWITCHED" ] && [ -z "$HANDLED" ] && [ ! -e "$TMPHOME/state/.primary-watchdog.account" ]; then
+  pass "cycle: a stale limit banner with healthy quota returns without switching or resetting"
 else
-  fail "cycle: healthy quota must not switch on a stale banner (switched='$SWITCHED' handled='$HANDLED')"
+  fail "cycle: healthy quota must not switch or fall through to reset (switched='$SWITCHED' handled='$HANDLED')"
 fi
 QUOTA_A='{"providers":[{"provider":"claude","windows":[{"id":"five_hour","percentRemaining":0,"resetsAt":"2026-01-01T04:00:00+00:00"},{"id":"seven_day","percentRemaining":30}]}]}'
 
-# 26c. a busy pane defers the switch and records no new account
+# 26c. a busy pane defers the switch without recording cooldown or new account
 printf '%s\n' "$ACCT_A" >"$TMPHOME/config/claude-orchestrator-account"
 rm -f "$TMPHOME/state/.watchdog-last-action" "$TMPHOME/state/.watchdog-switch-next" "$TMPHOME/state/.primary-watchdog.account"
 fm_watchdog_pane_busy() { return 0; }
 SWITCHED=""
 fm_watchdog_cycle 2>/dev/null
-if [ -z "$SWITCHED" ] && [ ! -e "$TMPHOME/state/.primary-watchdog.account" ]; then
-  pass "cycle: a busy pane defers the switch"
+if [ -z "$SWITCHED" ] && [ ! -e "$TMPHOME/state/.primary-watchdog.account" ] && [ ! -e "$TMPHOME/state/.watchdog-last-action" ]; then
+  pass "cycle: a busy pane defers the switch without tripping cooldown"
 else
-  fail "cycle: a busy pane must not be switched"
+  fail "cycle: a busy pane must defer without recording account or cooldown"
 fi
+
+# 26c-fail. a failed switch leaves account files untouched, does not fall through to reset, and trips cooldown
+printf '%s\n' "$ACCT_A" >"$TMPHOME/config/claude-orchestrator-account"
+rm -f "$TMPHOME/state/.watchdog-last-action" "$TMPHOME/state/.watchdog-last-reset" "$TMPHOME/state/.watchdog-switch-next" "$TMPHOME/state/.primary-watchdog.account"
+fm_watchdog_pane_busy() { return 1; }
+fm_watchdog_restart_primary() { return 1; }
+SWITCHED=""
+HANDLED=""
+fm_watchdog_cycle 2>/dev/null
+rc=$?
+if [ "$rc" -ne 0 ] && [ -z "$HANDLED" ] \
+  && [ ! -e "$TMPHOME/state/.primary-watchdog.account" ] \
+  && [ "$(cat "$TMPHOME/config/claude-orchestrator-account")" = "$ACCT_A" ] \
+  && [ -s "$TMPHOME/state/.watchdog-last-action" ]; then
+  pass "cycle: failed switch leaves account files untouched, skips reset fallthrough, and records cooldown"
+else
+  fail "cycle: failed switch handling wrong (rc=$rc handled='$HANDLED' acct='$(cat "$TMPHOME/config/claude-orchestrator-account")')"
+fi
+# Subsequent poll within cooldown is suppressed rather than hammering retries
+RETRY_CALLED=""
+fm_watchdog_restart_primary() { RETRY_CALLED=1; return 0; }
+fm_watchdog_cycle 2>/dev/null
+if [ -z "$RETRY_CALLED" ]; then
+  pass "cycle: cooldown bounds retries after a failed switch"
+else
+  fail "cycle: cooldown must suppress immediate retry after a failed switch"
+fi
+fm_watchdog_restart_primary() { SWITCHED="$1 $2 ${3:-}"; return 0; }
 
 # 26d. without config/primary-accounts the old wait-for-reset path is unchanged
 rm -f "$PA" "$TMPHOME/state/.watchdog-last-action" "$TMPHOME/state/.watchdog-last-reset"
@@ -1083,6 +1144,30 @@ if [ "$rc" -eq 2 ] && [ -z "$SWITCHED" ] && [ ! -e "$TMPHOME/state/.primary-watc
   pass "switch-save: a pane busy after /stow timeout defers the switch instead of exiting"
 else
   fail "switch-save: busy pane after /stow timeout must defer (rc=$rc switched='$SWITCHED' calls=$BUSY_CALLS)"
+fi
+
+# 27h. launch send-failed (exit 0 on stdout) fails the switch and keeps account + transcript pin intact
+printf '%s\n' "$ACCT_A" >"$TMPHOME/config/claude-orchestrator-account"
+printf '/tmp/keep-pin.jsonl\n' >"$TMPHOME/state/.primary-watchdog.transcript"
+rm -f "$TMPHOME/state/.primary-watchdog.account" "$TMPHOME/state/.primary-watchdog.repin-after"
+. "$ROOT/bin/fm-primary-watchdog.sh"
+fm_backend_target_exists() { return 0; }
+fm_backend_agent_alive() { printf 'dead'; }
+fm_backend_send_text_submit() { printf 'send-failed'; return 0; }
+fm_watchdog_liveness_target() { printf 'test:0\n'; }
+fm_watchdog_pane_busy() { return 1; }
+fm_backend_composer_state() { printf 'empty\n'; }
+fm_watchdog_inject() { return 0; }
+fm_watchdog_wait_for_stow() { return 0; }
+fm_watchdog_switch_account "test:0" "tmux" "$ACCT_B" >/dev/null 2>&1
+rc=$?
+if [ "$rc" -ne 0 ] \
+  && [ ! -e "$TMPHOME/state/.primary-watchdog.account" ] \
+  && [ "$(cat "$TMPHOME/config/claude-orchestrator-account")" = "$ACCT_A" ] \
+  && [ "$(cat "$TMPHOME/state/.primary-watchdog.transcript" 2>/dev/null)" = "/tmp/keep-pin.jsonl" ]; then
+  pass "switch-fail: send-failed launch verdict fails the switch without corrupting account or transcript pin"
+else
+  fail "switch-fail: send-failed launch must fail and preserve account + pin (rc=$rc)"
 fi
 
 rm -f "$TMPHOME/state/demo-task.meta" "$TMPHOME/state/demo-task.status" "$TMPHOME/state/.wake-queue" \

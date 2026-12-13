@@ -39,26 +39,47 @@ if [ -z "$IN_FLIGHT" ] || [ "$IN_FLIGHT" = "null" ]; then
   IN_FLIGHT="[]"
 fi
 
+write_checkpoint_atomic() {
+  local src=$1 tmp
+  tmp=$(mktemp "$STATE/.precompact-checkpoint.XXXXXX" 2>/dev/null) || return 1
+  if chmod 600 "$tmp" 2>/dev/null && cat "$src" > "$tmp" 2>/dev/null && mv -f "$tmp" "$OUT" 2>/dev/null; then
+    return 0
+  fi
+  rm -f "$tmp" 2>/dev/null || true
+  return 1
+}
+
 JSON_TRANSPORT_DIR="$(mktemp -d "${TMPDIR:-/tmp}/fm-precompact-checkpoint.XXXXXX" 2>/dev/null)"
 if [ -n "$JSON_TRANSPORT_DIR" ]; then
   trap 'rm -rf "$JSON_TRANSPORT_DIR"' EXIT
   WAKE_ROWS_FILE="$JSON_TRANSPORT_DIR/wake.json"
   DECISIONS_FILE="$JSON_TRANSPORT_DIR/decisions.json"
   IN_FLIGHT_FILE="$JSON_TRANSPORT_DIR/inflight.json"
+  OUT_FILE="$JSON_TRANSPORT_DIR/out.json"
   printf '%s\n' "$WAKE_ROWS" > "$WAKE_ROWS_FILE"
   printf '%s\n' "$DECISIONS" > "$DECISIONS_FILE"
   printf '%s\n' "$IN_FLIGHT" > "$IN_FLIGHT_FILE"
 
-  jq -n \
+  if ! jq -n \
     --arg ts "$TS" \
     --slurpfile wake "$WAKE_ROWS_FILE" \
     --slurpfile decisions "$DECISIONS_FILE" \
     --slurpfile inflight "$IN_FLIGHT_FILE" \
     '{timestamp:$ts, wake_queue:$wake[0], open_decisions:$decisions[0], tasks_in_flight:$inflight[0]}' \
-    > "$OUT" 2>/dev/null || { echo "fm-precompact-checkpoint: jq failed, writing empty checkpoint to $OUT" >&2; echo '{}' > "$OUT"; }
+    > "$OUT_FILE" 2>/dev/null; then
+    echo "fm-precompact-checkpoint: jq failed, writing empty checkpoint to $OUT" >&2
+    printf '{}\n' > "$OUT_FILE"
+  fi
+  write_checkpoint_atomic "$OUT_FILE" \
+    || echo "fm-precompact-checkpoint: failed to write checkpoint atomically to $OUT" >&2
 else
   echo "fm-precompact-checkpoint: failed to create temp transport dir, writing empty checkpoint to $OUT" >&2
-  echo '{}' > "$OUT"
+  tmp=$(mktemp "$STATE/.precompact-checkpoint.XXXXXX" 2>/dev/null || true)
+  if [ -n "$tmp" ]; then
+    if ! { chmod 600 "$tmp" 2>/dev/null && printf '{}\n' > "$tmp" 2>/dev/null && mv -f "$tmp" "$OUT" 2>/dev/null; }; then
+      rm -f "$tmp" 2>/dev/null || true
+    fi
+  fi
 fi
 
 exit 0
