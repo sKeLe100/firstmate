@@ -1752,11 +1752,11 @@ test_portable_parallel_lanes_stay_duration_balanced() {
 
 test_portable_serial_shards_partition_the_serial_lane() {
   local listed
-  # The exhaustive real-inventory coverage guard checks all nineteen shards for
+  # The exhaustive real-inventory coverage guard checks all twenty shards for
   # nonempty, disjoint membership and exact union. Exercise the public valid
   # shard-list path once here; invalid shard names are checked below.
-  listed=$("$RUNNER" --list --lane portable-serial-1of19)
-  [ -n "$listed" ] || fail "portable serial shard 1 of 11 selected no tests"
+  listed=$("$RUNNER" --list --lane portable-serial-1of20)
+  [ -n "$listed" ] || fail "portable serial shard 1 of 20 selected no tests"
   pass "portable serial shard listing is backed by the exhaustive coverage guard"
 }
 
@@ -1798,7 +1798,7 @@ test_portable_serial_shard_lane_refusals() {
   local RUNNER="$FIXTURE_RUNNER"
   local tmp count rc other
   tmp=$(mktemp -d "${TMPDIR:-/tmp}/fm-test-run-shard-lane.XXXXXX")
-  count=19
+  count=20
   other=$((count + 1))
 
   # A lane built for a different shard count must refuse rather than run a
@@ -1847,7 +1847,7 @@ test_jobs_requires_proven_isolated() {
   [ "$rc" -eq 2 ] || fail "--jobs on a family with no recorded proof must refuse, got $rc"
   # Sharding across runners never relaxes the serial rule inside one shard.
   set +e
-  "$RUNNER" --jobs 2 --lane portable-serial-1of19 >"$tmp/out3" 2>"$tmp/err3"
+  "$RUNNER" --jobs 2 --lane portable-serial-1of20 >"$tmp/out3" 2>"$tmp/err3"
   rc=$?
   set -e
   [ "$rc" -eq 2 ] || fail "--jobs with a portable serial shard must refuse, got $rc"

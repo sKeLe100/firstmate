@@ -42,6 +42,15 @@
 #                  PC02 runs smartctl.exe --scan then -i -H -A per device over
 #                  ssh. A stale, failed, or unreachable read is never rendered
 #                  as a zero count or a healthy verdict.
+#   gpu[]          machine,name,util_pct,vram_used_mib,vram_total_mib,read_utc,
+#                  reason
+#                  one row per GPU nvidia-smi reports on PC01 and on the
+#                  configured remote host (PC02). nvidia-smi is tried on PATH,
+#                  then at /usr/lib/wsl/lib/nvidia-smi (WSL keeps it off the
+#                  non-interactive PATH). No nvidia-smi, a failed query, no GPU
+#                  reported, or an unreachable host renders one row with the
+#                  read state in name and the reason; a reading row carries
+#                  reason "-".
 #   quota[]        lane,account,plan,window,pct_remaining,resets_et,pace,state,
 #                  read_utc,reading_utc,reason,spent_usd,stop_usd,
 #                  remaining_usd,calls,spent_24h_usd,spent_7d_usd
@@ -120,27 +129,32 @@
 # Every figure carries the UTC read time of the snapshot run that produced it;
 # a stale or failed figure is labelled stale/failed, never rendered as zero.
 #
-# Remote path: PC02 worker records are read directly. The primary call is one
+# Remote path: PC02 resource reads (host headroom, drives, GPU, drive health,
+# herdr sessions, testing, Android) target the remote_host config key below,
+# else the host bin/fm-pc02-wake.sh resolves from its own config, and never
+# depend on a secondmate record; with neither they render one `remote-host`
+# unavailable row instead of a silent gap.
+# PC02 worker records are read only for a registered remote secondmate. The primary call is one
 # `bin/fm-on.sh <route> fm-resource-snapshot.sh --home-only --json`; when the
 # remote checkout does not carry this script yet, or that call fails, the same
 # records are read through one bounded ssh batch using the remote checkout's
 # existing fm-crew-state.sh and fm-context-usage.sh. PC02 host headroom, drives,
 # herdr sessions, offload slots, personal-use switch, runner unit, and its
-# pinned account come from one separate ssh batch, and PC02 drive health from
-# its own bounded smartctl batch. A remote worker row with no recorded account
+# pinned account come from one separate ssh batch, its GPU from another, and
+# its drive health from its own bounded smartctl batch, so one slow source
+# cannot spend another's budget. A remote worker row with no recorded account
 # reads the live Claude process's own CLAUDE_CONFIG_DIR, then the remote home's
 # launch pin, and reports unknown when neither is readable instead of assuming
 # the default account. The parent secondmate ledger is never consulted.
 #
 # Per-source bounds (seconds, env-overridable): quota 8, each herdr call 5,
-# pc02 host batch 10, remote worker read 20, local fleet reads 15, roles 10,
-# collie 5, local crew-state 8, context band 5, local host probe 5, testing 10
-# per network source, each Android probe 8, PC02 Android batch 20, PC02 drive
-# health 45. A bound hit
-# produces an unavailable row (or a
-# `stale`/`unknown` figure) and never a hang. Collectors run in parallel in
-# isolated subshells; exit 0 when any section rendered, 1 only when nothing
-# rendered.
+# pc02 host batch 10, pc02 asleep check 10, remote worker read 20, local fleet
+# reads 15, roles 10, collie 5, local crew-state 8, context band 5, local host
+# probe 5, GPU probe 8 (local and its PC02 batch), testing 10 per network
+# source, each Android probe 8, PC02 Android batch 20, PC02 drive health 45.
+# A bound hit produces an unavailable row (or a `stale`/`unknown` figure) and
+# never a hang. Collectors run in parallel in isolated subshells; exit 0 when
+# any section rendered, 1 only when nothing rendered.
 #
 # Account identities are never built in. They come from one private config file,
 # <home>/config/resource-snapshot, of generic key=value lines, and each key can
@@ -153,6 +167,13 @@
 #                                      "Password: ..." lines; there is no default
 #                                      path, and the secret is only ever piped to
 #                                      curl on stdin, never in argv or output
+#   remote_host                        ssh host of the second machine (PC02)
+#                                      whose resources are monitored; absent
+#                                      means the host bin/fm-pc02-wake.sh
+#                                      resolves from its own config, and when a
+#                                      remote secondmate is registered on the
+#                                      same host its home also supplies the
+#                                      host disk path and pinned account
 # A key that is absent from both the environment and the file is discovered
 # from the live state the tool itself uses, so a home with authenticated CLIs
 # still reports its compute accounts without a hand-written file:
@@ -173,8 +194,9 @@
 #   FM_RESOURCE_NOW               epoch seconds or ISO time to report as now
 #   FM_RESOURCE_STATE_DIR         override the home's state directory
 #   FM_RESOURCE_DATA_DIR          override the home's data directory
-#   FM_RESOURCE_HOSTS_JSON        {"hosts":[...],"drives":[...]} replaces live PC01 host
-#                                 and drive probes; PC02 rows come from the remote fixture
+#   FM_RESOURCE_HOSTS_JSON        {"hosts":[...],"drives":[...],"gpu":[...]}
+#                                 replaces the live PC01 host, drive, and GPU probes;
+#                                 PC02 rows come from the remote fixture
 #   FM_RESOURCE_DRIVE_HEALTH_FIXTURE
 #                                 JSON {drive_health:[...],unavailable:[...]}
 #                                 replaces every drive-health probe on both hosts
@@ -188,8 +210,13 @@
 #   FM_RESOURCE_HERDR_JSON_PC01   {"sessions":[],"workspaces":[],"panes":[]}
 #   FM_RESOURCE_HERDR_JSON_PC02   same shape for PC02
 #   FM_RESOURCE_ROLES_FILE        JSON array used verbatim as roles[]
-#   FM_RESOURCE_REMOTE_FIXTURE    JSON {hosts,drives,sessions,workers,
+#   FM_RESOURCE_REMOTE_FIXTURE    JSON {hosts,drives,gpu,sessions,workers,
 #                                 mate_account} replaces every PC02 read
+#   FM_RESOURCE_NVIDIA_SMI        explicit local nvidia-smi path (empty means
+#                                 absent); it wins over FM_RESOURCE_HOSTS_JSON's
+#                                 gpu[], which in turn replaces the live probe
+#   FM_RESOURCE_NVIDIA_SMI_WSL    nvidia-smi path tried when it is not on PATH
+#                                 (default /usr/lib/wsl/lib/nvidia-smi)
 #   FM_RESOURCE_TESTING_FIXTURE   JSON {testing:[...],compute:[...]} replaces
 #                                 every live testing and compute probe
 #   FM_RESOURCE_ANDROID_FIXTURE   JSON {android:[...],unavailable:[...]}
@@ -360,6 +387,7 @@ TESTING_TIMEOUT=$(bound FM_RESOURCE_TESTING_TIMEOUT 10)
 ANDROID_TIMEOUT=$(bound FM_RESOURCE_ANDROID_TIMEOUT 8)
 ANDROID_REMOTE_TIMEOUT=$(bound FM_RESOURCE_ANDROID_REMOTE_TIMEOUT 20)
 DRIVE_HEALTH_TIMEOUT=$(bound FM_RESOURCE_DRIVE_HEALTH_TIMEOUT 45)
+GPU_TIMEOUT=$(bound FM_RESOURCE_GPU_TIMEOUT 8)
 DRIVE_HEALTH_MAX_AGE=$(bound FM_RESOURCE_DRIVE_HEALTH_MAX_AGE 86400)
 CAP_WORKERS=$(bound FM_RESOURCE_CAP_WORKERS 40)
 CAP_PANES=$(bound FM_RESOURCE_CAP_PANES 60)
@@ -395,6 +423,7 @@ trap 'exit 143' TERM
 : > "$TMP/hosts.tsv"
 : > "$TMP/drives.tsv"
 : > "$TMP/drive_health.tsv"
+: > "$TMP/gpu.tsv"
 : > "$TMP/quota.tsv"
 : > "$TMP/google_spend.tsv"
 : > "$TMP/secondmates.tsv"
@@ -430,7 +459,7 @@ pc02_unavailable_reason() {  # <host> <fallback>: asleep is a designed posture, 
   local host=$1 fallback=$2 state
   state=
   if [ -x "$SCRIPT_DIR/fm-pc02-wake.sh" ]; then
-    state=$("$SCRIPT_DIR/fm-pc02-wake.sh" status --host "$host" --if-managed --quiet 2>/dev/null || true)
+    state=$(fm_run_timed "$SSH_TIMEOUT" "$SCRIPT_DIR/fm-pc02-wake.sh" status --host "$host" --if-managed --quiet 2>/dev/null || true)
   fi
   if [ "$state" = asleep ]; then
     printf 'PC02 asleep (wakeable)'
@@ -646,6 +675,72 @@ collect_local_drives() {
   drive_one PC01 / /
   drive_one PC01 'C:' /mnt/c
   drive_one PC01 'G:' /mnt/g
+}
+
+# --- GPU ---------------------------------------------------------------------
+# shellcheck disable=SC2329 # shipped to the PC02 host through declare -f
+gpu_passthru() {  # remote probe runner: the ssh batch is already bounded
+  shift
+  "$@"
+}
+
+gpu_probe() {  # <runner> <timeout> [explicit-path-set] [path] -> G<TAB>name<TAB>util<TAB>used<TAB>total<TAB>reason lines
+  local runner=$1 timeout=$2
+  local smi='' out rc name util used total wsl
+  if [ "${3:-0}" = 1 ]; then
+    smi=${4:-}
+  elif command -v nvidia-smi >/dev/null 2>&1; then
+    smi=$(command -v nvidia-smi)
+  else
+    wsl=${FM_RESOURCE_NVIDIA_SMI_WSL:-/usr/lib/wsl/lib/nvidia-smi}
+    [ -x "$wsl" ] && smi=$wsl
+  fi
+  if [ -z "$smi" ] || [ ! -x "$smi" ]; then
+    printf 'G\tmissing-tool\t-\t-\t-\tnvidia-smi not found\n'
+    return 0
+  fi
+  out=$("$runner" "$timeout" "$smi" --query-gpu=name,utilization.gpu,memory.used,memory.total \
+    --format=csv,noheader,nounits 2>/dev/null </dev/null)
+  rc=$?
+  if [ "$rc" -ne 0 ]; then
+    printf 'G\tfailed\t-\t-\t-\tnvidia-smi query failed (status %s)\n' "$rc"
+    return 0
+  fi
+  out=$(printf '%s\n' "$out" | tr -d '\r' | grep -v '^[[:space:]]*$')
+  if [ -z "$out" ]; then
+    printf 'G\tnone\t-\t-\t-\tno GPU reported\n'
+    return 0
+  fi
+  while IFS=, read -r name util used total; do
+    printf 'G\t%s\t%s\t%s\t%s\t-\n' "$(printf '%s' "$name" | sed 's/^ *//;s/ *$//')" \
+      "$(printf '%s' "$util" | tr -d ' ')" "$(printf '%s' "$used" | tr -d ' ')" "$(printf '%s' "$total" | tr -d ' ')"
+  done <<< "$out"
+}
+
+gpu_rows() {  # <machine>; G lines on stdin -> gpu.tsv rows
+  local machine=$1 tag a b c d e
+  while IFS=$'\t' read -r tag a b c d e; do
+    [ "$tag" = G ] || continue
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$machine" "$(clean_field "$a")" "${b:--}" "${c:--}" \
+      "${d:--}" "$read_iso" "$(clean_field "${e:--}")" >> "$TMP/gpu.tsv"
+  done
+}
+
+gpu_unavailable_row() {  # <machine> <state> <reason>
+  printf '%s\t%s\t-\t-\t-\t%s\t%s\n' "$1" "$2" "$read_iso" "$(clean_field "$3")" >> "$TMP/gpu.tsv"
+}
+
+collect_local_gpu() {
+  if [ -n "${FM_RESOURCE_NVIDIA_SMI+set}" ]; then
+    gpu_probe fm_run_timed "$GPU_TIMEOUT" 1 "$FM_RESOURCE_NVIDIA_SMI" | gpu_rows PC01
+    return
+  fi
+  if [ -n "${FM_RESOURCE_HOSTS_JSON:-}" ] && [ -f "$FM_RESOURCE_HOSTS_JSON" ]; then
+    jq -r '.gpu[]? | [.machine, (.name // "-"), (.util_pct // "-"), (.vram_used_mib // "-"), (.vram_total_mib // "-"), (.read_utc // "-"), (.reason // "-")] | @tsv' \
+      "$FM_RESOURCE_HOSTS_JSON" >> "$TMP/gpu.tsv"
+    return
+  fi
+  gpu_probe fm_run_timed "$GPU_TIMEOUT" | gpu_rows PC01
 }
 
 # --- drive health -----------------------------------------------------------
@@ -905,15 +1000,13 @@ collect_pc02_drive_health() {
       "$FM_RESOURCE_REMOTE_FIXTURE" >> "$TMP/drive_health.tsv"
     return 0
   fi
-  remote_records > "$TMP/dh_remote_records.tsv" 2>/dev/null || : > "$TMP/dh_remote_records.tsv"
-  [ -s "$TMP/dh_remote_records.tsv" ] || return 0
+  host=$(remote_host)
+  [ -n "$host" ] || return 0
   [ "${FM_RESOURCE_SKIP_REMOTE:-0}" = 1 ] && return 0
-  host=$(awk -F'\t' 'NR == 1 { print $2 }' "$TMP/dh_remote_records.tsv")
-  case "$host" in
-    ''|-*|*[!A-Za-z0-9._-]*)
-      drive_health_row PC02 - - unavailable - - - - - - - "$read_iso" 'secondmate host is unsafe or empty'
-      return 0 ;;
-  esac
+  if ! remote_host_safe "$host"; then
+    drive_health_row PC02 - - unavailable - - - - - - - "$read_iso" 'remote_host is unsafe'
+    return 0
+  fi
   smartctl_path=${FM_RESOURCE_PC02_SMARTCTL:-$(cfg pc02_smartctl)}
   raw=$(run_remote "$host" "$DRIVE_HEALTH_TIMEOUT" "$(remote_drive_health_script)" "$smartctl_path" 2>/dev/null)
   rc=$?
@@ -1019,11 +1112,24 @@ remote_records() {  # print "<id>\t<host>\t<root>\t<home>" per remote mate
   done < "$reg"
 }
 
+remote_host() {  # explicit remote_host, else the host bin/fm-pc02-wake.sh resolves
+  local h
+  h=$(cfg remote_host)
+  [ -n "$h" ] || h=$("$SCRIPT_DIR/fm-pc02-wake.sh" host 2>/dev/null || true)
+  printf '%s' "$h"
+}
+
+remote_host_safe() {  # <host>
+  case "$1" in ''|-*|*[!A-Za-z0-9._@-]*) return 1 ;; esac
+}
+
 remote_host_script() {
   declare -f slot_locked
   cat <<'REMOTE'
 root=$1
-home=$2
+home=${2:-}
+mate=1
+[ -n "$home" ] || { home=$HOME; mate=0; }
 read -r load1 _ < /proc/loadavg 2>/dev/null || load1=unknown
 cores=$( (getconf _NPROCESSORS_ONLN 2>/dev/null || nproc 2>/dev/null) | head -1)
 mem=$(awk '/^MemTotal:/ { t=$2 } /^MemAvailable:/ { a=$2 } END { if (t > 0) printf "%d", a * 100 / t }' /proc/meminfo 2>/dev/null)
@@ -1037,8 +1143,10 @@ for spec in '/|/' 'C:|/mnt/c' 'D:|/mnt/d' 'E:|/mnt/e'; do
   [ -n "${1:-}" ] && [ -n "${2:-}" ] && printf 'D\t%s\t%s\t%s\n' "$label" "$1" "$2"
 done
 herdr session list 2>/dev/null | awk 'NR > 1 && NF >= 2 { print "S\t" $1 "\t" $2 }'
-acct=$(cat "$home/config/claude-account" 2>/dev/null | head -1)
-[ -n "$acct" ] && printf 'A\t%s\n' "$acct"
+if [ "$mate" = 1 ]; then
+  acct=$(cat "$home/config/claude-account" 2>/dev/null | head -1)
+  [ -n "$acct" ] && printf 'A\t%s\n' "$acct"
+fi
 sf="${XDG_CONFIG_HOME:-$HOME/.config}/firstmate/pc02-offload-slots"
 slots=
 if [ -e "$sf" ]; then
@@ -1114,6 +1222,13 @@ done
 REMOTE
 }
 
+remote_gpu_script() {
+  declare -f gpu_passthru gpu_probe
+  cat <<'REMOTE'
+gpu_probe gpu_passthru 0
+REMOTE
+}
+
 remote_android_script() {
   printf '%s\n' 'set -u'
   declare -f android_find_tool android_passthru android_boot_completed android_probe_host \
@@ -1142,7 +1257,6 @@ run_remote() {  # <host> <timeout> <script-text> <arg>...
 }
 
 collect_remote() {
-  local id host root home line rc raw account=''
   remote_records > "$TMP/remote_records.tsv" 2>/dev/null || : > "$TMP/remote_records.tsv"
 
   if [ -n "${FM_RESOURCE_REMOTE_FIXTURE:-}" ] && [ -f "$FM_RESOURCE_REMOTE_FIXTURE" ]; then
@@ -1150,6 +1264,8 @@ collect_remote() {
       "$FM_RESOURCE_REMOTE_FIXTURE" >> "$TMP/hosts.tsv"
     jq -r '.drives[]? | [.machine, .mount, (.total_gb // "-"), (.free_gb // "-"), (.pct_used // "-"), "-", (.read_utc // "-")] | @tsv' \
       "$FM_RESOURCE_REMOTE_FIXTURE" | fixture_drive_warn >> "$TMP/drives.tsv"
+    jq -r '.gpu[]? | ["PC02", (.name // "-"), (.util_pct // "-"), (.vram_used_mib // "-"), (.vram_total_mib // "-"), (.read_utc // "-"), (.reason // "-")] | @tsv' \
+      "$FM_RESOURCE_REMOTE_FIXTURE" >> "$TMP/gpu.tsv"
     jq -r '.sessions[]? | [.name, (.status // "-")] | @tsv' \
       "$FM_RESOURCE_REMOTE_FIXTURE" > "$TMP/remote_sessions.tsv"
     jq -r '.workers[]? | ["PC02", .home_lane, .task, (.kind // "unknown"), (.model // "unknown"), (.spend_lane // "unknown"), (.stage // "unknown"), (.age // "-"), (.last_active // "-"), (.ctx_band // "n/a"), (.pr // "-"), (.read_utc // "-")] | @tsv' \
@@ -1162,16 +1278,19 @@ collect_remote() {
     return 0
   fi
 
-  [ -s "$TMP/remote_records.tsv" ] || return 0
   [ "${FM_RESOURCE_SKIP_REMOTE:-0}" = 1 ] && return 0
+  collect_remote_workers
+  collect_remote_resources
+}
 
+collect_remote_workers() {  # worker rows of the registered remote secondmate, if any
+  local id host root home raw rc
+  [ -s "$TMP/remote_records.tsv" ] || return 0
   id=$(awk -F'\t' 'NR == 1 { print $1 }' "$TMP/remote_records.tsv")
   host=$(awk -F'\t' 'NR == 1 { print $2 }' "$TMP/remote_records.tsv")
   root=$(awk -F'\t' 'NR == 1 { print $3 }' "$TMP/remote_records.tsv")
   home=$(awk -F'\t' 'NR == 1 { print $4 }' "$TMP/remote_records.tsv")
-  case "$host" in
-    ''|-*|*[!A-Za-z0-9._-]*) note_unavailable 'pc02' 'secondmate host is unsafe or empty'; return 0 ;;
-  esac
+  if ! remote_host_safe "$host"; then note_unavailable 'workers:pc02' 'secondmate host is unsafe or empty'; return 0; fi
 
   if [ -x "$SCRIPT_DIR/fm-on.sh" ]; then
     raw=$(fm_run_timed "$REMOTE_WORKERS_TIMEOUT" "$SCRIPT_DIR/fm-on.sh" "$id" \
@@ -1206,6 +1325,23 @@ collect_remote() {
       fi
     fi
   fi
+}
+
+collect_remote_resources() {  # host, drives, GPU, sessions, testing, Android of remote_host
+  local host root='' home='' raw rc reason tag a b c d e f
+  host=$(remote_host)
+  if [ -z "$host" ]; then
+    note_unavailable 'remote-host' 'not configured'
+    return 0
+  fi
+  if ! remote_host_safe "$host"; then
+    note_unavailable 'pc02' 'remote_host is unsafe'
+    gpu_unavailable_row PC02 unavailable 'remote_host is unsafe'
+    return 0
+  fi
+  # A remote secondmate registered on the same host lends its home for the
+  # disk path and pinned account; resource reads never require one.
+  IFS=$'\t' read -r _ _ root home < <(awk -F'\t' -v h="$host" '$2 == h { print; exit }' "$TMP/remote_records.tsv") || true
 
   raw=$(run_remote "$host" "$SSH_TIMEOUT" "$(remote_host_script)" "$root" "$home" 2>/dev/null)
   rc=$?
@@ -1230,15 +1366,25 @@ collect_remote() {
             "$(drive_warn "$c")" "$read_iso" >> "$TMP/remote_drives.tsv"
           ;;
         S) printf '%s\t%s\n' "$a" "${b:--}" >> "$TMP/remote_sessions.tsv" ;;
-        A) printf '%s\n' "$a" > "$TMP/mate_account.txt"; account=$a ;;
+        A) printf '%s\n' "$a" > "$TMP/mate_account.txt" ;;
         T) printf '%s\t%s\t%s\n' "$a" "$b" "$(clean_field "$c")" >> "$TMP/remote_testing.tsv" ;;
       esac
     done <<< "$raw"
     cat "$TMP/remote_host.tsv" >> "$TMP/hosts.tsv"
     cat "$TMP/remote_drives.tsv" >> "$TMP/drives.tsv"
+    raw=$(run_remote "$host" "$GPU_TIMEOUT" "$(remote_gpu_script)" 2>/dev/null)
+    rc=$?
+    if [ "$rc" -eq 0 ]; then
+      gpu_rows PC02 <<< "$raw"
+    else
+      fm_timed_out "$rc" && mark_budget "gpu:$host"
+      gpu_unavailable_row PC02 unreachable "remote GPU read failed (status $rc)"
+    fi
   else
     fm_timed_out "$rc" && mark_budget "pc02:$host"
-    note_unavailable "pc02:$host" "$(pc02_unavailable_reason "$host" "remote host read failed (status $rc)")"
+    reason=$(pc02_unavailable_reason "$host" "remote host read failed (status $rc)")
+    note_unavailable "pc02:$host" "$reason"
+    gpu_unavailable_row PC02 unreachable "$reason"
   fi
 
   [ -n "${FM_RESOURCE_ANDROID_FIXTURE:-}" ] && return 0
@@ -2288,7 +2434,7 @@ collect_testing_and_compute() {
     [ -n "$item" ] || continue
     testing_row PC02 "$item" "$state" "$(printf '%s' "$detail" | cut -c1-180)"
   done < "$TMP/remote_testing.tsv"
-  if [ ! -s "$TMP/remote_testing.tsv" ] && [ -s "$TMP/remote_records.tsv" ]; then
+  if [ ! -s "$TMP/remote_testing.tsv" ] && [ -n "$(remote_host)" ] && [ "${FM_RESOURCE_SKIP_REMOTE:-0}" != 1 ]; then
     note_unavailable 'testing:pc02' 'PC02 testing probes unavailable'
   fi
 }
@@ -2353,7 +2499,7 @@ render_toon() {  # <model-json-file>
 }
 
 build_model() {
-  local host_json drive_json drive_health_json quota_json worker_json pane_json stray_json sm_json role_json
+  local gpu_json host_json drive_json drive_health_json quota_json worker_json pane_json stray_json sm_json role_json
   local test_json android_json compute_json un_json gen_et nw np ns
 
   if [ -n "${FM_RESOURCE_HOSTS_JSON:-}" ] && [ -f "$FM_RESOURCE_HOSTS_JSON" ]; then
@@ -2368,6 +2514,7 @@ build_model() {
   host_json=$TMP/hosts.json
   drive_json=$TMP/drives.json
   drive_health_json=$TMP/drive_health.json
+  gpu_json=$TMP/gpu.json
   quota_json=$TMP/quota.json
   worker_json=$TMP/workers.json
   pane_json=$TMP/panes.json
@@ -2385,6 +2532,8 @@ build_model() {
     '["machine","mount","total_gb","free_gb","pct_used","warn","read_utc"]' > "$drive_json"
   tsv_to_json "$TMP/drive_health.tsv" \
     '["machine","disk","model","smart","reallocated","pending","uncorrectable","temp_c","power_on_hours","nvme_used_pct","media_errors","read_utc","reason"]' > "$drive_health_json"
+  tsv_to_json "$TMP/gpu.tsv" \
+    '["machine","name","util_pct","vram_used_mib","vram_total_mib","read_utc","reason"]' > "$gpu_json"
   cat "$TMP/quota.tsv" "$TMP/google_spend.tsv" > "$TMP/quota_all.tsv"
   tsv_to_json_quota "$TMP/quota_all.tsv" > "$quota_json"
   tsv_to_json "$TMP/workers.tsv" \
@@ -2417,7 +2566,7 @@ build_model() {
     --arg schema "$SCHEMA" --arg generated "$read_iso" --arg generated_et "$gen_et" \
     --arg home "$FM_HOME" \
     --slurpfile hosts "$host_json" --slurpfile drives "$drive_json" --slurpfile quota "$quota_json" \
-    --slurpfile drive_health "$drive_health_json" \
+    --slurpfile drive_health "$drive_health_json" --slurpfile gpu "$gpu_json" \
     --slurpfile workers "$worker_json" --slurpfile panes "$pane_json" --slurpfile strays "$stray_json" \
     --slurpfile secondmates "$sm_json" --slurpfile roles "$role_json" \
     --slurpfile testing "$test_json" --slurpfile android "$android_json" \
@@ -2437,6 +2586,7 @@ build_model() {
       hosts: ($hosts[0] // []),
       drives: ($drives[0] // []),
       drive_health: ($drive_health[0] // []),
+      gpu: ($gpu[0] // []),
       quota: ($quota[0] // []),
       workers: (($workers[0] // [])[0:$capw]),
       panes: (($panes[0] // [])[0:$capp]),
@@ -2469,6 +2619,7 @@ fi
 ( collect_collie ) &
 ( collect_local_host ) &
 ( collect_local_drives ) &
+( collect_local_gpu ) &
 ( collect_drive_health ) &
 ( collect_quota ) &
 ( collect_google_spend ) &
@@ -2488,7 +2639,7 @@ build_model
 
 if [ -s "$TMP/hosts.tsv" ] || [ -s "$TMP/drives.tsv" ] || [ -s "$TMP/quota.tsv" ] \
   || [ -s "$TMP/google_spend.tsv" ] \
-  || [ -s "$TMP/drive_health.tsv" ] \
+  || [ -s "$TMP/drive_health.tsv" ] || [ -s "$TMP/gpu.tsv" ] \
   || [ -s "$TMP/workers_local.tsv" ] || [ -s "$TMP/workers_remote.tsv" ] \
   || [ -s "$TMP/panes.tsv" ] || [ -s "$TMP/secondmates.tsv" ] || [ -s "$TMP/roles.tsv" ] \
   || [ -s "$TMP/testing.tsv" ] || [ -s "$TMP/android.tsv" ] || [ -s "$TMP/compute.tsv" ]; then
