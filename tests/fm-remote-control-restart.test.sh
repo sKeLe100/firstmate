@@ -289,6 +289,38 @@ else
   pass "matches: --name-glob does not match an unrelated name"
 fi
 
+# --- 10b. detect: argv[0] must be a Claude executable ------------------------
+for args in "node /usr/lib/node_modules/@anthropic-ai/claude-code/cli.js remote-control --name router-acct2" \
+  "/home/u/.local/share/claude/versions/2.1.3 remote-control --name router-acct2" \
+  "/home/u/.local/bin/claude remote-control --name router-acct2"; do
+  if fm_rc_matches "$args" router-acct2; then
+    pass "matches: Claude executable form '${args%% *}' matches"
+  else
+    fail "matches: Claude executable form '${args%% *}' must match"
+  fi
+done
+for args in "bash -c claude remote-control --name router-acct2" \
+  "ssh host claude remote-control --name router-acct2" \
+  "node /srv/other.js remote-control --name router-acct2" \
+  "/opt/claude-wrapper.sh remote-control --name router-acct2"; do
+  if fm_rc_matches "$args" router-acct2; then
+    fail "matches: non-Claude argv[0] in '$args' must not match"
+  else
+    pass "matches: non-Claude argv[0] in '$args' does not match"
+  fi
+done
+_reset
+FM_TEST_TABLE='5000 1 bash -c claude remote-control --name router-acct2
+5100 1 claude remote-control --name router-acct2'
+FAKE_ALIVE="5000 5100"
+_run restart router-acct2 "bash start-router-2.sh"
+case "$FAKE_SIGNALS" in
+  *":5000"*) fail "restart: a wrapper shell carrying the router's words was signalled: '$FAKE_SIGNALS'" ;;
+  *"INT:5100"*) pass "restart: only the Claude process is stopped, never a wrapper shell" ;;
+  *) fail "restart: expected INT to 5100 only, got '$FAKE_SIGNALS'" ;;
+esac
+FM_TEST_TABLE="$FM_TABLE_DEFAULT"
+
 # --- 11. detect: never matches this script, its caller shell or descendants --
 # 7000 is the caller shell (ancestor) and 7100 this script; 7200 is a subshell
 # of it. All three carry the matching words because --launch inlined the boot

@@ -19,13 +19,15 @@
 #
 # Usage:
 #   fm-remote-control-restart.sh --detect (--name <name> | --name-glob <pattern>)
-#       Print the PID of every process whose argv holds the token
+#       Print the PID of every Claude process (argv[0] is `claude`, a path
+#       ending in /claude or under a /claude/ directory, or `node` running a
+#       script path containing "claude") whose argv holds the token
 #       `remote-control` and a name option (`--name <v>` or `--name=<v>`) whose
 #       value equals <name> or matches the shell glob <pattern>, one per line;
 #       exit 0 if at least one matched, 1 if none. Matching is token-exact, so
-#       a path or prompt that merely mentions the name cannot match. This
-#       script's own process, its descendants, and any ancestor whose argv names
-#       this script (a caller shell that inlined the boot command) never match.
+#       a path, prompt, or wrapper shell that merely mentions the name cannot
+#       match. This script's own process, its descendants, and any ancestor
+#       whose argv names this script never match.
 #
 #   fm-remote-control-restart.sh --restart (--name <n> | --name-glob <p>)
 #                                (--launch <cmd> | --relaunch-same [--keep-env <VAR>]...)
@@ -127,14 +129,30 @@ fm_rc_name_ok() {
   fi
 }
 
-# fm_rc_matches <args> <name> [glob]: 0 when the argv string contains the token
-# `remote-control` and a name option (`--name v` or `--name=v`) accepted by
-# fm_rc_name_ok; token-exact, so a substring in a path or prompt cannot match.
+# fm_rc_claude_words <word...>: print how many leading words name the Claude
+# executable - 1 for `claude`, a path ending in /claude, or a native build under
+# a /claude/ directory (.../claude/versions/<v>); 2 for `node` (or */node)
+# followed by a script path containing "claude" - and return 0; return 1 when
+# the command is not Claude (a wrapper shell, ssh, or any other program).
+fm_rc_claude_words() {
+  case "${1:-}" in
+    claude|*/claude|*/claude/*) printf '1\n'; return 0 ;;
+    node|*/node)
+      case "${2:-}" in *claude*) printf '2\n'; return 0 ;; esac ;;
+  esac
+  return 1
+}
+
+# fm_rc_matches <args> <name> [glob]: 0 when argv[0] is a Claude executable
+# (fm_rc_claude_words), the argv string contains the token `remote-control`,
+# and a name option (`--name v` or `--name=v`) is accepted by fm_rc_name_ok;
+# token-exact, so a substring in a path, prompt, or wrapper command cannot match.
 fm_rc_matches() {
   local args=$1 name=$2 glob=${3:-}
   local -a words=()
   local word found_rc=0 i n
   read -r -a words <<<"$args"
+  fm_rc_claude_words ${words[@]+"${words[@]}"} >/dev/null || return 1
   for word in ${words[@]+"${words[@]}"}; do
     [ "$word" = remote-control ] && found_rc=1
   done
