@@ -93,7 +93,7 @@ EOF2
 
 test_claude_ai_status_raises_no_notice() {
   local rec id out status
-  id=rc-notice-claudeai
+  id="rc-notice-claudeai"
   rec=$(make_case claudeai "$id")
   read_case "$rec"
   # Pretty-printed JSON, the shape the real CLI prints: the method is a JSON
@@ -118,7 +118,7 @@ test_claude_ai_status_raises_no_notice
 
 test_other_auth_method_notices_with_the_value() {
   local rec id out status
-  id=rc-notice-other
+  id="rc-notice-other"
   rec=$(make_case other "$id")
   read_case "$rec"
   # Compact JSON carrying a different method: the notice must survive and name
@@ -135,7 +135,7 @@ test_other_auth_method_notices_with_the_value
 
 test_unreachable_status_keeps_the_none_notice() {
   local rec id out status
-  id=rc-notice-unreachable
+  id="rc-notice-unreachable"
   rec=$(make_case unreachable "$id")
   read_case "$rec"
   # The probe fails and prints nothing: an unknown status must keep noticing
