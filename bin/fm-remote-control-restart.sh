@@ -59,8 +59,9 @@
 #            /tmp/fm-remote-control-restart.<uid>.lock, via flock(1)). One
 #            lock rather than one per name because two different globs can
 #            match the same session. When another restart holds it, or flock(1)
-#            is not installed, refuse before touching anything and exit 1. The lock is released when the restart returns and is never
-#            inherited by the launched session.
+#            is not installed, refuse before touching anything and exit 1. The
+#            lock is released when the restart returns and is never inherited
+#            by the launched session.
 #         1. Never-resume guard: refuse a launch whose words include
 #            --resume*/--continue*, or a short flag cluster containing r or c
 #            (-r, -c, -rc, ...) after a Claude executable (the same argv[0]
