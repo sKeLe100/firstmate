@@ -90,8 +90,9 @@ _reset() {
   FAKE_SPAWNED=""
   FM_TEST_TABLE="$FM_TABLE_DEFAULT"
 }
-# Run the script under test with stdout+stderr to a file, no subshell.
-_run() { fm_rc_cmd "$@" >"$OUTF" 2>&1; }
+# Run a --launch restart with stdout+stderr to a file, no subshell.
+# Usage: _run restart <name> <launch>
+_run() { fm_rc_restart_launch "$2" "" "$3" "" >"$OUTF" 2>&1; }
 
 # --- 1. detect: fm_rc_matches token exactness --------------------------------
 if fm_rc_matches "claude --model sonnet remote-control --name router-acct2 --spawn session" router-acct2; then
@@ -259,13 +260,253 @@ fi
 # --- 9. wait-dead timeout returns non-zero -----------------------------------
 _reset
 FAKE_ALIVE="5555"
-FAKE_SIGINT_KILLS=0
-FAKE_SIGTERM_KILLS=0
-if fm_rc_stop_tree 5555; then
+if fm_rc_wait_dead 3 5555; then
   fail "wait-dead: a surviving pid must time out non-zero"
 else
   pass "wait-dead: a surviving pid times out non-zero"
 fi
+FAKE_ALIVE=""
+if fm_rc_wait_dead 0 5555; then
+  pass "wait-dead: an already-dead pid returns 0 even with a zero timeout"
+else
+  fail "wait-dead: an already-dead pid must return 0"
+fi
+
+# --- 10. detect: --name=value form and glob ----------------------------------
+if fm_rc_matches "claude remote-control --name=router-acct2 --spawn session" router-acct2; then
+  pass "matches: --name=value form matches"
+else
+  fail "matches: --name=value form must match"
+fi
+if fm_rc_matches "claude remote-control --name=router-acct1" "" 'router-acct*'; then
+  pass "matches: --name-glob matches another account's router name"
+else
+  fail "matches: --name-glob router-acct* must match router-acct1"
+fi
+if fm_rc_matches "claude remote-control --name other" "" 'router-acct*'; then
+  fail "matches: --name-glob must not match an unrelated name"
+else
+  pass "matches: --name-glob does not match an unrelated name"
+fi
+
+# --- 11. detect: never matches this script, its ancestors or descendants -----
+# 7000 is the caller (ancestor) and 7100 this script; 7200 is a subshell of it.
+# All three carry the matching words because --launch inlined the boot command.
+FM_TEST_TABLE='1000 1 claude remote-control --name router-acct2
+7000 1 bash caller remote-control --name router-acct2
+7100 7000 bash fm-remote-control-restart.sh --restart --name router-acct2 --launch claude remote-control --name router-acct2
+7200 7100 bash fm-remote-control-restart.sh --restart --name router-acct2 --launch claude remote-control --name router-acct2'
+out=$(FM_RC_SELF_PID=7100 fm_rc_find router-acct2 | paste -sd ' ' -)
+if [ "$out" = 1000 ]; then
+  pass "find: excludes self, ancestor and descendant processes"
+else
+  fail "find: expected only 1000 with self exclusion, got '$out'"
+fi
+FM_TEST_TABLE="$FM_TABLE_DEFAULT"
+
+# --- 12. never-resume guard: short flags --------------------------------------
+for launch in "claude -c remote-control --name x" "claude -r abc remote-control --name x" "claude -rc remote-control"; do
+  _reset
+  _run restart router-acct2 "$launch"
+  rc=$?
+  if [ "$rc" -ne 0 ] && [ -z "$FAKE_SPAWNED" ] && [ -z "$FAKE_SIGNALS" ]; then
+    pass "restart: refuses short resume flag in '$launch' before signalling"
+  else
+    fail "restart: expected refusal for '$launch', rc=$rc"
+  fi
+done
+if fm_rc_resume_words claude --model sonnet remote-control --name r --spawn session; then
+  fail "resume-guard: the router's ordinary argv must pass"
+else
+  pass "resume-guard: the router's ordinary argv passes"
+fi
+
+# --- 13. relaunch-same: replays argv, cwd and account on either account -------
+# A fake /proc: argv, environ and cwd per pid. Router 1000 runs on account 1
+# (CLAUDE_CONFIG_DIR=$HOME/.claude), router 3500 on account 2.
+PROCR="$TMPDIR_TEST/proc"
+_mkproc() {  # <pid> <cwd> <environ-entry...> -- <argv...>
+  local pid=$1 cwd=$2
+  shift 2
+  mkdir -p "$PROCR/$pid"
+  : >"$PROCR/$pid/environ"
+  while [ "$1" != -- ]; do printf '%s\0' "$1" >>"$PROCR/$pid/environ"; shift; done
+  shift
+  : >"$PROCR/$pid/cmdline"
+  for a in "$@"; do printf '%s\0' "$a" >>"$PROCR/$pid/cmdline"; done
+  ln -sfn "$cwd" "$PROCR/$pid/cwd"
+}
+mkdir -p "$TMPDIR_TEST/home"
+_mkproc 1000 "$TMPDIR_TEST/home" CLAUDE_CONFIG_DIR=/h/.claude FM_ROUTER=1 ANTHROPIC_MODEL=sonnet ANTHROPIC_API_KEY=never-copied -- \
+  claude --model sonnet remote-control --name router-acct1 --spawn session
+_mkproc 3500 "$TMPDIR_TEST/home" CLAUDE_CONFIG_DIR=/h/.claude-secondary FM_ROUTER=1 -- \
+  claude --model sonnet remote-control --name router-acct2 --spawn session
+_mkproc 3600 "$TMPDIR_TEST/home" FM_ROUTER=1 -- \
+  claude remote-control --name router-default
+FM_RC_PROC_ROOT="$PROCR"
+FAKE_AUTH_OUT='{ "loggedIn": true, "authMethod": "claude.ai" }'
+# fm_rc_auth_ok reads auth status through $(...), so the double records its
+# environment in a file rather than a variable.
+AUTH_ENV_F="$TMPDIR_TEST/auth-env"
+fm_rc_auth_status() { printf '%s' "$*" >"$AUTH_ENV_F"; printf '%s\n' "$FAKE_AUTH_OUT"; }
+FAKE_SPAWN_CWD=""
+FAKE_SPAWN_ARGS=""
+fm_rc_spawn_argv() {
+  FAKE_SPAWN_CWD=$1
+  shift 2
+  FAKE_SPAWN_ARGS="$*"
+  FM_RC_SPAWN_PID="$FAKE_NEWPID"
+}
+_reset_same() {
+  _reset
+  FAKE_SPAWN_CWD=""
+  FAKE_SPAWN_ARGS=""
+  : >"$AUTH_ENV_F"
+  FAKE_AUTH_OUT='{ "loggedIn": true, "authMethod": "claude.ai" }'
+  FM_TEST_TABLE='1000 1 claude --model sonnet remote-control --name router-acct1 --spawn session
+1001 1000 claude --print --sdk-url https://x --resume=abc
+3500 1 claude --model sonnet remote-control --name router-acct2 --spawn session
+3600 1 claude remote-control --name router-default'
+}
+_same() { fm_rc_restart_same "$@" >"$OUTF" 2>&1; }
+
+_reset_same
+FAKE_ALIVE="1000 1001"
+_same "" 'router-acct1' "" FM_ROUTER ANTHROPIC_MODEL
+rc=$?
+if [ "$rc" -eq 0 ] \
+  && [ "$FAKE_SPAWN_ARGS" = "CLAUDE_CONFIG_DIR=/h/.claude FM_ROUTER=1 ANTHROPIC_MODEL=sonnet -- claude --model sonnet remote-control --name router-acct1 --spawn session" ] \
+  && [ "$FAKE_SPAWN_CWD" = "$TMPDIR_TEST/home" ] && grep -q 9999 "$OUTF"; then
+  pass "relaunch-same: account-1 router comes back on account 1 with its own argv and cwd"
+else
+  fail "relaunch-same: account 1 replay wrong, rc=$rc cwd='$FAKE_SPAWN_CWD' args='$FAKE_SPAWN_ARGS'"
+fi
+case "$FAKE_SPAWN_ARGS" in
+  *API_KEY*|*never-copied*) fail "relaunch-same: a credential variable leaked into the relaunch" ;;
+  *) pass "relaunch-same: only kept variables are copied" ;;
+esac
+case "$FAKE_SIGNALS" in
+  *"INT:1000"*"INT:1001"*) pass "relaunch-same: stopped the old account-1 tree first" ;;
+  *) fail "relaunch-same: expected INT to 1000/1001, got '$FAKE_SIGNALS'" ;;
+esac
+auth_env=$(cat "$AUTH_ENV_F")
+case "$auth_env" in
+  "CLAUDE_CONFIG_DIR=/h/.claude "*) pass "relaunch-same: auth preflight checked account 1" ;;
+  *) fail "relaunch-same: auth preflight env wrong: '$auth_env'" ;;
+esac
+
+_reset_same
+FAKE_ALIVE="3500"
+_same router-acct2 "" "" FM_ROUTER ANTHROPIC_MODEL
+rc=$?
+if [ "$rc" -eq 0 ] && [ "$FAKE_SPAWN_ARGS" = "CLAUDE_CONFIG_DIR=/h/.claude-secondary FM_ROUTER=1 -u ANTHROPIC_MODEL -- claude --model sonnet remote-control --name router-acct2 --spawn session" ]; then
+  pass "relaunch-same: account-2 router comes back on account 2; absent kept var is unset"
+else
+  fail "relaunch-same: account 2 replay wrong, rc=$rc args='$FAKE_SPAWN_ARGS'"
+fi
+
+_reset_same
+FAKE_ALIVE="3600"
+_same router-default "" ""
+rc=$?
+if [ "$rc" -eq 0 ] && [ "$FAKE_SPAWN_ARGS" = "-u CLAUDE_CONFIG_DIR -- claude remote-control --name router-default" ]; then
+  pass "relaunch-same: a default-account session relaunches with CLAUDE_CONFIG_DIR unset"
+else
+  fail "relaunch-same: default account replay wrong, rc=$rc args='$FAKE_SPAWN_ARGS'"
+fi
+
+# Auth preflight refuses before anything is stopped (Remote Control could not
+# re-register), for the text form too.
+for out in '{ "authMethod": "api_key" }' '' 'authMethod=none'; do
+  _reset_same
+  FAKE_ALIVE="1000 1001"
+  FAKE_AUTH_OUT=$out
+  _same router-acct1 "" ""
+  rc=$?
+  if [ "$rc" -eq 1 ] && [ -z "$FAKE_SIGNALS" ] && [ -z "$FAKE_SPAWN_ARGS" ] && grep -q 'claude.ai' "$OUTF"; then
+    pass "relaunch-same: auth status '$out' refuses and leaves the old session running"
+  else
+    fail "relaunch-same: expected auth refusal for '$out', rc=$rc signals='$FAKE_SIGNALS'"
+  fi
+done
+_reset_same
+FAKE_ALIVE="1000 1001"
+FAKE_AUTH_OUT='authMethod=claude.ai'
+if _same router-acct1 "" ""; then
+  pass "relaunch-same: text-form authMethod=claude.ai is accepted"
+else
+  fail "relaunch-same: text-form authMethod=claude.ai must be accepted"
+fi
+
+# Ambiguity, credential keep-env, and unreadable proc entries refuse.
+_reset_same
+FAKE_ALIVE="1000 3500"
+_same "" 'router-acct*' ""
+rc=$?
+if [ "$rc" -eq 1 ] && [ -z "$FAKE_SIGNALS" ] && grep -q 'exactly one' "$OUTF"; then
+  pass "relaunch-same: two matches refuse without signalling"
+else
+  fail "relaunch-same: expected ambiguity refusal, rc=$rc"
+fi
+_reset_same
+_same router-acct1 "" "" ANTHROPIC_API_KEY
+rc=$?
+if [ "$rc" -eq 2 ] && [ -z "$FAKE_SIGNALS" ]; then
+  pass "relaunch-same: a credential-like --keep-env is refused"
+else
+  fail "relaunch-same: expected --keep-env refusal, rc=$rc"
+fi
+_reset_same
+FM_TEST_TABLE='4100 1 claude remote-control --name ghost'
+_same ghost "" ""
+rc=$?
+if [ "$rc" -eq 1 ] && [ -z "$FAKE_SIGNALS" ]; then
+  pass "relaunch-same: unreadable /proc entry refuses without signalling"
+else
+  fail "relaunch-same: expected /proc refusal, rc=$rc"
+fi
+_mkproc 4200 "$TMPDIR_TEST/home" -- claude --continue remote-control --name resumer
+_reset_same
+FM_TEST_TABLE='4200 1 claude --continue remote-control --name resumer'
+_same resumer "" ""
+rc=$?
+if [ "$rc" -eq 1 ] && [ -z "$FAKE_SIGNALS" ] && [ -z "$FAKE_SPAWN_ARGS" ]; then
+  pass "relaunch-same: an old argv carrying --continue is never replayed"
+else
+  fail "relaunch-same: expected never-resume refusal on replay, rc=$rc"
+fi
+FM_RC_PROC_ROOT=/proc
+
+# --- 14. CLI: usage errors exit 2, --help exits 0, nothing hangs -------------
+BIN="$ROOT/bin/fm-remote-control-restart.sh"
+_cli() {  # <expected-rc> <label> <args...>
+  local want=$1 label=$2 rc
+  shift 2
+  if command -v timeout >/dev/null 2>&1; then
+    timeout 10 bash "$BIN" "$@" >"$OUTF" 2>&1
+  else
+    bash "$BIN" "$@" >"$OUTF" 2>&1
+  fi
+  rc=$?
+  if [ "$rc" -eq "$want" ]; then
+    pass "cli: $label exits $want"
+  else
+    fail "cli: $label expected exit $want, got $rc"
+  fi
+}
+_cli 0 "--help" --help
+_cli 2 "no mode" --name x
+_cli 2 "unknown argument" --detect --bogus
+_cli 2 "--detect without a name" --detect
+_cli 2 "--restart without a name" --restart --launch true
+_cli 2 "--restart without a launch" --restart --name x
+_cli 2 "trailing --name with no value" --restart --launch x --name
+_cli 2 "trailing --launch with no value" --restart --name x --launch
+_cli 2 "trailing --log with no value" --restart --name x --launch true --log
+_cli 2 "--name with --name-glob" --detect --name x --name-glob 'x*'
+_cli 2 "--launch with --relaunch-same" --restart --name x --launch true --relaunch-same
+_cli 2 "--keep-env without --relaunch-same" --restart --name x --launch true --keep-env FOO
+_cli 1 "--detect with no live match" --detect --name fm-rc-test-no-such-session-$$
 
 if [ "$FAILED" -ne 0 ]; then
   echo "not ok - fm-remote-control-restart: one or more checks failed" >&2
