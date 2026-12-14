@@ -1,0 +1,9 @@
+=== [target] adversarial: genuine regrowth past refreshed hints, two consecutive runs ===
+::warning::fm-test-run: hint drift: measured duration exceeded hint by more than 1.5x and by at least 250ms on this run only for 1 script(s); will refuse only if this recurs on the next run:
+  tests/fm-test-fixture-cleanup.test.sh: hint=8989ms measured=20000ms ratio=2.22x
+FM_TEST_HINT_DRIFT ok checked=2 confirmed=0 warned=1
+exit=0
+fm-test-run: hint drift: measured duration exceeded hint by more than 1.5x and by at least 250ms on two consecutive runs for 1 script(s):
+  tests/fm-test-fixture-cleanup.test.sh: hint=8989ms measured=20000ms ratio=2.22x
+fm-test-run: refresh the hints: docs/fm-test-portable-shards.md
+exit=1
