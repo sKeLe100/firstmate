@@ -23,8 +23,9 @@
 #       `remote-control` and a name option (`--name <v>` or `--name=<v>`) whose
 #       value equals <name> or matches the shell glob <pattern>, one per line;
 #       exit 0 if at least one matched, 1 if none. Matching is token-exact, so
-#       a path or prompt that merely mentions the name cannot match, and this
-#       script's own process, its ancestors, and its descendants never match.
+#       a path or prompt that merely mentions the name cannot match. This
+#       script's own process, its descendants, and any ancestor whose argv names
+#       this script (a caller shell that inlined the boot command) never match.
 #
 #   fm-remote-control-restart.sh --restart (--name <n> | --name-glob <p>)
 #                                (--launch <cmd> | --relaunch-same [--keep-env <VAR>]...)
@@ -49,14 +50,21 @@
 #                          session is left running and the script exits 1.
 #       Steps:
 #         1. Never-resume guard: refuse a launch whose words include
-#            --resume*/--continue* or a short flag cluster containing r or c
-#            (-r, -c, -rc, ...).
-#         2. Stop each matched tree: SIGINT to the process and its direct
+#            --resume*/--continue*, or a short flag cluster containing r or c
+#            (-r, -c, -rc, ...) after a `claude` word; the refusal names the word.
+#         2. Ancestor guard: refuse when a matched session is an ancestor of this
+#            script (for example a hook running inside the router's own process
+#            tree), because stopping it would kill the caller before the launch.
+#            Run the restart from outside the session's process tree.
+#         3. Stop each matched tree: SIGINT to the process and its direct
 #            children, wait FM_RC_EXIT_TIMEOUT seconds, then SIGTERM and wait
 #            FM_RC_KILL_TIMEOUT seconds. If anything is still alive, refuse to
 #            launch and exit 1.
-#         3. Launch detached (nohup, stdin /dev/null, stdout/stderr to --log or
-#            /dev/null) and print the new PID.
+#         4. Launch detached (setsid when available, nohup, stdin /dev/null,
+#            stdout/stderr to --log or /dev/null) with the caller's Claude session
+#            markers (CLAUDECODE, CLAUDE_CODE_ENTRYPOINT, CLAUDE_CODE_SSE_PORT)
+#            unset, and print the new PID. The --relaunch-same auth check runs
+#            under the same scrubbed environment.
 #
 #   fm-remote-control-restart.sh --help
 #       Print this usage.
@@ -87,6 +95,8 @@ FM_RC_EXIT_TIMEOUT="${FM_RC_EXIT_TIMEOUT:-30}"
 FM_RC_KILL_TIMEOUT="${FM_RC_KILL_TIMEOUT:-15}"
 FM_RC_AUTH_TIMEOUT="${FM_RC_AUTH_TIMEOUT:-15}"
 FM_RC_PROC_ROOT="${FM_RC_PROC_ROOT:-/proc}"
+FM_RC_SCRIPT_NAME=$(basename "${BASH_SOURCE[0]}")
+FM_RC_SCRUB_ENV=(-u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT -u CLAUDE_CODE_SSE_PORT)
 
 fm_rc_log() { printf 'remote-control-restart: %s\n' "$*" >&2; }
 
@@ -174,29 +184,29 @@ fm_rc_ppid_of() {
   return 1
 }
 
-# fm_rc_is_self_related <pid>: 0 when <pid> is this script ($$ or $BASHPID),
-# one of its ancestors, or one of its descendants (process substitutions,
-# command substitutions). A --launch that inlines the boot command puts
-# `remote-control --name <name>` into this script's own argv, so without this
-# exclusion the script would signal itself or its caller.
-fm_rc_is_self_related() {
-  local pid=$1 self=${FM_RC_SELF_PID:-$$} cur depth=0
-  [ "$pid" = "$self" ] && return 0
-  [ "$pid" = "${BASHPID:-$$}" ] && return 0
-  # Ancestor of self?
-  cur=$self
+# fm_rc_is_ancestor <pid>: 0 when <pid> is an ancestor of this script
+# (FM_RC_SELF_PID, default $$) in the current snapshot.
+fm_rc_is_ancestor() {
+  local pid=$1 cur=${FM_RC_SELF_PID:-$$} depth=0
   while [ "$depth" -lt 64 ]; do
-    cur=$(fm_rc_ppid_of "$cur") || break
-    case "$cur" in ''|0) break ;; esac
+    cur=$(fm_rc_ppid_of "$cur") || return 1
+    case "$cur" in ''|0) return 1 ;; esac
     [ "$cur" = "$pid" ] && return 0
     depth=$((depth + 1))
   done
-  # Descendant of self?
+  return 1
+}
+
+# fm_rc_is_self_or_descendant <pid>: 0 when <pid> is this script ($$ or
+# $BASHPID) or one of its descendants (process and command substitutions).
+fm_rc_is_self_or_descendant() {
+  local pid=$1 self=${FM_RC_SELF_PID:-$$} cur depth=0
+  [ "$pid" = "$self" ] && return 0
+  [ "$pid" = "${BASHPID:-$$}" ] && return 0
   cur=$pid
-  depth=0
   while [ "$depth" -lt 64 ]; do
-    cur=$(fm_rc_ppid_of "$cur") || break
-    case "$cur" in ''|0|1) break ;; esac
+    cur=$(fm_rc_ppid_of "$cur") || return 1
+    case "$cur" in ''|0|1) return 1 ;; esac
     [ "$cur" = "$self" ] && return 0
     depth=$((depth + 1))
   done
@@ -204,16 +214,38 @@ fm_rc_is_self_related() {
 }
 
 # fm_rc_find <name> [glob]: print matching PIDs, one per line; exit 1 if none.
+# Skips this script, its descendants, and an ancestor whose argv names this
+# script: a --launch that inlines the boot command puts
+# `remote-control --name <name>` into those argvs. A matching ancestor that is
+# not such a caller shell is a real session and is printed.
 fm_rc_find() {
-  local name=$1 glob=${2:-} i found=0
+  local name=$1 glob=${2:-} i pid found=0
   fm_rc_snapshot
   for i in "${!FM_RC_T_PID[@]}"; do
+    pid=${FM_RC_T_PID[$i]}
     fm_rc_matches "${FM_RC_T_ARGS[$i]}" "$name" "$glob" || continue
-    fm_rc_is_self_related "${FM_RC_T_PID[$i]}" && continue
-    printf '%s\n' "${FM_RC_T_PID[$i]}"
+    fm_rc_is_self_or_descendant "$pid" && continue
+    case " ${FM_RC_T_ARGS[$i]} " in
+      *"$FM_RC_SCRIPT_NAME"*) fm_rc_is_ancestor "$pid" && continue ;;
+    esac
+    printf '%s\n' "$pid"
     found=1
   done
   [ "$found" = 1 ] || return 1
+}
+
+# fm_rc_refuse_ancestors <pid...>: 1 (with a diagnostic) when any listed PID is
+# an ancestor of this script, since stopping it would kill the caller.
+fm_rc_refuse_ancestors() {
+  local pid
+  fm_rc_snapshot
+  for pid in "$@"; do
+    if fm_rc_is_ancestor "$pid"; then
+      fm_rc_log "refusing to restart: session pid=$pid is an ancestor of this caller; run the restart from outside the session's process tree"
+      return 1
+    fi
+  done
+  return 0
 }
 
 # fm_rc_tree <pid>: print <pid> plus its direct children's PIDs, one per line.
@@ -223,19 +255,23 @@ fm_rc_tree() {
   printf '%s\n' "$root"
   for i in "${!FM_RC_T_PID[@]}"; do
     [ "${FM_RC_T_PPID[$i]}" = "$root" ] || continue
-    fm_rc_is_self_related "${FM_RC_T_PID[$i]}" && continue
     printf '%s\n' "${FM_RC_T_PID[$i]}"
   done
 }
 
-# fm_rc_resume_words <word...>: 0 when any word would carry old context forward.
+# fm_rc_resume_words <word...>: 0 when any word would carry old context forward,
+# printing that word. Long forms count anywhere; a short cluster holding r or c
+# counts only after a `claude` word, so wrapper flags such as `bash -c` pass.
 fm_rc_resume_words() {
-  local w
+  local w bare after_claude=0
   for w in "$@"; do
-    case "$w" in
-      --resume|--resume=*|--continue|--continue=*) return 0 ;;
+    bare=${w#[\'\"]}
+    bare=${bare%[\'\"]}
+    case "$bare" in
+      --resume|--resume=*|--continue|--continue=*) printf '%s\n' "$w"; return 0 ;;
+      claude|*/claude) after_claude=1 ;;
       --*) ;;
-      -*[rc]*) return 0 ;;
+      -*[rc]*) [ "$after_claude" = 1 ] && { printf '%s\n' "$w"; return 0; } ;;
     esac
   done
   return 1
@@ -272,8 +308,10 @@ fm_rc_send_signal() { kill "-$1" "$2" 2>/dev/null || true; }
 fm_rc_sleep() { sleep "$1"; }
 fm_rc_spawn() {  # <cmd> <logfile>; sets FM_RC_SPAWN_PID
   local cmd=$1 logfile=${2:-}
+  local detach=''
+  command -v setsid >/dev/null 2>&1 && detach=setsid
   [ -n "$logfile" ] || logfile=/dev/null
-  nohup bash -c "$cmd" >"$logfile" 2>&1 </dev/null &
+  $detach nohup env "${FM_RC_SCRUB_ENV[@]}" bash -c "$cmd" >"$logfile" 2>&1 </dev/null &
   FM_RC_SPAWN_PID=$!
   disown "$FM_RC_SPAWN_PID" 2>/dev/null || true
 }
@@ -285,8 +323,10 @@ fm_rc_spawn_argv() {
   local -a envargs=()
   while [ "$#" -gt 0 ] && [ "$1" != -- ]; do envargs+=("$1"); shift; done
   [ "$#" -gt 0 ] && shift
+  local detach=''
+  command -v setsid >/dev/null 2>&1 && detach=setsid
   [ -n "$logfile" ] || logfile=/dev/null
-  (cd "$cwd" && exec nohup env ${envargs[@]+"${envargs[@]}"} "$@") >"$logfile" 2>&1 </dev/null &
+  (cd "$cwd" && exec $detach nohup env ${envargs[@]+"${envargs[@]}"} "$@") >"$logfile" 2>&1 </dev/null &
   FM_RC_SPAWN_PID=$!
   disown "$FM_RC_SPAWN_PID" 2>/dev/null || true
 }
@@ -362,12 +402,14 @@ fm_rc_stop_all() {
 fm_rc_restart_launch() {
   local name=$1 glob=$2 launch=$3 logfile=$4
   local -a words=() old=()
+  local bad
   read -r -a words <<<"$launch"
-  if fm_rc_resume_words ${words[@]+"${words[@]}"}; then
-    fm_rc_log "refusing to restart: --launch must never carry --resume/--continue/-r/-c"
+  if bad=$(fm_rc_resume_words ${words[@]+"${words[@]}"}); then
+    fm_rc_log "refusing to restart: --launch word '$bad' would resume old context (--resume/--continue/-r/-c are never allowed)"
     return 1
   fi
   mapfile -t old < <(fm_rc_find "$name" "$glob" || true)
+  fm_rc_refuse_ancestors ${old[@]+"${old[@]}"} || return 1
   fm_rc_stop_all ${old[@]+"${old[@]}"} || return 1
   FM_RC_SPAWN_PID=""
   fm_rc_spawn "$launch" "$logfile"
@@ -379,8 +421,8 @@ fm_rc_restart_launch() {
 fm_rc_restart_same() {
   local name=$1 glob=$2 logfile=$3
   shift 3
-  local -a keep=(CLAUDE_CONFIG_DIR) old=() argv=() envargs=()
-  local var pid cwd val
+  local -a keep=(CLAUDE_CONFIG_DIR) old=() argv=() envargs=("${FM_RC_SCRUB_ENV[@]}")
+  local var pid cwd val bad
   for var in "$@"; do
     if ! fm_rc_env_name_ok "$var"; then
       fm_rc_log "refusing to restart: --keep-env '$var' is not a plain non-credential variable name"
@@ -394,6 +436,7 @@ fm_rc_restart_same() {
     return 1
   fi
   pid=${old[0]}
+  fm_rc_refuse_ancestors "$pid" || return 1
   if [ ! -r "$FM_RC_PROC_ROOT/$pid/cmdline" ]; then
     fm_rc_log "refusing to restart: cannot read $FM_RC_PROC_ROOT/$pid/cmdline"
     return 1
@@ -403,8 +446,8 @@ fm_rc_restart_same() {
     fm_rc_log "refusing to restart: empty argv for pid=$pid"
     return 1
   fi
-  if fm_rc_resume_words "${argv[@]}"; then
-    fm_rc_log "refusing to restart: pid=$pid argv carries --resume/--continue/-r/-c"
+  if bad=$(fm_rc_resume_words claude "${argv[@]:1}"); then
+    fm_rc_log "refusing to restart: pid=$pid argv word '$bad' would resume old context (--resume/--continue/-r/-c)"
     return 1
   fi
   cwd=$(readlink "$FM_RC_PROC_ROOT/$pid/cwd" 2>/dev/null) || cwd=''

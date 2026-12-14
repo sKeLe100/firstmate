@@ -289,11 +289,12 @@ else
   pass "matches: --name-glob does not match an unrelated name"
 fi
 
-# --- 11. detect: never matches this script, its ancestors or descendants -----
-# 7000 is the caller (ancestor) and 7100 this script; 7200 is a subshell of it.
-# All three carry the matching words because --launch inlined the boot command.
+# --- 11. detect: never matches this script, its caller shell or descendants --
+# 7000 is the caller shell (ancestor) and 7100 this script; 7200 is a subshell
+# of it. All three carry the matching words because --launch inlined the boot
+# command, and the caller's argv names this script.
 FM_TEST_TABLE='1000 1 claude remote-control --name router-acct2
-7000 1 bash caller remote-control --name router-acct2
+7000 1 bash -c fm-remote-control-restart.sh --restart --launch "claude remote-control --name router-acct2" --name router-acct2
 7100 7000 bash fm-remote-control-restart.sh --restart --name router-acct2 --launch claude remote-control --name router-acct2
 7200 7100 bash fm-remote-control-restart.sh --restart --name router-acct2 --launch claude remote-control --name router-acct2'
 out=$(FM_RC_SELF_PID=7100 fm_rc_find router-acct2 | paste -sd ' ' -)
@@ -302,14 +303,41 @@ if [ "$out" = 1000 ]; then
 else
   fail "find: expected only 1000 with self exclusion, got '$out'"
 fi
+
+# --- 11b. restart from inside the router's own tree refuses -----------------
+# A hook (7100) runs under the bridge child 1001 of router 1000. The router is
+# an ancestor of the caller: it must be detected, and restart must refuse
+# without signalling (which would kill the caller) or launching a second one.
+ANCESTOR_TABLE='1000 1 claude remote-control --name router-acct2 --spawn session
+1001 1000 claude --print --sdk-url https://x
+7100 1001 bash fm-remote-control-restart.sh --restart --name router-acct2 --launch bash start-router-2.sh'
+FM_TEST_TABLE="$ANCESTOR_TABLE"
+out=$(FM_RC_SELF_PID=7100 fm_rc_find router-acct2 | paste -sd ' ' -)
+if [ "$out" = 1000 ]; then
+  pass "find: a router that is an ancestor of the caller is still detected"
+else
+  fail "find: expected ancestor router 1000, got '$out'"
+fi
+_reset
+FM_TEST_TABLE="$ANCESTOR_TABLE"
+FAKE_ALIVE="1000 1001"
+FM_RC_SELF_PID=7100
+_run restart router-acct2 "bash start-router-2.sh"
+rc=$?
+unset FM_RC_SELF_PID
+if [ "$rc" -eq 1 ] && [ -z "$FAKE_SIGNALS" ] && [ -z "$FAKE_SPAWNED" ] && grep -q 'ancestor' "$OUTF"; then
+  pass "restart: refuses when the router is an ancestor of the caller"
+else
+  fail "restart: expected ancestor refusal, rc=$rc signals='$FAKE_SIGNALS' spawned='$FAKE_SPAWNED'"
+fi
 FM_TEST_TABLE="$FM_TABLE_DEFAULT"
 
 # --- 12. never-resume guard: short flags --------------------------------------
-for launch in "claude -c remote-control --name x" "claude -r abc remote-control --name x" "claude -rc remote-control"; do
+for launch in "claude -c remote-control --name x" "claude -r abc remote-control --name x" "claude -rc remote-control" "bash -c 'claude -c remote-control --name x'" "/opt/bin/claude	-r abc remote-control"; do
   _reset
   _run restart router-acct2 "$launch"
   rc=$?
-  if [ "$rc" -ne 0 ] && [ -z "$FAKE_SPAWNED" ] && [ -z "$FAKE_SIGNALS" ]; then
+  if [ "$rc" -ne 0 ] && [ -z "$FAKE_SPAWNED" ] && [ -z "$FAKE_SIGNALS" ] && grep -q -- "word '-[rc]" "$OUTF"; then
     pass "restart: refuses short resume flag in '$launch' before signalling"
   else
     fail "restart: expected refusal for '$launch', rc=$rc"
@@ -320,6 +348,18 @@ if fm_rc_resume_words claude --model sonnet remote-control --name r --spawn sess
 else
   pass "resume-guard: the router's ordinary argv passes"
 fi
+# Wrapper shells' own short flags are not claude's -r/-c.
+for launch in "bash -c 'start-router-2.sh'" "bash -lc start-router-2.sh"; do
+  _reset
+  FM_TEST_TABLE="$FM_TABLE_NOMATCH"
+  _run restart router-acct2 "$launch"
+  rc=$?
+  if [ "$rc" -eq 0 ] && [ "$FAKE_SPAWNED" = "$launch" ]; then
+    pass "restart: wrapper launch '$launch' is not mistaken for a resume"
+  else
+    fail "restart: wrapper launch '$launch' must be accepted, rc=$rc"
+  fi
+done
 
 # --- 13. relaunch-same: replays argv, cwd and account on either account -------
 # A fake /proc: argv, environ and cwd per pid. Router 1000 runs on account 1
@@ -375,7 +415,7 @@ FAKE_ALIVE="1000 1001"
 _same "" 'router-acct1' "" FM_ROUTER ANTHROPIC_MODEL
 rc=$?
 if [ "$rc" -eq 0 ] \
-  && [ "$FAKE_SPAWN_ARGS" = "CLAUDE_CONFIG_DIR=/h/.claude FM_ROUTER=1 ANTHROPIC_MODEL=sonnet -- claude --model sonnet remote-control --name router-acct1 --spawn session" ] \
+  && [ "$FAKE_SPAWN_ARGS" = "-u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT -u CLAUDE_CODE_SSE_PORT CLAUDE_CONFIG_DIR=/h/.claude FM_ROUTER=1 ANTHROPIC_MODEL=sonnet -- claude --model sonnet remote-control --name router-acct1 --spawn session" ] \
   && [ "$FAKE_SPAWN_CWD" = "$TMPDIR_TEST/home" ] && grep -q 9999 "$OUTF"; then
   pass "relaunch-same: account-1 router comes back on account 1 with its own argv and cwd"
 else
@@ -391,7 +431,7 @@ case "$FAKE_SIGNALS" in
 esac
 auth_env=$(cat "$AUTH_ENV_F")
 case "$auth_env" in
-  "CLAUDE_CONFIG_DIR=/h/.claude "*) pass "relaunch-same: auth preflight checked account 1" ;;
+  "-u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT -u CLAUDE_CODE_SSE_PORT CLAUDE_CONFIG_DIR=/h/.claude "*) pass "relaunch-same: auth preflight checked account 1 without the caller's session markers" ;;
   *) fail "relaunch-same: auth preflight env wrong: '$auth_env'" ;;
 esac
 
@@ -399,7 +439,7 @@ _reset_same
 FAKE_ALIVE="3500"
 _same router-acct2 "" "" FM_ROUTER ANTHROPIC_MODEL
 rc=$?
-if [ "$rc" -eq 0 ] && [ "$FAKE_SPAWN_ARGS" = "CLAUDE_CONFIG_DIR=/h/.claude-secondary FM_ROUTER=1 -u ANTHROPIC_MODEL -- claude --model sonnet remote-control --name router-acct2 --spawn session" ]; then
+if [ "$rc" -eq 0 ] && [ "$FAKE_SPAWN_ARGS" = "-u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT -u CLAUDE_CODE_SSE_PORT CLAUDE_CONFIG_DIR=/h/.claude-secondary FM_ROUTER=1 -u ANTHROPIC_MODEL -- claude --model sonnet remote-control --name router-acct2 --spawn session" ]; then
   pass "relaunch-same: account-2 router comes back on account 2; absent kept var is unset"
 else
   fail "relaunch-same: account 2 replay wrong, rc=$rc args='$FAKE_SPAWN_ARGS'"
@@ -409,7 +449,7 @@ _reset_same
 FAKE_ALIVE="3600"
 _same router-default "" ""
 rc=$?
-if [ "$rc" -eq 0 ] && [ "$FAKE_SPAWN_ARGS" = "-u CLAUDE_CONFIG_DIR -- claude remote-control --name router-default" ]; then
+if [ "$rc" -eq 0 ] && [ "$FAKE_SPAWN_ARGS" = "-u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT -u CLAUDE_CODE_SSE_PORT -u CLAUDE_CONFIG_DIR -- claude remote-control --name router-default" ]; then
   pass "relaunch-same: a default-account session relaunches with CLAUDE_CONFIG_DIR unset"
 else
   fail "relaunch-same: default account replay wrong, rc=$rc args='$FAKE_SPAWN_ARGS'"
@@ -507,6 +547,32 @@ _cli 2 "--name with --name-glob" --detect --name x --name-glob 'x*'
 _cli 2 "--launch with --relaunch-same" --restart --name x --launch true --relaunch-same
 _cli 2 "--keep-env without --relaunch-same" --restart --name x --launch true --keep-env FOO
 _cli 1 "--detect with no live match" --detect --name fm-rc-test-no-such-session-$$
+
+# --- 15. real launch: scrubbed Claude markers and a detached session ---------
+# No session matches the unique name, so the real fm_rc_spawn launches the
+# command, which records its environment and session id.
+PROBE="$TMPDIR_TEST/probe"
+CLAUDECODE=1 CLAUDE_CODE_ENTRYPOINT=cli CLAUDE_CODE_SSE_PORT=1234 FM_RC_PROBE_KEEP=kept \
+  bash "$BIN" --restart --name "fm-rc-test-none-$$" \
+  --launch "printf '%s|%s|%s|%s|%s\n' \"\${CLAUDECODE-unset}\" \"\${CLAUDE_CODE_ENTRYPOINT-unset}\" \"\${CLAUDE_CODE_SSE_PORT-unset}\" \"\${FM_RC_PROBE_KEEP-unset}\" \"\$(ps -o sid= -p \$\$ | tr -d ' ')\" >'$PROBE.tmp'; mv '$PROBE.tmp' '$PROBE'" \
+  >"$OUTF" 2>&1
+rc=$?
+i=0
+while [ ! -s "$PROBE" ] && [ "$i" -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
+IFS='|' read -r p_cc p_ep p_sse p_keep p_sid <"$PROBE" 2>/dev/null || true
+if [ "$rc" -eq 0 ] && [ "${p_cc:-}" = unset ] && [ "${p_ep:-}" = unset ] && [ "${p_sse:-}" = unset ] && [ "${p_keep:-}" = kept ]; then
+  pass "launch: the new session does not inherit the caller's Claude session markers"
+else
+  fail "launch: env scrub wrong, rc=$rc probe='$(cat "$PROBE" 2>/dev/null)'"
+fi
+if command -v setsid >/dev/null 2>&1; then
+  my_sid=$(ps -o sid= -p $$ | tr -d ' ')
+  if [ -n "${p_sid:-}" ] && [ "$p_sid" != "$my_sid" ]; then
+    pass "launch: the new session runs in its own session (setsid)"
+  else
+    fail "launch: expected a new session id, got '${p_sid:-}' vs caller '$my_sid'"
+  fi
+fi
 
 if [ "$FAILED" -ne 0 ]; then
   echo "not ok - fm-remote-control-restart: one or more checks failed" >&2
