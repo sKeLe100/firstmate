@@ -789,6 +789,7 @@ _real_same() {
     FM_RC_PROC_ROOT=$RPROC
     FM_RC_SETTLE_TIMEOUT=1
     export CLAUDECODE=1 CLAUDE_CODE_ENTRYPOINT=cli ANTHROPIC_MODEL=caller-model
+    # shellcheck disable=SC2329 # invoked by the re-sourced script
     fm_rc_proc_table() { printf '4242 1 %s remote-control --name rt-real --spawn session\n' "$(head -c 200 "$RPROC/4242/cmdline" | tr '\0' ' ' | cut -d' ' -f1)"; }
     fm_rc_send_signal() { printf '%s:%s\n' "$1" "$2" >>"$MOCKO/signals"; }
     fm_rc_pid_alive() { [ "$1" = 4242 ] && return 1; kill -0 "$1" 2>/dev/null; }
