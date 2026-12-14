@@ -171,11 +171,12 @@ else
 fi
 
 : >"$SENT_LOG"
+rm -f "$TMPHOME/config/claude-remote-control"
 fm_watchdog_restart_primary "test:0" "tmux"
-if grep -q '^claude$' "$SENT_LOG" && ! grep -q -- '--resume\|--continue' "$SENT_LOG"; then
-  pass "no-resume: default restart launches plain claude, no resume flags"
+if grep -q '^claude --dangerously-skip-permissions$' "$SENT_LOG" && ! grep -q -- '--resume\|--continue' "$SENT_LOG"; then
+  pass "no-resume: default restart launches claude --dangerously-skip-permissions with no resume flags"
 else
-  fail "no-resume: expected a plain 'claude' launch with no resume flags"
+  fail "no-resume: expected 'claude --dangerously-skip-permissions' launch with no resume flags"
 fi
 
 # --- config polarity: presence of config/primary-continuity opts OUT --------
@@ -409,7 +410,7 @@ fm_backend_busy_state() { printf 'idle'; }
 fm_backend_agent_alive() { printf 'alive'; }
 FM_WATCHDOG_EXIT_SETTLE=0 fm_watchdog_restart_primary "test:0" "tmux" 2>/dev/null
 rc=$?
-if [ "$rc" -ne 0 ] && ! grep -qx 'claude' "$SENT_LOG"; then
+if [ "$rc" -ne 0 ] && ! grep -q '^claude' "$SENT_LOG"; then
   pass "restart: a still-live harness blocks the launch command and fails loudly"
 else
   fail "restart: must not type the launch command into a still-live harness"
@@ -643,6 +644,586 @@ else
 fi
 FM_WATCHDOG_DIR="$ESC_DIR_SAVED"
 rm -f "$TMPHOME/state/.watchdog-harness-unknown"
+
+# --- 22. the reset waited for is the one that actually blocks the account ---
+. "$ROOT/bin/fm-primary-watchdog.sh"
+export FM_WATCHDOG_NOW
+FM_WATCHDOG_NOW=$(date -d "2026-01-01T00:00:00+00:00" +%s)
+export FM_WATCHDOG_RESET_JITTER=0 FM_WATCHDOG_QUOTA_JSON="$TMPHOME/quota22.json"
+cat >"$FM_WATCHDOG_QUOTA_JSON" <<'EOF'
+{"providers":[{"provider":"claude","windows":[
+ {"id":"five_hour","percentRemaining":40,"resetsAt":"2026-01-01T01:00:00+00:00"},
+ {"id":"seven_day","percentRemaining":0,"resetsAt":"2026-01-03T00:00:00+00:00"}]}]}
+EOF
+got=$(fm_watchdog_reset_wait_seconds)
+if [ "${got% *}" = "172800" ]; then
+  pass "reset-wait: a used-up weekly window waits for the weekly reset"
+else
+  fail "reset-wait: expected the weekly reset (172800s), got $got"
+fi
+cat >"$FM_WATCHDOG_QUOTA_JSON" <<'EOF'
+{"providers":[{"provider":"claude","windows":[
+ {"id":"five_hour","percentRemaining":0,"resetsAt":"2026-01-01T01:00:00+00:00"},
+ {"id":"seven_day","percentRemaining":55,"resetsAt":"2026-01-03T00:00:00+00:00"}]}]}
+EOF
+got=$(fm_watchdog_reset_wait_seconds)
+if [ "${got% *}" = "3600" ]; then
+  pass "reset-wait: a used-up five-hour window with weekly room waits for the five-hour reset"
+else
+  fail "reset-wait: expected the five-hour reset (3600s), got $got"
+fi
+cat >"$FM_WATCHDOG_QUOTA_JSON" <<'EOF'
+{"providers":[{"provider":"claude","windows":[
+ {"id":"five_hour","percentRemaining":0,"resetsAt":"2026-01-01T01:00:00+00:00"},
+ {"id":"seven_day","percentRemaining":0,"resetsAt":"2026-01-02T00:00:00+00:00"}]}]}
+EOF
+got=$(fm_watchdog_reset_wait_seconds)
+if [ "${got% *}" = "86400" ]; then
+  pass "reset-wait: when both windows are used up, the later reset wins"
+else
+  fail "reset-wait: expected the later reset (86400s), got $got"
+fi
+unset FM_WATCHDOG_QUOTA_JSON FM_WATCHDOG_RESET_JITTER
+
+# --- 23. config/primary-accounts parsing --------------------------------------
+ACCT_A="$TMPHOME/acct-a"
+ACCT_B="$TMPHOME/acct-b"
+mkdir -p "$ACCT_A" "$ACCT_B"
+PA="$TMPHOME/config/primary-accounts"
+rm -f "$PA"
+if fm_watchdog_primary_accounts >/dev/null 2>&1; then
+  fail "accounts: an absent config/primary-accounts must leave the switch off"
+else
+  pass "accounts: an absent config/primary-accounts leaves the switch off"
+fi
+printf '%s\n' "$ACCT_A" >"$PA"
+if fm_watchdog_primary_accounts >/dev/null 2>&1; then
+  fail "accounts: a single account must not turn the switch on"
+else
+  pass "accounts: a single account does not turn the switch on"
+fi
+for bad in "$ACCT_A\nrelative/path" "$ACCT_A\n\n$ACCT_B" "$ACCT_A\n$ACCT_A"; do
+  printf '%b\n' "$bad" >"$PA"
+  if fm_watchdog_primary_accounts >/dev/null 2>&1; then
+    fail "accounts: a malformed file must turn the switch off ($(printf '%b' "$bad" | tr '\n' '|'))"
+  else
+    pass "accounts: a malformed file turns the switch off ($(printf '%b' "$bad" | tr '\n' '|'))"
+  fi
+done
+printf '%s\n%s\n' "$ACCT_A" "$ACCT_B" >"$PA"
+got=$(fm_watchdog_primary_accounts 2>/dev/null | tr '\n' ' ')
+if [ "$got" = "$ACCT_A $ACCT_B " ]; then
+  pass "accounts: two absolute paths turn the switch on, in file order"
+else
+  fail "accounts: expected both accounts in order, got '$got'"
+fi
+
+# --- 24. choosing the account to switch to ------------------------------------
+QUOTA_A='{"providers":[{"provider":"claude","windows":[{"id":"five_hour","percentRemaining":0,"resetsAt":"2026-01-01T04:00:00+00:00"},{"id":"seven_day","percentRemaining":30,"resetsAt":"2026-01-05T00:00:00+00:00"}]}]}'
+QUOTA_B='{"providers":[{"provider":"claude","windows":[{"id":"five_hour","percentRemaining":80,"resetsAt":"2026-01-01T03:00:00+00:00"},{"id":"seven_day","percentRemaining":60,"resetsAt":"2026-01-04T00:00:00+00:00"}]}]}'
+# shellcheck disable=SC2329 # Invoked indirectly by the sourced script under test.
+fm_watchdog_account_quota_json() {
+  case "$1" in
+    "$ACCT_A") printf '%s\n' "$QUOTA_A" ;;
+    "$ACCT_B") [ -n "$QUOTA_B" ] || return 1; printf '%s\n' "$QUOTA_B" ;;
+    *) return 1 ;;
+  esac
+}
+printf '%s\n' "$ACCT_A" >"$TMPHOME/config/claude-orchestrator-account"
+got=$(fm_watchdog_pick_switch_account 2>/dev/null)
+if [ "$got" = "$ACCT_B" ]; then
+  pass "pick: the other account with room is chosen, never the current one"
+else
+  fail "pick: expected $ACCT_B, got '$got'"
+fi
+QUOTA_B='{"providers":[{"provider":"claude","windows":[{"id":"five_hour","percentRemaining":80},{"id":"seven_day","percentRemaining":5}]}]}'
+if fm_watchdog_pick_switch_account >/dev/null 2>&1; then
+  fail "pick: an account with its weekly window nearly used up must not be chosen"
+else
+  pass "pick: an account with its weekly window nearly used up is not chosen"
+fi
+QUOTA_B='{"providers":[{"provider":"claude","quotaSemantics":{"status":"unmeasured"},"windows":[{"id":"five_hour","percentRemaining":80},{"id":"seven_day","percentRemaining":60}]}]}'
+if fm_watchdog_pick_switch_account >/dev/null 2>&1; then
+  fail "pick: an account with non-known quotaSemantics.status must not be chosen"
+else
+  pass "pick: an account with unmeasured quotaSemantics.status is not chosen"
+fi
+QUOTA_B=''
+if fm_watchdog_pick_switch_account >/dev/null 2>&1; then
+  fail "pick: an account that cannot be measured must not be chosen"
+else
+  pass "pick: an account that cannot be measured is not chosen"
+fi
+
+# Duplicate root detection: ordinary and $HOME/.claude name the same root
+printf 'ordinary\n%s/.claude\n' "$HOME" >"$PA"
+if fm_watchdog_primary_accounts >/dev/null 2>&1; then
+  fail "accounts: ordinary and \$HOME/.claude must be rejected as duplicate roots"
+else
+  pass "accounts: ordinary and \$HOME/.claude are rejected as duplicate roots"
+fi
+printf '%s\n%s\n' "$ACCT_A" "$ACCT_B" >"$PA"
+
+# --- 25. the launch command carries permission flags, account, and never resumes
+SHED_PREFIX=$(fm_worker_account_claude_shed)
+rm -f "$TMPHOME/config/claude-remote-control"
+got=$(fm_watchdog_launch_command)
+if [ "$got" = "claude --dangerously-skip-permissions" ]; then
+  pass "launch: default launch carries --dangerously-skip-permissions"
+else
+  fail "launch: unexpected default command: $got"
+fi
+got=$(fm_watchdog_launch_command "$ACCT_B")
+if [ "$got" = "$SHED_PREFIX CLAUDE_CONFIG_DIR=$(printf '%q' "$ACCT_B") claude --dangerously-skip-permissions" ]; then
+  pass "launch: a path account sheds credentials and sets CLAUDE_CONFIG_DIR with --dangerously-skip-permissions"
+else
+  fail "launch: unexpected command for a path account: $got"
+fi
+got=$(fm_watchdog_launch_command ordinary)
+if [ "$got" = "$SHED_PREFIX -u CLAUDE_CONFIG_DIR claude --dangerously-skip-permissions" ]; then
+  pass "launch: the ordinary account sheds credentials and unsets CLAUDE_CONFIG_DIR with --dangerously-skip-permissions"
+else
+  fail "launch: unexpected command for the ordinary account: $got"
+fi
+printf 'on\n' >"$TMPHOME/config/claude-remote-control"
+got=$(fm_watchdog_launch_command)
+if [ "$got" = "claude --dangerously-skip-permissions --remote-control firstmate-primary" ]; then
+  pass "launch: remote control on keeps --dangerously-skip-permissions and primary registration"
+else
+  fail "launch: unexpected command with remote control on: $got"
+fi
+got=$(fm_watchdog_launch_command "$ACCT_B")
+if [ "$got" = "$SHED_PREFIX CLAUDE_CONFIG_DIR=$(printf '%q' "$ACCT_B") claude --dangerously-skip-permissions --remote-control firstmate-primary" ]; then
+  pass "launch: path account with remote control on carries shed, permission, and remote-control flags"
+else
+  fail "launch: unexpected path-account command with remote control on: $got"
+fi
+rm -f "$TMPHOME/config/claude-remote-control"
+case "$(fm_watchdog_launch_command "$ACCT_B") $(fm_watchdog_launch_command ordinary)" in
+  *--resume*|*--continue*) fail "launch: an account launch must never resume" ;;
+  *) pass "launch: an account launch never resumes" ;;
+esac
+
+# --- 25b. every restart/launch path sends the boot permission flags ----------
+SENT_PATHS="$TMPHOME/sent-paths.log"
+fm_backend_target_exists() { return 0; }
+fm_backend_agent_alive() { printf 'dead'; }
+fm_backend_send_text_submit() { printf '%s\n' "$3" >>"$SENT_PATHS"; printf 'empty'; }
+fm_watchdog_liveness_target() { printf 'test:0\n'; }
+fm_watchdog_pane_busy() { return 1; }
+fm_backend_composer_state() { printf 'empty\n'; }
+fm_watchdog_inject() { return 0; }
+fm_watchdog_wait_for_stow() { return 0; }
+fm_watchdog_context_band() { printf 'restart\n'; }
+printf 'on\n' >"$TMPHOME/config/claude-remote-control"
+rm -f "$TMPHOME/state/.primary-watchdog.account"
+
+# Path 1: crashed-harness launch (fm_watchdog_launch_primary)
+: >"$SENT_PATHS"
+fm_watchdog_launch_primary "test:0" "tmux" >/dev/null 2>&1
+if grep -qx 'claude --dangerously-skip-permissions --remote-control firstmate-primary' "$SENT_PATHS"; then
+  pass "launch-paths: crashed-harness launch uses boot permission and remote-control flags"
+else
+  fail "launch-paths: crashed-harness launch missing flags ($(cat "$SENT_PATHS"))"
+fi
+
+# Path 2: reset restart (fm_watchdog_handle_reset -> fm_watchdog_restart_primary)
+: >"$SENT_PATHS"
+fm_watchdog_handle_reset "test:0" "tmux" >/dev/null 2>&1
+if grep -qx 'claude --dangerously-skip-permissions --remote-control firstmate-primary' "$SENT_PATHS"; then
+  pass "launch-paths: reset restart uses boot permission and remote-control flags"
+else
+  fail "launch-paths: reset restart missing flags ($(cat "$SENT_PATHS"))"
+fi
+
+# Path 3: account switch (fm_watchdog_switch_account -> fm_watchdog_restart_primary)
+: >"$SENT_PATHS"
+fm_watchdog_switch_account "test:0" "tmux" "$ACCT_B" >/dev/null 2>&1
+if grep -qx "$SHED_PREFIX CLAUDE_CONFIG_DIR=$(printf '%q' "$ACCT_B") claude --dangerously-skip-permissions --remote-control firstmate-primary" "$SENT_PATHS"; then
+  pass "launch-paths: account switch uses shed, boot permission, and remote-control flags"
+else
+  fail "launch-paths: account switch missing flags ($(cat "$SENT_PATHS"))"
+fi
+rm -f "$TMPHOME/config/claude-remote-control" "$TMPHOME/state/.primary-watchdog.account"
+printf '%s\n' "$ACCT_A" >"$TMPHOME/config/claude-orchestrator-account"
+
+# Switching to ordinary keeps config/claude-orchestrator-account at $HOME/.claude so the worker guard stays active
+fm_watchdog_record_account ordinary
+if [ "$(cat "$TMPHOME/config/claude-orchestrator-account" 2>/dev/null)" = "$HOME/.claude" ] \
+  && [ "$(cat "$TMPHOME/state/.primary-watchdog.account" 2>/dev/null)" = ordinary ]; then
+  pass "record-account: switching to ordinary records ordinary and keeps orchestrator guard at \$HOME/.claude"
+else
+  fail "record-account: switching to ordinary must keep config/claude-orchestrator-account at \$HOME/.claude"
+fi
+fm_watchdog_record_account "$ACCT_B"
+if [ "$(cat "$TMPHOME/config/claude-orchestrator-account" 2>/dev/null)" = "$ACCT_B" ]; then
+  pass "record-account: switching to a path account updates config/claude-orchestrator-account"
+else
+  fail "record-account: switching to a path must update config/claude-orchestrator-account"
+fi
+rm -f "$TMPHOME/state/.primary-watchdog.account"
+printf '%s\n' "$ACCT_A" >"$TMPHOME/config/claude-orchestrator-account"
+
+# --- 26. cycle: a limit-blocked primary moves to the account with room -------
+export FM_WATCHDOG_SKIP_SLEEP=1 FM_SUPERVISOR_TARGET="test:0"
+FM_WATCHDOG_NOW=$(date -d "2026-01-01T00:00:00+00:00" +%s)
+# shellcheck disable=SC2329 # Test doubles invoked indirectly by the sourced script under test.
+fm_watchdog_verified_target() { printf 'test:0 tmux\n'; }
+fm_watchdog_primary_blocked() { printf 'limit\n'; }
+fm_watchdog_liveness_target() { printf 'test:0\n'; }
+fm_watchdog_pane_busy() { return 1; }
+fm_backend_composer_state() { printf 'empty\n'; }
+fm_watchdog_inject() { return 0; }
+fm_watchdog_wait_for_stow() { return 0; }
+SWITCHED=""
+fm_watchdog_restart_primary() { SWITCHED="$1 $2 ${3:-}"; return 0; }
+HANDLED=""
+fm_watchdog_handle_reset() { HANDLED="$1 $2"; }
+QUOTA_B='{"providers":[{"provider":"claude","windows":[{"id":"five_hour","percentRemaining":80},{"id":"seven_day","percentRemaining":60}]}]}'
+rm -f "$TMPHOME/state/.watchdog-last-action" "$TMPHOME/state/.watchdog-last-reset" \
+  "$TMPHOME/state/.watchdog-switch-next" "$TMPHOME/state/.primary-watchdog.account"
+fm_watchdog_cycle 2>/dev/null
+if [ "$SWITCHED" = "test:0 tmux $ACCT_B" ] && [ -z "$HANDLED" ] \
+  && [ "$(cat "$TMPHOME/state/.primary-watchdog.account" 2>/dev/null)" = "$ACCT_B" ] \
+  && [ "$(cat "$TMPHOME/config/claude-orchestrator-account")" = "$ACCT_B" ]; then
+  pass "cycle: a long limit switches the primary and records the new account"
+else
+  fail "cycle: expected a switch to $ACCT_B with the account recorded (switched='$SWITCHED' handled='$HANDLED')"
+fi
+
+# 26a. a reset close at hand is waited for, not switched around
+printf '%s\n' "$ACCT_A" >"$TMPHOME/config/claude-orchestrator-account"
+QUOTA_A='{"providers":[{"provider":"claude","windows":[{"id":"five_hour","percentRemaining":0,"resetsAt":"2026-01-01T00:10:00+00:00"},{"id":"seven_day","percentRemaining":30}]}]}'
+SWITCHED=""
+HANDLED=""
+rm -f "$TMPHOME/state/.watchdog-last-action" "$TMPHOME/state/.watchdog-last-reset" "$TMPHOME/state/.watchdog-switch-next"
+fm_watchdog_cycle 2>/dev/null
+if [ -z "$SWITCHED" ] && [ "$HANDLED" = "test:0 tmux" ]; then
+  pass "cycle: a reset within the minimum wait is waited for, not switched"
+else
+  fail "cycle: a near reset must be waited for (switched='$SWITCHED' handled='$HANDLED')"
+fi
+
+# 26b. no other account has room: the pass defers to a later re-check
+QUOTA_A='{"providers":[{"provider":"claude","windows":[{"id":"five_hour","percentRemaining":0,"resetsAt":"2026-01-01T04:00:00+00:00"},{"id":"seven_day","percentRemaining":30}]}]}'
+QUOTA_B='{"providers":[{"provider":"claude","windows":[{"id":"five_hour","percentRemaining":0},{"id":"seven_day","percentRemaining":60}]}]}'
+SWITCHED=""
+HANDLED=""
+rm -f "$TMPHOME/state/.watchdog-last-action" "$TMPHOME/state/.watchdog-last-reset" "$TMPHOME/state/.watchdog-switch-next"
+fm_watchdog_cycle 2>/dev/null
+if [ -z "$SWITCHED" ] && [ -z "$HANDLED" ] && [ -s "$TMPHOME/state/.watchdog-switch-next" ]; then
+  pass "cycle: with no account free, the choice is re-checked later instead of sleeping through the reset"
+else
+  fail "cycle: no free account must defer to a re-check (switched='$SWITCHED' handled='$HANDLED')"
+fi
+fm_watchdog_cycle 2>/dev/null
+if [ -z "$SWITCHED" ] && [ -z "$HANDLED" ]; then
+  pass "cycle: a pending re-check is not repeated before it is due"
+else
+  fail "cycle: the re-check must wait until it is due"
+fi
+QUOTA_B='{"providers":[{"provider":"claude","windows":[{"id":"five_hour","percentRemaining":70},{"id":"seven_day","percentRemaining":60}]}]}'
+rm -f "$TMPHOME/state/.watchdog-last-action"
+FM_WATCHDOG_NOW=$((FM_WATCHDOG_NOW + 1900)) fm_watchdog_cycle 2>/dev/null
+if [ "$SWITCHED" = "test:0 tmux $ACCT_B" ] && [ ! -e "$TMPHOME/state/.watchdog-switch-next" ]; then
+  pass "cycle: once another account frees up, the due re-check switches to it"
+else
+  fail "cycle: the due re-check must switch to the freed account (switched='$SWITCHED')"
+fi
+
+# 26c-stale. a stale limit banner with healthy current-account quota returns immediately (no switch, no sleep/reset)
+printf '%s\n' "$ACCT_A" >"$TMPHOME/config/claude-orchestrator-account"
+QUOTA_A='{"providers":[{"provider":"claude","windows":[{"id":"five_hour","percentRemaining":95,"resetsAt":"2026-01-01T04:40:00+00:00"},{"id":"seven_day","percentRemaining":60}]}]}'
+QUOTA_B='{"providers":[{"provider":"claude","windows":[{"id":"five_hour","percentRemaining":80},{"id":"seven_day","percentRemaining":60}]}]}'
+rm -f "$TMPHOME/state/.watchdog-last-action" "$TMPHOME/state/.watchdog-last-reset" "$TMPHOME/state/.watchdog-switch-next" "$TMPHOME/state/.primary-watchdog.account"
+fm_watchdog_pane_busy() { return 1; }
+SWITCHED=""
+HANDLED=""
+fm_watchdog_cycle 2>/dev/null
+if [ -z "$SWITCHED" ] && [ -z "$HANDLED" ] && [ ! -e "$TMPHOME/state/.primary-watchdog.account" ]; then
+  pass "cycle: a stale limit banner with healthy quota returns without switching or resetting"
+else
+  fail "cycle: healthy quota must not switch or fall through to reset (switched='$SWITCHED' handled='$HANDLED')"
+fi
+QUOTA_A='{"providers":[{"provider":"claude","windows":[{"id":"five_hour","percentRemaining":0,"resetsAt":"2026-01-01T04:00:00+00:00"},{"id":"seven_day","percentRemaining":30}]}]}'
+
+# 26c. a busy pane defers the switch without recording cooldown or new account
+printf '%s\n' "$ACCT_A" >"$TMPHOME/config/claude-orchestrator-account"
+rm -f "$TMPHOME/state/.watchdog-last-action" "$TMPHOME/state/.watchdog-switch-next" "$TMPHOME/state/.primary-watchdog.account"
+fm_watchdog_pane_busy() { return 0; }
+SWITCHED=""
+fm_watchdog_cycle 2>/dev/null
+if [ -z "$SWITCHED" ] && [ ! -e "$TMPHOME/state/.primary-watchdog.account" ] && [ ! -e "$TMPHOME/state/.watchdog-last-action" ]; then
+  pass "cycle: a busy pane defers the switch without tripping cooldown"
+else
+  fail "cycle: a busy pane must defer without recording account or cooldown"
+fi
+
+# 26c-fail. a failed switch leaves account files untouched, does not fall through to reset, and trips cooldown
+printf '%s\n' "$ACCT_A" >"$TMPHOME/config/claude-orchestrator-account"
+rm -f "$TMPHOME/state/.watchdog-last-action" "$TMPHOME/state/.watchdog-last-reset" "$TMPHOME/state/.watchdog-switch-next" "$TMPHOME/state/.primary-watchdog.account"
+fm_watchdog_pane_busy() { return 1; }
+fm_watchdog_restart_primary() { return 1; }
+SWITCHED=""
+HANDLED=""
+fm_watchdog_cycle 2>/dev/null
+rc=$?
+if [ "$rc" -ne 0 ] && [ -z "$HANDLED" ] \
+  && [ ! -e "$TMPHOME/state/.primary-watchdog.account" ] \
+  && [ "$(cat "$TMPHOME/config/claude-orchestrator-account")" = "$ACCT_A" ] \
+  && [ -s "$TMPHOME/state/.watchdog-last-action" ]; then
+  pass "cycle: failed switch leaves account files untouched, skips reset fallthrough, and records cooldown"
+else
+  fail "cycle: failed switch handling wrong (rc=$rc handled='$HANDLED' acct='$(cat "$TMPHOME/config/claude-orchestrator-account")')"
+fi
+# Subsequent poll within cooldown is suppressed rather than hammering retries
+RETRY_CALLED=""
+fm_watchdog_restart_primary() { RETRY_CALLED=1; return 0; }
+fm_watchdog_cycle 2>/dev/null
+if [ -z "$RETRY_CALLED" ]; then
+  pass "cycle: cooldown bounds retries after a failed switch"
+else
+  fail "cycle: cooldown must suppress immediate retry after a failed switch"
+fi
+fm_watchdog_restart_primary() { SWITCHED="$1 $2 ${3:-}"; return 0; }
+
+# 26d. without config/primary-accounts the old wait-for-reset path is unchanged
+rm -f "$PA" "$TMPHOME/state/.watchdog-last-action" "$TMPHOME/state/.watchdog-last-reset"
+fm_watchdog_pane_busy() { return 1; }
+export FM_WATCHDOG_QUOTA_JSON="$TMPHOME/quota26.json"
+printf '%s\n' "$QUOTA_A" >"$FM_WATCHDOG_QUOTA_JSON"
+SWITCHED=""
+HANDLED=""
+fm_watchdog_cycle 2>/dev/null
+if [ -z "$SWITCHED" ] && [ "$HANDLED" = "test:0 tmux" ]; then
+  pass "cycle: without config/primary-accounts the primary waits for its reset as before"
+else
+  fail "cycle: no config must keep the old behavior (switched='$SWITCHED' handled='$HANDLED')"
+fi
+unset FM_WATCHDOG_QUOTA_JSON FM_WATCHDOG_SKIP_SLEEP FM_SUPERVISOR_TARGET FM_WATCHDOG_NOW
+rm -f "$TMPHOME/config/claude-orchestrator-account" "$TMPHOME/state/.primary-watchdog.account" \
+  "$TMPHOME/state/.watchdog-last-action" "$TMPHOME/state/.watchdog-last-reset" "$TMPHOME/state/.watchdog-switch-next"
+
+# --- 27. pre-switch save: /stow with bounded wait + model-free fallback ------
+. "$ROOT/bin/fm-primary-watchdog.sh"
+printf '%s\n' "$ACCT_A" >"$TMPHOME/config/claude-orchestrator-account"
+fm_watchdog_liveness_target() { printf 'test:0\n'; }
+fm_watchdog_pane_busy() { return 1; }
+SWITCHED=""
+fm_watchdog_restart_primary() { SWITCHED="$1 $2 ${3:-}"; return 0; }
+
+# 27a. /stow succeeds within bounded wait: no model-free fallback needed
+STOW_INJECTS="$TMPHOME/switch-stow-injects.log"
+: >"$STOW_INJECTS"
+fm_backend_composer_state() { printf 'empty\n'; }
+fm_watchdog_inject() { printf '%s\n' "$3" >>"$STOW_INJECTS"; return 0; }
+fm_watchdog_wait_for_stow() { return 0; }
+rm -f "$TMPHOME/state/.primary-watchdog.switch-handoff.json" "$TMPHOME/state"/precompact-checkpoint-*.json
+SWITCHED=""
+fm_watchdog_switch_account "test:0" "tmux" "$ACCT_B" >/dev/null 2>&1
+rc=$?
+cp_files=$(find "$TMPHOME/state" -maxdepth 1 -name 'precompact-checkpoint-*.json' 2>/dev/null)
+if [ "$rc" -eq 0 ] && [ "$SWITCHED" = "test:0 tmux $ACCT_B" ] \
+  && grep -q '/stow' "$STOW_INJECTS" \
+  && [ -z "$cp_files" ] \
+  && [ ! -e "$TMPHOME/state/.primary-watchdog.switch-handoff.json" ]; then
+  pass "switch-save: /stow completion restarts without model-free fallback"
+else
+  fail "switch-save: expected /stow then switch without fallback (rc=$rc switched='$SWITCHED' cp='$cp_files')"
+fi
+
+# 27b. /stow times out (limit-blocked session): runs model-free checkpoint and still switches
+printf '%s\n' "$ACCT_A" >"$TMPHOME/config/claude-orchestrator-account"
+printf 'task=demo\n' >"$TMPHOME/state/demo-task.meta"
+printf 'needs-decision [at=100]: pick option A or B\n' >"$TMPHOME/state/demo-task.status"
+printf '2026-01-01T00:00:00Z\t7\tstatus\tdemo-task\tline\n' >"$TMPHOME/state/.wake-queue"
+rm -f "$TMPHOME/state/.primary-watchdog.switch-handoff.json" "$TMPHOME/state"/precompact-checkpoint-*.json
+fm_backend_composer_state() { printf 'empty\n'; }
+fm_watchdog_inject() { return 0; }
+fm_watchdog_wait_for_stow() { return 1; }
+SWITCHED=""
+fm_watchdog_switch_account "test:0" "tmux" "$ACCT_B" >/dev/null 2>&1
+rc=$?
+CP_FILE=$(find "$TMPHOME/state" -maxdepth 1 -name 'precompact-checkpoint-*.json' 2>/dev/null | sort -r | head -1)
+if [ "$rc" -eq 0 ] && [ "$SWITCHED" = "test:0 tmux $ACCT_B" ] \
+  && [ -n "$CP_FILE" ] && [ -f "$CP_FILE" ] \
+  && [ ! -e "$TMPHOME/state/.primary-watchdog.switch-handoff.json" ] \
+  && jq -e '
+      (.tasks_in_flight | index("demo-task") != null)
+      and (.open_decisions | length >= 1)
+      and (.wake_queue | length == 1)
+    ' "$CP_FILE" >/dev/null 2>&1; then
+  pass "switch-save: /stow timeout runs model-free checkpoint and still switches"
+else
+  fail "switch-save: /stow timeout fallback checkpoint invalid or switch blocked (rc=$rc switched='$SWITCHED' cp='$CP_FILE')"
+fi
+
+# 27c. composer unknown (limit banner hides prompt): skips /stow, runs model-free checkpoint, still switches
+printf '%s\n' "$ACCT_A" >"$TMPHOME/config/claude-orchestrator-account"
+rm -f "$TMPHOME/state"/precompact-checkpoint-*.json
+INJECT_CALLED=""
+fm_backend_composer_state() { printf 'unknown\n'; }
+fm_watchdog_inject() { INJECT_CALLED=1; return 0; }
+SWITCHED=""
+fm_watchdog_switch_account "test:0" "tmux" "$ACCT_B" >/dev/null 2>&1
+rc=$?
+CP_FILE=$(find "$TMPHOME/state" -maxdepth 1 -name 'precompact-checkpoint-*.json' 2>/dev/null | sort -r | head -1)
+if [ "$rc" -eq 0 ] && [ -z "$INJECT_CALLED" ] && [ "$SWITCHED" = "test:0 tmux $ACCT_B" ] \
+  && [ -n "$CP_FILE" ] && [ -f "$CP_FILE" ]; then
+  pass "switch-save: unknown composer falls back directly to model-free checkpoint and switches"
+else
+  fail "switch-save: unknown composer must fall back and switch (rc=$rc inject='$INJECT_CALLED' switched='$SWITCHED' cp='$CP_FILE')"
+fi
+
+# 27d. pending composer input defers the switch and never exits the pane
+printf '%s\n' "$ACCT_A" >"$TMPHOME/config/claude-orchestrator-account"
+rm -f "$TMPHOME/state/.primary-watchdog.account"
+fm_backend_composer_state() { printf 'pending\n'; }
+SWITCHED=""
+fm_watchdog_switch_account "test:0" "tmux" "$ACCT_B" >/dev/null 2>&1
+rc=$?
+if [ "$rc" -eq 2 ] && [ -z "$SWITCHED" ] && [ ! -e "$TMPHOME/state/.primary-watchdog.account" ]; then
+  pass "switch-save: pending composer input defers the switch without exiting"
+else
+  fail "switch-save: pending composer must defer (rc=$rc switched='$SWITCHED')"
+fi
+
+# 27e. stow inject failure falls back to model-free checkpoint and still switches
+printf '%s\n' "$ACCT_A" >"$TMPHOME/config/claude-orchestrator-account"
+rm -f "$TMPHOME/state"/precompact-checkpoint-*.json
+fm_backend_composer_state() { printf 'empty\n'; }
+fm_watchdog_inject() { return 1; }
+SWITCHED=""
+fm_watchdog_switch_account "test:0" "tmux" "$ACCT_B" >/dev/null 2>&1
+rc=$?
+CP_FILE=$(find "$TMPHOME/state" -maxdepth 1 -name 'precompact-checkpoint-*.json' 2>/dev/null | sort -r | head -1)
+if [ "$rc" -eq 0 ] && [ "$SWITCHED" = "test:0 tmux $ACCT_B" ] && [ -n "$CP_FILE" ] && [ -f "$CP_FILE" ]; then
+  pass "switch-save: /stow inject failure runs model-free checkpoint and switches"
+else
+  fail "switch-save: inject failure must fall back and switch (rc=$rc switched='$SWITCHED' cp='$CP_FILE')"
+fi
+
+# 27f. checkpoint failure never blocks the switch
+printf '%s\n' "$ACCT_A" >"$TMPHOME/config/claude-orchestrator-account"
+FAIL_BIN="$TMPHOME/fail-checkpoint-bin"
+mkdir -p "$FAIL_BIN"
+printf '#!/usr/bin/env bash\nexit 1\n' >"$FAIL_BIN/fm-precompact-checkpoint.sh"
+chmod +x "$FAIL_BIN/fm-precompact-checkpoint.sh"
+SAVE_DIR_SAVED="$FM_WATCHDOG_DIR"
+FM_WATCHDOG_DIR="$FAIL_BIN"
+rm -f "$TMPHOME/state"/precompact-checkpoint-*.json
+fm_backend_composer_state() { printf 'empty\n'; }
+fm_watchdog_inject() { return 1; }
+SWITCHED=""
+fm_watchdog_switch_account "test:0" "tmux" "$ACCT_B" >/dev/null 2>&1
+rc=$?
+FM_WATCHDOG_DIR="$SAVE_DIR_SAVED"
+if [ "$rc" -eq 0 ] && [ "$SWITCHED" = "test:0 tmux $ACCT_B" ] \
+  && [ ! -e "$TMPHOME/state/.primary-watchdog.switch-handoff.json" ]; then
+  pass "switch-save: a failing checkpoint helper never blocks the switch"
+else
+  fail "switch-save: a failing checkpoint helper must not block the switch (rc=$rc switched='$SWITCHED')"
+fi
+
+# 27g. pane turning busy during/after /stow timeout defers instead of exiting
+printf '%s\n' "$ACCT_A" >"$TMPHOME/config/claude-orchestrator-account"
+rm -f "$TMPHOME/state/.primary-watchdog.account"
+BUSY_CALLS=0
+fm_watchdog_pane_busy() {
+  BUSY_CALLS=$((BUSY_CALLS + 1))
+  [ "$BUSY_CALLS" -ge 2 ]
+}
+fm_backend_composer_state() { printf 'empty\n'; }
+fm_watchdog_inject() { return 0; }
+fm_watchdog_wait_for_stow() { return 1; }
+SWITCHED=""
+fm_watchdog_switch_account "test:0" "tmux" "$ACCT_B" >/dev/null 2>&1
+rc=$?
+fm_watchdog_pane_busy() { return 1; }
+if [ "$rc" -eq 2 ] && [ -z "$SWITCHED" ] && [ ! -e "$TMPHOME/state/.primary-watchdog.account" ]; then
+  pass "switch-save: a pane busy after /stow timeout defers the switch instead of exiting"
+else
+  fail "switch-save: busy pane after /stow timeout must defer (rc=$rc switched='$SWITCHED' calls=$BUSY_CALLS)"
+fi
+
+# 27h. launch send-failed (exit 0 on stdout) fails the switch and keeps account + transcript pin intact
+printf '%s\n' "$ACCT_A" >"$TMPHOME/config/claude-orchestrator-account"
+printf '/tmp/keep-pin.jsonl\n' >"$TMPHOME/state/.primary-watchdog.transcript"
+rm -f "$TMPHOME/state/.primary-watchdog.account" "$TMPHOME/state/.primary-watchdog.repin-after"
+. "$ROOT/bin/fm-primary-watchdog.sh"
+fm_backend_target_exists() { return 0; }
+fm_backend_agent_alive() { printf 'dead'; }
+fm_backend_send_text_submit() { printf 'send-failed'; return 0; }
+fm_watchdog_liveness_target() { printf 'test:0\n'; }
+fm_watchdog_pane_busy() { return 1; }
+fm_backend_composer_state() { printf 'empty\n'; }
+fm_watchdog_inject() { return 0; }
+fm_watchdog_wait_for_stow() { return 0; }
+fm_watchdog_switch_account "test:0" "tmux" "$ACCT_B" >/dev/null 2>&1
+rc=$?
+if [ "$rc" -ne 0 ] \
+  && [ ! -e "$TMPHOME/state/.primary-watchdog.account" ] \
+  && [ "$(cat "$TMPHOME/config/claude-orchestrator-account")" = "$ACCT_A" ] \
+  && [ "$(cat "$TMPHOME/state/.primary-watchdog.transcript" 2>/dev/null)" = "/tmp/keep-pin.jsonl" ]; then
+  pass "switch-fail: send-failed launch verdict fails the switch without corrupting account or transcript pin"
+else
+  fail "switch-fail: send-failed launch must fail and preserve account + pin (rc=$rc)"
+fi
+
+# 27i. bare-shell unknown verdict (exit 0) succeeds on launch and records the new account + repin marker
+printf '%s\n' "$ACCT_A" >"$TMPHOME/config/claude-orchestrator-account"
+printf '/tmp/old-pin.jsonl\n' >"$TMPHOME/state/.primary-watchdog.transcript"
+rm -f "$TMPHOME/state/.primary-watchdog.account" "$TMPHOME/state/.primary-watchdog.repin-after"
+fm_backend_send_text_submit() { printf 'unknown'; return 0; }
+fm_watchdog_switch_account "test:0" "tmux" "$ACCT_B" >/dev/null 2>&1
+rc=$?
+if [ "$rc" -eq 0 ] \
+  && [ "$(cat "$TMPHOME/state/.primary-watchdog.account" 2>/dev/null)" = "$ACCT_B" ] \
+  && [ "$(cat "$TMPHOME/config/claude-orchestrator-account")" = "$ACCT_B" ] \
+  && [ ! -e "$TMPHOME/state/.primary-watchdog.transcript" ] \
+  && [ -s "$TMPHOME/state/.primary-watchdog.repin-after" ]; then
+  pass "switch-launch: bare-shell unknown submit verdict succeeds and records account + repin"
+else
+  fail "switch-launch: unknown submit verdict must succeed on bare-shell launch (rc=$rc)"
+fi
+
+# 27j. pending verdict or nonzero submit exit fails launch
+printf '%s\n' "$ACCT_A" >"$TMPHOME/config/claude-orchestrator-account"
+rm -f "$TMPHOME/state/.primary-watchdog.account"
+fm_backend_send_text_submit() { printf 'pending'; return 0; }
+fm_watchdog_switch_account "test:0" "tmux" "$ACCT_B" >/dev/null 2>&1
+rc_pending=$?
+fm_backend_send_text_submit() { printf 'empty'; return 1; }
+fm_watchdog_switch_account "test:0" "tmux" "$ACCT_B" >/dev/null 2>&1
+rc_nonzero=$?
+if [ "$rc_pending" -ne 0 ] && [ "$rc_nonzero" -ne 0 ] \
+  && [ ! -e "$TMPHOME/state/.primary-watchdog.account" ]; then
+  pass "switch-fail: pending verdict and nonzero submit exit both fail launch"
+else
+  fail "switch-fail: pending ($rc_pending) and nonzero ($rc_nonzero) must fail launch"
+fi
+
+# 27k. fm_watchdog_account_quota_json unsets CLAUDE_CONFIG_DIR for $HOME/.claude as well as ordinary
+FAKE_QA_BIN="$TMPHOME/fake-qa-bin"
+mkdir -p "$FAKE_QA_BIN"
+cat >"$FAKE_QA_BIN/quota-axi" <<'EOF'
+#!/usr/bin/env bash
+printf '{"providers":[{"provider":"claude","ccd":"%s"}]}\n' "${CLAUDE_CONFIG_DIR-<unset>}"
+EOF
+chmod +x "$FAKE_QA_BIN/quota-axi"
+got_home=$(PATH="$FAKE_QA_BIN:$PATH" CLAUDE_CONFIG_DIR="/tmp/ambient" fm_watchdog_account_quota_json "$HOME/.claude" | jq -r '.providers[0].ccd')
+got_ord=$(PATH="$FAKE_QA_BIN:$PATH" CLAUDE_CONFIG_DIR="/tmp/ambient" fm_watchdog_account_quota_json ordinary | jq -r '.providers[0].ccd')
+got_other=$(PATH="$FAKE_QA_BIN:$PATH" CLAUDE_CONFIG_DIR="/tmp/ambient" fm_watchdog_account_quota_json "$ACCT_B" | jq -r '.providers[0].ccd')
+if [ "$got_home" = "<unset>" ] && [ "$got_ord" = "<unset>" ] && [ "$got_other" = "$ACCT_B" ]; then
+  pass "quota-json: \$HOME/.claude and ordinary both unset CLAUDE_CONFIG_DIR while other paths export it"
+else
+  fail "quota-json: expected <unset>/<unset>/$ACCT_B, got '$got_home'/'$got_ord'/'$got_other'"
+fi
+
+rm -f "$TMPHOME/state/demo-task.meta" "$TMPHOME/state/demo-task.status" "$TMPHOME/state/.wake-queue" \
+  "$TMPHOME/state/.primary-watchdog.transcript" "$TMPHOME/state/.primary-watchdog.switch-handoff.json" \
+  "$TMPHOME/state/.primary-watchdog.repin-after" "$TMPHOME/state"/precompact-checkpoint-*.json \
+  "$TMPHOME/config/claude-orchestrator-account" "$TMPHOME/state/.primary-watchdog.account"
 
 # --- 16. always-on arming: singleton pidfile + idempotent arm ---------------
 # The disable seam turns the presence gate off without touching config.

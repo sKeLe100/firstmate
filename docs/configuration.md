@@ -172,6 +172,7 @@ config/upstream-autosync  upstream autosync auto-dispatch eligibility flag; inhe
 config/turnend-churn-absorb  opt-in absorb of bare turn-end wakes on pane churn; NOT inherited; see "Turn-end pane-churn absorb (config/turnend-churn-absorb)"
 config/wedge-defer-parked-gate  opt-in deferral of a wedge escalation for a lane parked at a validation gate awaiting the supervisor's own still-open decision; NOT inherited; see "Parked-gate wait deferral (config/wedge-defer-parked-gate)"
 config/primary-continuity  OPTS OUT of primary continuity watchdog (inverted polarity); inherited; see "Primary continuity watchdog"
+config/primary-accounts  Claude accounts a limit-blocked primary may switch between, one per line; LOCAL, gitignored; NOT inherited; see "Account switch (config/primary-accounts)"
 config/cmux-socket-password  cmux control-socket password; see docs/cmux-backend.md "Setup"
 config/wedge-alarm  away-mode wedge-alarm active-alert channels (off/auto/osascript/herdr/command); absent means auto; see docs/wedge-alarm.md and "Away-mode wedge alarm channels (config/wedge-alarm)"
 config/opencode-last-good-version  last OpenCode release proven by the composer canary; NOT inherited; see "OpenCode composer-update canary (config/opencode-last-good-version)"
@@ -1802,7 +1803,8 @@ A match establishes only the recorded output symptom; retained output and owner 
 
 `bin/fm-primary-watchdog.sh` is a small, presence-gated loop that runs as a separate OS process from the primary session, armed always-on through `bin/fm-watch-arm.sh` - the same Stop-hook auto-arm chain (`bin/fm-claude-stop-autoarm.sh`) that keeps the watcher alive - so it runs independent of the `/afk` lifecycle while reusing the afk/supervise-daemon machinery's pane discovery, backend dispatch, and verified-submit primitives (see the script's own header for the exact loop and safety contract).
 Its `arm` subcommand is idempotent - it attaches to this home's live loop or starts one detached - so repeated arms converge on exactly one loop per home.
-It polls cheaply for the primary being usage-limit-blocked (a rendered-output signature match, the same technique as the daemon's busy guard) or its harness process gone, computes the account's five-hour reset time from `quota-axi`, and sleeps until reset.
+It polls cheaply for the primary being usage-limit-blocked (a rendered-output signature match, the same technique as the daemon's busy guard) or its harness process gone, computes the reset time that actually blocks the account from `quota-axi`, and sleeps until reset.
+That reset is the later of the five-hour and seven-day windows that read as used up, so a weekly limit is waited out as a weekly limit; when neither reads as used up, the five-hour reset is used as before.
 At reset it reads the primary's context band via `bin/fm-context-usage.sh`: band `ok` gets one operational-prefix nudge so queued wakes get handled in the existing session; band `warn`/`restart` gets a guarded `/stow` injection (bounded wait for completion evidence, proceeding anyway on timeout - durable records, not the stow turn, are the source of truth for carryover) followed by a graceful exit of the old harness process and a **fresh** session launch in the same pane, never `--resume`/`--continue`.
 The fresh session's own SessionStart hook (`bin/fm-session-start.sh`) provides correct carryover exactly as any other restart under AGENTS.md section 5, so this is a trigger mechanism only, not a second carryover path.
 
@@ -1810,6 +1812,32 @@ The fresh session's own SessionStart hook (`bin/fm-session-start.sh`) provides c
 Absence leaves the watchdog enabled; the flag is inherited by secondmate homes through `FM_INHERITABLE_CONFIG`, so with the inverted polarity above an inherited *presence* propagates the opt-out, and because propagation is primary-authoritative, removing it from the primary clears the secondmate's copy at the next convergence and re-enables the watchdog there.
 The watchdog only ever acts on the verified primary pane (refuses to arm when the pane cannot be identified, mirroring the afk daemon's refuse-to-arm rule) and its restart authority is scoped strictly to the usage-limit/high-context condition it detects - it is not a general kill switch and has no merge, credential, or destructive-action capability.
 Its busy guard fails closed: when `bin/fm-harness.sh` cannot identify the primary's harness from the loop's own environment (a loop armed by hand from a plain shell has no harness marker or harness ancestor), every action is withheld, and the loop logs one `ESCALATION` line per loop process naming the remedy - re-arm from inside the primary session via the Stop-hook chain - rather than staying silently inert.
+
+### Account switch (config/primary-accounts)
+
+`config/primary-accounts` is an optional local, gitignored file that lets a limit-blocked primary move to another Claude account instead of sitting idle until its own reset.
+Without the file the watchdog behaves exactly as described above.
+
+The file lists one account per line, `ordinary` or the absolute path of a Claude config directory, written the same way as [`config/claude-accounts`](#several-claude-accounts-configclaude-accounts), and it must list at least two.
+A blank line, a relative path, a repeated entry, or a file with fewer than two entries turns the switch off, and the watchdog logs why.
+
+When the primary is blocked and its blocking reset is more than `FM_WATCHDOG_SWITCH_MIN_WAIT` seconds away (default 1800), the watchdog measures each other listed account in file order with `quota-axi --profile-only` under that account's own config directory.
+It picks the first one whose five-hour window, and its seven-day window when one is reported, both read above `FM_WATCHDOG_SWITCH_FLOOR` percent remaining (default 10).
+An account that cannot be measured, or whose config directory cannot be read, is never chosen.
+The watchdog then exits the old harness and launches a fresh primary in the same pane on that account, through the same restart path and never-resume rule as a reset restart, shedding environment credentials Claude ranks above `CLAUDE_CONFIG_DIR`, records the account in `state/.primary-watchdog.account`, and rewrites `config/claude-orchestrator-account` to that account's directory when the file exists (`bin/fm-primary-herdr.sh` unsets `CLAUDE_CONFIG_DIR` at boot when that file names `$HOME/.claude`), so the next boot launch and the [orchestrator account guard](#orchestrator-account-guard-configclaude-orchestrator-account) both follow the switch.
+Before exiting the old harness, the watchdog tries a guarded `/stow` injection with a short bounded wait (`FM_WATCHDOG_SWITCH_STOW_WINDOW`, default 60 seconds) in case the session can still run a turn.
+When `/stow` cannot be injected or does not complete in time (the normal case for a limit-blocked session), the watchdog falls back to a model-free checkpoint (`bin/fm-precompact-checkpoint.sh` plus a switch log line) so in-flight records are saved without blocking or looping the switch.
+A switch runs only when the current account's quota reading actually shows a used-up window, and when quota reads healthy on both windows (a stale limit banner left in scrollback) the watchdog returns immediately without sleeping, switching, or resetting.
+The durable records remain the source of truth for carryover, and the fresh session's SessionStart hook reclaims `state/.lock` once the old harness has exited.
+A busy pane (including after a `/stow` timeout) or pending composer input defers the switch to the next poll without triggering cooldown.
+
+When no other account has room, the watchdog re-checks every `FM_WATCHDOG_SWITCH_RECHECK` seconds (default 1800) instead of sleeping through a long reset, so whichever account frees up first is used; a reset closer than the re-check interval is waited for as before.
+A relaunch after a crash stays on the account the last switch recorded.
+Every watchdog launch passes `--dangerously-skip-permissions` (and `--remote-control firstmate-primary` when `config/claude-remote-control` reads `on`), matching the boot launch in `bin/fm-primary-herdr.sh` so the restarted primary does not stall at a permission or plan prompt.
+Because `--dangerously-skip-permissions` does not bypass Claude Code's first-run interactive workspace-trust prompt, every secondary account listed in `config/primary-accounts` must already have trusted `$FM_HOME` (for example by opening `$FM_HOME` once under that `CLAUDE_CONFIG_DIR` or pre-trusting it with `bin/fm-claude-trust.sh`) in addition to being signed in.
+
+The file is per home and is not inherited by secondmate homes, because each home chooses its own primary accounts.
+Every listed account must already be signed in under its config directory; the watchdog never signs in.
 ## Daily startup growth check
 
 A home can arm a lightweight daily growth monitor with `bin/fm-startup-growth-check.sh arm`.
@@ -4454,6 +4482,11 @@ FM_WATCHDOG_POLL_INTERVAL=60       # seconds between watchdog detect-or-idle pas
 FM_WATCHDOG_COOLDOWN=900           # seconds after one watchdog action before another may fire
 FM_WATCHDOG_STOW_WINDOW=1800       # seconds the watchdog waits for stow-completion evidence (state/.stow-last-run) before restarting anyway; the marker lands once the cascade has sent its secondmate requests, so this is a safety fallback for a pass that never reaches its stamp
 FM_WATCHDOG_DEAD_CONFIRMATIONS=2   # consecutive polls that must report the harness gone before a fresh session is launched, so a captain who exits to a shell prompt is not hijacked
+FM_WATCHDOG_SWITCH_MIN_WAIT=1800   # with config/primary-accounts, a blocking reset further away than this triggers an account switch; a nearer one is waited for
+FM_WATCHDOG_SWITCH_FLOOR=10        # with config/primary-accounts, percent remaining an account needs on its five-hour and seven-day windows to be switched onto
+FM_WATCHDOG_SWITCH_RECHECK=1800    # with config/primary-accounts, seconds between re-checks while no other account has room
+FM_WATCHDOG_SWITCH_STOW_WINDOW=60  # with config/primary-accounts, bounded seconds to wait for /stow before falling back to a model-free checkpoint save
+FM_WATCHDOG_SWITCH_STOW_INTERVAL=5 # with config/primary-accounts, poll interval in seconds during the bounded pre-switch /stow wait
 # spoken interface and captain inbox; see "Spoken interface and captain inbox" above
 FM_VOICE_REGION=        # overrides config/voice-region for one relay run
 FM_VOICE_MODEL=         # overrides config/voice-model for one relay run
