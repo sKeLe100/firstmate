@@ -23,6 +23,8 @@ TMPDIR_TEST=$(mktemp -d "${TMPDIR:-/tmp}/fm-rc-restart-test.XXXXXX")
 OUTF="$TMPDIR_TEST/out"
 # shellcheck disable=SC2064
 trap "rm -rf '$TMPDIR_TEST'" EXIT
+# Every restart in this file, in-process or CLI, uses a private restart lock.
+export FM_RC_LOCK_FILE="$TMPDIR_TEST/rc.lock"
 
 # shellcheck source=bin/fm-remote-control-restart.sh
 . "$ROOT/bin/fm-remote-control-restart.sh"
@@ -284,6 +286,58 @@ if [ "$rc" -eq 1 ] && [ -z "$FAKE_SIGNALS" ] && [ -z "$FAKE_SPAWNED" ] && grep -
 else
   fail "restart: expected --log refusal before stop, rc=$rc signals='$FAKE_SIGNALS'"
 fi
+
+# --- 8c. restart lock: a concurrent restart refuses before touching anything --
+if command -v flock >/dev/null 2>&1; then
+  (exec 9>>"$FM_RC_LOCK_FILE"; flock 9; exec sleep 30) &
+  holder=$!
+  i=0
+  while flock -n "$FM_RC_LOCK_FILE" true 2>/dev/null && [ "$i" -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
+  _reset
+  FAKE_ALIVE="1000 1001"
+  _run restart router-acct2 "bash start-router-2.sh"
+  rc=$?
+  if [ "$rc" -eq 1 ] && [ -z "$FAKE_SIGNALS" ] && [ -z "$FAKE_SPAWNED" ] && grep -q 'another restart holds' "$OUTF"; then
+    pass "lock: a --launch restart refuses while another restart holds the flock"
+  else
+    fail "lock: expected flock refusal, rc=$rc signals='$FAKE_SIGNALS' out='$(cat "$OUTF")'"
+  fi
+  kill "$holder" 2>/dev/null
+  wait "$holder" 2>/dev/null
+  _reset
+  FAKE_ALIVE="1000 1001"
+  _run restart router-acct2 "bash start-router-2.sh"
+  rc=$?
+  _run restart router-acct2 "bash start-router-2.sh"
+  rc2=$?
+  if [ "$rc" -eq 0 ] && [ "$rc2" -eq 0 ]; then
+    pass "lock: released after the holder exits and after each restart returns"
+  else
+    fail "lock: expected restarts to proceed once free, rc=$rc rc2=$rc2 out='$(cat "$OUTF")'"
+  fi
+fi
+FM_RC_FLOCK=fm-rc-test-no-such-flock
+mkdir "$FM_RC_LOCK_FILE.d"
+_reset
+FAKE_ALIVE="1000 1001"
+_run restart router-acct2 "bash start-router-2.sh"
+rc=$?
+if [ "$rc" -eq 1 ] && [ -z "$FAKE_SIGNALS" ] && [ -z "$FAKE_SPAWNED" ] && grep -q 'another restart holds' "$OUTF"; then
+  pass "lock: without flock, a held mkdir lock refuses before touching anything"
+else
+  fail "lock: expected mkdir-lock refusal, rc=$rc"
+fi
+rmdir "$FM_RC_LOCK_FILE.d"
+_reset
+FAKE_ALIVE="1000 1001"
+_run restart router-acct2 "bash start-router-2.sh"
+rc=$?
+if [ "$rc" -eq 0 ] && [ ! -e "$FM_RC_LOCK_FILE.d" ]; then
+  pass "lock: without flock, the mkdir lock is taken and removed after the restart"
+else
+  fail "lock: expected mkdir-lock restart and cleanup, rc=$rc"
+fi
+unset FM_RC_FLOCK
 
 # --- 9. wait-dead timeout returns non-zero -----------------------------------
 _reset
@@ -576,6 +630,19 @@ if [ "$rc" -eq 1 ] && [ -z "$FAKE_SIGNALS" ] && [ -z "$FAKE_SPAWN_ARGS" ]; then
 else
   fail "relaunch-same: expected never-resume refusal on replay, rc=$rc"
 fi
+FM_RC_FLOCK=fm-rc-test-no-such-flock
+mkdir "$FM_RC_LOCK_FILE.d"
+_reset_same
+FAKE_ALIVE="1000 1001"
+_same router-acct1 "" ""
+rc=$?
+rmdir "$FM_RC_LOCK_FILE.d"
+unset FM_RC_FLOCK
+if [ "$rc" -eq 1 ] && [ -z "$FAKE_SIGNALS" ] && [ -z "$FAKE_SPAWN_ARGS" ] && grep -q 'another restart holds' "$OUTF"; then
+  pass "relaunch-same: refuses while another restart holds the lock"
+else
+  fail "relaunch-same: expected lock refusal, rc=$rc"
+fi
 _mkproc 4300 "$TMPDIR_TEST/home" -- bash -c 'claude remote-control --name wrapped'
 _reset_same
 FM_TEST_TABLE='4300 1 claude remote-control --name wrapped'
@@ -661,6 +728,13 @@ if command -v setsid >/dev/null 2>&1; then
     pass "launch: the new session runs in its own session (setsid)"
   else
     fail "launch: expected a new session id, got '${p_sid:-}' vs caller '$my_sid'"
+  fi
+fi
+if command -v flock >/dev/null 2>&1; then
+  if [ -n "$newpid" ] && kill -0 "$newpid" 2>/dev/null && flock -n "$FM_RC_LOCK_FILE" true; then
+    pass "launch: the running new session does not hold the restart lock"
+  else
+    fail "launch: restart lock still held while the new session runs (pid=${newpid:-none})"
   fi
 fi
 _kill_real

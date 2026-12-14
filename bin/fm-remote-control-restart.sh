@@ -54,6 +54,14 @@
 #                          requires a claude.ai login); otherwise the old
 #                          session is left running and the script exits 1.
 #       Steps:
+#         0. Restart lock: take a non-blocking lock shared by every restart this
+#            user runs (FM_RC_LOCK_FILE, default
+#            /tmp/fm-remote-control-restart.<uid>.lock, via flock(1); without
+#            flock, an atomic mkdir of <lock>.d). One lock rather than one per
+#            name because two different globs can match the same session. When
+#            another restart holds it, refuse before touching anything and exit
+#            1. The lock is released when the restart returns and is never
+#            inherited by the launched session.
 #         1. Never-resume guard: refuse a launch whose words include
 #            --resume*/--continue*, or a short flag cluster containing r or c
 #            (-r, -c, -rc, ...) after a `claude` word; the refusal names the word.
@@ -84,7 +92,8 @@
 # Safety, non-negotiable:
 #   - Never-resume: the launch may not carry --resume/--continue/-r/-c.
 #   - Confirm-dead before launch: a launch is refused while any matched old
-#     process is still alive, so two sessions can never race for one name.
+#     process is still alive, and the restart lock refuses a second concurrent
+#     restart, so two sessions can never race for one name.
 #   - Scoped kill: only the matched PID and its DIRECT children are signalled;
 #     nothing else on the host is touched. No SIGKILL.
 #   - No merge, credential, or destructive capability; credentials are never
@@ -97,12 +106,15 @@
 #   FM_RC_AUTH_TIMEOUT   seconds to allow `claude auth status` (default 15)
 #   FM_RC_SETTLE_TIMEOUT seconds a new session must survive before success
 #                        (default 3)
+#   FM_RC_LOCK_FILE      restart lock path (default
+#                        /tmp/fm-remote-control-restart.<uid>.lock)
 #
 # Test seams: FM_RC_PS overrides the process-table command (default
 # `ps -ww -eo pid=,ppid=,args=`); FM_RC_PROC_ROOT overrides /proc;
 # fm_rc_pid_alive / fm_rc_send_signal / fm_rc_sleep / fm_rc_spawn /
 # fm_rc_spawn_argv / fm_rc_auth_status / fm_rc_exec_ok are overridable process
-# primitives.
+# primitives; FM_RC_FLOCK names the flock(1) command (an absent name forces the
+# mkdir fallback).
 set -u
 
 FM_RC_EXIT_TIMEOUT="${FM_RC_EXIT_TIMEOUT:-30}"
@@ -330,6 +342,55 @@ fm_rc_proc_env() {
   return 1
 }
 
+# --- restart lock -------------------------------------------------------------
+FM_RC_LOCK_FD=""
+FM_RC_LOCK_DIR=""
+fm_rc_lock_path() {
+  printf '%s\n' "${FM_RC_LOCK_FILE:-/tmp/fm-remote-control-restart.$(id -u).lock}"
+}
+# fm_rc_lock: 0 holding the restart lock; 1 (with a diagnostic) when another
+# restart holds it or it cannot be opened.
+fm_rc_lock() {
+  local path flock_cmd=${FM_RC_FLOCK:-flock}
+  path=$(fm_rc_lock_path)
+  if command -v "$flock_cmd" >/dev/null 2>&1; then
+    if ! { exec {FM_RC_LOCK_FD}>>"$path"; } 2>/dev/null; then
+      FM_RC_LOCK_FD=""
+      fm_rc_log "refusing to restart: cannot open restart lock $path"
+      return 1
+    fi
+    if ! "$flock_cmd" -n "$FM_RC_LOCK_FD"; then
+      exec {FM_RC_LOCK_FD}>&-
+      FM_RC_LOCK_FD=""
+      fm_rc_log "refusing to restart: another restart holds $path; nothing was stopped"
+      return 1
+    fi
+    return 0
+  fi
+  if mkdir "$path.d" 2>/dev/null; then
+    FM_RC_LOCK_DIR="$path.d"
+    printf '%s\n' "$$" >"$path.d/pid" 2>/dev/null || true
+    return 0
+  fi
+  fm_rc_log "refusing to restart: another restart holds $path.d; nothing was stopped (if no restart is running, its owner died: remove that directory)"
+  return 1
+}
+fm_rc_unlock() {
+  if [ -n "$FM_RC_LOCK_FD" ]; then
+    exec {FM_RC_LOCK_FD}>&-
+    FM_RC_LOCK_FD=""
+  fi
+  if [ -n "$FM_RC_LOCK_DIR" ]; then
+    rm -rf "$FM_RC_LOCK_DIR"
+    FM_RC_LOCK_DIR=""
+  fi
+}
+# fm_rc_drop_lock_fd: close the inherited lock descriptor in a child that is
+# about to exec, so a launched session never holds the restart lock.
+fm_rc_drop_lock_fd() {
+  [ -z "$FM_RC_LOCK_FD" ] || exec {FM_RC_LOCK_FD}>&-
+}
+
 # --- overridable process primitives (test doubles replace these) -------------
 # The spawn primitives record the launched PID in FM_RC_SPAWN_PID rather than
 # printing it, so callers read it without a subshell.
@@ -342,7 +403,7 @@ fm_rc_spawn() {  # <cmd> <logfile>; sets FM_RC_SPAWN_PID
   local detach=''
   command -v setsid >/dev/null 2>&1 && detach=setsid
   [ -n "$logfile" ] || logfile=/dev/null
-  $detach nohup env "${FM_RC_SCRUB_ENV[@]}" bash -c "$cmd" >"$logfile" 2>&1 </dev/null &
+  (fm_rc_drop_lock_fd; exec $detach nohup env "${FM_RC_SCRUB_ENV[@]}" bash -c "$cmd") >"$logfile" 2>&1 </dev/null &
   FM_RC_SPAWN_PID=$!
   disown "$FM_RC_SPAWN_PID" 2>/dev/null || true
 }
@@ -358,7 +419,7 @@ fm_rc_spawn_argv() {
   local detach=''
   command -v setsid >/dev/null 2>&1 && detach=setsid
   [ -n "$logfile" ] || logfile=/dev/null
-  (cd "$cwd" && exec $detach nohup env ${envargs[@]+"${envargs[@]}"} "$@") >"$logfile" 2>&1 </dev/null &
+  (fm_rc_drop_lock_fd; cd "$cwd" && exec $detach nohup env ${envargs[@]+"${envargs[@]}"} "$@") >"$logfile" 2>&1 </dev/null &
   FM_RC_SPAWN_PID=$!
   disown "$FM_RC_SPAWN_PID" 2>/dev/null || true
 }
@@ -369,6 +430,7 @@ fm_rc_auth_status() {
   local -a envargs=()
   while [ "$#" -gt 0 ] && [ "$1" != -- ]; do envargs+=("$1"); shift; done
   [ "$#" -gt 0 ] && shift
+  fm_rc_drop_lock_fd  # runs in the caller's $(...) subshell
   if command -v timeout >/dev/null 2>&1; then
     env ${envargs[@]+"${envargs[@]}"} timeout "$FM_RC_AUTH_TIMEOUT" "$@" auth status 2>/dev/null </dev/null
   else
@@ -455,8 +517,17 @@ fm_rc_stop_all() {
   return "$stopped"
 }
 
-# fm_rc_restart_launch <name> <glob> <cmd> <logfile>
+# fm_rc_restart_launch <name> <glob> <cmd> <logfile>: the --launch restart,
+# run under the restart lock.
 fm_rc_restart_launch() {
+  local rc
+  fm_rc_lock || return 1
+  _fm_rc_restart_launch "$@"
+  rc=$?
+  fm_rc_unlock
+  return "$rc"
+}
+_fm_rc_restart_launch() {
   local name=$1 glob=$2 launch=$3 logfile=$4
   local -a words=() old=()
   local bad
@@ -479,8 +550,17 @@ fm_rc_restart_launch() {
   printf '%s\n' "$FM_RC_SPAWN_PID"
 }
 
-# fm_rc_restart_same <name> <glob> <logfile> <keep-var...>
+# fm_rc_restart_same <name> <glob> <logfile> <keep-var...>: the --relaunch-same
+# restart, run under the restart lock.
 fm_rc_restart_same() {
+  local rc
+  fm_rc_lock || return 1
+  _fm_rc_restart_same "$@"
+  rc=$?
+  fm_rc_unlock
+  return "$rc"
+}
+_fm_rc_restart_same() {
   local name=$1 glob=$2 logfile=$3
   shift 3
   local -a keep=(CLAUDE_CONFIG_DIR) old=() argv=() unsets=("${FM_RC_SCRUB_ENV[@]}") sets=() envargs=()
