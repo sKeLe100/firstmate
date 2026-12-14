@@ -661,7 +661,7 @@ test_sessionstart_agy_cold_start_clear_takes_fence() {
   AGY_CHILD_CMD='
     h="$FM_HOME/bin/fm-sessionstart-agy.sh"
     printf "%s" "$P_OLD" | "$h" > "$FM_HOME/state/out-old"
-    rm -f "$FM_HOME/state/.agy-conversation-order."*
+    rm -f "$FM_HOME/state/.agy-conversation-order."* "$FM_HOME/state/.agy-conversation-arrival."*
     printf "%s" "$P_NEW" | "$h" > "$FM_HOME/state/out-new"
     printf "%s" "$P_OLD" | "$h" > "$FM_HOME/state/out-refire"
   '
@@ -697,7 +697,7 @@ test_sessionstart_agy_cold_start_first_open_wins() {
     h="$FM_HOME/bin/fm-sessionstart-agy.sh"
     printf "%s" "$P_OLD" | "$h" > "$FM_HOME/state/out-old"
     printf "%s" "$P_NEW" | "$h" > "$FM_HOME/state/out-new"
-    rm -f "$FM_HOME/state/.agy-conversation-order."*
+    rm -f "$FM_HOME/state/.agy-conversation-order."* "$FM_HOME/state/.agy-conversation-arrival."*
     printf "%s" "$P_OLD" | "$h" > "$FM_HOME/state/out-old-first"
     printf "%s" "$P_NEW" | "$h" > "$FM_HOME/state/out-new-refire"
   '
@@ -902,6 +902,79 @@ SH
   printf '%s\n' "$order" | grep -qxF c-1 \
     || fail "the refused first open must be recorded as older so a re-fire cannot reclaim the fence: $order"
   pass "fm-sessionstart-agy: a slow first-open digest cannot overwrite a newer /clear fence"
+}
+
+# Both opens arrive before this process owns state/.lock (a fresh home, or the
+# first open after a stale lock). $2 names the conversation whose digest
+# finishes first; the newer /clear (c-3) must own the fence either way.
+run_prelock_overlap_case() {  # <dir-name> <first-finisher: c-1|c-3>
+  local dir p_1 p_3 lock_pid order out
+  dir=$(make_primary_dir "$TMP_ROOT/$1")
+  install_digest_fixture "$dir"
+  mv "$dir/bin/fm-session-start.sh" "$dir/bin/fm-session-start.real.sh"
+  cat > "$dir/bin/fm-session-start.sh" <<'SH'
+#!/usr/bin/env bash
+s="$FM_HOME/state"
+wait_for() { n=0; while [ ! -f "$1" ] && [ "$n" -lt 200 ]; do sleep 0.05; n=$((n + 1)); done; }
+if [ -f "$s/hold-1" ]; then
+  rm -f "$s/hold-1"; me=c-1
+  : > "$s/started-1"
+  wait_for "$s/started-3"
+elif [ -f "$s/hold-3" ]; then
+  rm -f "$s/hold-3"; me=c-3
+  [ -e "$s/.lock" ] && : > "$s/lock-before-3"
+  : > "$s/started-3"
+else
+  exec "$FM_HOME/bin/fm-session-start.real.sh" "$@"
+fi
+[ "$me" = "$(cat "$s/first")" ] || wait_for "$s/done-first"
+out=$("$FM_HOME/bin/fm-session-start.real.sh" "$@"); rc=$?
+[ "$me" = "$(cat "$s/first")" ] && : > "$s/done-first"
+printf '%s\n' "$out"
+exit "$rc"
+SH
+  chmod +x "$dir/bin/fm-session-start.sh"
+
+  p_1=$(printf '{"sessionId":"s-1","conversationId":"c-1","workspacePaths":["%s"],"source":"new"}' "$dir")
+  p_3=$(printf '{"sessionId":"s-1","conversationId":"c-3","workspacePaths":["%s"],"source":"clear"}' "$dir")
+  AGY_CHILD_CMD='
+    h="$FM_HOME/bin/fm-sessionstart-agy.sh"
+    s="$FM_HOME/state"
+    mkdir -p "$s"
+    printf "%s\n" "$FIRST" > "$s/first"
+    : > "$s/hold-1"
+    printf "%s" "$P_1" | "$h" > "$s/out-1" &
+    p1_pid=$!
+    n=0; while [ ! -f "$s/started-1" ] && [ "$n" -lt 200 ]; do sleep 0.05; n=$((n + 1)); done
+    : > "$s/hold-3"
+    printf "%s" "$P_3" | "$h" > "$s/out-3" &
+    p3_pid=$!
+    wait "$p1_pid" || true
+    wait "$p3_pid" || true
+  '
+  printf '' | run_under_agy FM_HOME="$dir" P_1="$p_1" P_3="$p_3" FIRST="$2" 2>/dev/null
+
+  [ -e "$dir/state/started-1" ] && [ -e "$dir/state/started-3" ] \
+    || fail "$2 first: both pre-lock digests must start"
+  [ ! -e "$dir/state/lock-before-3" ] \
+    || fail "$2 first: the /clear open must arrive before the process owns state/.lock"
+  lock_pid=$(cat "$dir/state/.lock" 2>/dev/null)
+  [ -n "$lock_pid" ] || fail "$2 first: a digest must acquire state/.lock"
+  for out in out-1 out-3; do
+    jq -e '.injectSteps[0].systemMessage.systemMessage | length > 0' "$dir/state/$out" >/dev/null \
+      || fail "$2 first: $out delivered no digest, so the fence decision proves nothing"
+  done
+  [ "$(cat "$dir/state/.agy-active-conversation" 2>/dev/null)" = "$lock_pid c-3" ] \
+    || fail "$2 first: the newer pre-lock /clear must own the fence: $(cat "$dir/state/.agy-active-conversation" 2>/dev/null)"
+  order=$(cat "$dir/state/.agy-conversation-order.$lock_pid" 2>/dev/null)
+  printf '%s\n' "$order" | grep -qxF c-1 \
+    || fail "$2 first: the older pre-lock open must be recorded as older: $order"
+}
+
+test_sessionstart_agy_prelock_overlap_newest_arrival_wins() {
+  run_prelock_overlap_case session-prelock-older-first c-1
+  run_prelock_overlap_case session-prelock-newer-first c-3
+  pass "fm-sessionstart-agy: overlapping pre-lock opens leave the fence on the newest arrival whichever digest finishes first"
 }
 
 test_sessionstart_agy_same_id_no_rewrite_and_no_stderr_leak() {
@@ -1604,6 +1677,7 @@ fm_test_run \
   test_sessionstart_agy_stale_fence_keeps_resumed_order \
   test_sessionstart_agy_overlapping_clear_keeps_newest_fence \
   test_sessionstart_agy_first_open_slow_digest_keeps_newest_fence \
+  test_sessionstart_agy_prelock_overlap_newest_arrival_wins \
   test_sessionstart_agy_same_id_no_rewrite_and_no_stderr_leak \
   test_sessionstart_agy_fence_lock_fallback \
   test_agy_hook_transport_depth_resolves_agy \
