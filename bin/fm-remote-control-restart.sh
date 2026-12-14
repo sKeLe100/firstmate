@@ -316,7 +316,8 @@ fm_rc_spawn() {  # <cmd> <logfile>; sets FM_RC_SPAWN_PID
   disown "$FM_RC_SPAWN_PID" 2>/dev/null || true
 }
 # fm_rc_spawn_argv <cwd> <logfile> <env-arg...> -- <argv...>: launch argv in cwd
-# through env(1), where each env-arg is NAME=value or -u NAME.
+# through env(1), where the env-args are -u NAME options followed by NAME=value
+# assignments (env(1) treats anything after the first assignment as the command).
 fm_rc_spawn_argv() {
   local cwd=$1 logfile=${2:-}
   shift 2
@@ -421,7 +422,7 @@ fm_rc_restart_launch() {
 fm_rc_restart_same() {
   local name=$1 glob=$2 logfile=$3
   shift 3
-  local -a keep=(CLAUDE_CONFIG_DIR) old=() argv=() envargs=("${FM_RC_SCRUB_ENV[@]}")
+  local -a keep=(CLAUDE_CONFIG_DIR) old=() argv=() unsets=("${FM_RC_SCRUB_ENV[@]}") sets=() envargs=()
   local var pid cwd val bad
   for var in "$@"; do
     if ! fm_rc_env_name_ok "$var"; then
@@ -459,13 +460,16 @@ fm_rc_restart_same() {
     fm_rc_log "refusing to restart: cannot read environment of pid=$pid"
     return 1
   fi
+  # env(1) stops reading options at its first NAME=VALUE, so every -u must
+  # precede every assignment.
   for var in "${keep[@]}"; do
     if val=$(fm_rc_proc_env "$pid" "$var"); then
-      envargs+=("$var=$val")
+      sets+=("$var=$val")
     else
-      envargs+=(-u "$var")
+      unsets+=(-u "$var")
     fi
   done
+  envargs=("${unsets[@]}" ${sets[@]+"${sets[@]}"})
   if ! fm_rc_auth_ok "${envargs[@]}"; then
     fm_rc_log "refusing to restart: claude auth status for pid=$pid's account does not report authMethod claude.ai, so Remote Control could not re-register; old session left running"
     return 1

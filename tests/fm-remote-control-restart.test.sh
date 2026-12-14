@@ -439,8 +439,8 @@ _reset_same
 FAKE_ALIVE="3500"
 _same router-acct2 "" "" FM_ROUTER ANTHROPIC_MODEL
 rc=$?
-if [ "$rc" -eq 0 ] && [ "$FAKE_SPAWN_ARGS" = "-u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT -u CLAUDE_CODE_SSE_PORT CLAUDE_CONFIG_DIR=/h/.claude-secondary FM_ROUTER=1 -u ANTHROPIC_MODEL -- claude --model sonnet remote-control --name router-acct2 --spawn session" ]; then
-  pass "relaunch-same: account-2 router comes back on account 2; absent kept var is unset"
+if [ "$rc" -eq 0 ] && [ "$FAKE_SPAWN_ARGS" = "-u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT -u CLAUDE_CODE_SSE_PORT -u ANTHROPIC_MODEL CLAUDE_CONFIG_DIR=/h/.claude-secondary FM_ROUTER=1 -- claude --model sonnet remote-control --name router-acct2 --spawn session" ]; then
+  pass "relaunch-same: account-2 router comes back on account 2; absent kept var is unset before any assignment"
 else
   fail "relaunch-same: account 2 replay wrong, rc=$rc args='$FAKE_SPAWN_ARGS'"
 fi
