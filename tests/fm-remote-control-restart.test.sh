@@ -316,28 +316,16 @@ if command -v flock >/dev/null 2>&1; then
     fail "lock: expected restarts to proceed once free, rc=$rc rc2=$rc2 out='$(cat "$OUTF")'"
   fi
 fi
-FM_RC_FLOCK=fm-rc-test-no-such-flock
-mkdir "$FM_RC_LOCK_FILE.d"
+mkdir -p "$TMPDIR_TEST/noflock"
 _reset
 FAKE_ALIVE="1000 1001"
-_run restart router-acct2 "bash start-router-2.sh"
+PATH="$TMPDIR_TEST/noflock" _run restart router-acct2 "bash start-router-2.sh"
 rc=$?
-if [ "$rc" -eq 1 ] && [ -z "$FAKE_SIGNALS" ] && [ -z "$FAKE_SPAWNED" ] && grep -q 'another restart holds' "$OUTF"; then
-  pass "lock: without flock, a held mkdir lock refuses before touching anything"
+if [ "$rc" -eq 1 ] && [ -z "$FAKE_SIGNALS" ] && [ -z "$FAKE_SPAWNED" ] && [ "$FAKE_ALIVE" = "1000 1001" ] && grep -q 'flock(1) is not installed' "$OUTF"; then
+  pass "lock: without flock(1), a restart refuses before stopping the old session"
 else
-  fail "lock: expected mkdir-lock refusal, rc=$rc"
+  fail "lock: expected missing-flock refusal, rc=$rc signals='$FAKE_SIGNALS' out='$(cat "$OUTF")'"
 fi
-rmdir "$FM_RC_LOCK_FILE.d"
-_reset
-FAKE_ALIVE="1000 1001"
-_run restart router-acct2 "bash start-router-2.sh"
-rc=$?
-if [ "$rc" -eq 0 ] && [ ! -e "$FM_RC_LOCK_FILE.d" ]; then
-  pass "lock: without flock, the mkdir lock is taken and removed after the restart"
-else
-  fail "lock: expected mkdir-lock restart and cleanup, rc=$rc"
-fi
-unset FM_RC_FLOCK
 
 # --- 9. wait-dead timeout returns non-zero -----------------------------------
 _reset
@@ -447,7 +435,7 @@ fi
 FM_TEST_TABLE="$FM_TABLE_DEFAULT"
 
 # --- 12. never-resume guard: short flags --------------------------------------
-for launch in "claude -c remote-control --name x" "claude -r abc remote-control --name x" "claude -rc remote-control" "bash -c 'claude -c remote-control --name x'" "/opt/bin/claude	-r abc remote-control"; do
+for launch in "claude -c remote-control --name x" "claude -r abc remote-control --name x" "claude -rc remote-control" "bash -c 'claude -c remote-control --name x'" "/opt/bin/claude	-r abc remote-control" "/home/u/.local/share/claude/versions/2.1.3 -c remote-control --name router-acct1" "node /usr/lib/node_modules/@anthropic-ai/claude-code/cli.js -r remote-control --name X"; do
   _reset
   _run restart router-acct2 "$launch"
   rc=$?
@@ -461,6 +449,16 @@ if fm_rc_resume_words claude --model sonnet remote-control --name r --spawn sess
   fail "resume-guard: the router's ordinary argv must pass"
 else
   pass "resume-guard: the router's ordinary argv passes"
+fi
+_reset
+FM_TEST_TABLE="$FM_TABLE_NOMATCH"
+launch="/home/u/.local/share/claude/versions/2.1.3 remote-control --name router-acct1"
+_run restart router-acct1 "$launch"
+rc=$?
+if [ "$rc" -eq 0 ] && [ "$FAKE_SPAWNED" = "$launch" ]; then
+  pass "restart: a native-path launch without resume flags is accepted"
+else
+  fail "restart: native-path launch must be accepted, rc=$rc out='$(cat "$OUTF")'"
 fi
 # Wrapper shells' own short flags are not claude's -r/-c.
 for launch in "bash -c 'start-router-2.sh'" "bash -lc start-router-2.sh"; do
@@ -630,18 +628,22 @@ if [ "$rc" -eq 1 ] && [ -z "$FAKE_SIGNALS" ] && [ -z "$FAKE_SPAWN_ARGS" ]; then
 else
   fail "relaunch-same: expected never-resume refusal on replay, rc=$rc"
 fi
-FM_RC_FLOCK=fm-rc-test-no-such-flock
-mkdir "$FM_RC_LOCK_FILE.d"
-_reset_same
-FAKE_ALIVE="1000 1001"
-_same router-acct1 "" ""
-rc=$?
-rmdir "$FM_RC_LOCK_FILE.d"
-unset FM_RC_FLOCK
-if [ "$rc" -eq 1 ] && [ -z "$FAKE_SIGNALS" ] && [ -z "$FAKE_SPAWN_ARGS" ] && grep -q 'another restart holds' "$OUTF"; then
-  pass "relaunch-same: refuses while another restart holds the lock"
-else
-  fail "relaunch-same: expected lock refusal, rc=$rc"
+if command -v flock >/dev/null 2>&1; then
+  (exec 9>>"$FM_RC_LOCK_FILE"; flock 9; exec sleep 30) &
+  holder=$!
+  i=0
+  while flock -n "$FM_RC_LOCK_FILE" true 2>/dev/null && [ "$i" -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
+  _reset_same
+  FAKE_ALIVE="1000 1001"
+  _same router-acct1 "" ""
+  rc=$?
+  kill "$holder" 2>/dev/null
+  wait "$holder" 2>/dev/null
+  if [ "$rc" -eq 1 ] && [ -z "$FAKE_SIGNALS" ] && [ -z "$FAKE_SPAWN_ARGS" ] && grep -q 'another restart holds' "$OUTF"; then
+    pass "relaunch-same: refuses while another restart holds the lock"
+  else
+    fail "relaunch-same: expected lock refusal, rc=$rc"
+  fi
 fi
 _mkproc 4300 "$TMPDIR_TEST/home" -- bash -c 'claude remote-control --name wrapped'
 _reset_same

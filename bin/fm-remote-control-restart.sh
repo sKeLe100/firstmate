@@ -56,15 +56,15 @@
 #       Steps:
 #         0. Restart lock: take a non-blocking lock shared by every restart this
 #            user runs (FM_RC_LOCK_FILE, default
-#            /tmp/fm-remote-control-restart.<uid>.lock, via flock(1); without
-#            flock, an atomic mkdir of <lock>.d). One lock rather than one per
-#            name because two different globs can match the same session. When
-#            another restart holds it, refuse before touching anything and exit
-#            1. The lock is released when the restart returns and is never
+#            /tmp/fm-remote-control-restart.<uid>.lock, via flock(1)). One
+#            lock rather than one per name because two different globs can
+#            match the same session. When another restart holds it, or flock(1)
+#            is not installed, refuse before touching anything and exit 1. The lock is released when the restart returns and is never
 #            inherited by the launched session.
 #         1. Never-resume guard: refuse a launch whose words include
 #            --resume*/--continue*, or a short flag cluster containing r or c
-#            (-r, -c, -rc, ...) after a `claude` word; the refusal names the word.
+#            (-r, -c, -rc, ...) after a Claude executable (the same argv[0]
+#            forms detection accepts); the refusal names the word.
 #         2. Ancestor guard: refuse when a matched session is an ancestor of this
 #            script (for example a hook running inside the router's own process
 #            tree), because stopping it would kill the caller before the launch.
@@ -113,8 +113,7 @@
 # `ps -ww -eo pid=,ppid=,args=`); FM_RC_PROC_ROOT overrides /proc;
 # fm_rc_pid_alive / fm_rc_send_signal / fm_rc_sleep / fm_rc_spawn /
 # fm_rc_spawn_argv / fm_rc_auth_status / fm_rc_exec_ok are overridable process
-# primitives; FM_RC_FLOCK names the flock(1) command (an absent name forces the
-# mkdir fallback).
+# primitives.
 set -u
 
 FM_RC_EXIT_TIMEOUT="${FM_RC_EXIT_TIMEOUT:-30}"
@@ -304,18 +303,27 @@ fm_rc_tree() {
 
 # fm_rc_resume_words <word...>: 0 when any word would carry old context forward,
 # printing that word. Long forms count anywhere; a short cluster holding r or c
-# counts only after a `claude` word, so wrapper flags such as `bash -c` pass.
+# counts only after a Claude executable (fm_rc_claude_words), so wrapper flags
+# such as `bash -c` pass.
 fm_rc_resume_words() {
-  local w bare after_claude=0
+  local -a orig=("$@") bare=()
+  local w i=0 n=$# skip after_claude=0
   for w in "$@"; do
-    bare=${w#[\'\"]}
-    bare=${bare%[\'\"]}
-    case "$bare" in
-      --resume|--resume=*|--continue|--continue=*) printf '%s\n' "$w"; return 0 ;;
-      claude|*/claude) after_claude=1 ;;
+    w=${w#[\'\"]}
+    bare+=("${w%[\'\"]}")
+  done
+  while [ "$i" -lt "$n" ]; do
+    if skip=$(fm_rc_claude_words "${bare[@]:$i}"); then
+      after_claude=1
+      i=$((i + skip))
+      continue
+    fi
+    case "${bare[$i]}" in
+      --resume|--resume=*|--continue|--continue=*) printf '%s\n' "${orig[$i]}"; return 0 ;;
       --*) ;;
-      -*[rc]*) [ "$after_claude" = 1 ] && { printf '%s\n' "$w"; return 0; } ;;
+      -*[rc]*) [ "$after_claude" = 1 ] && { printf '%s\n' "${orig[$i]}"; return 0; } ;;
     esac
+    i=$((i + 1))
   done
   return 1
 }
@@ -344,45 +352,35 @@ fm_rc_proc_env() {
 
 # --- restart lock -------------------------------------------------------------
 FM_RC_LOCK_FD=""
-FM_RC_LOCK_DIR=""
 fm_rc_lock_path() {
   printf '%s\n' "${FM_RC_LOCK_FILE:-/tmp/fm-remote-control-restart.$(id -u).lock}"
 }
 # fm_rc_lock: 0 holding the restart lock; 1 (with a diagnostic) when another
-# restart holds it or it cannot be opened.
+# restart holds it, it cannot be opened, or flock(1) is not installed.
 fm_rc_lock() {
-  local path flock_cmd=${FM_RC_FLOCK:-flock}
+  local path
   path=$(fm_rc_lock_path)
-  if command -v "$flock_cmd" >/dev/null 2>&1; then
-    if ! { exec {FM_RC_LOCK_FD}>>"$path"; } 2>/dev/null; then
-      FM_RC_LOCK_FD=""
-      fm_rc_log "refusing to restart: cannot open restart lock $path"
-      return 1
-    fi
-    if ! "$flock_cmd" -n "$FM_RC_LOCK_FD"; then
-      exec {FM_RC_LOCK_FD}>&-
-      FM_RC_LOCK_FD=""
-      fm_rc_log "refusing to restart: another restart holds $path; nothing was stopped"
-      return 1
-    fi
-    return 0
+  if ! command -v flock >/dev/null 2>&1; then
+    fm_rc_log "refusing to restart: flock(1) is not installed, so the restart lock cannot be taken; nothing was stopped"
+    return 1
   fi
-  if mkdir "$path.d" 2>/dev/null; then
-    FM_RC_LOCK_DIR="$path.d"
-    printf '%s\n' "$$" >"$path.d/pid" 2>/dev/null || true
-    return 0
+  if ! { exec {FM_RC_LOCK_FD}>>"$path"; } 2>/dev/null; then
+    FM_RC_LOCK_FD=""
+    fm_rc_log "refusing to restart: cannot open restart lock $path"
+    return 1
   fi
-  fm_rc_log "refusing to restart: another restart holds $path.d; nothing was stopped (if no restart is running, its owner died: remove that directory)"
-  return 1
+  if ! flock -n "$FM_RC_LOCK_FD"; then
+    exec {FM_RC_LOCK_FD}>&-
+    FM_RC_LOCK_FD=""
+    fm_rc_log "refusing to restart: another restart holds $path; nothing was stopped"
+    return 1
+  fi
+  return 0
 }
 fm_rc_unlock() {
   if [ -n "$FM_RC_LOCK_FD" ]; then
     exec {FM_RC_LOCK_FD}>&-
     FM_RC_LOCK_FD=""
-  fi
-  if [ -n "$FM_RC_LOCK_DIR" ]; then
-    rm -rf "$FM_RC_LOCK_DIR"
-    FM_RC_LOCK_DIR=""
   fi
 }
 # fm_rc_drop_lock_fd: close the inherited lock descriptor in a child that is
