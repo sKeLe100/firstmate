@@ -67,7 +67,10 @@ SH
   cat > "$fakebin/claude" <<'SH'
 #!/usr/bin/env bash
 if [ "${1:-}" = auth ] && [ "${2:-}" = status ]; then
-  printf 'loggedIn=%s  authMethod=%s  apiProvider=firstParty  subscriptionType=max\n' \
+  # `claude auth status` prints JSON by default, with the auth method under
+  # the "authMethod" key - the shape bin/fm-spawn.sh's Remote Control
+  # preflight parses.
+  printf '{"loggedIn":%s,"authMethod":"%s","apiProvider":"firstParty","subscriptionType":"max"}\n' \
     "${FM_FAKE_CLAUDE_LOGGED_IN:-true}" "${FM_FAKE_CLAUDE_AUTH_METHOD:-claude.ai}"
 fi
 exit 0
