@@ -1,0 +1,11 @@
+## before /clear
+lock: 1414086 (agy)
+fence: 1414086 11e7deb0-6a86-42ce-97e6-3b39aba2e868
+order: 11e7deb0-6a86-42ce-97e6-3b39aba2e868 
+arrival: 11e7deb0-6a86-42ce-97e6-3b39aba2e868 
+## after /clear + one prompt
+lock: 1414086
+fence: 1414086 a78344ea-81cd-4b93-9612-367881a523b5
+order: 11e7deb0-6a86-42ce-97e6-3b39aba2e868 a78344ea-81cd-4b93-9612-367881a523b5 
+arrival: 11e7deb0-6a86-42ce-97e6-3b39aba2e868 a78344ea-81cd-4b93-9612-367881a523b5 
+retired markers: none

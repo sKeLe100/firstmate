@@ -1,0 +1,12 @@
+== base @ 2217a164 feat(bin): let the primary watchdog switch Claude accounts on a usage limit (#398)
+1) SessionStart c-1 source=startup (slow digest) - lock before: <none>
+2) /clear -> SessionStart c-3 source=clear while c-1 digest runs
+  c-3 digest chars: 10507
+  [14:06:18.702] fence: 1363556 c-3   lock: 1363556
+3) c-1 slow digest finished; c-1 digest chars: 10508
+  [14:06:28.666] fence: 1363556 c-1   lock: 1363556
+/var/tmp/nm-daemon-tmp/fm-lab.VHjx7K/drive-overlap.sh: line 17: /var/tmp/nm-daemon-tmp/fm-lab.VHjx7K/ovl-base/state/.agy-conversation-order.1363556: No such file or directory
+   order record: 
+4) resume of c-1 (source=resume), then c-1 compact
+  c-1 compact digest chars: 11087
+  [14:06:35.912] fence: 1363556 c-1   lock: 1363556

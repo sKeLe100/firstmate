@@ -1,0 +1,11 @@
+== change @ 2eb23655 fix(agy): order overlapping opens by hook-entry arrival, not digest finish
+1) SessionStart c-1 source=startup (slow digest) - lock before: <none>
+2) /clear -> SessionStart c-3 source=clear while c-1 digest runs
+  c-3 digest chars: 10511
+  [14:06:47.779] fence: 1390384 c-3   lock: 1390384
+3) c-1 slow digest finished; c-1 digest chars: 10512
+  [14:06:56.507] fence: 1390384 c-3   lock: 1390384
+   order record: c-3 c-1 
+4) resume of c-1 (source=resume), then c-1 compact
+  c-1 compact digest chars: 11095
+  [14:07:03.607] fence: 1390384 c-3   lock: 1390384

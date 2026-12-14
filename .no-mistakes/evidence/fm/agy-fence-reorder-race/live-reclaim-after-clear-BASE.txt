@@ -1,0 +1,17 @@
+agy pid (lock owner expected): 1318960
+1) SessionStart c-1 source=startup
+{"digest_chars":10499}
+  fence: 1318960 c-1   lock: 1318960
+2) /clear -> SessionStart c-2 source=clear
+{"digest_chars":11071}
+  fence: 1318960 c-2   lock: 1318960
+3) older un-retired c-1 re-fires SessionStart source=startup
+{"digest_chars":0}
+  fence: 1318960 c-2   lock: 1318960
+/var/tmp/nm-daemon-tmp/fm-lab.VHjx7K/drive-reclaim.sh: line 11: /var/tmp/nm-daemon-tmp/fm-lab.VHjx7K/base/state/.agy-conversation-order.1318960: No such file or directory
+   order record: 
+4) Stop from c-1
+{"decision":"continue","reason":"FIRSTMATE CONVERSATION RETIRED - this Antigravity conversation (c-1) is no longer the active one; /clear creat"}
+5) Stop from c-2
+{"decision":null,"reason":""}
+   retired markers: .agy-retired-conversation.c-1

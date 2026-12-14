@@ -1,0 +1,16 @@
+agy pid (lock owner expected): 1347085
+1) SessionStart c-1 source=startup
+{"digest_chars":10511}
+  fence: 1347085 c-1   lock: 1347085
+2) /clear -> SessionStart c-2 source=clear
+{"digest_chars":11095}
+  fence: 1347085 c-2   lock: 1347085
+3) older un-retired c-1 re-fires SessionStart source=compact
+{"digest_chars":11095}
+  fence: 1347085 c-2   lock: 1347085
+   order record: c-1 c-2 
+4) Stop from c-1
+{"decision":"continue","reason":"FIRSTMATE CONVERSATION RETIRED - this Antigravity conversation (c-1) is no longer the active one; /clear creat"}
+5) Stop from c-2
+{"decision":null,"reason":""}
+   retired markers: .agy-retired-conversation.c-1
