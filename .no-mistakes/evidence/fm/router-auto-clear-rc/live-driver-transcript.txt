@@ -1,0 +1,151 @@
+== S1 detection: only Claude argv[0] with remote-control + --name/--name= ==
+ 541080 /var/tmp/nm-daemon-tmp/fm-lab-rc.Xd4KNz/bin/claude remote-control --name fm-lab-rc-541068 --spawn session
+ 541087 /var/tmp/nm-daemon-tmp/fm-lab-rc.Xd4KNz/bin/claude remote-control --name=fm-lab-rc-541068
+ 541093 /var/tmp/nm-daemon-tmp/fm-lab-rc.Xd4KNz/bin/node /var/tmp/nm-daemon-tmp/fm-lab-rc.Xd4KNz/claude-code/cli.js remote-control --name fm-lab-rc-541068
+ 541097 bash -c sleep 300; : claude remote-control --name fm-lab-rc-541068
+$ fm-remote-control-restart.sh --detect --name fm-lab-rc-541068
+  rc=0 stdout=541080
+541087
+541093
+  stderr: |
+PASS  detect finds claude --name pid 541080
+PASS  detect finds claude --name= pid 541087
+PASS  detect finds node claude-script pid 541093
+PASS  detect ignores non-claude argv[0] wrapper pid 541097
+$ fm-remote-control-restart.sh --detect --name fm-lab-rc-541068x
+  rc=1 stdout=
+  stderr: |
+PASS  detect other name exits 1
+
+== S6 restart --launch never signals the non-Claude wrapper carrying the tokens ==
+$ fm-remote-control-restart.sh --restart --name fm-lab-rc-541068 --launch cd /var/tmp/nm-daemon-tmp/fm-lab-rc.Xd4KNz/w3 && exec /var/tmp/nm-daemon-tmp/fm-lab-rc.Xd4KNz/bin/claude remote-control --name fm-lab-rc-541068 --spawn session --log /var/tmp/nm-daemon-tmp/fm-lab-rc.Xd4KNz/launch.log
+  rc=0 stdout=541679
+  stderr: remote-control-restart: stopped old session pid=541080|remote-control-restart: stopped old session pid=541087|remote-control-restart: stopped old session pid=541093|remote-control-restart: launched fresh session pid=541679|
+PASS  restart rc=0
+PASS  old 541080/541087/541093 all gone
+PASS  wrapper 541097 still alive (not signalled)
+PASS  new session 541679 alive
+PASS  old session got SIGINT (graceful)
+  launched session log line: start pid=541679 ppid=541189 cwd=/var/tmp/nm-daemon-tmp/fm-lab-rc.Xd4KNz/w3 CLAUDE_CONFIG_DIR=~/.claude-secondary FOO=<unset> BAR=from-caller CLAUDECODE=<unset> argv=/var/tmp/nm-daemon-tmp/fm-lab-rc.Xd4KNz/bin/claude remote-control --name fm-lab-rc-541068 --spawn session
+
+== S2/S3 --relaunch-same on acct1 with --keep-env FOO --keep-env BAR (FOO set, BAR absent in old) ==
+$ fm-remote-control-restart.sh --restart --name fm-lab-rc-541068 --relaunch-same --keep-env FOO --keep-env BAR --log /var/tmp/nm-daemon-tmp/fm-lab-rc.Xd4KNz/same.log
+  rc=0 stdout=541872
+  stderr: remote-control-restart: stopped old session pid=541755|remote-control-restart: relaunched same session command pid=541872|
+PASS  acct1 relaunch rc=0
+PASS  acct1 old 541755 gone
+PASS  acct1 new 541872 alive
+  new: start pid=541872 ppid=541759 cwd=/var/tmp/nm-daemon-tmp/fm-lab-rc.Xd4KNz/w1 CLAUDE_CONFIG_DIR=/var/tmp/nm-daemon-tmp/fm-lab-rc.Xd4KNz/acct1 FOO=foo-acct1 BAR=<unset> CLAUDECODE=<unset> argv=/var/tmp/nm-daemon-tmp/fm-lab-rc.Xd4KNz/bin/claude remote-control --name fm-lab-rc-541068 --spawn session
+PASS  acct1 new cwd preserved
+PASS  acct1 new CLAUDE_CONFIG_DIR=acct1 (same account)
+PASS  acct1 FOO kept
+PASS  acct1 BAR unset though caller had BAR (env -u before assignments)
+PASS  acct1 CLAUDECODE scrubbed
+PASS  acct1 argv replayed
+PASS  acct1 new session does not hold restart lock
+
+== S2/S3 --relaunch-same on acct2 with --keep-env FOO --keep-env BAR (FOO set, BAR absent in old) ==
+$ fm-remote-control-restart.sh --restart --name fm-lab-rc-541068 --relaunch-same --keep-env FOO --keep-env BAR --log /var/tmp/nm-daemon-tmp/fm-lab-rc.Xd4KNz/same.log
+  rc=0 stdout=542189
+  stderr: remote-control-restart: stopped old session pid=542062|remote-control-restart: relaunched same session command pid=542189|
+PASS  acct2 relaunch rc=0
+PASS  acct2 old 542062 gone
+PASS  acct2 new 542189 alive
+  new: start pid=542189 ppid=542084 cwd=/var/tmp/nm-daemon-tmp/fm-lab-rc.Xd4KNz/w1 CLAUDE_CONFIG_DIR=/var/tmp/nm-daemon-tmp/fm-lab-rc.Xd4KNz/acct2 FOO=foo-acct2 BAR=<unset> CLAUDECODE=<unset> argv=/var/tmp/nm-daemon-tmp/fm-lab-rc.Xd4KNz/bin/claude remote-control --name fm-lab-rc-541068 --spawn session
+PASS  acct2 new cwd preserved
+PASS  acct2 new CLAUDE_CONFIG_DIR=acct2 (same account)
+PASS  acct2 FOO kept
+PASS  acct2 BAR unset though caller had BAR (env -u before assignments)
+PASS  acct2 CLAUDECODE scrubbed
+PASS  acct2 argv replayed
+PASS  acct2 new session does not hold restart lock
+
+== S4 auth preflight: non-claude.ai account refuses, old left running ==
+$ fm-remote-control-restart.sh --restart --name fm-lab-rc-541068 --relaunch-same
+  rc=1 stdout=
+  stderr: remote-control-restart: refusing to restart: claude auth status for pid=542252's account does not report authMethod claude.ai, so Remote Control could not re-register; old session left running|
+PASS  auth refusal rc=1
+PASS  old 542252 still alive
+
+== S5 launch-failure paths ==
+$ fm-remote-control-restart.sh --restart --name fm-lab-rc-541068 --launch exec /var/tmp/nm-daemon-tmp/fm-lab-rc.Xd4KNz/bin/claude remote-control --name fm-lab-rc-541068 --log /var/tmp/nm-daemon-tmp/fm-lab-rc.Xd4KNz/ro/x.log
+  rc=1 stdout=
+  stderr: remote-control-restart: refusing to restart: --log '/var/tmp/nm-daemon-tmp/fm-lab-rc.Xd4KNz/ro/x.log' is not writable; old session left running|
+PASS  unwritable --log (launch) rc=1
+PASS  old 542372 alive after log refusal
+$ fm-remote-control-restart.sh --restart --name fm-lab-rc-541068 --relaunch-same --log /var/tmp/nm-daemon-tmp/fm-lab-rc.Xd4KNz/ro/x.log
+  rc=1 stdout=
+  stderr: remote-control-restart: refusing to restart: --log '/var/tmp/nm-daemon-tmp/fm-lab-rc.Xd4KNz/ro/x.log' is not writable; old session left running|
+PASS  unwritable --log (relaunch-same) rc=1
+PASS  old 542372 still alive
+$ fm-remote-control-restart.sh --restart --name fm-lab-rc-541068 --relaunch-same
+  rc=1 stdout=
+  stderr: remote-control-restart: refusing to restart: pid=542518 argv[0] '/var/tmp/nm-daemon-tmp/fm-lab-rc.Xd4KNz/gone/claude/2.9.9' does not resolve to an executable here; old session left running|
+PASS  missing argv[0] rc=1
+PASS  old 542518 alive after argv[0] refusal
+$ fm-remote-control-restart.sh --restart --name fm-lab-rc-541068 --relaunch-same
+  rc=1 stdout=
+  stderr: remote-control-restart: refusing to restart: cannot read working directory of pid=542601|
+PASS  deleted cwd rc=1
+PASS  old 542601 alive after cwd refusal
+$ fm-remote-control-restart.sh --restart --name fm-lab-rc-541068 --launch exit 3 --log /var/tmp/nm-daemon-tmp/fm-lab-rc.Xd4KNz/crash.log
+  rc=1 stdout=
+  stderr: remote-control-restart: stopped old session pid=542768|remote-control-restart: launch failed: new session pid=545910 exited within 1s, so no session is running now; see /var/tmp/nm-daemon-tmp/fm-lab-rc.Xd4KNz/crash.log|
+PASS  immediate crash rc=1 (not 0)
+PASS  crash stdout prints no PID
+PASS  crash diagnostic says no session running
+$ fm-remote-control-restart.sh --restart --name fm-lab-rc-541068 --launch /var/tmp/nm-daemon-tmp/fm-lab-rc.Xd4KNz/bin/does-not-exist remote-control --name fm-lab-rc-541068
+  rc=1 stdout=
+  stderr: remote-control-restart: launch failed: new session pid=548867 exited within 1s, so no session is running now; see the launch command (no --log given)|
+PASS  missing binary in --launch rc=1
+
+== S7 restart lock ==
+$ fm-remote-control-restart.sh --restart --name fm-lab-rc-541068 --launch exec /var/tmp/nm-daemon-tmp/fm-lab-rc.Xd4KNz/bin/claude remote-control --name fm-lab-rc-541068
+  rc=1 stdout=
+  stderr: remote-control-restart: refusing to restart: another restart holds /var/tmp/nm-daemon-tmp/fm-lab-rc.Xd4KNz/restart.lock; nothing was stopped|
+PASS  lock held -> rc=1
+PASS  lock diagnostic
+PASS  old 551712 alive
+  two overlapping restarts:
+  r1 rc=1 remote-control-restart: old session pid=551712 still alive after SIGINT/SIGTERM; refusing to launch|
+  r2 rc=1 remote-control-restart: refusing to restart: another restart holds /var/tmp/nm-daemon-tmp/fm-lab-rc.Xd4KNz/restart.lock; nothing was stopped|
+PASS  second overlapping restart refused by lock
+PASS  ignored-signal old session -> fail-closed rc=1, no launch
+PASS  no new session launched in w2
+  r1 rc=1 remote-control-restart: refusing to restart: another restart holds /var/tmp/nm-daemon-tmp/fm-lab-rc.Xd4KNz/restart.lock; nothing was stopped|
+  r2 rc=0 remote-control-restart: stopped old session pid=558004|remote-control-restart: launched fresh session pid=558139|
+PASS  simultaneous restarts launch exactly one replacement (launched=1, running=1)
+
+== S8 never-resume guard ==
+$ fm-remote-control-restart.sh --restart --name fm-lab-rc-541068 --launch /var/tmp/nm-daemon-tmp/fm-lab-rc.Xd4KNz/bin/claude -c remote-control --name fm-lab-rc-541068
+  rc=1 stdout=
+  stderr: remote-control-restart: refusing to restart: --launch word '-c' would resume old context (--resume/--continue/-r/-c are never allowed)|
+PASS  refuse '/var/tmp/nm-daemon-tmp/fm-lab-rc.Xd4KNz/bin/claude -c remote-control --name fm-lab-rc-541068'
+$ fm-remote-control-restart.sh --restart --name fm-lab-rc-541068 --launch /var/tmp/nm-daemon-tmp/fm-lab-rc.Xd4KNz/bin/claude --resume abc remote-control --name fm-lab-rc-541068
+  rc=1 stdout=
+  stderr: remote-control-restart: refusing to restart: --launch word '--resume' would resume old context (--resume/--continue/-r/-c are never allowed)|
+PASS  refuse '/var/tmp/nm-daemon-tmp/fm-lab-rc.Xd4KNz/bin/claude --resume abc remote-control --name fm-lab-rc-541068'
+$ fm-remote-control-restart.sh --restart --name fm-lab-rc-541068 --launch ~/.local/share/claude/versions/2.1.3 -r remote-control --name fm-lab-rc-541068
+  rc=1 stdout=
+  stderr: remote-control-restart: refusing to restart: --launch word '-r' would resume old context (--resume/--continue/-r/-c are never allowed)|
+PASS  refuse '~/.local/share/claude/versions/2.1.3 -r remote-control --name fm-lab-rc-541068'
+$ fm-remote-control-restart.sh --restart --name fm-lab-rc-541068 --launch node /x/claude-code/cli.js -rc remote-control --name fm-lab-rc-541068
+  rc=1 stdout=
+  stderr: remote-control-restart: refusing to restart: --launch word '-rc' would resume old context (--resume/--continue/-r/-c are never allowed)|
+PASS  refuse 'node /x/claude-code/cli.js -rc remote-control --name fm-lab-rc-541068'
+PASS  old 558236 alive after all resume refusals
+
+== S9 ancestor guard: restart run inside the session's own process tree ==
+  rc=1 stderr: remote-control-restart: refusing to restart: session pid=558314 is an ancestor of this caller; run the restart from outside the session's process tree
+PASS  ancestor restart rc=1
+PASS  ancestor 558314 still alive
+PASS  only one session after ancestor refusal
+
+== S10 CLI usage exits ==
+PASS  trailing --name -> rc 2 (no hang)
+PASS  missing --launch -> rc 2
+PASS  unknown arg -> rc 2
+PASS  credential keep-env -> rc 2
+
+leftover lab processes: 0
+TOTAL pass=63 fail=0
