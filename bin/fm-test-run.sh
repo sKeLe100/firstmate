@@ -1070,7 +1070,7 @@ tests/fm-cursor-primary-live-e2e.test.sh 440
 tests/fm-cursor-primary.test.sh 83045
 tests/fm-daemon.test.sh 103143
 tests/fm-devin-harness.test.sh 5116
-tests/fm-devin-signals-live-e2e.test.sh 342
+tests/fm-devin-signals-live-e2e.test.sh 629
 tests/fm-dispatch-calibration.test.sh 5000
 tests/fm-dispatch-quota-cap.test.sh 11272
 tests/fm-dispatch-resolve.test.sh 34659
@@ -1089,7 +1089,7 @@ tests/fm-git-push-guard.test.sh 1856
 tests/fm-git-strip-ai-trailers.test.sh 5733
 tests/fm-gitignore-config.test.sh 76
 tests/fm-gotmp.test.sh 3439
-tests/fm-grok-continuity-live-e2e.test.sh 322
+tests/fm-grok-continuity-live-e2e.test.sh 635
 tests/fm-grok-stop-live-e2e.test.sh 680
 tests/fm-guard-stale-banner.test.sh 38780
 tests/fm-haiku-alarm-hook.test.sh 1245
@@ -1110,7 +1110,7 @@ tests/fm-herdr-version-floor-live-e2e.test.sh 410
 tests/fm-hold-diagnostics.test.sh 5975
 tests/fm-home-summary-refresh.test.sh 57341
 tests/fm-host-memory.test.sh 959
-tests/fm-host-mirror-live-e2e.test.sh 313
+tests/fm-host-mirror-live-e2e.test.sh 606
 tests/fm-host-mirror.test.sh 20129
 tests/fm-inactive-reconcile.test.sh 254387
 tests/fm-inbox.test.sh 9106
@@ -1278,7 +1278,7 @@ tests/fm-teardown-browsers.test.sh 24607
 tests/fm-teardown-endpoint-safety.test.sh 70380
 tests/fm-teardown.test.sh 740019
 tests/fm-test-compute.test.sh 117607
-tests/fm-test-fixture-cleanup.test.sh 4992
+tests/fm-test-fixture-cleanup.test.sh 8989
 tests/fm-test-fixtures.test.sh 15518
 tests/fm-test-isolation-proof.test.sh 4824
 tests/fm-test-linux.test.sh 1500
@@ -1307,7 +1307,7 @@ tests/fm-wake-drain-outcome-backstop.test.sh 58165
 tests/fm-wake-drain-unread-status.test.sh 41228
 tests/fm-wake-pair-dedup.test.sh 61865
 tests/fm-wake-queue.test.sh 165906
-tests/fm-warm-compact-herdr-live-e2e.test.sh 274
+tests/fm-warm-compact-herdr-live-e2e.test.sh 633
 tests/fm-warm-compact.test.sh 1500
 tests/fm-watch-arm.test.sh 324685
 tests/fm-watch-checkpoint.test.sh 27227
