@@ -33,8 +33,9 @@
 #                                (--launch <cmd> | --relaunch-same [--keep-env <VAR>]...)
 #                                [--log <path>]
 #       Stop the old session, then launch a fresh one detached so it survives
-#       the caller's exit. Exits 0 on stop-or-already-gone plus launch, 1 on
-#       any refusal, 2 on a usage error.
+#       the caller's exit. Exits 0 when the old session is gone and the new one
+#       is still running after the settle check, 1 on any refusal or failed
+#       launch, 2 on a usage error.
 #         --launch <cmd>   run <cmd> through `bash -c`; the caller supplies the
 #                          session's boot command.
 #         --relaunch-same  account-agnostic replay: require exactly one matched
@@ -46,8 +47,10 @@
 #                          (unset when absent there); credential-like names
 #                          (*KEY*, *TOKEN*, *SECRET*, *PASS*, *AUTH*, *COOKIE*)
 #                          are refused. Linux /proc only. Before stopping
-#                          anything, `claude auth status` under that account
-#                          must report authMethod claude.ai (Remote Control
+#                          anything, the replayed argv[0] must resolve to an
+#                          executable, and `auth status` run through the
+#                          replayed Claude command under that account must
+#                          report authMethod claude.ai (Remote Control
 #                          requires a claude.ai login); otherwise the old
 #                          session is left running and the script exits 1.
 #       Steps:
@@ -58,15 +61,22 @@
 #            script (for example a hook running inside the router's own process
 #            tree), because stopping it would kill the caller before the launch.
 #            Run the restart from outside the session's process tree.
-#         3. Stop each matched tree: SIGINT to the process and its direct
+#         3. Log preflight: before stopping anything, --log must be appendable;
+#            otherwise the old session is left running and the script exits 1.
+#         4. Stop each matched tree: SIGINT to the process and its direct
 #            children, wait FM_RC_EXIT_TIMEOUT seconds, then SIGTERM and wait
 #            FM_RC_KILL_TIMEOUT seconds. If anything is still alive, refuse to
 #            launch and exit 1.
-#         4. Launch detached (setsid when available, nohup, stdin /dev/null,
+#         5. Launch detached (setsid when available, nohup, stdin /dev/null,
 #            stdout/stderr to --log or /dev/null) with the caller's Claude session
 #            markers (CLAUDECODE, CLAUDE_CODE_ENTRYPOINT, CLAUDE_CODE_SSE_PORT)
-#            unset, and print the new PID. The --relaunch-same auth check runs
-#            under the same scrubbed environment.
+#            unset. The --relaunch-same auth check runs under the same scrubbed
+#            environment.
+#         6. Settle check: wait FM_RC_SETTLE_TIMEOUT seconds; if the new process
+#            has already exited (bad cwd, missing binary, immediate crash), say
+#            that no session is running now and exit 1. Otherwise print the new
+#            PID. The launched command must therefore stay in the foreground
+#            (`exec claude ...`), not background the session and exit.
 #
 #   fm-remote-control-restart.sh --help
 #       Print this usage.
@@ -85,17 +95,20 @@
 #   FM_RC_EXIT_TIMEOUT   seconds to wait after SIGINT before escalating (default 30)
 #   FM_RC_KILL_TIMEOUT   seconds to wait after SIGTERM before refusing (default 15)
 #   FM_RC_AUTH_TIMEOUT   seconds to allow `claude auth status` (default 15)
+#   FM_RC_SETTLE_TIMEOUT seconds a new session must survive before success
+#                        (default 3)
 #
 # Test seams: FM_RC_PS overrides the process-table command (default
 # `ps -ww -eo pid=,ppid=,args=`); FM_RC_PROC_ROOT overrides /proc;
-# FM_RC_CLAUDE overrides the claude binary used for the auth check;
 # fm_rc_pid_alive / fm_rc_send_signal / fm_rc_sleep / fm_rc_spawn /
-# fm_rc_spawn_argv / fm_rc_auth_status are overridable process primitives.
+# fm_rc_spawn_argv / fm_rc_auth_status / fm_rc_exec_ok are overridable process
+# primitives.
 set -u
 
 FM_RC_EXIT_TIMEOUT="${FM_RC_EXIT_TIMEOUT:-30}"
 FM_RC_KILL_TIMEOUT="${FM_RC_KILL_TIMEOUT:-15}"
 FM_RC_AUTH_TIMEOUT="${FM_RC_AUTH_TIMEOUT:-15}"
+FM_RC_SETTLE_TIMEOUT="${FM_RC_SETTLE_TIMEOUT:-3}"
 FM_RC_PROC_ROOT="${FM_RC_PROC_ROOT:-/proc}"
 FM_RC_SCRIPT_NAME=$(basename "${BASH_SOURCE[0]}")
 FM_RC_SCRUB_ENV=(-u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT -u CLAUDE_CODE_SSE_PORT)
@@ -349,24 +362,49 @@ fm_rc_spawn_argv() {
   FM_RC_SPAWN_PID=$!
   disown "$FM_RC_SPAWN_PID" 2>/dev/null || true
 }
-# fm_rc_auth_status <env-arg...>: print `claude auth status` output under the
-# given env adjustments; bounded by FM_RC_AUTH_TIMEOUT when timeout(1) exists.
+# fm_rc_auth_status <env-arg...> -- <claude-cmd...>: print `<claude-cmd> auth
+# status` output under the given env adjustments; bounded by FM_RC_AUTH_TIMEOUT
+# when timeout(1) exists.
 fm_rc_auth_status() {
-  local claude=${FM_RC_CLAUDE:-claude}
+  local -a envargs=()
+  while [ "$#" -gt 0 ] && [ "$1" != -- ]; do envargs+=("$1"); shift; done
+  [ "$#" -gt 0 ] && shift
   if command -v timeout >/dev/null 2>&1; then
-    env "$@" timeout "$FM_RC_AUTH_TIMEOUT" "$claude" auth status 2>/dev/null </dev/null
+    env ${envargs[@]+"${envargs[@]}"} timeout "$FM_RC_AUTH_TIMEOUT" "$@" auth status 2>/dev/null </dev/null
   else
-    env "$@" "$claude" auth status 2>/dev/null </dev/null
+    env ${envargs[@]+"${envargs[@]}"} "$@" auth status 2>/dev/null </dev/null
   fi
 }
+# fm_rc_exec_ok <cmd>: 0 when <cmd> (a path or a PATH name) resolves to an
+# executable.
+fm_rc_exec_ok() { command -v -- "$1" >/dev/null 2>&1; }
 
-# fm_rc_auth_ok <env-arg...>: 0 when auth status reports authMethod claude.ai
+# fm_rc_auth_ok <env-arg...> -- <claude-cmd...>: 0 when auth status reports authMethod claude.ai
 # (JSON `"authMethod": "claude.ai"` or text `authMethod=claude.ai`). The status
 # output is inspected in memory and never printed.
 fm_rc_auth_ok() {
   local out
   out=$(fm_rc_auth_status "$@") || out=''
   printf '%s' "$out" | grep -Eq '"authMethod"[[:space:]]*:[[:space:]]*"claude\.ai"|authMethod=claude\.ai([[:space:]]|$)'
+}
+
+# fm_rc_log_ok <logfile>: 0 when <logfile> is empty (meaning /dev/null) or can
+# be opened for append; never truncates.
+fm_rc_log_ok() {
+  [ -z "$1" ] && return 0
+  { : >>"$1"; } 2>/dev/null
+}
+
+# fm_rc_settled: 0 when the just-launched FM_RC_SPAWN_PID is still alive after
+# FM_RC_SETTLE_TIMEOUT seconds; 1 (with a diagnostic) when it already exited.
+fm_rc_settled() {
+  local logfile=$1
+  if [ -n "$FM_RC_SPAWN_PID" ]; then
+    fm_rc_sleep "$FM_RC_SETTLE_TIMEOUT"
+    fm_rc_pid_alive "$FM_RC_SPAWN_PID" && return 0
+  fi
+  fm_rc_log "launch failed: new session pid=${FM_RC_SPAWN_PID:-none} exited within ${FM_RC_SETTLE_TIMEOUT}s, so no session is running now; see ${logfile:-the launch command (no --log given)}"
+  return 1
 }
 
 # fm_rc_wait_dead <timeout> <pid...>: 0 once none of the listed PIDs is alive,
@@ -429,9 +467,14 @@ fm_rc_restart_launch() {
   fi
   mapfile -t old < <(fm_rc_find "$name" "$glob" || true)
   fm_rc_refuse_ancestors ${old[@]+"${old[@]}"} || return 1
+  if ! fm_rc_log_ok "$logfile"; then
+    fm_rc_log "refusing to restart: --log '$logfile' is not writable; old session left running"
+    return 1
+  fi
   fm_rc_stop_all ${old[@]+"${old[@]}"} || return 1
   FM_RC_SPAWN_PID=""
   fm_rc_spawn "$launch" "$logfile"
+  fm_rc_settled "$logfile" || return 1
   fm_rc_log "launched fresh session pid=$FM_RC_SPAWN_PID"
   printf '%s\n' "$FM_RC_SPAWN_PID"
 }
@@ -441,7 +484,7 @@ fm_rc_restart_same() {
   local name=$1 glob=$2 logfile=$3
   shift 3
   local -a keep=(CLAUDE_CONFIG_DIR) old=() argv=() unsets=("${FM_RC_SCRUB_ENV[@]}") sets=() envargs=()
-  local var pid cwd val bad
+  local var pid cwd val bad nclaude
   for var in "$@"; do
     if ! fm_rc_env_name_ok "$var"; then
       fm_rc_log "refusing to restart: --keep-env '$var' is not a plain non-credential variable name"
@@ -465,8 +508,16 @@ fm_rc_restart_same() {
     fm_rc_log "refusing to restart: empty argv for pid=$pid"
     return 1
   fi
-  if bad=$(fm_rc_resume_words claude "${argv[@]:1}"); then
+  if ! nclaude=$(fm_rc_claude_words "${argv[@]}"); then
+    fm_rc_log "refusing to restart: pid=$pid argv[0] '${argv[0]}' is not a Claude executable"
+    return 1
+  fi
+  if bad=$(fm_rc_resume_words claude "${argv[@]:$nclaude}"); then
     fm_rc_log "refusing to restart: pid=$pid argv word '$bad' would resume old context (--resume/--continue/-r/-c)"
+    return 1
+  fi
+  if ! fm_rc_exec_ok "${argv[0]}"; then
+    fm_rc_log "refusing to restart: pid=$pid argv[0] '${argv[0]}' does not resolve to an executable here; old session left running"
     return 1
   fi
   cwd=$(readlink "$FM_RC_PROC_ROOT/$pid/cwd" 2>/dev/null) || cwd=''
@@ -488,13 +539,18 @@ fm_rc_restart_same() {
     fi
   done
   envargs=("${unsets[@]}" ${sets[@]+"${sets[@]}"})
-  if ! fm_rc_auth_ok "${envargs[@]}"; then
+  if ! fm_rc_log_ok "$logfile"; then
+    fm_rc_log "refusing to restart: --log '$logfile' is not writable; old session left running"
+    return 1
+  fi
+  if ! fm_rc_auth_ok "${envargs[@]}" -- "${argv[@]:0:$nclaude}"; then
     fm_rc_log "refusing to restart: claude auth status for pid=$pid's account does not report authMethod claude.ai, so Remote Control could not re-register; old session left running"
     return 1
   fi
   fm_rc_stop_all "$pid" || return 1
   FM_RC_SPAWN_PID=""
   fm_rc_spawn_argv "$cwd" "$logfile" "${envargs[@]}" -- "${argv[@]}"
+  fm_rc_settled "$logfile" || return 1
   fm_rc_log "relaunched same session command pid=$FM_RC_SPAWN_PID"
   printf '%s\n' "$FM_RC_SPAWN_PID"
 }

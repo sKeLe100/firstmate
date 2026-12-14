@@ -78,9 +78,15 @@ _fm_rc_drop() {
   FAKE_ALIVE="${out# }"
 }
 fm_rc_sleep() { return 0; }
+# FAKE_SPAWN_DIES=1 makes the launched process exit before the settle check.
+FAKE_SPAWN_DIES=0
+_fake_launched() {
+  FM_RC_SPAWN_PID="$FAKE_NEWPID"
+  [ "$FAKE_SPAWN_DIES" = 1 ] || FAKE_ALIVE="$FAKE_ALIVE $FAKE_NEWPID"
+}
 fm_rc_spawn() {
   FAKE_SPAWNED="$1"
-  FM_RC_SPAWN_PID="$FAKE_NEWPID"
+  _fake_launched
 }
 _reset() {
   FAKE_ALIVE=""
@@ -88,6 +94,7 @@ _reset() {
   FAKE_SIGTERM_KILLS=1
   FAKE_SIGNALS=""
   FAKE_SPAWNED=""
+  FAKE_SPAWN_DIES=0
   FM_TEST_TABLE="$FM_TABLE_DEFAULT"
 }
 # Run a --launch restart with stdout+stderr to a file, no subshell.
@@ -255,6 +262,27 @@ if [ "$rc" -eq 0 ] && [ "$FAKE_SPAWNED" = "bash /boot/start-router.sh" ] && [ -z
   pass "restart: with no old process, launches without signalling (nothing to stop)"
 else
   fail "restart: expected launch with no old process, rc=$rc spawned='$FAKE_SPAWNED' signals='$FAKE_SIGNALS'"
+fi
+
+# --- 8b. restart: a launch that dies at once fails; an unwritable log refuses --
+_reset
+FAKE_ALIVE="1000 1001"
+FAKE_SPAWN_DIES=1
+_run restart router-acct2 "bash start-router-2.sh"
+rc=$?
+if [ "$rc" -eq 1 ] && grep -q 'no session is running now' "$OUTF" && ! grep -qx 9999 "$OUTF"; then
+  pass "restart: a launch that exits before the settle check fails and prints no PID"
+else
+  fail "restart: expected settle failure, rc=$rc out='$(cat "$OUTF")'"
+fi
+_reset
+FAKE_ALIVE="1000 1001"
+fm_rc_restart_launch router-acct2 "" "bash start-router-2.sh" "$TMPDIR_TEST/no-such-dir/rc.log" >"$OUTF" 2>&1
+rc=$?
+if [ "$rc" -eq 1 ] && [ -z "$FAKE_SIGNALS" ] && [ -z "$FAKE_SPAWNED" ] && grep -q 'not writable' "$OUTF"; then
+  pass "restart: an unwritable --log refuses before stopping the old session"
+else
+  fail "restart: expected --log refusal before stop, rc=$rc signals='$FAKE_SIGNALS'"
 fi
 
 # --- 9. wait-dead timeout returns non-zero -----------------------------------
@@ -427,8 +455,9 @@ fm_rc_spawn_argv() {
   FAKE_SPAWN_CWD=$1
   shift 2
   FAKE_SPAWN_ARGS="$*"
-  FM_RC_SPAWN_PID="$FAKE_NEWPID"
+  _fake_launched
 }
+fm_rc_exec_ok() { return 0; }
 _reset_same() {
   _reset
   FAKE_SPAWN_CWD=""
@@ -547,6 +576,26 @@ if [ "$rc" -eq 1 ] && [ -z "$FAKE_SIGNALS" ] && [ -z "$FAKE_SPAWN_ARGS" ]; then
 else
   fail "relaunch-same: expected never-resume refusal on replay, rc=$rc"
 fi
+_mkproc 4300 "$TMPDIR_TEST/home" -- bash -c 'claude remote-control --name wrapped'
+_reset_same
+FM_TEST_TABLE='4300 1 claude remote-control --name wrapped'
+_same wrapped "" ""
+rc=$?
+if [ "$rc" -eq 1 ] && [ -z "$FAKE_SIGNALS" ] && grep -q 'not a Claude executable' "$OUTF"; then
+  pass "relaunch-same: a /proc argv whose argv[0] is not Claude is never replayed"
+else
+  fail "relaunch-same: expected argv[0] refusal, rc=$rc"
+fi
+_reset_same
+FAKE_ALIVE="1000 1001"
+FAKE_SPAWN_DIES=1
+_same router-acct1 "" ""
+rc=$?
+if [ "$rc" -eq 1 ] && grep -q 'no session is running now' "$OUTF"; then
+  pass "relaunch-same: a relaunch that exits before the settle check fails"
+else
+  fail "relaunch-same: expected settle failure, rc=$rc"
+fi
 FM_RC_PROC_ROOT=/proc
 
 # --- 14. CLI: usage errors exit 2, --help exits 0, nothing hangs -------------
@@ -582,13 +631,22 @@ _cli 1 "--detect with no live match" --detect --name fm-rc-test-no-such-session-
 
 # --- 15. real launch: scrubbed Claude markers and a detached session ---------
 # No session matches the unique name, so the real fm_rc_spawn launches the
-# command, which records its environment and session id.
+# command, which records its environment and session id, then stays in the
+# foreground (as `exec claude ...` would) past the settle check.
 PROBE="$TMPDIR_TEST/probe"
-CLAUDECODE=1 CLAUDE_CODE_ENTRYPOINT=cli CLAUDE_CODE_SSE_PORT=1234 FM_RC_PROBE_KEEP=kept \
+REAL_PIDS=()
+_kill_real() {  # stop only the processes this test launched
+  local p
+  for p in ${REAL_PIDS[@]+"${REAL_PIDS[@]}"}; do kill "$p" 2>/dev/null || true; done
+  REAL_PIDS=()
+}
+CLAUDECODE=1 CLAUDE_CODE_ENTRYPOINT=cli CLAUDE_CODE_SSE_PORT=1234 FM_RC_PROBE_KEEP=kept FM_RC_SETTLE_TIMEOUT=1 \
   bash "$BIN" --restart --name "fm-rc-test-none-$$" \
-  --launch "printf '%s|%s|%s|%s|%s\n' \"\${CLAUDECODE-unset}\" \"\${CLAUDE_CODE_ENTRYPOINT-unset}\" \"\${CLAUDE_CODE_SSE_PORT-unset}\" \"\${FM_RC_PROBE_KEEP-unset}\" \"\$(ps -o sid= -p \$\$ | tr -d ' ')\" >'$PROBE.tmp'; mv '$PROBE.tmp' '$PROBE'" \
+  --launch "printf '%s|%s|%s|%s|%s\n' \"\${CLAUDECODE-unset}\" \"\${CLAUDE_CODE_ENTRYPOINT-unset}\" \"\${CLAUDE_CODE_SSE_PORT-unset}\" \"\${FM_RC_PROBE_KEEP-unset}\" \"\$(ps -o sid= -p \$\$ | tr -d ' ')\" >'$PROBE.tmp'; mv '$PROBE.tmp' '$PROBE'; exec sleep 30" \
   >"$OUTF" 2>&1
 rc=$?
+newpid=$(grep -E '^[0-9]+$' "$OUTF" | tail -1)
+[ -n "$newpid" ] && REAL_PIDS+=("$newpid")
 i=0
 while [ ! -s "$PROBE" ] && [ "$i" -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
 IFS='|' read -r p_cc p_ep p_sse p_keep p_sid <"$PROBE" 2>/dev/null || true
@@ -604,6 +662,119 @@ if command -v setsid >/dev/null 2>&1; then
   else
     fail "launch: expected a new session id, got '${p_sid:-}' vs caller '$my_sid'"
   fi
+fi
+_kill_real
+FM_RC_SETTLE_TIMEOUT=1 bash "$BIN" --restart --name "fm-rc-test-none-$$" --launch "exit 3" >"$OUTF" 2>&1
+rc=$?
+if [ "$rc" -eq 1 ] && grep -q 'no session is running now' "$OUTF"; then
+  pass "launch: a real command that exits at once fails the settle check (exit 1)"
+else
+  fail "launch: expected real settle failure, rc=$rc out='$(cat "$OUTF")'"
+fi
+
+# --- 16. real env(1): --relaunch-same auth probe and launch, failure paths ----
+# A subshell re-sources the script so the REAL fm_rc_auth_status,
+# fm_rc_spawn_argv, fm_rc_exec_ok and fm_rc_settled run, with real env(1) and a
+# mock `claude` executable. Only the process table, /proc and the old session's
+# signals are faked: nothing real is ever signalled except what this test starts.
+MOCKB="$TMPDIR_TEST/mockbin"
+MOCKO="$TMPDIR_TEST/mockout"
+mkdir -p "$MOCKB" "$MOCKO" "$TMPDIR_TEST/work"
+cat >"$MOCKB/claude" <<MOCK
+#!/usr/bin/env bash
+if [ "\${1:-}" = auth ]; then
+  env >'$MOCKO/auth-env'
+  printf '{ "loggedIn": true, "authMethod": "claude.ai" }\n'
+  exit 0
+fi
+[ -e '$MOCKO/crash' ] && exit 3
+{ pwd; printf '%s\n' "\$@"; } >'$MOCKO/run-args.tmp'
+env >'$MOCKO/run-env.tmp'
+mv '$MOCKO/run-env.tmp' '$MOCKO/run-env'
+mv '$MOCKO/run-args.tmp' '$MOCKO/run-args'
+exec sleep 30
+MOCK
+chmod +x "$MOCKB/claude"
+RPROC="$TMPDIR_TEST/rproc"
+mkdir -p "$RPROC/4242"
+printf '%s\0' CLAUDE_CONFIG_DIR=/h/.claude-secondary FM_ROUTER=1 >"$RPROC/4242/environ"
+ln -sfn "$TMPDIR_TEST/work" "$RPROC/4242/cwd"
+_rcmd() {  # <argv...>: write pid 4242's cmdline
+  : >"$RPROC/4242/cmdline"
+  local a
+  for a in "$@"; do printf '%s\0' "$a" >>"$RPROC/4242/cmdline"; done
+}
+# _real_same <logfile>: run --relaunch-same on pid 4242 with real primitives.
+# The caller carries Claude session markers and an ANTHROPIC_MODEL that the
+# old session did not have, so a correct env(1) call must unset all of them.
+_real_same() {
+  rm -f "$MOCKO/signals" "$MOCKO/auth-env" "$MOCKO/run-env" "$MOCKO/run-args"
+  (
+    # shellcheck source=bin/fm-remote-control-restart.sh
+    . "$ROOT/bin/fm-remote-control-restart.sh"
+    FM_RC_PROC_ROOT=$RPROC
+    FM_RC_SETTLE_TIMEOUT=1
+    export CLAUDECODE=1 CLAUDE_CODE_ENTRYPOINT=cli ANTHROPIC_MODEL=caller-model
+    fm_rc_proc_table() { printf '4242 1 %s remote-control --name rt-real --spawn session\n' "$(head -c 200 "$RPROC/4242/cmdline" | tr '\0' ' ' | cut -d' ' -f1)"; }
+    fm_rc_send_signal() { printf '%s:%s\n' "$1" "$2" >>"$MOCKO/signals"; }
+    fm_rc_pid_alive() { [ "$1" = 4242 ] && return 1; kill -0 "$1" 2>/dev/null; }
+    fm_rc_restart_same rt-real "" "$1" FM_ROUTER ANTHROPIC_MODEL
+  ) >"$OUTF" 2>&1
+}
+_rcmd "$MOCKB/claude" remote-control --name rt-real --spawn session
+_real_same "$TMPDIR_TEST/rc.log"
+rc=$?
+newpid=$(grep -E '^[0-9]+$' "$OUTF" | tail -1)
+[ -n "$newpid" ] && REAL_PIDS+=("$newpid")
+i=0
+while [ ! -s "$MOCKO/run-args" ] && [ "$i" -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
+if [ "$rc" -eq 0 ] && [ -n "$newpid" ] && kill -0 "$newpid" 2>/dev/null; then
+  pass "real-env: --relaunch-same with an absent --keep-env var launches and survives (no env(1) 127)"
+else
+  fail "real-env: relaunch failed, rc=$rc out='$(cat "$OUTF")'"
+fi
+for f in auth-env run-env; do
+  if grep -qx 'CLAUDE_CONFIG_DIR=/h/.claude-secondary' "$MOCKO/$f" 2>/dev/null \
+    && grep -qx 'FM_ROUTER=1' "$MOCKO/$f" \
+    && ! grep -q '^ANTHROPIC_MODEL=' "$MOCKO/$f" \
+    && ! grep -q '^CLAUDECODE=' "$MOCKO/$f" \
+    && ! grep -q '^CLAUDE_CODE_ENTRYPOINT=' "$MOCKO/$f"; then
+    pass "real-env: $f has the old account and kept vars, no absent var or caller markers"
+  else
+    fail "real-env: $f wrong or missing"
+  fi
+done
+if [ "$(head -1 "$MOCKO/run-args" 2>/dev/null)" = "$TMPDIR_TEST/work" ] && grep -qx rt-real "$MOCKO/run-args"; then
+  pass "real-env: the relaunch runs the old argv in the old working directory"
+else
+  fail "real-env: relaunch cwd/argv wrong: '$({ tr '\n' ' ' <"$MOCKO/run-args"; } 2>/dev/null)'"
+fi
+_kill_real
+
+_rcmd "$MOCKB/missing/claude" remote-control --name rt-real --spawn session
+_real_same ""
+rc=$?
+if [ "$rc" -eq 1 ] && [ ! -e "$MOCKO/signals" ] && grep -q 'does not resolve to an executable' "$OUTF"; then
+  pass "real-env: a missing argv[0] refuses before the old session is stopped"
+else
+  fail "real-env: expected missing-binary refusal before stop, rc=$rc out='$(cat "$OUTF")'"
+fi
+_rcmd "$MOCKB/claude" remote-control --name rt-real --spawn session
+_real_same "$TMPDIR_TEST/no-such-dir/rc.log"
+rc=$?
+if [ "$rc" -eq 1 ] && [ ! -e "$MOCKO/signals" ] && grep -q 'not writable' "$OUTF"; then
+  pass "real-env: an unwritable --log refuses before the old session is stopped"
+else
+  fail "real-env: expected --log refusal before stop, rc=$rc out='$(cat "$OUTF")'"
+fi
+: >"$MOCKO/crash"
+_real_same "$TMPDIR_TEST/rc.log"
+rc=$?
+rm -f "$MOCKO/crash"
+if [ "$rc" -eq 1 ] && [ -s "$MOCKO/signals" ] && grep -q 'no session is running now' "$OUTF" && ! grep -qE '^[0-9]+$' "$OUTF"; then
+  pass "real-env: a relaunch that crashes at once exits 1 and prints no PID"
+else
+  fail "real-env: expected crash detection, rc=$rc out='$(cat "$OUTF")'"
 fi
 
 if [ "$FAILED" -ne 0 ]; then
