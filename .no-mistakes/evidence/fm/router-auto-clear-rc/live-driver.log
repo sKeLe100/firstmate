@@ -1,0 +1,78 @@
+
+=== S1 detect: real process with '--name v' and '--name=v'; substring decoy ignored ===
+expected a: 2307304
+2307304
+detect a rc=0
+expected b: 2307306
+2307306
+detect b rc=0
+detect missing rc=1 (want 1)
+Terminated                 setsid "$LAB/bin/claude" remote-control "--name=$NAME-b" < /dev/null > /dev/null 2>&1
+
+=== S2 --restart --launch: old stopped by SIGINT, fresh detached session, CLAUDECODE scrubbed ===
+old=2307304
+Terminated                 setsid "$LAB/bin/claude" remote-control --name "$NAME-a" < /dev/null > /dev/null 2>&1
+remote-control-restart: stopped old session pid=2307304
+remote-control-restart: launched fresh session pid=2310605
+2310605
+restart rc=0
+old gone
+new=2310605 count=1
+caller sid=2307273 new sid=2310605
+start pid=2307304 sid=2307304 cwd=/tmp/fm-lab.rc.HF5Nvu/acct1-cwd CCD=~/.claude-secondary CLAUDECODE=<unset> argv=remote-control --name fm-lab-rc-2307287-a
+start pid=2307306 sid=2307306 cwd=/tmp/fm-lab.rc.HF5Nvu/acct1-cwd CCD=~/.claude-secondary CLAUDECODE=<unset> argv=remote-control --name=fm-lab-rc-2307287-b
+start pid=2310605 sid=2310605 cwd=/tmp/fm-lab.rc.HF5Nvu/acct2-cwd CCD=~/.claude-secondary CLAUDECODE=<unset> argv=remote-control --name fm-lab-rc-2307287-a
+
+=== S3 never-resume guard: -c after claude refused, old left running ===
+remote-control-restart: refusing to restart: --launch word '-c' would resume old context (--resume/--continue/-r/-c are never allowed)
+rc=1 (want 1)
+remote-control-restart: refusing to restart: --launch word '--resume' would resume old context (--resume/--continue/-r/-c are never allowed)
+rc=1 (want 1)
+router 2310605 still alive
+
+=== S4 ancestor guard: restart run from inside the router's own process tree refuses, no second session ===
+remote-control-restart: refusing to restart: session pid=2310991 is an ancestor of this caller; run the restart from outside the session's process tree
+hook rc=1
+sessions named fm-lab-rc-2307287-h: 1  (want 1: the original only)
+
+=== S5 confirm-dead gate: SIGINT/SIGTERM-ignoring session -> refuse to launch ===
+stubborn=2311658
+remote-control-restart: old session pid=2311658 still alive after SIGINT/SIGTERM; refusing to launch
+
+real	0m6.533s
+user	0m0.602s
+sys	0m0.935s
+rc=1 (want 1)
+sessions named fm-lab-rc-2307287-s: 1 (want 1: no second launch)
+
+=== S6 --relaunch-same account 1 (CLAUDE_CONFIG_DIR unset, real claude auth status) ===
+old=2313976
+Terminated                 env -u CLAUDE_CONFIG_DIR setsid "$LAB/bin/claude" remote-control --name "router-acct1-$$" --spawn session < /dev/null > /dev/null 2>&1
+remote-control-restart: stopped old session pid=2313976
+remote-control-restart: relaunched same session command pid=2314723
+2314723
+rc=0
+new=2314723
+old gone
+start pid=2314723 sid=2314723 cwd=/tmp/fm-lab.rc.HF5Nvu/acct1-cwd CCD=<unset> CLAUDECODE=<unset> argv=remote-control --name router-acct1-2307287 --spawn session
+
+=== S7 --relaunch-same account 2 (CLAUDE_CONFIG_DIR=~/.claude-secondary, real auth status) ===
+old=2314842
+Terminated                 CLAUDE_CONFIG_DIR="$HOME/.claude-secondary" setsid "$LAB/bin/claude" remote-control --name "router-acct2-$$" --spawn session < /dev/null > /dev/null 2>&1
+remote-control-restart: stopped old session pid=2314842
+remote-control-restart: relaunched same session command pid=2315302
+2315302
+rc=0
+new=2315302
+old gone
+start pid=2315302 sid=2315302 cwd=/tmp/fm-lab.rc.HF5Nvu/acct2-cwd CCD=~/.claude-secondary CLAUDECODE=<unset> argv=remote-control --name router-acct2-2307287 --spawn session
+
+=== S8 --relaunch-same with a logged-out account (empty CLAUDE_CONFIG_DIR) -> refuse, old left running ===
+remote-control-restart: refusing to restart: claude auth status for pid=2315374's account does not report authMethod claude.ai, so Remote Control could not re-register; old session left running
+rc=1 (want 1)
+old 2315374 still alive
+Terminated                 CLAUDE_CONFIG_DIR="$LAB/acct2cfg" setsid "$LAB/bin/claude" remote-control --name "router-acct3-$$" < /dev/null > /dev/null 2>&1
+
+=== S9 CLI: trailing flag with no value exits 2 promptly ===
+fm-remote-control-restart.sh: --name needs a value
+rc=2 (want 2, not 124)
