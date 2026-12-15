@@ -607,9 +607,11 @@ fm_backend_paseo_kill() { # <target> [unused] [expected-label]
 }
 
 # fm_backend_paseo_retire_workspace: after a task tab closes, archive the
-# per-project shared workspace Firstmate created once it holds no tab and no
-# Paseo agent works in its folder, then delete its project when that folder
-# is one of this home's own clones and no other workspace uses it, so
+# per-project shared workspace Firstmate created once it holds no tab and the
+# agent inventory proves every listed agent belongs to a different workspace
+# (an agent with no readable workspace association holds the workspace back),
+# then delete its project when that folder is one of this home's own clones
+# and no other workspace uses it, so
 # finished work leaves nothing in the sidebar. Only a workspace for one of
 # this home's own clones is archived; Firstmate's own workspace and any
 # workspace titled by someone else are never touched, and an unreadable
@@ -640,8 +642,8 @@ fm_backend_paseo_retire_workspace_locked() { # <workspace_id>
   terminals=$(fm_backend_paseo_cli terminal ls --all --json 2>/dev/null) || return 0
   printf '%s' "$terminals" | jq -e --arg id "$wsid" 'type == "array" and all(.[]; .workspaceId != $id)' >/dev/null 2>&1 || return 0
   agents=$(fm_backend_paseo_cli ls --json 2>/dev/null) || return 0
-  printf '%s' "$agents" | jq -e --arg cwd "$cwd" --arg home "$HOME" \
-    'type == "array" and all(.[]; ((.cwd // "") | sub("^~"; $home)) != $cwd)' >/dev/null 2>&1 || return 0
+  printf '%s' "$agents" | jq -e --arg id "$wsid" --arg cwd "$cwd" --arg home "$HOME" \
+    'type == "array" and all(.[]; ((.workspaceId // "") != "" and .workspaceId != $id) and (((.cwd // "") | sub("^~"; $home)) != $cwd))' >/dev/null 2>&1 || return 0
   fm_backend_paseo_cli workspace archive "$wsid" >/dev/null 2>&1 || return 0
   printf '%s' "$list" | jq -e --arg id "$wsid" --arg cwd "$cwd" 'all(.[]; .workspaceId == $id or .cwd != $cwd)' >/dev/null 2>&1 || return 0
   projects=$(fm_backend_paseo_cli project ls --json 2>/dev/null) || return 0
