@@ -264,9 +264,15 @@ test_reader_summary_and_sections() {
   assert_contains "$out" 'v1.0.0' 'projects section release'
   assert_contains "$out" 'worker1' 'projects worker is the author behind last worked'
   assert_contains "$out" 'REASON' 'projects table has a reason column'
+  assert_contains "$out" 'project is not cloned locally' 'projects table renders the per-row reason cell'
   out=$(run_fixture "$home" "$TMP_ROOT/shape/bin" "$READER" --section dependencies)
   assert_contains "$out" 'left-pad' 'dependency finding name'
   assert_contains "$out" 'major' 'dependency finding kind'
+  local bad_epoch_dir="$TMP_ROOT/shape/bad-epoch"
+  mkdir -p "$bad_epoch_dir"
+  jq '.generated_epoch = "not-a-number"' "$(snapshot "$home")" > "$bad_epoch_dir/versions-snapshot.json"
+  out=$(FM_VERSIONS_STATE_DIR="$bad_epoch_dir" FM_VERSIONS_NOW="$NOW" "$READER" --summary)
+  assert_contains "$out" 'never collected' 'a non-numeric generated_epoch is handled safely without arithmetic error'
   pass "reader renders summary and named sections"
 }
 
@@ -339,14 +345,17 @@ EOF
 test_daily_gate_skips_a_current_snapshot() {
   local home="$TMP_ROOT/shape/home" out
   out=$(run_fixture "$home" "$TMP_ROOT/shape/bin" "$COLLECT" start --quiet)
-  assert_contains "$out" 'versions: ' 'the first start reports the first snapshot alert'
+  assert_equals '' "$out" 'start without --emit-alerts does not emit pending alerts'
+  assert_present "$home/state/versions-alerts.pending" 'start without --emit-alerts leaves pending alerts intact'
+  out=$(run_fixture "$home" "$TMP_ROOT/shape/bin" "$COLLECT" start --quiet --emit-alerts)
+  assert_contains "$out" 'versions: ' 'start --emit-alerts reports the first snapshot alert'
   out=$(run_fixture "$home" "$TMP_ROOT/shape/bin" "$COLLECT" start)
   assert_equals '' "$out" 'silent gate'
   pass "start is silent while the snapshot is within its interval"
 }
 
-# fake_axi <fb> <ok|broken>: a chrome-devtools-axi stand-in that logs every
-# call with its session, so a test can prove the check stops what it opened.
+# fake_axi <fb> <ok|broken|timeout>: a chrome-devtools-axi stand-in that logs
+# every call with its session, so a test can prove the check stops what it opened.
 fake_axi() {
   local fb=$1 mode=$2
   cat > "$fb/chrome-devtools-axi" <<EOF
@@ -357,13 +366,14 @@ case "\$1" in
   stop) printf 'status: stopped\n' ;;
   open)
     if [ "$mode" = ok ]; then printf 'page:\n  url: "about:blank"\n'
+    elif [ "$mode" = timeout ]; then exit 124
     else printf 'error: Bridge is running but the attached CDP target appears to have gone away\ncode: BRIDGE_NOT_READY\n'; exit 1; fi ;;
 esac
 EOF
   chmod +x "$fb/chrome-devtools-axi"
 }
 
-# fake_emulator <path> <ok|nolib|noavd>
+# fake_emulator <path> <ok|nolib|noaccel|noavd|envavd>
 fake_emulator() {
   local path=$1 mode=$2
   mkdir -p "$(dirname "$path")"
@@ -373,8 +383,16 @@ case "\$1" in
   -version)
     [ "$mode" != nolib ] || { printf 'qemu-system-x86_64: error while loading shared libraries: libpulse.so.0\n'; exit 127; }
     printf 'Android emulator version 37.1.11.0 (build_id 1)\r\n' ;;
-  -accel-check) printf 'accel:\n0\nWHPX is installed and usable.\naccel\n' ;;
-  -list-avds) [ "$mode" = noavd ] || printf 'pixel_fixture\r\n' ;;
+  -accel-check)
+    [ "$mode" != noaccel ] || { printf 'accel:\n1\nKVM is not available.\naccel\n'; exit 1; }
+    printf 'accel:\n0\nWHPX is installed and usable.\naccel\n' ;;
+  -list-avds)
+    if [ "$mode" = noavd ]; then exit 0
+    elif [ "$mode" = envavd ]; then
+      if [ -n "\${ANDROID_AVD_HOME:-}" ] && [ -n "\${ANDROID_SDK_ROOT:-}" ]; then
+        printf 'env_avd_ok\r\n'
+      fi
+    else printf 'pixel_fixture\r\n'; fi ;;
 esac
 EOF
   chmod +x "$path"
@@ -425,6 +443,27 @@ test_toolkit_checks_report_launchability() {
     || { fail "collector run failed with no AVD"; return 1; }
   assert_contains "$(jq -r --arg n "android-emulator:$sdk" '.services[] | select(.machine=="PC01" and .name==$n) | .reason' "$(snapshot "$home")")" \
     'no AVD listed' 'an emulator with no AVD is named broken'
+
+  fake_emulator "$sdk/emulator/emulator" noaccel
+  fake_axi "$fb" timeout
+  FIXTURE_EMULATOR="$sdk/emulator/emulator" run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
+    || { fail "collector run failed with noaccel and browser timeout"; return 1; }
+  snap=$(snapshot "$home")
+  assert_contains "$(jq -r --arg n "android-emulator:$sdk" '.services[] | select(.machine=="PC01" and .name==$n) | .reason' "$snap")" \
+    'no usable hardware accelerator' 'a failed -accel-check is named broken'
+  assert_contains "$(jq -r '.services[] | select(.machine=="PC01" and .name=="browser-tool") | .reason' "$snap")" \
+    'open did not finish within' 'a timed-out browser check names the timeout'
+
+  # FM_TOOLKIT_ANDROID_ROOTS (including a space) + sibling environment.json / avd.
+  local env_root="$TMP_ROOT/toolkit/Android Root"
+  mkdir -p "$env_root/Sdk/emulator" "$env_root/avd"
+  printf '{"ANDROID_SDK_ROOT":"%s/Sdk","ANDROID_AVD_HOME":"%s/avd"}\n' "$env_root" "$env_root" > "$env_root/environment.json"
+  fake_emulator "$env_root/Sdk/emulator/emulator.exe" envavd
+  local env_out
+  env_out=$(FM_TOOLKIT_ANDROID_ROOTS="$env_root" bash -c ". '$ROOT/bin/fm-toolkit-health-lib.sh'; fm_toolkit_emulator_check")
+  assert_contains "$env_out" 'launchable' 'emulator under FM_TOOLKIT_ANDROID_ROOTS receives ANDROID_AVD_HOME/ANDROID_SDK_ROOT from environment.json'
+  assert_contains "$env_out" 'AVDs: env_avd_ok' 'sibling environment.json AVD is listed'
+
   rm -f "$fb/chrome-devtools-axi"
   run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "collector run failed with no toolkit"; return 1; }
   assert_equals '0' "$(jq '[.services[] | select(.kind=="toolkit")] | length' "$(snapshot "$home")")" \
@@ -441,12 +480,27 @@ test_alerts_wake_once_on_new_behind_and_broken_rows() {
   assert_contains "$out" 'newly behind: PC01 fake 1.0.0 -> 9.9.9 (major)' 'a first snapshot alerts on what is behind'
   assert_not_contains "$out" 'newly broken' 'a working toolkit is not an alert'
   out=$(FIXTURE_INTERVAL=86400 run_fixture "$home" "$fb" "$COLLECT" start --quiet)
-  assert_contains "$out" 'versions: 4 newly behind' 'start prints the pending alert even when quiet'
+  assert_equals '' "$out" 'plain start --quiet does not consume pending alerts'
+  assert_present "$home/state/versions-alerts.pending" 'pending alerts survive manual start'
+  out=$(FIXTURE_INTERVAL=86400 run_fixture "$home" "$fb" "$COLLECT" start --quiet --emit-alerts)
+  assert_contains "$out" 'versions: 4 newly behind' 'start --emit-alerts prints the pending alert even when quiet'
   assert_contains "$out" 'full report: bin/fm-versions-snapshot.sh' 'the alert points at the full report'
   assert_equals '1' "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" 'the alert is one wake line'
   assert_absent "$home/state/versions-alerts.pending" 'a printed alert is cleared'
-  out=$(FIXTURE_INTERVAL=86400 run_fixture "$home" "$fb" "$COLLECT" start --quiet)
+  out=$(FIXTURE_INTERVAL=86400 run_fixture "$home" "$fb" "$COLLECT" start --quiet --emit-alerts)
   assert_equals '' "$out" 'an alert is printed only once'
+
+  # Multi-line pending alerts are joined with " | ".
+  printf 'versions: line one\nversions: line two\n' > "$home/state/versions-alerts.pending"
+  out=$(FIXTURE_INTERVAL=86400 run_fixture "$home" "$fb" "$COLLECT" start --quiet --emit-alerts)
+  assert_equals 'versions: line one | versions: line two' "$out" 'multiple pending alert lines join with pipe'
+
+  # A corrupt previous snapshot falls back to /dev/null instead of dropping alerts.
+  printf 'not valid json\n' > "$home/state/versions-snapshot.json"
+  run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "collection after corrupt snapshot failed"; return 1; }
+  out=$(cat "$home/state/versions-alerts.pending")
+  assert_contains "$out" 'newly behind: PC01 fake 1.0.0 -> 9.9.9 (major)' 'corrupt previous snapshot still emits alerts'
+  FIXTURE_INTERVAL=86400 run_fixture "$home" "$fb" "$COLLECT" start --quiet --emit-alerts >/dev/null
 
   run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "unchanged collection failed"; return 1; }
   assert_absent "$home/state/versions-alerts.pending" 'an unchanged snapshot records no alert'
@@ -454,7 +508,7 @@ test_alerts_wake_once_on_new_behind_and_broken_rows() {
   fake_axi "$fb" broken
   run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "broken collection failed"; return 1; }
   run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "repeat broken collection failed"; return 1; }
-  out=$(FIXTURE_INTERVAL=86400 run_fixture "$home" "$fb" "$COLLECT" start --quiet)
+  out=$(FIXTURE_INTERVAL=86400 run_fixture "$home" "$fb" "$COLLECT" start --quiet --emit-alerts)
   assert_contains "$out" 'versions: 1 newly broken: PC01 browser-tool broken: no stable Chrome' \
     'a toolkit that breaks wakes firstmate'
   assert_not_contains "$out" 'newly behind' 'an already-reported behind row is not repeated'
@@ -478,7 +532,20 @@ EOF
   out=$(cat "$home/state/versions-alerts.pending")
   assert_contains "$out" 'versions: update queue: 2 queued, 5 held for the captain' \
     'queue_updates files the plan and reports it in the alert'
-  assert_contains "$(cat "$fb/tasks.log")" 'vs-pc01-proj-node' 'the security dependency item was filed'
+  assert_contains "$(cat "$fb/tasks.log")" 'vs-proj-node.f' 'the repo-scoped security dependency item was filed'
+  rm -f "$home/state/versions-alerts.pending"
+
+  # A silent non-zero exit from the queue binary still reports 1 failed.
+  cat > "$fb/failing-queue" <<'EOF'
+#!/usr/bin/env bash
+exit 1
+EOF
+  chmod +x "$fb/failing-queue"
+  FIXTURE_QUEUE='' FM_VERSIONS_QUEUE_BIN="$fb/failing-queue" \
+    run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "failing queue collection failed"; return 1; }
+  out=$(cat "$home/state/versions-alerts.pending")
+  assert_contains "$out" '1 failed (run bin/fm-versions-queue.sh plan)' \
+    'a silent non-zero queue exit is surfaced as a failure in the alert'
   pass "new behind and broken rows wake firstmate once, with the update queue result"
 }
 
@@ -950,11 +1017,11 @@ EOF
   out=$(run_fixture "$home" "$fb" "$COLLECT" start)
   case "$out" in ''|*[!0-9]*) fail "config interval_seconds did not allow a collection: $out"; pid= ;; *) pid=$out ;; esac
   i=0
-  while [ "$(jq -r '.generated_epoch // 0' "$snap" 2>/dev/null)" != "$NOW" ] && [ "$i" -lt 100 ]; do
+  while [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && [ "$i" -lt 600 ]; do
     sleep 0.1; i=$((i + 1))
   done
   assert_equals "$NOW" "$(jq -r '.generated_epoch // 0' "$snap")" 'config interval_seconds gated the collection'
-  [ "$i" -lt 100 ] || [ -z "$pid" ] || kill "$pid" 2>/dev/null || true
+  [ "$i" -lt 600 ] || [ -z "$pid" ] || kill "$pid" 2>/dev/null || true
 
   run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "collector run failed"; return 1; }
   snap=$(snapshot "$home")
@@ -993,7 +1060,7 @@ test_start_is_single_flight_and_reclaims_a_dead_owner() {
   case "$out" in ''|*[!0-9]*) fail "a dead owner was not reclaimed: $out"; pid= ;; *) pid=$out ;; esac
   assert_not_equals "$dead" "$out" 'the dead owner is replaced'
   i=0
-  while [ -d "$lock" ] && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
+  while { [ -d "$lock" ] || { [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; }; } && [ "$i" -lt 600 ]; do sleep 0.1; i=$((i + 1)); done
   assert_present "$home/state/versions-snapshot.json" 'the reclaimed start collected a snapshot'
   [ ! -d "$lock" ] || [ -z "$pid" ] || kill "$pid" 2>/dev/null || true
   pass "start is single-flight and reclaims a dead owner"
@@ -1023,11 +1090,13 @@ test_disarm_removes_the_snapshot_record() {
   run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "collector run failed"; return 1; }
   printf '#!/usr/bin/env bash\n' > "$home/state/versions.check.sh"
   printf 'trust\n' > "$home/state/versions.check-trust"
+  printf 'versions: pending alert\n' > "$home/state/versions-alerts.pending"
   out=$(run_fixture "$home" "$fb" "$COLLECT" disarm)
   assert_contains "$out" 'disarmed' 'disarm report'
   assert_absent "$home/state/versions.check.sh" 'shim removed'
   assert_absent "$home/state/versions.check-trust" 'trust binding removed'
   assert_absent "$home/state/versions-snapshot.json" 'snapshot record removed'
+  assert_absent "$home/state/versions-alerts.pending" 'pending alerts removed'
   out=$(run_fixture "$home" "$fb" "$READER" --summary)
   assert_contains "$out" 'no snapshot yet' 'reader sees the removed snapshot'
   pass "disarm removes the shim, its trust binding, and the snapshot record"
@@ -1213,6 +1282,26 @@ EOF
   row=$(jq -c '.tools[] | select(.name=="brokenver")' "$snap")
   assert_contains "$row" '"installed":""' 'a failed version probe installs nothing'
   assert_contains "$row" 'exited 3' 'a failed version probe names its exit status'
+
+  cat > "$fb/failcheck" <<'EOF'
+#!/usr/bin/env bash
+case "$1" in
+  check) printf 'network unreachable\n' >&2; exit 2 ;;
+  *) printf 'failcheck 1.0.0\n' ;;
+esac
+EOF
+  chmod +x "$fb/failcheck"
+  cat > "$home/config/watched-tools.json" <<'EOF'
+{"tools":[
+  {"name":"failcheck","command":"failcheck","version_args":["--version"],"announce_pattern":"update available: v[0-9.]+","announce_args":["check"]}
+]}
+EOF
+  run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
+    || { fail "collector run failed on failing announce probe"; return 1; }
+  snap=$(snapshot "$home")
+  row=$(jq -c '.tools[] | select(.name=="failcheck")' "$snap")
+  assert_contains "$row" '"behind":"unknown"' 'a failed announce probe is never reported current'
+  assert_contains "$row" 'exited 2; update check not read' 'a failed announce probe names its exit status'
   assert_contains "$row" '"behind":"unknown"' 'a failed version probe is not compared'
   pass "probe exit statuses follow the watched-tools contract"
 }
@@ -1501,6 +1590,42 @@ EOF
   pass "merged-PR diagnostics append to a project's existing reason"
 }
 
+test_pc02_root_with_spaces_and_zero_x_major_gaps() {
+  local home="$TMP_ROOT/space0x/home" fb="$TMP_ROOT/space0x/bin" root="$TMP_ROOT/space0x/My Projects" snap
+  setup_world "$home" "$fb"
+  mkdir -p "$root/zerox"
+  printf '{"name":"zerox","dependencies":{"alpha":"0.3.1","beta":"0.3.1"}}\n' > "$root/zerox/package.json"
+  printf '{"lockfileVersion":3}\n' > "$root/zerox/package-lock.json"
+  git -C "$root/zerox" init -q
+  printf 'x\n' > "$root/zerox/x.txt"
+  git -C "$root/zerox" add x.txt
+  $GIT_AUTHOR -C "$root/zerox" commit -q -m init
+  cat > "$fb/npm" <<'EOF'
+#!/usr/bin/env bash
+case "$1" in
+  --version) printf '11.0.0\n' ;;
+  outdated) printf '%s\n' '{"alpha":{"current":"0.3.1","wanted":"0.3.1","latest":"0.4.0"},"beta":{"current":"0.3.1","wanted":"0.3.2","latest":"0.3.2"}}' ;;
+  audit) printf '%s\n' '{"vulnerabilities":{}}' ;;
+esac
+EOF
+  chmod +x "$fb/npm"
+  FIXTURE_SKIP_REMOTE=0 FIXTURE_PC02_HOST=pc02 FIXTURE_PC02_ROOT="$root" \
+    run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
+    || { fail "collector run failed on space root and 0.x deps"; return 1; }
+  snap=$(snapshot "$home")
+  assert_equals '1' "$(jq '[.projects[] | select(.machine=="PC02" and .name=="zerox")] | length' "$snap")" \
+    'PC02 projects root with spaces is read cleanly'
+  assert_equals '1' "$(jq '[.dependency_findings[] | select(.machine=="PC01" and .project=="proj" and .name=="alpha" and .kind=="major")] | length' "$snap")" \
+    '0.3.1 -> 0.4.0 is counted as a major gap on PC01'
+  assert_equals '0' "$(jq '[.dependency_findings[] | select(.machine=="PC01" and .project=="proj" and .name=="beta" and .kind=="major")] | length' "$snap")" \
+    '0.3.1 -> 0.3.2 is not counted as a major gap on PC01'
+  assert_equals '1' "$(jq '[.dependency_findings[] | select(.machine=="PC02" and .project=="zerox" and .name=="alpha" and .kind=="major")] | length' "$snap")" \
+    '0.3.1 -> 0.4.0 is counted as a major gap on PC02'
+  assert_equals '0' "$(jq '[.dependency_findings[] | select(.machine=="PC02" and .project=="zerox" and .name=="beta" and .kind=="major")] | length' "$snap")" \
+    '0.3.1 -> 0.3.2 is not counted as a major gap on PC02'
+  pass "PC02 root with spaces works and 0.x minor bumps are treated as major gaps"
+}
+
 fm_test_run test_fixture_snapshot_shape test_reader_summary_and_sections \
   test_polyglot_project_audits_both_ecosystems \
   test_unknown_section_is_a_usage_error test_absent_snapshot_is_stated \
@@ -1535,4 +1660,5 @@ fm_test_run test_fixture_snapshot_shape test_reader_summary_and_sections \
   test_config_projects_dir_and_interval_gate \
   test_start_is_single_flight_and_reclaims_a_dead_owner \
   test_start_lock_failure_refuses_with_a_diagnostic \
-  test_disarm_removes_the_snapshot_record
+  test_disarm_removes_the_snapshot_record \
+  test_pc02_root_with_spaces_and_zero_x_major_gaps

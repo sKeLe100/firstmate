@@ -72,6 +72,22 @@ fm_toolkit_browser_check() {
   fm_toolkit_record browser-tool "$ver" broken "$detail"
 }
 
+fm_toolkit_wsl_to_win() {  # <path>; a Windows drive path is returned unchanged
+  local p=$1
+  case "$p" in
+    [A-Za-z]:[\\/]*) printf '%s' "$p" ;;
+    *)
+      if command -v wslpath >/dev/null 2>&1; then wslpath -w "$p" 2>/dev/null || printf '%s' "$p"
+      else printf '%s' "$p"; fi ;;
+  esac
+}
+
+fm_toolkit_env_json() {  # <file> <key> -> flat JSON string value, empty when absent
+  local v
+  v=$(sed -n 's/^[[:space:]]*"'"$2"'"[[:space:]]*:[[:space:]]*"\(.*\)"[[:space:]]*,\{0,1\}[[:space:]]*$/\1/p' "$1" 2>/dev/null | head -n 1)
+  printf '%s' "${v//\\\\/\\}"
+}
+
 # fm_toolkit_find_emulators: every distinct emulator binary, PATH first, then
 # the usual SDK roots, including a Windows SDK reached through /mnt/<drive>.
 # One path per line; nothing when there is no SDK.
@@ -86,10 +102,9 @@ fm_toolkit_find_emulators() {
     c=$(command -v "$c" 2>/dev/null) && [ -n "$c" ] && found+=("$c")
   done
   if [ "${FM_TOOLKIT_ANDROID_ROOTS+x}" = x ]; then
-    local IFS=:
-    # shellcheck disable=SC2206 # deliberate split on the colon list
-    roots=($FM_TOOLKIT_ANDROID_ROOTS)
-    unset IFS
+    if [ -n "$FM_TOOLKIT_ANDROID_ROOTS" ]; then
+      IFS=: read -r -a roots <<< "$FM_TOOLKIT_ANDROID_ROOTS"
+    fi
   else
     for root in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" \
       "$HOME/Android/Sdk" "$HOME/android-sdk" /usr/lib/android-sdk /mnt/*/Android; do
@@ -136,7 +151,49 @@ fm_toolkit_emulator_one() {
       "no usable hardware accelerator (-accel-check status $rc): $(printf '%s\n' "$out" | grep -v '^accel' | grep -m1 . || true)$where"
     return 0
   fi
-  out=$(fm_toolkit_bounded "$bound" "$emu" -list-avds)
+  local sdk_dir='' parent='' root='' env_json='' sdk_val='' avd_val=''
+  local -a avd_env=()
+  case "$emu" in
+    */emulator/*)
+      sdk_dir=${emu%/emulator/*}
+      parent=${sdk_dir%/*}
+      for root in "$parent" "$sdk_dir"; do
+        [ -n "$root" ] && [ -d "$root" ] || continue
+        if [ -f "$root/environment.json" ] && [ -r "$root/environment.json" ]; then
+          env_json=$root/environment.json
+          sdk_val=$(fm_toolkit_env_json "$env_json" ANDROID_SDK_ROOT)
+          [ -n "$sdk_val" ] || sdk_val=$(fm_toolkit_env_json "$env_json" ANDROID_HOME)
+          [ -n "$sdk_val" ] || sdk_val=$sdk_dir
+          avd_val=$(fm_toolkit_env_json "$env_json" ANDROID_AVD_HOME)
+          [ -n "$avd_val" ] || [ ! -d "$root/avd" ] || avd_val=$root/avd
+          break
+        fi
+        if [ -d "$root/avd" ]; then
+          sdk_val=$sdk_dir
+          avd_val=$root/avd
+          break
+        fi
+      done
+      ;;
+  esac
+  if [ -n "$sdk_val" ] || [ -n "$avd_val" ]; then
+    case "$emu" in
+      *.exe|*.EXE)
+        [ -z "$sdk_val" ] || sdk_val=$(fm_toolkit_wsl_to_win "$sdk_val")
+        [ -z "$avd_val" ] || avd_val=$(fm_toolkit_wsl_to_win "$avd_val")
+        [ -z "$avd_val" ] || avd_env+=("ANDROID_AVD_HOME=$avd_val")
+        [ -z "$sdk_val" ] || avd_env+=("ANDROID_SDK_ROOT=$sdk_val" "ANDROID_HOME=$sdk_val")
+        avd_env+=("WSLENV=${WSLENV:+${WSLENV}:}ANDROID_AVD_HOME:ANDROID_SDK_ROOT:ANDROID_HOME")
+        ;;
+      *)
+        [ -z "$avd_val" ] || avd_env+=("ANDROID_AVD_HOME=$avd_val")
+        [ -z "$sdk_val" ] || avd_env+=("ANDROID_SDK_ROOT=$sdk_val" "ANDROID_HOME=$sdk_val")
+        ;;
+    esac
+    out=$(fm_toolkit_bounded "$bound" env "${avd_env[@]}" "$emu" -list-avds)
+  else
+    out=$(fm_toolkit_bounded "$bound" "$emu" -list-avds)
+  fi
   rc=$?
   avds=$(printf '%s\n' "$out" | grep -E '^[A-Za-z0-9._-]+$' | paste -sd, -)
   if [ "$rc" -ne 0 ] || [ -z "$avds" ]; then

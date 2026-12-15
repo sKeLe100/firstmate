@@ -3320,7 +3320,7 @@ It queues work only and installs nothing; its header owns the classification, th
 ```json
 {
   "pc02_host": "pc02",
-  "pc02_projects_root": "/mnt/e/Projects",
+  "pc02_projects_root": "/path/to/projects",
   "projects_dir": "<home>/projects",
   "interval_seconds": 86400,
   "queue_updates": false,
@@ -3352,8 +3352,9 @@ It queues work only and installs nothing; its header owns the classification, th
   The entry may also carry `announce_pattern`/`announce_args` like a watched tool.
 - `projects_dir` names the project clone root (default `<home>/projects`) and `interval_seconds` is the daily gate; both fall back to the built-in defaults.
 - `update_class: "cli"` on a `runtimes` or `services` entry marks it as a CLI or AI tool, so the update queue files its patch and minor updates as work items instead of captain holds; without it such an entry is treated as a runtime or service.
+  A `tools` entry in `config/versions-snapshot.json` or `config/watched-tools.json` may likewise declare `"update_class": "hold"` (or any value other than `"cli"`) to route its patch and minor updates to captain holds instead of queued work items.
 - `pc02_host` is an ssh alias already in `~/.ssh/config`; when it is absent, PC02 is reported as not configured, never guessed from the secondmate records.
-- `pc02_projects_root` defaults to `/mnt/e/Projects`.
+- `pc02_projects_root` names the project root directory on PC02; when it is omitted, PC02 projects are reported as not configured rather than guessed.
 - A malformed config never stops the sweep: the collector records the reason in `unavailable[]` and falls back to the built-in probes.
 - `FM_VERSIONS_PC02_HOST` (an explicitly empty value skips PC02), `FM_VERSIONS_PROJECTS_DIR`, `FM_VERSIONS_INTERVAL`, `FM_VERSIONS_STATE_DIR`, `FM_VERSIONS_NOW`, and the probe/budget bounds override their config or defaults for a run; the collector header owns the full list.
 - See [`docs/examples/versions-snapshot.json`](examples/versions-snapshot.json) for a starting point to copy into local `config/versions-snapshot.json`.
