@@ -520,15 +520,15 @@ print_projects_one_line() {
 
 # Print the STANDING ORDERS. The full startup prints every such block whole,
 # since CONTEXT's captain.md view omits them all (print_captain_context). The
-# post-clear re-emit prints only the first block, bounded to 40 lines of 600
-# characters, and its truncation marker names the captain file by path.
+# post-clear re-emit prints the full first block with each line bounded to 600
+# characters (and a [truncated] marker on any runaway line) so newer orders are
+# never dropped by a line cap.
 print_standing_orders() {
   [ -f "$DATA/captain.md" ] || return 0
-  awk -v data="$DATA" -v bounded="$REEMIT" '
+  awk -v bounded="$REEMIT" '
     /^## / { if (active && bounded) exit; active = ($0 == "## STANDING ORDERS") }
     active {
       if (!bounded) { print; next }
-      if (++lines > 40) { print "[STANDING ORDERS excerpt truncated; read data/captain.md under " data " for the rest]"; exit }
       print (length($0) > 600 ? substr($0, 1, 588) " [truncated]" : $0)
     }
   ' "$DATA/captain.md"
