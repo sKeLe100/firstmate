@@ -331,6 +331,9 @@ fm_afk_launch_daemon_allowed() {
     pi|pi-signed)
       fm_afk_launch_log "the away daemon is no longer launched on $harness; the away-posture record is the posture there (run bin/fm-afk-launch.sh enter and stop)"
       return 1 ;;
+    agy)
+      fm_afk_launch_log "the away daemon is not launched on agy; the Stop-hook park (bin/fm-turnend-guard-agy.sh) owns away supervision with state/.afk-contract (run bin/fm-afk-launch.sh enter and stop)"
+      return 1 ;;
   esac
   fm_afk_launch_host_primary "$harness" || return 0
   fm_supervision_host_enabled "${FM_CONFIG_OVERRIDE:-$FM_HOME/config}" "$harness" || return 0

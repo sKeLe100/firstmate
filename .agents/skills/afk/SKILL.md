@@ -25,7 +25,7 @@ Hold-for-return is the default and the only reach profile this release records: 
    It writes `state/.afk-contract` at once, with no separate confirmation step, then prints the entry announcement and the record's read-back.
    The words are the whole mandate for what standing authority does not cover: `bin/fm-afk-contract.sh` records them exactly as given, with no clause fields, verbs, ids, or merge-grant list, and by the captain's mandate no parser, tokenizer, classifier, or grammar reads them anywhere.
    Read `bin/fm-afk-contract.sh --help` for the flags rather than memorizing them.
-   Plain `/afk` with no words is a valid entry with no mandate; the announcement says no instructions were recorded.
+   Plain `/afk` with no words is a valid entry with no new mandate; when a session plan is already aligned in the current session, that aligned plan stands as the active away orders within standing authority and pace, and the announcement says so.
    Re-invoking `/afk` while already away with no new words is a refresh and leaves the standing record untouched; new words replace the mandate at once, preserve the original session entry, and archive the superseded words for the return brief.
 
 Once the record exists, load the `away-quiet-supervision` skill through the Skill tool, since it owns the safety rules that hold in both postures.
@@ -35,6 +35,8 @@ Once the record exists, load the `away-quiet-supervision` skill through the Skil
      The away daemon is no longer launched on Pi; the ordinary supervision session (`docs/pi-supervision-branch.md`) keeps running with the record present, and `bin/fm-afk-launch.sh start` refuses on these harnesses.
      With the record present main is parked: the supervision branch takes every safe actionable wake, captain outcomes accumulate for the return brief, and main's standing authority relocates to the branch through the guarded scripts (`docs/pi-supervision-branch.md` "Postures"); only a wake the branch declines (including a broken branch or unsafe scan) or a watcher failure wakes main.
      `/quiet` needs nothing extra on Pi: the attended branch already keeps routine wakes out of this conversation, so quiet-while-present is the attended posture's own shape there.
+   - **Antigravity (`agy`)**: nothing to launch; go on to the announcement.
+     `bin/fm-afk-launch.sh start` refuses on `agy`: the Stop-hook park (`bin/fm-turnend-guard-agy.sh`) already owns watcher continuity and wakes `agy` synchronously without pane injection, so `state/.afk` is not created and the away-posture record (`state/.afk-contract`) governs the away posture while Stop-hook wakes continue executing standing authority and any aligned session plan.
    - **A home that runs the supervision host** (a Claude, Cursor, OpenCode, omp, Grok, or Codex home with `config/supervision-host` and no `config/supervision-host-off`; `docs/configuration.md` "Supervision host"): nothing to launch for `/afk`; go on to the announcement.
      The supervision host (`docs/supervision-host.md`) is the away session there: it runs the branch's contract on a headless engine under the record while main is parked, and `bin/fm-afk-launch.sh start` and `start-native` refuse the away daemon on that home.
      If `enter` printed a `Supervision host: no engine ...` line, every away wake reaches this conversation instead; say so in the announcement.
