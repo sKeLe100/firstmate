@@ -227,6 +227,44 @@ test_absorb_clears_write_tracking() {
   pass "a loop-step absorb clears write tracking like every other timer reset"
 }
 
+# wedge_idle_since routes by the task's harness: an OpenCode worker's age comes
+# from bin/fm-opencode-context-usage.sh bound to its recorded session file, not
+# from the Claude transcript reader. Two stubs with different ages prove which
+# reader actually ran.
+test_wedge_idle_since_routes_opencode_reader() {
+  reset_case
+  local wt="$TMP_ROOT/route-wt" claude_args="$TMP_ROOT/route-claude-args" opencode_args="$TMP_ROOT/route-opencode-args" out expected
+  mkdir -p "$wt"
+  rm -f "$STATE/opencode-task.busy-state" "$STATE/opencode-task.busy-gen" "$claude_args" "$opencode_args"
+  write_meta opencode-task opencode pc02-llamaswap/qwen3.6-35b-a3b-dispatch
+  printf 'worktree=%s\n' "$wt" >> "$STATE/opencode-task.meta"
+  bind_session opencode-task ses_oc
+  # shellcheck disable=SC2016 # the stub's $* and $FM_TEST_* expand when it runs.
+  printf '#!/bin/sh\nprintf "%%s\\n" "$*" > "$FM_TEST_CLAUDE_ARGS"\nprintf "context_tokens=1 band=ok age_seconds=999999\\n"\n' > "$TMP_ROOT/claude-usage.sh"
+  # shellcheck disable=SC2016 # the stub's $* and $FM_TEST_* expand when it runs.
+  printf '#!/bin/sh\nprintf "%%s\\n" "$*" > "$FM_TEST_OPENCODE_ARGS"\nprintf "context_tokens=1 band=ok age_seconds=100 harness=opencode\\n"\n' > "$TMP_ROOT/opencode-usage.sh"
+  chmod 0700 "$TMP_ROOT/claude-usage.sh" "$TMP_ROOT/opencode-usage.sh"
+  out=$(FM_CONTEXT_USAGE_BIN="$TMP_ROOT/claude-usage.sh" \
+    FM_OPENCODE_CONTEXT_USAGE_BIN="$TMP_ROOT/opencode-usage.sh" \
+    FM_TEST_CLAUDE_ARGS="$claude_args" FM_TEST_OPENCODE_ARGS="$opencode_args" \
+    wedge_idle_since opencode-task)
+  expected=$(( $(date +%s) - 100 ))
+  [ "$out" = "$expected" ] || fail "OpenCode task age came from the wrong reader: $out != $expected"
+  [ ! -s "$claude_args" ] || fail "the Claude reader ran for an OpenCode task: $(cat "$claude_args")"
+  grep -q -- '--session-file' "$opencode_args" || fail "the OpenCode reader was not bound to the task's session file"
+  write_meta claude-task claude claude-sonnet-4
+  printf 'worktree=%s\n' "$wt" >> "$STATE/claude-task.meta"
+  rm -f "$STATE/claude-task.busy-state" "$STATE/claude-task.busy-gen" "$claude_args" "$opencode_args"
+  out=$(FM_CONTEXT_USAGE_BIN="$TMP_ROOT/claude-usage.sh" \
+    FM_OPENCODE_CONTEXT_USAGE_BIN="$TMP_ROOT/opencode-usage.sh" \
+    FM_TEST_CLAUDE_ARGS="$claude_args" FM_TEST_OPENCODE_ARGS="$opencode_args" \
+    wedge_idle_since claude-task)
+  expected=$(( $(date +%s) - 999999 ))
+  [ "$out" = "$expected" ] || fail "Claude task age came from the wrong reader: $out != $expected"
+  [ ! -s "$opencode_args" ] || fail "the OpenCode reader ran for a Claude task: $(cat "$opencode_args")"
+  pass "the idle-seed read routes OpenCode tasks to the OpenCode reader"
+}
+
 test_lane_classifier
 test_covered_absorbable_scopes_to_verdict_extent
 test_idle_floor_holds_escalation_below_600s
@@ -237,5 +275,6 @@ test_other_sessions_steps_do_not_absorb
 test_unbound_session_does_not_absorb
 test_absorb_clears_write_tracking
 test_fresh_step_survives_other_sessions_log_traffic
+test_wedge_idle_since_routes_opencode_reader
 
 echo "# all fm-watch-pc02-cadence tests passed"

@@ -377,15 +377,37 @@ status_is_captain_held() {  # <status-line>
 # The band fallback is what carries old bare `paused:` lines already logged by
 # in-flight briefs: an unreadable or ok band keeps them self-clearing, so nothing
 # is retroactively misclassified, while an exhausted session is caught even when
-# its brief never knew the key. FM_CONTEXT_USAGE_BIN overrides the band reader
-# (tests); an empty or missing worktree reads as no band evidence.
-# The band read is bin/fm-context-usage.sh's contract (its header owns it);
+# its brief never knew the key. FM_CONTEXT_USAGE_BIN overrides the Claude band
+# reader and FM_OPENCODE_CONTEXT_USAGE_BIN the OpenCode one (tests); an empty or
+# missing worktree reads as no band evidence.
+# The band read is the chosen reader's contract (its header owns it);
 # <claude-store> is the target task's recorded account=, or nothing when it
 # recorded no pin.
+# A worktree's task meta names the harness, so an OpenCode worker reads its band
+# from bin/fm-opencode-context-usage.sh instead of falling through to the
+# Claude-only reader. The meta is matched by the worktree the caller already
+# resolved; an absent or non-opencode harness keeps the Claude reader.
 FM_CLASSIFY_SESSION_LIMIT_KEY=session-limit
+_fm_context_usage_reader() {  # <worktree> -> reader path
+  local wt=$1 state meta harness=
+  state=${FM_STATE_OVERRIDE:-${FM_HOME:-}/state}
+  if [ -n "$wt" ] && [ -d "$state" ]; then
+    for meta in "$state"/*.meta; do
+      [ -f "$meta" ] || continue
+      if [ "$(grep '^worktree=' "$meta" 2>/dev/null | tail -1 | cut -d= -f2-)" = "$wt" ]; then
+        harness=$(grep '^harness=' "$meta" 2>/dev/null | tail -1 | cut -d= -f2-)
+        break
+      fi
+    done
+  fi
+  case "$harness" in
+    opencode) printf '%s' "${FM_OPENCODE_CONTEXT_USAGE_BIN:-$(dirname "${BASH_SOURCE[0]}")/fm-opencode-context-usage.sh}" ;;
+    *) printf '%s' "${FM_CONTEXT_USAGE_BIN:-$(dirname "${BASH_SOURCE[0]}")/fm-context-usage.sh}" ;;
+  esac
+}
 status_pause_context_band() {  # <worktree> [claude-store] -> ok|warn|restart|unknown
   local wt=$1 store=${2:-${FM_CLAUDE_STORE:-}} out reader
-  reader=${FM_CONTEXT_USAGE_BIN:-$(dirname "${BASH_SOURCE[0]}")/fm-context-usage.sh}
+  reader=$(_fm_context_usage_reader "$wt")
   if [ -z "$wt" ] || [ ! -d "$wt" ] || [ ! -x "$reader" ]; then
     printf 'unknown'
     return 0

@@ -340,11 +340,12 @@ new_case() {  # <name> -> echoes case dir with an empty state/
   printf '%s\n' "$d"
 }
 
-arm_idle_record() {  # <state-dir> <id>
-  local state=$1 id=$2 gen
+arm_idle_record() {  # <state-dir> <id> [source]
+  local state=$1 id=$2 gen source=${3:-claude-hook} event=stop
   gen=$("$ROOT/bin/fm-busy-event.sh" arm "$state" "$id")
+  [ "$source" = claude-hook ] || event=idle
   "$ROOT/bin/fm-busy-event.sh" apply "$state" "$id" idle --gen "$gen" \
-    --source claude-hook --event stop
+    --source "$source" --event "$event"
 }
 
 # Clear the fake-driver vars and (re-)mark them exported, so the per-test plain
@@ -3251,6 +3252,32 @@ test_paused_band_reads_the_crews_own_store() {
   out=$(HOME="$d/supervisor-home" CLAUDE_CONFIG_DIR="$d/supervisor-store" run_crew_state "$d" feat-store)
   assert_contains "$out" "state: paused" "with no store holding a transcript the pause stays unclassified"
   pass "paused: the band read follows the crew's own store, not the supervisor's"
+}
+
+# (g''''') an OpenCode worker's paused band comes from the OpenCode reader, not
+# the Claude transcript reader, so a context-exhausted OpenCode pause is actioned
+# rather than silently self-clearing. The harness= line in the task meta matched
+# by the recorded worktree is the switch.
+test_paused_band_routes_opencode_worker() {
+  reset_fakes
+  local d out; d=$(new_case paused-opencode)
+  make_repo_on_branch "$d/wt" fm/feat-oc
+  make_fakebin "$d" >/dev/null
+  printf '#!/bin/sh\nprintf "band=ok age_seconds=1\\n"\n' > "$d/claude-usage.sh"
+  printf '#!/bin/sh\nprintf "band=restart age_seconds=1 harness=opencode\\n"\n' > "$d/opencode-usage.sh"
+  chmod 0700 "$d/claude-usage.sh" "$d/opencode-usage.sh"
+  fm_write_meta "$d/state/feat-oc.meta" "window=fm:fm-feat-oc" "worktree=$d/wt" "kind=ship" "harness=opencode"
+  FM_FAKE_AXI_STATUS=""
+  FM_FAKE_BUSY=0
+  arm_idle_record "$d/state" feat-oc opencode-plugin
+  printf 'paused: context exhausted, relaunch to continue\n' > "$d/state/feat-oc.status"
+  out=$(FM_CONTEXT_USAGE_BIN="$d/claude-usage.sh" FM_OPENCODE_CONTEXT_USAGE_BIN="$d/opencode-usage.sh" run_crew_state "$d" feat-oc)
+  assert_contains "$out" "state: blocked" "an OpenCode worker's restart band is actioned through the OpenCode reader"
+  fm_write_meta "$d/state/feat-oc.meta" "window=fm:fm-feat-oc" "worktree=$d/wt" "kind=ship" "harness=claude"
+  arm_idle_record "$d/state" feat-oc claude-hook
+  out=$(FM_CONTEXT_USAGE_BIN="$d/claude-usage.sh" FM_OPENCODE_CONTEXT_USAGE_BIN="$d/opencode-usage.sh" run_crew_state "$d" feat-oc)
+  assert_contains "$out" "state: paused" "a Claude worker still reads the Claude reader, not the OpenCode one"
+  pass "paused: OpenCode workers read their band from the OpenCode reader"
 }
 
 test_secondmate_open_block_survives_unrelated_append() {
@@ -7130,6 +7157,7 @@ test_no_run_idle_pane_uses_log
 test_no_run_idle_pane_uses_keyed_log
 test_no_run_idle_pane_paused
 test_no_run_idle_pane_paused_split
+test_paused_band_routes_opencode_worker
 test_paused_band_reads_the_crews_own_store
 test_no_run_idle_pane_custom_paused_verb
 test_no_run_idle_secondmate_resolved_event_not_state

@@ -1959,6 +1959,14 @@ task_claude_store() {  # <task>
   fm_meta_get "$STATE/$1.meta" account
 }
 
+# The harness= a task was spawned on, empty when unknown. OpenCode workers read
+# their context band from the OpenCode reader rather than the Claude transcript
+# reader, so the idle-seed read routes on this.
+task_harness() {  # <task>
+  [ -n "$1" ] && [ -f "$STATE/$1.meta" ] || return 0
+  fm_meta_get "$STATE/$1.meta" harness
+}
+
 # Start a fresh quiet spell: seed the timer and drop any carried-over escalation
 # history and backoff pace. The spell starts at `now` unless a first-observation
 # seed (wedge_seed_first_observation) is pending for this window, in which case
@@ -1993,7 +2001,7 @@ wedge_start_timer() {  # <window-key>
 }
 # First poll of a window by this watcher process: remember the oldest cheap
 # durable idle evidence outside this process - the busy-lib Stop record's ts when
-# it reads idle, else the transcript age fm-context-usage.sh reports - for
+# it reads idle, else the age the worker's own context reader reports - for
 # wedge_start_timer to adopt. Returns 0 on the first observation (seeded or not)
 # and 1 on every later poll; without evidence nothing is remembered.
 wedge_seed_first_observation() {  # <window-key> <task>
@@ -2007,7 +2015,7 @@ wedge_seed_first_observation() {  # <window-key> <task>
 # Epoch second the task's pane was last observed to go idle, from durable
 # evidence outside this watcher process; empty when none is available.
 wedge_idle_since() {  # <task>
-  local task=$1 rec wt out age reader store
+  local task=$1 rec wt out age reader store harness session_file
   # fm_busy_record_read validates gen, source trust, and shape; only a verdict
   # of idle lets the raw record's ts field seed the clock.
   rec=$(fm_busy_record_read "$STATE" "$task" 2>/dev/null) || rec=
@@ -2017,10 +2025,24 @@ wedge_idle_since() {  # <task>
       case "$out" in ''|*[!0-9]*) ;; *) printf '%s' "$out"; return 0 ;; esac ;;
   esac
   wt=$(task_worktree "$task")
-  reader=${FM_CONTEXT_USAGE_BIN:-$SCRIPT_DIR/fm-context-usage.sh}
+  harness=$(task_harness "$task")
+  if [ "$harness" = opencode ]; then
+    reader=${FM_OPENCODE_CONTEXT_USAGE_BIN:-$SCRIPT_DIR/fm-opencode-context-usage.sh}
+  else
+    reader=${FM_CONTEXT_USAGE_BIN:-$SCRIPT_DIR/fm-context-usage.sh}
+  fi
   [ -n "$wt" ] && [ -d "$wt" ] && [ -x "$reader" ] || return 0
-  store=$(task_claude_store "$task")
-  out=$(FM_CLAUDE_STORE="${store:-auto}" FM_HOME="$wt" "$reader" 2>/dev/null </dev/null) || return 0
+  if [ "$harness" = opencode ]; then
+    session_file="$STATE/$task.opencode-session"
+    if [ -r "$session_file" ]; then
+      out=$(FM_HOME="$wt" "$reader" --worktree "$wt" --session-file "$session_file" 2>/dev/null </dev/null) || return 0
+    else
+      out=$(FM_HOME="$wt" "$reader" --worktree "$wt" 2>/dev/null </dev/null) || return 0
+    fi
+  else
+    store=$(task_claude_store "$task")
+    out=$(FM_CLAUDE_STORE="${store:-auto}" FM_HOME="$wt" "$reader" 2>/dev/null </dev/null) || return 0
+  fi
   age=${out##* age_seconds=}; age=${age%% *}
   case "$age" in ''|*[!0-9]*) return 0 ;; esac
   printf '%s' $(( $(date +%s) - age ))
