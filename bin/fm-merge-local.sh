@@ -18,6 +18,8 @@
 # merge, so a captain approval must be recorded as an `answer --release` before
 # this entrypoint is invoked. The lock ends when the fast-forward returns;
 # docs/captain-hold-lifecycle.md owns the accepted merge-to-cleanup residual.
+# After the hold check, bin/fm-review-loop.sh gate refuses a ship task until
+# its independent review loop is finished.
 # A per-checkout lock in the project's Git directory serializes different
 # tasks across the checks, checkout update, ref transaction, and rollback.
 # Landing is refused when a path the fast-forward adds or modifies matches a
@@ -178,6 +180,9 @@ case "$hold_status" in
     exit 1
     ;;
 esac
+# Every ship task's independent review loop (bin/fm-review-loop.sh) must be
+# finished.
+FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" "$SCRIPT_DIR/fm-review-loop.sh" gate "$ID" || exit 1
 # Recheck after the approval read. Git's ref transaction below verifies and
 # locks the worker head together with the default-branch update.
 if [ "$(fm_dod_local_done_head "$META")" != "$MERGE_HEAD" ] || ! local_head_matches; then

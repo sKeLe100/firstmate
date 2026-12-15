@@ -24,6 +24,8 @@
 # are all accepted, including a merge request or change on a self-hosted
 # instance and a GitHub Enterprise pull request on a host this home names in
 # config/github-hosts.
+# For a Gerrit change, bin/fm-review-loop.sh gate must pass before pr= is
+# recorded, because bin/fm-pr-merge.sh never submits Gerrit changes.
 # A GitHub pull request the forge reports as a draft is refused, naming the draft
 # state and recording and arming nothing: a draft cannot be merged, so a poll armed on it
 # would wait for an event that cannot occur while nobody is asked to act.
@@ -340,6 +342,11 @@ if { [ -z "$PR_HEAD" ] || ! fm_dod_forge_head_is_named_head "$MODE"; } \
   && ! GATE_REASON=$(fm_dod_accept_ship_done "${KIND:-ship}" "$MODE" "$WT" "$PROJECT" "$DONE_LINE" "$STATE" "$ID" "$META"); then
   echo "error: $GATE_REASON" >&2
   exit 1
+fi
+# Gerrit changes are submitted by humans rather than bin/fm-pr-merge.sh, so
+# Gerrit enforces the ship review loop here before recording pr=.
+if [ "$PROVIDER" = gerrit ]; then
+  FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" "$SCRIPT_DIR/fm-review-loop.sh" gate "$ID" || exit 1
 fi
 
 META_TMP=

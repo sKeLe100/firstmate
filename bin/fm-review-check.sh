@@ -9,12 +9,12 @@
 # teardown's merged-PR lookup and the fm-pr-* scripts never parse it as a forge
 # pull request; review_head= lets a later step see that the copy moved after
 # the upload.
-# Refuses unless the task records forge=external and bin/fm-dod-lib.sh accepts
-# `done: review <url> uploaded for review` for it: the URL must pass
+# Refuses unless the task records forge=external, bin/fm-dod-lib.sh accepts
+# `done: review <url> uploaded for review` for it (the URL must pass
 # bin/fm-external-review-lib.sh's canonical-shape rules and any
 # config/external-review-url pattern, and when spawn recorded a personal backup
 # remote, the worker copy's HEAD must already be on that remote's backup
-# namespace.
+# namespace), and bin/fm-review-loop.sh gate passes for a ship task.
 # In a secondmate home it publishes the child's review-ready line to the parent
 # channel (bin/fm-parent-channel-lib.sh); a main home has no channel and this is
 # a silent no-op there.
@@ -75,6 +75,10 @@ if ! GATE_REASON=$(fm_dod_accept_ship_done "${KIND:-ship}" "$MODE" "$WT" "$PROJE
   echo "error: $GATE_REASON" >&2
   exit 1
 fi
+# Every ship task's independent review loop (bin/fm-review-loop.sh) must be
+# finished before recording an external review, because external-review tasks
+# do not run bin/fm-pr-merge.sh or bin/fm-merge-local.sh.
+FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" "$SCRIPT_DIR/fm-review-loop.sh" gate "$ID" || exit 1
 REVIEW_HEAD=
 if [ -n "$WT" ] && [ -d "$WT" ]; then
   REVIEW_HEAD=$(git -C "$WT" rev-parse --verify --quiet HEAD 2>/dev/null) || REVIEW_HEAD=

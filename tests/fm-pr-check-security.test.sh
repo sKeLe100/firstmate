@@ -377,6 +377,9 @@ write_task_meta() {
     "project=$dir/project" \
     "kind=ship" \
     "mode=no-mistakes"
+  # These cases are about PR registration and merge safety, not the always-on
+  # review loop, so the ship task carries a clean independent round.
+  fm_test_review_loop_clean "$dir/home/state" "$id"
 }
 
 # Gives the case's copy the remotes origin and backup, both served by
@@ -1662,6 +1665,7 @@ SH
       "project=$dir/project" \
       'kind=ship' \
       'mode=no-mistakes'
+    fm_test_review_loop_clean "$dir/home/state" "$id"
     cat > "$dir/fakebin/tmux" <<'SH'
 #!/usr/bin/env bash
 exit 0
@@ -4186,6 +4190,7 @@ run_merged_poll_cycle() {  # <dir>
 
 queue_merge() {  # <dir> <url>
   local dir=$1 url=$2 rc=0
+  [ -e "$dir/home/state/task-a.review-loop" ] || fm_test_review_loop_clean "$dir/home/state" task-a
   set +e
   FM_TEST_GH_GRAPHQL_STATE=OPEN FM_TEST_GH_GRAPHQL_MERGED=false \
     FM_TEST_GH_GRAPHQL_QUEUED=true \

@@ -237,7 +237,9 @@ assert_contains "$CHECK_OUT" "fail host: no live supervision host (expected one)
 set_record "$C" expect_host no
 run_check "$C"
 assert_contains "$CHECK_OUT" "ok host: none running, as expected" "an opted-out lab expects no host"
-assert_not_contains "$CHECK_OUT" "mirror" "an opted-out lab skips the mirror"
+for prefix in "ok mirror:" "fail mirror:" "skip mirror:"; do
+  assert_not_contains "$CHECK_OUT" "$prefix" "an opted-out lab skips the mirror"
+done
 host_pid=$(start_sleeper)
 printf 'host\t%s\tx\n' "$host_pid" > "$CH/state/.supervision-host"
 run_check "$C"
@@ -323,7 +325,9 @@ run_check "$P"
 expect_code 0 "$CHECK_RC" "a Pi lab in up's shape is ready: $CHECK_OUT"
 assert_contains "$CHECK_OUT" "ok extensions: fm-primary-pi-watch fm-primary-turnend-guard fm-branch-supervision" "all three extensions load"
 assert_contains "$CHECK_OUT" "ok trust: Pi trust store unchanged" "the Pi trust store is untouched"
-assert_not_contains "$CHECK_OUT" "mirror" "a Pi lab has no host mirror check"
+for prefix in "ok mirror:" "fail mirror:" "skip mirror:"; do
+  assert_not_contains "$CHECK_OUT" "$prefix" "a Pi lab has no host mirror check"
+done
 rm -f "$PH/state/.pi-branch-extension-loaded"
 run_check "$P"
 assert_contains "$CHECK_OUT" "fail extensions: fm-branch-supervision.ts is not loaded by the lock holder" "the missing branch extension is named"

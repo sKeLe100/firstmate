@@ -58,6 +58,7 @@ make_case() {
     "project=$case_dir/project" \
     "kind=ship" \
     "mode=no-mistakes"
+  fm_test_review_loop_clean "$case_dir/state" task-x1
   printf '%s\n' \
     'state=MERGED' \
     'merged=true' \
@@ -3690,6 +3691,43 @@ test_absent_backlog_still_merges() {
   pass "fm-pr-merge proceeds when the home carries no backlog at all"
 }
 
+# The always-on review loop gates every project's ship PR merge, not only this
+# repository's, until an independent reviewer's clean round is recorded.
+test_review_loop_gates_the_merge() {
+  local case_dir rc
+  case_dir=$(make_case review-loop-gate)
+  mkdir -p "$case_dir/wt" "$case_dir/home/config" "$case_dir/home/data/rev"
+  add_gh_mocks "$case_dir" 6363636363636363636363636363636363636363
+  : > "$case_dir/gh-axi.log"
+  printf 'harness=opencode\nmodel=deepseek-v4\n' >> "$case_dir/state/task-x1.meta"
+  rm -f "$case_dir/state/task-x1.review-loop"
+
+  set +e
+  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/63 \
+    > "$case_dir/stdout" 2> "$case_dir/stderr"
+  rc=$?
+  set -e
+  expect_code 1 "$rc" "review-loop-gate: a selected task with no review round must refuse"
+  assert_grep 'no independent review round recorded' "$case_dir/stderr" \
+    "review-loop-gate: the refusal did not name the review loop"
+  assert_no_grep 'pr merge' "$case_dir/gh.log" \
+    "review-loop-gate: gh pr merge ran before the review loop finished"
+
+  printf 'kind=scout\nproject=%s\nharness=claude\nmodel=opus\n' "$case_dir/project" > "$case_dir/state/rev.meta"
+  printf 'verdict: ship\nreviewed-head: %s\ncoverage: complete\nfindings: critical=0 high=0 medium=0 low=1\n' \
+    "$(git -C "$case_dir/wt" rev-parse HEAD)" > "$case_dir/home/data/rev/report.md"
+  FM_HOME="$case_dir/home" FM_STATE_OVERRIDE="$case_dir/state" bash "$ROOT/bin/fm-review-loop.sh" record task-x1 rev >/dev/null ||
+    fail "review-loop-gate: the clean round was not recorded"
+  set +e
+  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/63 \
+    > "$case_dir/stdout" 2> "$case_dir/stderr"
+  rc=$?
+  set -e
+  expect_code 0 "$rc" "review-loop-gate: a clean review loop must let the merge proceed"
+  assert_logged_gh_merge "$case_dir" 63 example/repo --squash
+  pass "fm-pr-merge refuses a ship task until its independent review round is clean"
+}
+
 test_unreadable_backlog_refuses_the_merge() {
   local case_dir rc
   case_dir=$(make_case unreadable-backlog-refuses)
@@ -5545,6 +5583,7 @@ test_distinct_merged_prs_keep_distinct_wakes
 test_uncommitted_marker_retry_is_never_silent
 test_secondmate_without_parent_binding_is_loud
 test_absent_backlog_still_merges
+test_review_loop_gates_the_merge
 test_unreadable_backlog_refuses_the_merge
 test_unreadable_backend_config_refuses_the_merge
 test_unreadable_user_backend_config_refuses_the_merge

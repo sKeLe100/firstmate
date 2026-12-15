@@ -398,6 +398,20 @@ test_gerrit_arming_records_no_patch_set_revision() {
   ln -sf "$REAL_JQ" "$dir/fakebin/jq"
 
   write_task_meta "$dir" task-rev
+  rm -f "$state/task-rev.review-loop"
+  set +e
+  out=$(FM_TEST_GERRIT_REVISION=$(git -C "$dir/wt" rev-parse HEAD) run_check_entry "$dir" task-rev \
+    https://gerrit.example/c/group/apps/console/+/4201 2>&1)
+  rc=$?
+  set -e
+  [ "$rc" -ne 0 ] || fail "arming a Gerrit watch succeeded with no review loop recorded"
+  case "$out" in
+    *"no independent review round recorded"*) ;;
+    *) fail "the Gerrit review-loop refusal did not name the missing review round: $out" ;;
+  esac
+  grep -q '^pr=' "$state/task-rev.meta" && fail "a review-loop-refused Gerrit watch recorded pr="
+  [ ! -e "$state/task-rev.check.sh" ] || fail "a review-loop-refused Gerrit watch armed a poll"
+  fm_test_review_loop_clean "$state" task-rev
   FM_TEST_GERRIT_REVISION=$(git -C "$dir/wt" rev-parse HEAD) run_check_entry "$dir" task-rev \
     https://gerrit.example/c/group/apps/console/+/4201 >/dev/null \
     || fail "arming a Gerrit watch failed"

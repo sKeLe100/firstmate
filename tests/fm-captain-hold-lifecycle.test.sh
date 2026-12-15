@@ -188,6 +188,8 @@ run_pr_merge() {  # <home> <id> <url>
     git -C "$project" rev-parse -q --verify HEAD >/dev/null 2>&1 || fm_git_init_commit "$project"
     fm_git_alias_commits "$project" 1111111111111111111111111111111111111111
   fi
+  # These cases are about captain holds, not the always-on review loop.
+  [ -e "$home/state/$1.review-loop" ] || fm_test_review_loop_clean "$home/state" "$1"
   PATH="$home/fakebin:$PATH" FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$home" \
     FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$home/data" \
     FM_CONFIG_OVERRIDE="$home/config" FM_TEST_GH_LOG="$home/gh.log" \
@@ -4147,6 +4149,7 @@ test_retained_row_artifacts_survive_captain_answers() {
   show=$(tasks_in "$home" show "$local_id" --full) || fail "the released local merge disappeared"
   assert_not_contains "$show" "hold_kind: captain" \
     "local merge approval retained its captain hold kind"
+  fm_test_review_loop_clean "$home/state" "$local_id"
   PATH="$home/fakebin:$PATH" FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$home" \
     FM_STATE_OVERRIDE="$home/state" "$ROOT/bin/fm-merge-local.sh" "$local_id" \
     > "$home/local-merge.out" 2> "$home/local-merge.err" \
@@ -4847,6 +4850,7 @@ test_local_merge_entrypoint_separates_an_unreadable_record_from_an_absent_one() 
   assert_grep "could not determine whether task $id is still held for the captain" "$home/missing-local.err" \
     "the local merge refusal did not name its unreadable authority record"
 
+  fm_test_review_loop_clean "$home/state" "$id"
   # No backlog at all: nothing can be held, so the landing proceeds.
   rm "$home/data/backlog.md"
   PATH="$home/fakebin:$PATH" FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$home" \
@@ -5053,6 +5057,7 @@ test_merge_entrypoints_refuse_a_reused_task_incarnation() {
     fail "forced local cleanup did not reach its task-locked synchronization point"
   fi
 
+  fm_test_review_loop_clean "$local_home/state" "$local_id"
   PATH="$local_home/fakebin:$PATH" FM_TEST_REUSE_MERGE=1 \
     FM_TEST_REUSE_MERGE_ONCE="$local_home/reuse-merge-once" \
     FM_TEST_REUSE_MERGE_READY="$local_merge_ready" \
@@ -5245,6 +5250,7 @@ exec "$FM_TEST_REAL_GIT" "$@"
 SH
   chmod +x "$local_home/fakebin/git"
   before=$(git -C "$local_repo" rev-parse main)
+  fm_test_review_loop_clean "$local_home/state" "$local_id"
   PATH="$local_home/fakebin:$PATH" FM_TEST_REAL_GIT="$real_git" \
     FM_TEST_RACE_REPO="$local_repo" FM_TEST_RACE_READY="$local_ready" \
     FM_TEST_RACE_RELEASE="$local_release" FM_ROOT_OVERRIDE="$ROOT" \

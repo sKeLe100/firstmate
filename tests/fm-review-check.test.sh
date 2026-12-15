@@ -27,6 +27,7 @@ fixture() {
   META="$HOME_DIR/state/t1.meta"
   fm_write_meta "$META" window=fm-t1 "worktree=$WT" "project=$REPO" kind=ship mode=direct-PR yolo=off \
     branch=fm/t1 unrelated=kept "$@"
+  fm_test_review_loop_clean "$HOME_DIR/state" t1
 }
 
 run_check() {  # <args...>; sets OUT and RC
@@ -105,8 +106,30 @@ test_secondmate_home_publishes_the_ready_line() {
   pass "fm-review-check: a secondmate home publishes the child's review-ready line to the parent channel"
 }
 
+test_review_loop_gates_external_review() {
+  local head
+  fixture review-loop forge=external harness=opencode model=deepseek-v4
+  rm -f "$HOME_DIR/state/t1.review-loop"
+  run_check t1 "$URL"
+  [ "$RC" -ne 0 ] || fail "fm-review-check recorded a ship task with no review round"
+  assert_contains "$OUT" "no independent review round recorded" "the review-loop refusal did not say why"
+  assert_no_grep 'review=' "$META" "a review-loop refusal still recorded review="
+  head=$(git -C "$WT" rev-parse HEAD)
+  printf 'kind=scout\nproject=%s\nharness=claude\nmodel=opus\n' "$REPO" > "$HOME_DIR/state/rev.meta"
+  mkdir -p "$HOME_DIR/data/rev"
+  printf 'verdict: ship\nreviewed-head: %s\ncoverage: complete\nfindings: critical=0 high=0 medium=0 low=0\n' \
+    "$head" > "$HOME_DIR/data/rev/report.md"
+  FM_ROOT_OVERRIDE="$HOME_DIR" FM_HOME="$HOME_DIR" bash "$ROOT/bin/fm-review-loop.sh" record t1 rev >/dev/null \
+    || fail "clean review round was not recorded for external-review task"
+  run_check t1 "$URL"
+  expect_code 0 "$RC" "fm-review-check refused after a clean review round: $OUT"
+  assert_grep "review=$URL" "$META" "the review URL was not recorded after a clean review round"
+  pass "fm-review-check: refuses a ship task until its independent review round is clean"
+}
+
 test_records_one_review_and_no_watch
 test_refusals
 test_secondmate_home_publishes_the_ready_line
+test_review_loop_gates_external_review
 
 echo "# all fm-review-check tests passed"

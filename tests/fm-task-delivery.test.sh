@@ -544,6 +544,8 @@ test_local_merge_uses_the_recorded_ship_branch() {
 EOF
   printf 'project=%s\nmode=local-only\nbranch=fix/%s\n' "$proj" "$id" > "$home/state/$id.meta"
   printf 'local_done_head=%s\n' "$fix" >> "$home/state/$id.meta"
+  fm_test_review_loop_clean "$home/state" "$id" \
+    || fail "could not record the independent review round for $id"
   out=$(FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" "$MERGE_LOCAL" "$id") \
     || fail "local merge did not use the branch recorded at task intake: $out"
   [ "$(git -C "$proj" rev-parse HEAD)" = "$fix" ] \
