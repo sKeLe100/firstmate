@@ -1,0 +1,155 @@
+-- compiled binary fake claude: built
+lab: /var/tmp/nm-mirror-tmp/fm-rc-live.zqkukf
+script: {run-worktree}/bin/fm-remote-control-restart.sh
+commit: 38038e5036fab6f7c45d7531700b0cd1973d05a2
+date: 2026-12-15T06:40:26-05:00
+
+=== S1 auto-clear after a stow: the old router process is replaced, --detect then finds a fresh session under the same name ===
+-- old session argv[0]: node /var/tmp/nm-mirror-tmp/fm-rc-live.zqkukf/bin/claude remote-control --name router-acct2 --spawn session 
+-- old session pid=2491548 (child 2491558), FM_GEN=old
+remote-control-restart: stopped old session pid=2491548
+remote-control-restart: launched fresh session pid=2491600
+2491600
+ok - restart exits 0
+ok - fresh session pid=2491600 is running
+ok - old session 2491548 is gone
+ok - old session's direct child 2491558 is gone (scoped tree stop)
+ok - the running session is a new process carrying the caller's fresh generation FM_GEN=gen2
+ok - fresh session inherited no caller Claude session marker
+-- fresh session record:
+    started pid=2491600 ppid=2491565 cwd={run-worktree} argv=remote-control --name router-acct2 --spawn session
+        FM_GEN=gen2
+-- --detect output: 2491600 (rc=0)
+ok - --detect finds the fresh session by name (Remote Control link re-registered under router-acct2)
+
+=== S2 adversarial: wrapper processes that merely carry the tokens are never matched or signalled ===
+-- wrapper pids: 2491633, 2491634
+-- process-table rows carrying the tokens:
+    2491633 2491529 bash -c sleep 300; : remote-control --name router-acct2
+    2491634 2491529 bash -c sleep 300; ssh -n host claude remote-control --name router-acct2
+remote-control-restart: stopped old session pid=2491644
+remote-control-restart: launched fresh session pid=2491694
+2491694
+ok - bash -c wrapper carrying the tokens still runs (not signalled)
+ok - ssh wrapper carrying the tokens still runs (not signalled)
+ok - the real Claude session 2491644 was stopped
+ok - fresh session pid=2491694 running
+
+=== S3 preflight: an unwritable --log refuses before anything is stopped ===
+remote-control-restart: refusing to restart: --log '/var/tmp/nm-mirror-tmp/fm-rc-live.zqkukf/ro/router.log' is not writable; old session left running
+ok - unwritable --log refuses with exit 1 and leaves the old session running
+
+=== S4 preflight: a launch that cannot start exits non-zero and says no session is running ===
+remote-control-restart: stopped old session pid=2491872
+remote-control-restart: launch failed: new session pid=2491932 exited within 2s, so no session is running now; see /var/tmp/nm-mirror-tmp/fm-rc-live.zqkukf/state/router.log
+ok - missing argv[0] launch exits 1, names the failure, prints no PID
+remote-control-restart: launch failed: new session pid=2491961 exited within 1s, so no session is running now; see /var/tmp/nm-mirror-tmp/fm-rc-live.zqkukf/state/router.log
+ok - instant crash (exit 3) fails the settle check with exit 1
+remote-control-restart: launch failed: new session pid=2491984 exited within 2s, so no session is running now; see /var/tmp/nm-mirror-tmp/fm-rc-live.zqkukf/state/router.log
+ok - a launch whose cwd cannot be used exits non-zero (1)
+
+=== S5 --relaunch-same on Claude account 1: same argv, cwd and CLAUDE_CONFIG_DIR, kept/absent vars through real env(1) ===
+-- old argv[0]: node /var/tmp/nm-mirror-tmp/fm-rc-live.zqkukf/bin/claude remote-control --name router-acct1 --spawn session 
+-- old cwd: /var/tmp/nm-mirror-tmp/fm-rc-live.zqkukf/work
+remote-control-restart: stopped old session pid=2491997
+remote-control-restart: relaunched same session command pid=2492069
+2492069
+ok - relaunch-same exits 0
+ok - old account-1 session stopped
+ok - fresh account-1 session pid=2492069 alive
+-- fresh session record:
+    started pid=2492069 ppid=2492014 cwd=/var/tmp/nm-mirror-tmp/fm-rc-live.zqkukf/work argv=remote-control --name router-acct1 --spawn session
+        ANTHROPIC_MODEL=caller-model
+        CLAUDE_CONFIG_DIR=/var/tmp/nm-mirror-tmp/fm-rc-live.zqkukf/home-acct1
+        FM_ROUTER=1
+ok - relaunched on account 1's own CLAUDE_CONFIG_DIR
+ok - kept variable FM_ROUTER copied from the old process
+ok - absent kept var never reaches the session (the env(1) 127 ordering bug)
+-- observed: the relaunched session also inherits the CALLER's environment (ANTHROPIC_MODEL=caller-model); only the three Claude session markers are scrubbed and only --keep-env vars are added
+ok - caller Claude session markers scrubbed
+ok - relaunched in the old working directory /var/tmp/nm-mirror-tmp/fm-rc-live.zqkukf/work
+-- fresh session argv: node /var/tmp/nm-mirror-tmp/fm-rc-live.zqkukf/bin/claude remote-control --name router-acct1 --spawn session 
+
+=== S6 --relaunch-same guards: non-claude.ai auth, two matches, missing argv[0] all leave the old session running ===
+remote-control-restart: refusing to restart: claude auth status for pid=2492148's account does not report authMethod claude.ai, so Remote Control could not re-register; old session left running
+ok - api_key authMethod refuses (exit 1) and leaves the old session running
+-- --detect --name-glob 'router-ac*' (rc=0):
+    2492148
+    2492209
+ok - glob detection prints every matching session
+remote-control-restart: refusing to restart: --relaunch-same needs exactly one matched session, found 2
+ok - two matches refuse without stopping either
+-- native-build session argv: /var/tmp/nm-mirror-tmp/fm-rc-live.zqkukf/bin2/claude remote-control --name router-bin1 --spawn session 
+remote-control-restart: refusing to restart: pid=2492256 argv[0] '/var/tmp/nm-mirror-tmp/fm-rc-live.zqkukf/bin2/claude' does not resolve to an executable here; old session left running
+ok - a native-build argv[0] that no longer resolves refuses before anything is stopped (old session alive)
+-- node-launcher session argv: node /var/tmp/nm-mirror-tmp/fm-rc-live.zqkukf/bin/claude remote-control --name router-node1 --spawn session 
+remote-control-restart: refusing to restart: claude auth status for pid=2492302's account does not report authMethod claude.ai, so Remote Control could not re-register; old session left running
+-- observed: for the node-launcher form the preflight only checks argv[0] (the interpreter 'node'), so a missing Claude script is not named by the preflight
+ok - safety still holds: exit 1 and the old node-launcher session is left running
+-- but the diagnostic blames the account login rather than the missing Claude script
+
+=== S7 never-resume guard and the mutual-exclusion restart lock ===
+remote-control-restart: refusing to restart: --launch word '--resume' would resume old context (--resume/--continue/-r/-c are never allowed)
+ok - a --resume launch is refused and the old session survives
+remote-control-restart: refusing to restart: --launch word '-c' would resume old context (--resume/--continue/-r/-c are never allowed)
+ok - a short -c cluster is refused too
+remote-control-restart: refusing to restart: another restart holds /var/tmp/nm-mirror-tmp/fm-rc-live.zqkukf/rc.lock; nothing was stopped
+ok - while another restart holds the lock, the refusal is clear and nothing is stopped
+remote-control-restart: refusing to restart: another restart holds /var/tmp/nm-mirror-tmp/fm-rc-live.zqkukf/rc.lock; nothing was stopped
+ok - --relaunch-same honours the same lock
+remote-control-restart: stopped old session pid=2492378
+remote-control-restart: launched fresh session pid=2492469
+2492469
+ok - after the restart the lock is free and the running session does not hold it
+
+=== S8 usage surface and detection token exactness on the real process table ===
+ok - --help exits 0
+ok - usage error exits 2: fm-remote-control-restart.sh --name x
+ok - usage error exits 2: fm-remote-control-restart.sh --detect
+ok - usage error exits 2: fm-remote-control-restart.sh --restart --name x
+ok - usage error exits 2: fm-remote-control-restart.sh --detect --bogus
+ok - usage error exits 2: fm-remote-control-restart.sh --detect --name x --name-glob 'x*'
+ok - usage error exits 2: fm-remote-control-restart.sh --restart --name x --launch y --relaunch-same
+ok - usage error exits 2: fm-remote-control-restart.sh --restart --name x --launch y --keep-env F
+ok - a name that only appears in another command's text does not match (exit 1)
+
+=== session log collected during the run (evidence of which process was which generation) ===
+started pid=2491548 ppid=2491545 cwd=/var/tmp/nm-mirror-tmp/fm-rc-live.zqkukf/work argv=remote-control --name router-acct2 --spawn session
+    FM_GEN=old
+started pid=2491600 ppid=2491565 cwd={run-worktree} argv=remote-control --name router-acct2 --spawn session
+    FM_GEN=gen2
+started pid=2491644 ppid=2491641 cwd=/var/tmp/nm-mirror-tmp/fm-rc-live.zqkukf/work argv=remote-control --name router-acct2 --spawn session
+    FM_GEN=old2
+started pid=2491694 ppid=2491658 cwd={run-worktree} argv=remote-control --name router-acct2 --spawn session
+    FM_GEN=gen3
+started pid=2491805 ppid=2491800 cwd=/var/tmp/nm-mirror-tmp/fm-rc-live.zqkukf/work argv=remote-control --name router-acct2 --spawn session
+    FM_GEN=old3
+started pid=2491872 ppid=2491869 cwd=/var/tmp/nm-mirror-tmp/fm-rc-live.zqkukf/work argv=remote-control --name router-acct2 --spawn session
+    FM_GEN=old4
+started pid=2491997 ppid=2491994 cwd=/var/tmp/nm-mirror-tmp/fm-rc-live.zqkukf/work argv=remote-control --name router-acct1 --spawn session
+    CLAUDE_CONFIG_DIR=/var/tmp/nm-mirror-tmp/fm-rc-live.zqkukf/home-acct1
+    FM_ROUTER=1
+started pid=2492069 ppid=2492014 cwd=/var/tmp/nm-mirror-tmp/fm-rc-live.zqkukf/work argv=remote-control --name router-acct1 --spawn session
+    ANTHROPIC_MODEL=caller-model
+    CLAUDE_CONFIG_DIR=/var/tmp/nm-mirror-tmp/fm-rc-live.zqkukf/home-acct1
+    FM_ROUTER=1
+started pid=2492148 ppid=2492145 cwd=/var/tmp/nm-mirror-tmp/fm-rc-live.zqkukf/work argv=remote-control --name router-acct1 --spawn session
+    CLAUDE_CONFIG_DIR=/var/tmp/nm-mirror-tmp/fm-rc-live.zqkukf/home-acct1
+    FM_ROUTER=1
+started pid=2492209 ppid=2492206 cwd=/var/tmp/nm-mirror-tmp/fm-rc-live.zqkukf/work argv=remote-control --name router-acct2 --spawn session
+    FM_GEN=other
+started pid=2492256 ppid=2492253 cwd=/var/tmp/nm-mirror-tmp/fm-rc-live.zqkukf/work argv=remote-control --name router-bin1 --spawn session
+    FM_GEN=oldbin
+started pid=2492302 ppid=2492299 cwd=/var/tmp/nm-mirror-tmp/fm-rc-live.zqkukf/work argv=remote-control --name router-node1 --spawn session
+    FM_ROUTER=1
+started pid=2492378 ppid=2492375 cwd=/var/tmp/nm-mirror-tmp/fm-rc-live.zqkukf/work argv=remote-control --name router-acct2 --spawn session
+    FM_GEN=old7
+started pid=2492469 ppid=2492436 cwd={run-worktree} argv=remote-control --name router-acct2 --spawn session
+
+=== surviving session processes at teardown ===
+    2491633 2491529 bash -c sleep 300; : remote-control --name router-acct2
+    2491634 2491529 bash -c sleep 300; ssh -n host claude remote-control --name router-acct2
+.live-rc-driver.sh: line 27: 2491633 Killed                     bash -c 'sleep 300; : remote-control --name router-acct2' > /dev/null 2>&1 < /dev/null
+.live-rc-driver.sh: line 27: 2491634 Killed                     bash -c 'sleep 300; ssh -n host claude remote-control --name router-acct2' > /dev/null 2>&1 < /dev/null
+.live-rc-driver.sh: line 371: 2492515 Killed                     bash -c 'sleep 300; echo talking about router-acct9 in a prompt' > /dev/null 2>&1 < /dev/null
+lab removed

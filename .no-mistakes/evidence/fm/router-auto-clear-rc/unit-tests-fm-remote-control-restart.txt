@@ -1,0 +1,96 @@
+ok - matches: remote-control + --name pair matches
+ok - matches: --name without remote-control token does not match
+ok - matches: a different --name does not match
+ok - matches: the name as a bare path token does not match
+ok - matches: --display-name is not read as --name
+ok - find: returns only the remote-control router pid
+ok - find: matches the other-name remote-control pid
+ok - find: a missing name exits non-zero
+ok - tree: router pid plus its direct bridge child
+ok - tree: a childless pid is its own tree
+ok - stop-tree: SIGINT clears the tree, returns 0
+ok - stop-tree: SIGINT sent to pid and child
+ok - stop-tree: escalates SIGINT->SIGTERM and returns 0
+ok - stop-tree: TERM sent to the same pid after INT
+ok - stop-tree: fails closed when the tree survives both signals
+ok - restart: refuses a --launch carrying --resume=value
+ok - restart: refuses a --launch carrying separate --resume value
+ok - restart: refuses a --launch carrying --continue
+ok - restart: refuses to launch while the old tree is still alive
+ok - restart: stops the old tree then launches --launch and prints the new pid
+ok - restart: signalled the old router tree before launching
+ok - restart: with no old process, launches without signalling (nothing to stop)
+ok - restart: a launch that exits before the settle check fails and prints no PID
+ok - restart: an unwritable --log refuses before stopping the old session
+ok - lock: a --launch restart refuses while another restart holds the flock
+ok - lock: released after the holder exits and after each restart returns
+ok - lock: without flock(1), a restart refuses before stopping the old session
+ok - wait-dead: a surviving pid times out non-zero
+ok - wait-dead: an already-dead pid returns 0 even with a zero timeout
+ok - matches: --name=value form matches
+ok - matches: --name-glob matches another account's router name
+ok - matches: --name-glob does not match an unrelated name
+ok - matches: Claude executable form 'node' matches
+ok - matches: Claude executable form '~/.local/share/claude/versions/2.1.3' matches
+ok - matches: Claude executable form '~/.local/bin/claude' matches
+ok - matches: non-Claude argv[0] in 'bash -c claude remote-control --name router-acct2' does not match
+ok - matches: non-Claude argv[0] in 'ssh host claude remote-control --name router-acct2' does not match
+ok - matches: non-Claude argv[0] in 'node /srv/other.js remote-control --name router-acct2' does not match
+ok - matches: non-Claude argv[0] in '/opt/claude-wrapper.sh remote-control --name router-acct2' does not match
+ok - restart: only the Claude process is stopped, never a wrapper shell
+ok - find: excludes self, ancestor and descendant processes
+ok - find: a router that is an ancestor of the caller is still detected
+ok - restart: refuses when the router is an ancestor of the caller
+ok - restart: refuses short resume flag in 'claude -c remote-control --name x' before signalling
+ok - restart: refuses short resume flag in 'claude -r abc remote-control --name x' before signalling
+ok - restart: refuses short resume flag in 'claude -rc remote-control' before signalling
+ok - restart: refuses short resume flag in 'bash -c 'claude -c remote-control --name x'' before signalling
+ok - restart: refuses short resume flag in '/opt/bin/claude	-r abc remote-control' before signalling
+ok - restart: refuses short resume flag in '~/.local/share/claude/versions/2.1.3 -c remote-control --name router-acct1' before signalling
+ok - restart: refuses short resume flag in 'node /usr/lib/node_modules/@anthropic-ai/claude-code/cli.js -r remote-control --name X' before signalling
+ok - resume-guard: the router's ordinary argv passes
+ok - restart: a native-path launch without resume flags is accepted
+ok - restart: wrapper launch 'bash -c 'start-router-2.sh'' is not mistaken for a resume
+ok - restart: wrapper launch 'bash -lc start-router-2.sh' is not mistaken for a resume
+ok - relaunch-same: account-1 router comes back on account 1 with its own argv and cwd
+ok - relaunch-same: only kept variables are copied
+ok - relaunch-same: stopped the old account-1 tree first
+ok - relaunch-same: auth preflight checked account 1 without the caller's session markers
+ok - relaunch-same: account-2 router comes back on account 2; absent kept var is unset before any assignment
+ok - relaunch-same: a default-account session relaunches with CLAUDE_CONFIG_DIR unset
+ok - relaunch-same: auth status '{ "authMethod": "api_key" }' refuses and leaves the old session running
+ok - relaunch-same: auth status '' refuses and leaves the old session running
+ok - relaunch-same: auth status 'authMethod=none' refuses and leaves the old session running
+ok - relaunch-same: text-form authMethod=claude.ai is accepted
+ok - relaunch-same: two matches refuse without signalling
+ok - relaunch-same: a credential-like --keep-env is refused
+ok - relaunch-same: unreadable /proc entry refuses without signalling
+ok - relaunch-same: an old argv carrying --continue is never replayed
+ok - relaunch-same: refuses while another restart holds the lock
+ok - relaunch-same: a /proc argv whose argv[0] is not Claude is never replayed
+ok - relaunch-same: a relaunch that exits before the settle check fails
+ok - cli: --help exits 0
+ok - cli: no mode exits 2
+ok - cli: unknown argument exits 2
+ok - cli: --detect without a name exits 2
+ok - cli: --restart without a name exits 2
+ok - cli: --restart without a launch exits 2
+ok - cli: trailing --name with no value exits 2
+ok - cli: trailing --launch with no value exits 2
+ok - cli: trailing --log with no value exits 2
+ok - cli: --name with --name-glob exits 2
+ok - cli: --launch with --relaunch-same exits 2
+ok - cli: --keep-env without --relaunch-same exits 2
+ok - cli: --detect with no live match exits 1
+ok - launch: the new session does not inherit the caller's Claude session markers
+ok - launch: the new session runs in its own session (setsid)
+ok - launch: the running new session does not hold the restart lock
+ok - launch: a real command that exits at once fails the settle check (exit 1)
+ok - real-env: --relaunch-same with an absent --keep-env var launches and survives (no env(1) 127)
+ok - real-env: auth-env has the old account and kept vars, no absent var or caller markers
+ok - real-env: run-env has the old account and kept vars, no absent var or caller markers
+ok - real-env: the relaunch runs the old argv in the old working directory
+ok - real-env: a missing argv[0] refuses before the old session is stopped
+ok - real-env: an unwritable --log refuses before the old session is stopped
+ok - real-env: a relaunch that crashes at once exits 1 and prints no PID
+ok - fm-remote-control-restart: all checks passed
