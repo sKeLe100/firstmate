@@ -45,8 +45,8 @@
 #                          Claude account it was running on. Each --keep-env
 #                          names one more variable copied from the old process
 #                          (unset when absent there); credential-like names
-#                          (*KEY*, *TOKEN*, *SECRET*, *PASS*, *AUTH*, *COOKIE*)
-#                          are refused. Linux /proc only. Before stopping
+#                          (*KEY*, *TOKEN*, *SECRET*, *PASS*, *AUTH*, *COOKIE*,
+#                          *CRED*) are refused. Linux /proc only. Before stopping
 #                          anything, the replayed argv[0] must resolve to an
 #                          executable, and `auth status` run through the
 #                          replayed Claude command under that account must
