@@ -1,0 +1,32 @@
+# Live real-agy (Antigravity CLI 1.5.30) fence transcript, disposable FM home /var/tmp/nm-daemon-tmp/fm-agy-lab.OEbpEp/home, agy pid 1216566 (lock owner)
+## 1st prompt (conversation A) -> fence:
+1216566 ddf1cedc-ae73-4b0e-b750-85924a08fff7
+## after /clear + prompt (conversation B) -> fence:
+1216566 a5d3633c-94b3-4bec-a0e7-4c3ef9860e22
+## re-fire SessionStart(source=startup) of un-retired A from inside agy, CHANGED hook:
+rc=0 lockowner=1216566 fence=1216566 a5d3633c-94b3-4bec-a0e7-4c3ef9860e22
+digest delivered chars: 11571
+## Stop hook for A:
+stop-old rc=0 retired_marker=.agy-retired-conversation.ddf1cedc-ae73-4b0e-b750-85924a08fff7
+fence-after-stop=1216566 a5d3633c-94b3-4bec-a0e7-4c3ef9860e22
+{"decision":"continue","reason":"FIRSTMATE CONVERSATION RETIRED - this Antigravity conversation (ddf1cedc-ae73-4b0e-b750-85924a08fff7) is no longer the active one; /clear created newer conversation a5d3633c-94b3-4bec-a0e7-4c3ef9860e22. On Remote Control, switch to the newest conversation now. From this retired conversation do NOT drain wakes, spawn, steer, merge, or acknowledge anything. This is the only retirement notice for this conversation; every later turn here is allowed to stop without supervision."}
+## after 2nd /clear (conversation C), re-fire of un-retired B, CHANGED hook:
+CHANGED hook re-fire of older a5d3633c-94b3-4bec-a0e7-4c3ef9860e22 -> fence=1216566 88d7475d-11e8-4745-9c57-8fdd74903527
+digest delivered chars: 11571
+## after 3rd /clear (conversation D), re-fire of un-retired C through BASE (df93880a) hook for contrast:
+after 3rd /clear: 1216566 a748e4f0-8bdd-424c-a17f-0e8910e3d175 (older un-retired: 88d7475d-11e8-4745-9c57-8fdd74903527)
+BASE (pre-change) hook re-fire of older 88d7475d-11e8-4745-9c57-8fdd74903527 -> fence=1216566 88d7475d-11e8-4745-9c57-8fdd74903527
+digest delivered chars: 11572
+## final ordering record:
+ddf1cedc-ae73-4b0e-b750-85924a08fff7
+a5d3633c-94b3-4bec-a0e7-4c3ef9860e22
+88d7475d-11e8-4745-9c57-8fdd74903527
+a748e4f0-8bdd-424c-a17f-0e8910e3d175
+## arrival record:
+ddf1cedc-ae73-4b0e-b750-85924a08fff7
+a5d3633c-94b3-4bec-a0e7-4c3ef9860e22
+88d7475d-11e8-4745-9c57-8fdd74903527
+a748e4f0-8bdd-424c-a17f-0e8910e3d175
+## retired markers:
+.agy-retired-conversation.a748e4f0-8bdd-424c-a17f-0e8910e3d175
+.agy-retired-conversation.ddf1cedc-ae73-4b0e-b750-85924a08fff7
