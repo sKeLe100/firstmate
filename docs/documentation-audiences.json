@@ -386,6 +386,10 @@
       "audience": "public-product"
     },
     {
+      "path": "ROADMAP.md",
+      "audience": "maintainer-architecture"
+    },
+    {
       "path": "VISION.md",
       "audience": "public-product"
     },
