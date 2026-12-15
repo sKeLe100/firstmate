@@ -550,6 +550,10 @@
       "audience": "operator-current"
     },
     {
+      "path": "docs/router-instructions.md",
+      "audience": "agent-runtime"
+    },
+    {
       "path": "docs/secondmate-parent-channel.md",
       "audience": "maintainer-architecture"
     },
