@@ -1,0 +1,11 @@
+== adversarial 1: inventory without the new entry must fail ==
+fm-doc-audience-check: unclassified: docs/router-instructions.md
+rc=1
+
+== adversarial 2: new entry with an unsupported audience must fail ==
+fm-doc-audience-check: docs/router-instructions.md: unsupported audience 'not-a-real-audience'
+rc=1
+
+== baseline: unmutated repo inventory passes ==
+fm-doc-audience-check: ok surfaces=163 local_links=1334
+rc=0
