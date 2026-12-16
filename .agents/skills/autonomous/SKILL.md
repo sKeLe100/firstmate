@@ -511,8 +511,8 @@ work) follow the normal dispatch rules without a daytime restriction.
   Decision minimization is the skill's core purpose.
 
 - Do NOT auto-merge any PR during the pass.
-  Merge authority remains per `AGENTS.md` section 7: `yolo` is the
-  only standing routine merge authority.
+  Merge authority remains per `AGENTS.md` section 7: `yolo` is
+  necessary but not sufficient for standing routine merge authority.
 
 - Do NOT dispatch work on a `no-mistakes-prod-only` project without
   resolving the delivery mode explicitly.
