@@ -1,0 +1,4 @@
+test: mapping keys: ['allow_approve_over_failure', 'evidence', 'instructions']
+value repr: 'firstmate allows merging after an approved over-failure test step because its configured test command can exit 77 (no verdict) on a loaded host and CI runs the full suite on every PR'
+value length: 182
+OK: test.allow_approve_over_failure is a non-empty string under the trusted test: mapping

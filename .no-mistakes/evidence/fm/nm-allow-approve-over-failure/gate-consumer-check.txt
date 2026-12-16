@@ -1,0 +1,6 @@
+== installed gate binary recognizes the opt-in key (read-only inspection) ==
+allow_approve_over_failure
+
+== attempt to drive the installed binary against the repo config ==
+repo not initialized (run 'no-mistakes init' first)
+status exit=0
