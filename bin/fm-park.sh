@@ -10,6 +10,7 @@
 #   fm-park.sh land <task-id> [--if-eligible] [--detach]
 #   fm-park.sh tick
 #   fm-park.sh list
+#   fm-park.sh lease <task-id>
 #   fm-park.sh run <task-id> park|resume|land [<args>...]   (internal)
 #
 # gate is read-only: one fresh forge read of the task's recorded pr= (GitHub
@@ -142,6 +143,11 @@
 # unparked lanes.
 #
 # list prints each parked lane: id, PR, parked head, and when it parked.
+#
+# lease takes the same durable Treehouse lease on the task's pool slot that
+# park takes, and prints yes, or no when the copy is not a Treehouse slot;
+# bin/fm-review-shelf.sh uses it so a shelved lane's copy is kept the same way.
+# A lane shelved for review is refused by park.
 #
 # The record is key=value lines (pr, head, parked_at, slot_leased, pending
 # until the stop is confirmed, and resume_error after a failed relaunch), mode
@@ -559,6 +565,7 @@ park_preflight() {  # <id>
   fi
   [ -f "$STATE/$id.check.sh" ] || { echo "no merge poll is armed (run bin/fm-pr-check.sh first)"; return 1; }
   [ ! -e "$(record_path "$id")" ] || { echo "already parked"; return 1; }
+  [ ! -e "$STATE/$id.review-shelf" ] || { echo "shelved for review (bin/fm-review-shelf.sh)"; return 1; }
   wt=$(fm_meta_get "$meta" worktree)
   [ -n "$wt" ] && [ -d "$wt" ] || { echo "the local copy is missing"; return 1; }
   [ -z "$(git -C "$wt" status --porcelain 2>/dev/null)" ] || { echo "the local copy has uncommitted changes"; return 1; }
@@ -933,6 +940,7 @@ case "${1:-}" in
   land) shift; cmd_land "$@" ;;
   tick) cmd_tick ;;
   list) cmd_list ;;
+  lease) shift; task_id_ok "${1-}" || die "usage: fm-park.sh lease <task-id>" 2; [ -f "$STATE/$1.meta" ] || die "$1 has no task record"; slot_lease "$1" ;;
   run) shift; cmd_run "$@" ;;
   *) usage >&2; exit 2 ;;
 esac

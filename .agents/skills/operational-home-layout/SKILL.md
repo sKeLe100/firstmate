@@ -59,6 +59,7 @@ config/firstmate-role  optional LOCAL, gitignored firstmate-repository publicati
 config/wait-no-turns  optional presence flag opting this home into default-off waiting-worker behavior (brief waiting section, foreground pipeline drive, pending-reply hold, one fire-and-forget retry ring); LOCAL, gitignored, and not inherited; see docs/configuration.md "Waiting worker spends no turns"
 config/pr-health-monitor  optional presence flag opting this home into the default-off monitor of its owned PRs; LOCAL, gitignored, and not inherited; see docs/configuration.md "PR health monitor"
 config/park-on-review config/auto-land  optional presence flags: the first opts this home into default-off parking of idle ship lanes whose PR only awaits human review, the second opts this home into merge-time cleanup of unparked ship lanes; LOCAL, gitignored, and not inherited; see docs/configuration.md "Park on review"
+config/review-shelf  optional presence flag opting this home into the watcher shelving validated ship lanes that wait for their independent review; LOCAL, gitignored, and not inherited; see docs/configuration.md "Review shelf"
 config/hold-pr-settle  optional presence flag opting this home into default-off settlement of captain holds that declare a PR policy; LOCAL, gitignored, and not inherited; see docs/configuration.md "PR hold settlement"
 config/contribution-review-bots  optional exact GitHub-login allowlist for review-bot signals on owned pull requests; LOCAL, gitignored, and not inherited; see docs/configuration.md "Contribution review bots"
 config/pipeline-spend  optional presence flag opting this home in to default-off per-task no-mistakes spend recording in data/pipeline-spend.jsonl; LOCAL, gitignored, and not inherited; see docs/configuration.md "No-mistakes pipeline spend"
@@ -124,6 +125,7 @@ state/               runtime records and signals; gitignored
   <id>.check.sh      authenticated slow poll; the watcher dispatches validated PR data and the byte-identified Relay shim through trusted repository scripts, runs registered custom checks from hash-validated private snapshots, and rejects every other state check without execution
   <id>.check-trust   private content binding created by fm-check-register.sh for an intentional custom check
   Review-park records (`<id>.review-park` and `<id>.review-park-land`), locks, reports, and tick handoff files are owned by `bin/fm-park.sh`; see [Park on review](../../../docs/configuration.md#park-on-review) for the behavior contract.
+  Review-shelf records (`<id>.review-shelf` and `<id>.review-shelf.carryover`), locks, and reports are owned by `bin/fm-review-shelf.sh`; see [Review shelf](../../../docs/configuration.md#review-shelf-configreview-shelf) for the behavior contract.
   <id>.pr-poll       private validated data sidecar for the byte-static PR merge poll
   <id>.pr-poll-registration  private transactional provenance record binding the task, canonical metadata identity, sidecar, and static poll publication
   <id>.pr-poll-retirement  private identity-bound crash-recovery receipt for one exact validated merged result; removed after its poll artifacts retire
