@@ -379,7 +379,7 @@ fm_worker_account_root() {
 # and a malformed value returns 2 rather than guessing.
 fm_worker_account_orchestrator_cap_check() {
   local state=$1 config=$2 root=${3:-${HOME:-}/.claude} id=$4
-  local cap=1 reserved count=0 holders='' meta account cap_file cap_cmp=0
+  local cap=1 reserved count=0 holders='' meta account cap_file
   reserved=$(fm_worker_account_orchestrator_root "$config") || return 2
   [ -n "$reserved" ] || return 0
   reserved=$(realpath -m -- "$reserved" 2>/dev/null || printf '%s\n' "$reserved")
@@ -428,21 +428,12 @@ fm_worker_account_orchestrator_cap_check() {
     count=$((count + 1))
     holders="${holders:+$holders, }$(basename "$meta" .meta)"
   done
-  cap_cmp=0
   if [ "$count" -ge "$cap" ]; then
-    cap_cmp=0
-  elif [ "$count" -lt "$cap" ]; then
-    return 0
-  else
-    cap_cmp=2
+    printf 'deferred: Claude account %s is the orchestrator account and admits at most %s worker beside the orchestrator (%s already holds its place); task %s was not launched and its backlog item stays queued - dispatch it on another declared account or again once that worker finishes\n' \
+      "$root" "$cap" "$holders" "$id"
+    return 1
   fi
-  if [ "$cap_cmp" -ne 0 ]; then
-    printf 'error: cannot compare %s live workers against the cap %s in %s\n' "$count" "$cap" "$cap_file" >&2
-    return 2
-  fi
-  printf 'deferred: Claude account %s is the orchestrator account and admits at most %s worker beside the orchestrator (%s already holds its place); task %s was not launched and its backlog item stays queued - dispatch it on another declared account or again once that worker finishes\n' \
-    "$root" "$cap" "$holders" "$id"
-  return 1
+  return 0
 }
 
 # fm_worker_account_orchestrator_declared <config-dir> <root>
