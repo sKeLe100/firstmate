@@ -1,0 +1,8 @@
+== default query (mode+yolo) ==
+local-only on
+no-mistakes off
+== posture query ==
+local-only on
+== absent project ==
+no-mistakes off
+rc=0

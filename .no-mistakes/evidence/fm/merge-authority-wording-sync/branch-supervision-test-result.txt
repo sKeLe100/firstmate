@@ -1,0 +1,13 @@
+Command: bin/fm-test-run.sh tests/fm-branch-supervision.test.sh   (run from the gate worktree at 28ca6dc3)
+Result: exit=0, 0 failed
+
+Excerpt of recorded output (tail):
+ok - the away-posture record relocates the PR merge and a spawn under the spend cap to the branch, never local landing, and only while confirmed, valid, and away
+ok - relocated branch spawn admits only already-queued dispatchable work, including on a manual-backend home
+ok - the away spend cap is rechecked under the task-set lock so concurrent spawns cannot both publish
+ok - a quiet-mode record never caps a present captain's spawn, while the away record's cap still binds
+FM_TEST_END 2026-12-16T05:12:38Z tests/fm-branch-supervision.test.sh exit=0 duration_ms=40986 gate_skip=false
+FM_TEST_SUMMARY total=1 failed=0 skipped_gate=0 duration_ms=49764
+FM_TEST_SUMMARY_FAMILY family=standalone count=1 duration_ms=40986 failed=0
+
+This test drives bin/fm-branch-prompt.sh end-to-end: it asserts the emitted prompt is byte-stable across homes, cwd, timezone, and time, above the 5000-byte cache floor, and that the emitted prompt carries the new standing merge authority wording ("`yolo` is necessary but not sufficient on its own" ... "the words decide only merges standing authority does not cover").

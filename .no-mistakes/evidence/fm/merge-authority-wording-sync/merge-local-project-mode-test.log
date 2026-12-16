@@ -1,0 +1,84 @@
+FM_TEST_ENV_RECORD v=1
+shell=bash version=5.3.9(1)-release flags=ehuB argv0=fm-test-run.sh pid=513103 ppid=513102
+runner_login_shell=no
+path_entries=~/.no-mistakes/pi-qwen-agent/bin:~/.local/bin:~/.local/bin:~/.npm-global/bin:~/bin:~/.npm-global/bin:~/.local/bin:~/.local/bin:~/go/bin:~/.cargo/bin:~/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/local/sbin:/usr/bin:/bin:/usr/sbin:/sbin:/snap/bin:
+shell_options=braceexpand,errexit,hashall,interactive-comments,nounset
+os=Linux kernel=6.18.33.2-microsoft-standard-WSL2 machine=x86_64
+process_model=pid=513103 ppid=513102 pgid=513102 sid=513097 subreaper=not-exposed-by-procfs
+tmpdir_fs=ext4
+ulimit=real-time non-blocking time  (microseconds, -R) unlimited
+ulimit=core file size              (blocks, -c) 0
+ulimit=data seg size               (kbytes, -d) unlimited
+ulimit=scheduling priority                 (-e) 0
+ulimit=file size                   (blocks, -f) unlimited
+ulimit=pending signals                     (-i) 88019
+ulimit=max locked memory           (kbytes, -l) 65536
+ulimit=max memory size             (kbytes, -m) unlimited
+ulimit=open files                          (-n) 1048576
+ulimit=pipe size                (512 bytes, -p) 8
+ulimit=POSIX message queues         (bytes, -q) 819200
+ulimit=real-time priority                  (-r) 0
+ulimit=stack size                  (kbytes, -s) 8192
+ulimit=cpu time                   (seconds, -t) unlimited
+ulimit=max user processes                  (-u) 88019
+ulimit=virtual memory              (kbytes, -v) unlimited
+ulimit=file locks                          (-x) unlimited
+tool=bash path=/usr/bin/bash version=GNU bash, version 5.3.9(1)-release (x86_64-pc-linux-gnu)
+tool=node path=~/.local/bin/node version=v26.15.0
+tool=pi path=~/.npm-global/bin/pi version=1.10.0
+tool=tasks-axi path=~/.npm-global/bin/tasks-axi version=0.2.6
+tool=timeout path=/usr/bin/timeout version=timeout (GNU coreutils) 9.7
+tool=git path=/usr/bin/git version=git version 2.53.0
+tool=herdr path=~/.local/bin/herdr version=herdr 0.9.5
+tool=tmux path=/usr/bin/tmux version=tmux 3.6
+tool=rsync path=/usr/bin/rsync version=rsync  version 3.5.2  protocol version 33
+tool=no-mistakes path=~/.local/bin/no-mistakes version=no-mistakes version v1.106.1 (5732d1e) 2026-10-31T05:16:02Z
+chrome_startup=failed path=~/.local/bin/chromium
+FM_TEST_ENV_RECORD_END
+FM_TEST_HOST_LOAD load5=2.14 cpus=16 jobs=4 per_script_timeout_secs=0 watch_triage_timeout_secs=0 captain_hold_timeout_secs=0
+FM_TEST_BEGIN 2026-12-16T05:36:54Z tests/fm-merge-local.test.sh family=pure-contract-unit expected_gate_skip=none
+FM_TEST_BEGIN 2026-12-16T05:36:54Z tests/fm-project-mode.test.sh family=pure-contract-unit expected_gate_skip=none
+ok - fm-project-mode: an entry with no forge token reports forge none and keeps its two-word default output
+ok - fm-project-mode: forge=forgejo placed after the mode token binds forgejo without a warning
+ok - fm-project-mode: forge=forgejo binds in any token order and keeps +yolo
+ok - fm-project-mode: forge=forgejo on local-only is refused like every forge
+ok - fm-project-mode: the colon spelling forge:forgejo is not a forge binding
+ok - fm-project-mode: a value outside none|gerrit|forgejo|external is refused and the refusal names the accepted values
+ok - fm-project-mode: forge=external binds direct-PR, reports yolo=off with a refusal, and is refused on local-only
+ok - fm-project-mode: a missing project or absent registry defaults --forge to none
+ok - fm-project-mode: an entry with no pr token, a missing project, or an absent registry reports pr auto
+ok - fm-project-mode: pr=manual binds in any token order and leaves mode, yolo, forge, and branch alone
+ok - fm-project-mode: pr=manual is kept on a no-mistakes-prod-only project
+ok - fm-project-mode: pr=manual refuses another mode, a bound forge, an empty value, and an unknown value, but leaves --forge answerable
+# fm-project-mode.test.sh: all assertions passed
+FM_TEST_END 2026-12-16T05:36:56Z tests/fm-project-mode.test.sh exit=0 duration_ms=1095 gate_skip=false
+1..22
+ok - two approved tasks with the same tree cannot roll back a successful landing
+ok - a selected task refuses to land until its independent review round is clean
+ok - branch advance refuses, and restoring the reported X lands exactly X
+ok - missing, malformed and ambiguous done heads refuse without moving main
+ok - a branch move inside the final Git invocation refuses without changing main or its checkout
+ok - a diverged default branch refuses without changing main or its checkout
+ok - approval and branch changes during the hold read refuse without moving main
+ok - captured metadata cannot pin a replacement task generation
+ok - ledger and teardown record the first done head without reacquiring or releasing caller locks
+ok - a force-tracked path under an ignored top-level entry refuses landing before main moves
+ok - a submodule under a directory-only rule refuses landing
+ok - a submodule that cannot be materialized refuses landing with a diagnostic
+ok - removing a tracked ignored file lands
+ok - an untouched tracked ignored file does not refuse landing
+ok - rules committed in the landing head apply
+ok - info/exclude entries do not refuse landing
+ok - only the root .gitignore refuses landing
+ok - the head rules are evaluated case-sensitively on every host
+ok - a missing root .gitignore skips scratch creation and a failed scratch creation refuses with a diagnostic
+ok - a failed rules, path-list or head-tree read refuses landing
+ok - a non-ignored path still lands on a project that ignores a top-level entry
+ok - a project with no .gitignore is unaffected by the path guard
+FM_TEST_COMPLETE
+FM_TEST_END 2026-12-16T05:37:19Z tests/fm-merge-local.test.sh exit=0 duration_ms=24323 gate_skip=false
+FM_TEST_SUMMARY total=2 failed=0 skipped_gate=0 duration_ms=33071
+FM_TEST_SUMMARY_FAMILY family=pure-contract-unit count=2 duration_ms=25418 failed=0
+FM_TEST_SLOWEST rank=1 script=tests/fm-merge-local.test.sh duration_ms=24323
+FM_TEST_SLOWEST rank=2 script=tests/fm-project-mode.test.sh duration_ms=1095
+EXIT=0
