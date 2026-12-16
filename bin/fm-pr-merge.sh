@@ -218,7 +218,8 @@
 # merges stay attended: bin/fm-afk-contract.sh mode) any green merge may
 # proceed under away authority:
 # the record's presence is the whole mechanical fact; a yolo-on project's green
-# merge is standing authority, and which other merge the captain's away words
+# merge still requires standing-authority criteria (yolo is necessary, not
+# sufficient), and which other merge the captain's away words
 # meant is the supervision session's reading
 # (bin/fm-branch-prompt.sh "Postures"). An unreadable record refuses rather
 # than being skipped, neither posture releases a captain hold, and away
