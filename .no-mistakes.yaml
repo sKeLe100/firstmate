@@ -61,6 +61,9 @@ test:
     Exit 77 from the configured test or lint command means no verdict: report the step as not passed and never substitute other evidence to approve it.
   evidence:
     store_in_repo: true
+  # Recorded opt-in, trusted default-branch copy only: a pushed branch cannot
+  # waive the configured-test gate with it.
+  allow_approve_over_failure: 'firstmate allows merging after an approved over-failure test step because its configured test command can exit 77 (no verdict) on a loaded host and CI runs the full suite on every PR'
 
 # The pinned full-suite invocation above can exceed the 30m default test agent
 # timeout under host load. no-mistakes reads this key only from the
