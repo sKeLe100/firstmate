@@ -1,0 +1,17 @@
+# Test-phase evidence summary (branch fm/merge-authority-wording-sync, 8b2ca4a1..9fd3611b)
+
+## Scenario runs (all against the real scripts in this worktree, disposable FM_HOME labs)
+- tests/fm-branch-supervision.test.sh: exit 0, 37 ok (incl. 'branch prompt is byte-stable ... above the cache floor')
+- bin/fm-project-mode.sh on a throwaway registry: demo -> 'no-mistakes on', plain -> 'no-mistakes off', missing -> warn + 'no-mistakes off', --branch-prefix demo -> 'fm/'
+- tests/fm-project-mode.test.sh: exit 0
+- tests/fm-merge-local.test.sh: exit 0 (FM_TEST_COMPLETE)
+- tests/fm-pr-merge.test.sh: exit 0, 168 ok
+- bin/fm-test-run.sh --check-coverage: exit 0
+FM_TEST_COVERAGE ok total=432 parallel=26 parallel_max_ms=791206 parallel_imbalance_ms=26780 parallel_unhinted=0 serial=390 serial_shards=20 serial_unhinted=51 serial_max_ms=1196801 serial_budget_ms=1200000 portable_serial_timeout_secs=2394 portable_serial_reserve_secs=420 herdr=16
+
+## Wording-sync check (owned text contract; the live emitted-prompt check is branch-prompt-wording.txt)
+- stale phrases 'only standing relaxation' / 'only standing routine merge authority':
+  none remaining
+- AGENTS.md section 7 senior-model line:
+`yolo` governs merge authority only and is necessary but not sufficient for standing merge authority: with it off, the captain approves every PR merge and every local-only landing; with it on, whether firstmate may merge green, in-scope work without the captain's word also depends on the task's level, the code and script changes involved, and the worker's capability.
+Every task and scout report gets a senior-model second review regardless of `yolo` (scout reports are reviewed as reports and do not merge), and a standing merge also requires that senior-model second review.
