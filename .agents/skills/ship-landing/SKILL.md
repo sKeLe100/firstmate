@@ -1,6 +1,6 @@
 ---
 name: ship-landing
-description: Load when a ship reports a PR or ready branch, or a ship's first done (its independent review loop), when deciding or monitoring landing, and before task cleanup.
+description: Load when a ship reports a PR or ready branch, or a ship's first done (its independent review loop), on a check review-shelf notification naming lanes ready for a senior reviewer, when deciding or monitoring landing, and before task cleanup.
 user-invocable: false
 metadata:
   internal: true
@@ -25,6 +25,13 @@ Every ship task runs the independent review loop ([`docs/configuration.md`](../.
 3. When the reviewer reports, run `bin/fm-review-loop.sh record <ship-id> <review-id>` before cleaning up the review task; file backlog items only for deferred, out-of-scope, or cap-surviving actionable findings rather than findings the implementor is about to fix in-loop.
 4. When `bin/fm-review-loop.sh status <ship-id>` reads `next=review` (an incomplete or inconclusive review), repeat from step 1 without steering the implementor; while it reads `next=fix`, steer the same implementor with the medium or higher findings, and on its next `done:` repeat from step 1; never hand the fixes to another worker.
 5. At `next=devops`, continue the selected delivery path (steer a no-mistakes worker to /no-mistakes, or proceed to the merge decision); when status also reads `open=` above 0, the cap was reached with findings still open, so record those medium or higher findings from the last review report where that delivery mode's reviewer reads them: PR-delivered tasks (no-mistakes, direct-PR) record them in the PR description, while local-only tasks and PR-less forges (`forge=external`, Gerrit) record them in the task's ready status note and `data/<task>/review-loop.md`.
+
+A `check: review-shelf:` notification that names lanes ready for a senior reviewer is the shelf saying a slot freed; route each named lane, oldest first, before taking new work for that slot:
+
+1. Confirm it with `bin/fm-review-shelf.sh ready <lane>`. A `not-ready` answer names why (claimed, review loop moved, local copy changed, relaunch failed); act on that reason and do not spend a reviewer on the lane.
+2. Read the current `/fleet` resources and `bin/fm-capacity.sh`, then resolve the dispatch matrix review rule as in step 1 above. Keep the candidates to the senior review class that `data/captain.md` names, or the senior tier of the dispatch-cap quota ladder when it names none, on a lane different from the `implementor=` lane that `ready` printed.
+3. When a senior candidate has room, spawn the review as in step 2 above; that step's `claim` stops the shelf asking for the lane.
+4. When no senior candidate has room (quota or pace out, or no free lane), keep the lane shelved with `bin/fm-review-shelf.sh defer <lane> --reason <why> [--until <time>]`, the until time being the reset or free time the evidence shows. Never move the review out of the senior class to keep work flowing, and never resume the implementor to wait. A deferred lane stops counting against free slots, so the next lane in the notification can still be offered; the shelf names the deferred lane again with its reason once the time passes.
 
 A refusal from the merge paths that names the review loop is this gate working: finish the loop rather than working around it.
 In no-mistakes mode the earlier `done [at=<epoch>]: {summary}` is the pipeline handoff and the named-head gate does not apply, but `bin/fm-crew-state.sh` reads it as blocked (missing PR) until a PR URL is in the done note or the task's meta records `pr=`; once the review loop reaches `next=devops`, steer the worker to run the pipeline rather than waiting.

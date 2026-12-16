@@ -260,7 +260,7 @@ Load `validation-supervision` when a ship starts or already has an active no-mis
 
 ### PR ready, landing, and teardown
 
-Load `ship-landing` when a ship reports a PR or ready branch, or a ship's first done (its independent review loop), when deciding or monitoring landing, and before task cleanup.
+Load `ship-landing` when a ship reports a PR or ready branch, or a ship's first done (its independent review loop), on a check review-shelf notification naming lanes ready for a senior reviewer, when deciding or monitoring landing, and before task cleanup.
 
 ### Scout outcome and promotion
 

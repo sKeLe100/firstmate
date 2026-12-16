@@ -6,7 +6,9 @@
 # Usage:
 #   fm-review-shelf.sh check <task-id>
 #   fm-review-shelf.sh shelve <task-id>
+#   fm-review-shelf.sh ready <task-id>
 #   fm-review-shelf.sh claim <task-id> <review-task-id>
+#   fm-review-shelf.sh defer <task-id> --reason <text> [--until <time>]
 #   fm-review-shelf.sh resume <task-id> [--reason <text>]
 #   fm-review-shelf.sh queue
 #   fm-review-shelf.sh tick
@@ -46,9 +48,29 @@
 # leased copy, and pushing stays with the delivery path that owns it.
 # A refusal before the pending record leaves no record and the agent running.
 #
+# ready is read-only: the orchestrator's confirmation, before it spends a
+# senior reviewer, that a shelved lane is still in the state it was shelved in.
+# It prints "ready <id> branch=<b> head=<h12> implementor=<harness>[/<model>]"
+# and exits 0, or prints "not-ready <id>: <reason>" and exits 3. Ready means:
+# the shelving is confirmed and no relaunch failed; no reviewer claims it; the
+# review loop still reads review_loop=on next=review and equals the status
+# saved at shelving (no review was recorded since); the local copy exists, is
+# clean, and its HEAD is the recorded head. The implementor field names the
+# lane that wrote the work, so the reviewer can be put on a different one.
+#
 # claim records that firstmate dispatched <review-task-id> for the shelved
 # lane, so the queue stops asking for a reviewer for it. A claim is dropped by
 # the tick when that review task's record is gone and no review was recorded.
+# claim clears any defer.
+#
+# defer records firstmate's decision to keep an unclaimed shelved lane on the
+# shelf because no senior reviewer can take it now (quota, pace, or no free
+# lane): deferred_reason=<text> and deferred_until=<epoch>. <time> is epoch
+# seconds or a date GNU date reads; the default is FM_REVIEW_SHELF_RENOTIFY_SECS
+# from now, a past time is refused, and the wait is capped at
+# FM_REVIEW_SHELF_DEFER_MAX_SECS (default 604800, 7 days). Until then the tick
+# neither names the lane nor counts it against free reviewer slots, so the next
+# lane in line can be offered; afterwards it is named again with its reason.
 #
 # resume writes a relaunch note (the carryover note, the reason, and the
 # review's next step), appends a working: line, and runs bin/fm-control.sh
@@ -81,8 +103,11 @@
 # room for firstmate to act on the report first) is shelved. Then, when
 # bin/fm-capacity.sh --admit admits, the oldest unclaimed shelved lanes, as many
 # as its free_lanes (one when free_lanes is unknown), are named in the wake as
-# ready for a reviewer, each at most once per FM_REVIEW_SHELF_RENOTIFY_SECS
-# (default 3600). The tick records its lines as one check review-shelf wake
+# ready for a reviewer with their implementor lane, each at most once per
+# FM_REVIEW_SHELF_RENOTIFY_SECS (default 3600); a deferred lane waits out its
+# defer. The ship-landing skill owns what firstmate does with that line:
+# ready, then a senior reviewer through the dispatch matrix and claim, or
+# defer. The tick records its lines as one check review-shelf wake
 # before it removes the reports they came from, then prints them for the
 # watcher to ring; a quiet tick prints nothing.
 #
@@ -95,8 +120,9 @@
 #
 # The record is key=value lines (shelved_at, head, branch, slot_leased, loop =
 # the review-loop status line at shelving, claimed_by, claimed_at, notified_at,
-# waiting_slot, pending until the stop is confirmed, resume_error after a failed
-# relaunch), mode 0600, published by rename.
+# deferred_reason, deferred_until, waiting_slot, pending until the stop is
+# confirmed, resume_error after a failed relaunch), mode 0600, published by
+# rename.
 # docs/configuration.md "Review shelf" owns the operator contract.
 set -eu
 
@@ -136,7 +162,8 @@ ACTION_SECS=${FM_REVIEW_SHELF_ACTION_SECS:-900}
 TICK_SECS=${FM_REVIEW_SHELF_TICK_SECS:-120}
 SETTLE_SECS=${FM_REVIEW_SHELF_SETTLE_SECS:-300}
 RENOTIFY_SECS=${FM_REVIEW_SHELF_RENOTIFY_SECS:-3600}
-for v in "$READ_SECS" "$ACTION_SECS" "$TICK_SECS" "$SETTLE_SECS" "$RENOTIFY_SECS"; do
+DEFER_MAX_SECS=${FM_REVIEW_SHELF_DEFER_MAX_SECS:-604800}
+for v in "$READ_SECS" "$ACTION_SECS" "$TICK_SECS" "$SETTLE_SECS" "$RENOTIFY_SECS" "$DEFER_MAX_SECS"; do
   case "$v" in ''|*[!0-9]*) printf 'fm-review-shelf: timing overrides must be whole seconds\n' >&2; exit 2 ;; esac
 done
 
@@ -385,8 +412,97 @@ cmd_claim() {
   [ -f "$STATE/$review.meta" ] || die "$review has no task record; dispatch the reviewer first"
   [ "$(fm_meta_get "$STATE/$review.meta" kind)" = scout ] || die "$review is not a scout task"
   lock_try "$(lane_lock "$id")" || die "another shelf action holds $id"
-  record_update "$id" "claimed_by=$review" "claimed_at=$(date +%s)" || die "the claim could not be recorded"
+  record_update "$id" "claimed_by=$review" "claimed_at=$(date +%s)" "deferred_reason=" "deferred_until=" \
+    || die "the claim could not be recorded"
   printf 'claimed %s: reviewer %s\n' "$id" "$review"
+}
+
+# --- ready -----------------------------------------------------------------
+
+# The lane that wrote the work: harness, then /model when recorded.
+implementor_of() {  # <id>
+  local meta="$STATE/$1.meta" harness model
+  harness=$(fm_meta_get "$meta" harness)
+  model=$(fm_meta_get "$meta" model)
+  printf '%s%s' "${harness:-unknown}" "${model:+/$model}"
+}
+
+# A defer still in force: prints its until epoch and returns 0.
+defer_active() {  # <id> [<now>]
+  local until now=${2:-$(date +%s)}
+  until=$(record_get "$1" deferred_until)
+  [[ "$until" =~ ^[0-9]+$ ]] && [ "$until" -gt "$now" ] || return 1
+  printf '%s' "$until"
+}
+
+# Prints the ready line and returns 0, or the first reason it is not and returns 1.
+ready_preflight() {  # <id>
+  local id=$1 meta loop saved claim wt head until
+  meta="$STATE/$id.meta"
+  [ -f "$(record_path "$id")" ] || { echo "not shelved"; return 1; }
+  [ -f "$meta" ] || { echo "no task record"; return 1; }
+  [ -z "$(record_get "$id" pending)" ] || { echo "the shelving is not confirmed yet"; return 1; }
+  [ -z "$(record_get "$id" resume_error)" ] \
+    || { echo "its relaunch failed; run fm-review-shelf.sh resume by hand"; return 1; }
+  claim=$(record_get "$id" claimed_by)
+  [ -z "$claim" ] || { echo "reviewer $claim already claims it"; return 1; }
+  loop=$(loop_status "$id") || loop=
+  [ "$(loop_field "$loop" review_loop)" = on ] && [ "$(loop_field "$loop" next)" = review ] \
+    || { echo "it is no longer waiting for a review (${loop:-review loop status unreadable})"; return 1; }
+  saved=$(record_get "$id" loop)
+  [ "$loop" = "$saved" ] || { echo "its review loop changed since shelving; the next tick handles it"; return 1; }
+  wt=$(fm_meta_get "$meta" worktree)
+  [ -n "$wt" ] && [ -d "$wt" ] || { echo "the local copy is missing"; return 1; }
+  head=$(git -C "$wt" rev-parse HEAD 2>/dev/null) || { echo "the local copy has no commit"; return 1; }
+  [ "$head" = "$(record_get "$id" head)" ] || { echo "the local copy moved off the shelved head"; return 1; }
+  [ -z "$(git -C "$wt" status --porcelain 2>/dev/null)" ] || { echo "the local copy has uncommitted changes"; return 1; }
+  printf 'ready %s branch=%s head=%s implementor=%s' "$id" "$(record_get "$id" branch)" "${head:0:12}" "$(implementor_of "$id")"
+  if until=$(defer_active "$id"); then printf ' deferred_until=%s' "$(epoch_utc "$until")"; fi
+  printf '\n'
+}
+
+cmd_ready() {
+  local id=${1-} out
+  task_id_ok "$id" || die "usage: fm-review-shelf.sh ready <task-id>" 2
+  if out=$(ready_preflight "$id"); then
+    printf '%s\n' "$out"
+  else
+    printf 'not-ready %s: %s\n' "$id" "$out"
+    return 3
+  fi
+}
+
+# --- defer -----------------------------------------------------------------
+
+cmd_defer() {
+  local id=${1-} reason='' when='' until now usage_line
+  usage_line="usage: fm-review-shelf.sh defer <task-id> --reason <text> [--until <time>]"
+  task_id_ok "$id" || die "$usage_line" 2
+  shift
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --reason) [ -n "${2-}" ] || die "$usage_line" 2; reason=$2; shift 2 ;;
+      --until) [ -n "${2-}" ] || die "$usage_line" 2; when=$2; shift 2 ;;
+      *) die "$usage_line" 2 ;;
+    esac
+  done
+  reason=$(printf '%s' "$reason" | tr '\t\r\n' '   ' | sed 's/^ *//; s/ *$//' | cut -c1-200)
+  [ -n "$reason" ] || die "$usage_line" 2
+  now=$(date +%s)
+  case "$when" in
+    '') until=$(( now + RENOTIFY_SECS )) ;;
+    *[!0-9]*) until=$(date -u -d "$when" +%s 2>/dev/null) || die "cannot read the time '$when'; give epoch seconds" 2 ;;
+    *) until=$when ;;
+  esac
+  [ "$until" -gt "$now" ] || die "the defer time is already past" 2
+  [ "$(( until - now ))" -le "$DEFER_MAX_SECS" ] || until=$(( now + DEFER_MAX_SECS ))
+  [ -f "$(record_path "$id")" ] || die "$id is not shelved"
+  lock_try "$(lane_lock "$id")" || die "another shelf action holds $id"
+  [ -z "$(record_get "$id" claimed_by)" ] || die "$id is already claimed by reviewer $(record_get "$id" claimed_by)"
+  [ -z "$(record_get "$id" pending)" ] || die "$id is still being shelved"
+  record_update "$id" "deferred_reason=$reason" "deferred_until=$until" "notified_at=" \
+    || die "the defer could not be recorded"
+  printf 'deferred %s until %s: %s\n' "$id" "$(epoch_utc "$until")" "$reason"
 }
 
 # --- resume ----------------------------------------------------------------
@@ -447,13 +563,16 @@ shelved_ids() {
 }
 
 cmd_queue() {
-  local at id claim
+  local at id claim until wait
   while read -r at id; do
     [ -n "$id" ] || continue
     claim=$(record_get "$id" claimed_by)
-    printf '%s\tshelved %s\thead %s\t%s%s%s\n' "$id" "$(epoch_utc "$at")" \
-      "$(record_get "$id" head | cut -c1-12)" \
-      "${claim:+reviewer $claim}${claim:-waiting for a reviewer}" \
+    wait="${claim:+reviewer $claim}${claim:-waiting for a reviewer}"
+    if [ -z "$claim" ] && until=$(defer_active "$id"); then
+      wait="kept on the shelf until $(epoch_utc "$until"): $(record_get "$id" deferred_reason)"
+    fi
+    printf '%s\tshelved %s\thead %s\timplementor %s\t%s%s%s\n' "$id" "$(epoch_utc "$at")" \
+      "$(record_get "$id" head | cut -c1-12)" "$(implementor_of "$id")" "$wait" \
       "$([ -z "$(record_get "$id" pending)" ] || printf '\tshelving; stop not yet confirmed')" \
       "$([ -z "$(record_get "$id" resume_error)" ] || printf '\trelaunch failed; run fm-review-shelf.sh resume by hand')"
   done < <(shelved_ids)
@@ -538,7 +657,8 @@ watch_shelved() {  # <id>
         return 0 ;;
       review)
         ( LOCKS_HELD=; trap release_locks EXIT; lock_try "$(lane_lock "$id")" \
-          && record_update "$id" "loop=$loop" "claimed_by=" "claimed_at=" "notified_at=" ) || true
+          && record_update "$id" "loop=$loop" "claimed_by=" "claimed_at=" "notified_at=" \
+            "deferred_reason=" "deferred_until=" ) || true
         printf 'review for %s was not conclusive; it is back in the queue for a reviewer\n' "$id"
         return 0 ;;
     esac
@@ -563,9 +683,11 @@ maybe_shelve() {  # <id>
   action_start "$id" shelve
 }
 
-# Names the oldest unclaimed shelved lanes for firstmate to review.
+# Names the oldest unclaimed shelved lanes for firstmate to review, each with
+# its implementor lane. A lane under an active defer is skipped and does not
+# use a slot; one whose defer ran out says why it was kept.
 notify_ready() {
-  local n now at id ready_ids='' count=0 notified
+  local n now at id ready_ids='' count=0 notified earlier
   local -a picked=()
   admitted || return 0
   n=$(free_slots)
@@ -575,14 +697,16 @@ notify_ready() {
     [ -n "$id" ] && [ "$count" -lt "$n" ] || continue
     [ -z "$(record_get "$id" claimed_by)" ] && [ -z "$(record_get "$id" pending)" ] \
       && [ -z "$(record_get "$id" resume_error)" ] || continue
+    ! defer_active "$id" "$now" >/dev/null || continue
     count=$((count + 1))
     notified=$(record_get "$id" notified_at)
     [[ "$notified" =~ ^[0-9]+$ ]] && [ "$(( now - notified ))" -lt "$RENOTIFY_SECS" ] && continue
     picked+=("$id")
-    ready_ids+="${ready_ids:+, }$id"
+    earlier=$(record_get "$id" deferred_reason)
+    ready_ids+="${ready_ids:+, }$id (implementor $(implementor_of "$id")${earlier:+, kept earlier: $earlier})"
   done < <(shelved_ids)
   [ -n "$ready_ids" ] || return 0
-  printf 'ready for a senior reviewer (oldest first): %s - dispatch each review through the ship-landing skill, then run fm-review-shelf.sh claim <lane> <review-task>\n' "$ready_ids"
+  printf 'ready for a senior reviewer (oldest first): %s - for each, run fm-review-shelf.sh ready <lane>, route it through the ship-landing skill (shelved lanes) to a senior reviewer on another lane, then run fm-review-shelf.sh claim <lane> <review-task>, or keep it shelved with fm-review-shelf.sh defer <lane> --reason <why> [--until <time>]\n' "$ready_ids"
   for id in "${picked[@]}"; do
     ( LOCKS_HELD=; trap release_locks EXIT; lock_try "$(lane_lock "$id")" && record_update "$id" "notified_at=$now" ) || true
   done
@@ -629,7 +753,9 @@ case "${1:-}" in
   -h|--help) usage ;;
   check) shift; cmd_check "$@" ;;
   shelve) shift; cmd_shelve "$@" ;;
+  ready) shift; cmd_ready "$@" ;;
   claim) shift; cmd_claim "$@" ;;
+  defer) shift; cmd_defer "$@" ;;
   resume) shift; cmd_resume "$@" ;;
   queue) cmd_queue ;;
   tick) cmd_tick ;;
