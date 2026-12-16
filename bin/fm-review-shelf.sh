@@ -405,6 +405,7 @@ cmd_resume() {
   fi
   [ -f "$(record_path "$id")" ] || die "$id is not shelved"
   lock_try "$(lane_lock "$id")" || die "another shelf action holds $id"
+  [ -f "$(record_path "$id")" ] || die "$id is not shelved"
   loop=$(loop_status "$id") || loop=
   next=$(loop_field "$loop" next)
   claim=$(record_get "$id" claimed_by)
@@ -585,6 +586,7 @@ notify_ready() {
     [[ "$notified" =~ ^[0-9]+$ ]] && [ "$(( now - notified ))" -lt "$RENOTIFY_SECS" ] && continue
     ! lane_busy "$id" || continue
     picked+=("$id")
+    count=$((count + 1))
     ready_ids+="${ready_ids:+, }$id"
   done < <(shelved_ids)
   [ -n "$ready_ids" ] || return 0

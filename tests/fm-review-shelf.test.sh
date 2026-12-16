@@ -50,7 +50,7 @@ printf '%s\n' "\$*" >> "$world/treehouse.log"
 if [ "\${1:-} \${2:-}" = "status --json" ]; then echo '[]'; exit 0; fi
 [ "\${1:-}" = lease ] || exit 1
 [ ! -e "$world/treehouse.fail" ] || exit 1
-printf '%s\n' "$wt"
+printf '%s\n' "$world/root/.treehouse/repo-1/\${2:-3}/repo"
 SH
   cat > "$fakebin/fm-control.sh" <<SH
 #!/usr/bin/env bash
@@ -152,6 +152,23 @@ SH
     > "$w/state/lane.review-shelf"
   printf 'Shelved for review.\n' > "$w/state/lane.review-shelf.carryover"
   printf '%s\n' "$w"
+}
+
+# Adds a second eligible ship lane (lane2) in its own pool slot to a world.
+add_second_lane() {  # <world>
+  local world=$1 wt2
+  wt2="$world/root/.treehouse/repo-1/4/repo"
+  git -C "$world/project" worktree add -q -b fm/lane2 "$wt2" main
+  printf 'work2\n' > "$wt2/work.txt"
+  git -C "$wt2" add work.txt
+  git -C "$wt2" commit -q -m work2
+  fm_write_meta "$world/state/lane2.meta" \
+    "window=fm:fm-lane2" "endpoint_task_id=lane2" "worktree=$wt2" \
+    "project=$world/project" "kind=ship" "mode=no-mistakes" "harness=claude" "branch=fm/lane2"
+  printf 'gen1\n' > "$world/state/lane2.busy-gen"
+  printf 'v1 gen=gen1 seq=3 state=idle source=claude-hook event=Stop ts=%s\n' "$(date +%s)" \
+    > "$world/state/lane2.busy-state"
+  printf 'done [at=1]: validated, ready for the review loop\n' > "$world/state/lane2.status"
 }
 
 # Waits for a detached action to publish its outcome for the next tick.
@@ -273,7 +290,11 @@ test_refused_or_failed_shelve_leaves_the_agent_running() {
 test_queue_asks_for_reviewers_oldest_first_within_free_slots() {
   local w out
   w=$(make_world queue)
+  add_second_lane "$w"
   shelve_lane "$w"
+  sleep 1
+  run_shelf "$w" shelve lane2 >/dev/null 2>&1 || fail "queue: shelving the second lane failed"
+  rm -f "$w/control.log"
   printf '0\n' > "$w/free"
   out=$(run_shelf "$w" tick)
   [ -z "$out" ] || fail "queue: no free lane still asked for a reviewer: $out"
@@ -283,11 +304,16 @@ test_queue_asks_for_reviewers_oldest_first_within_free_slots() {
   [ -z "$out" ] || fail "queue: an unadmitted tick asked for a reviewer: $out"
   rm -f "$w/capacity.full"
   out=$(run_shelf "$w" tick)
-  case "$out" in "ready for a senior reviewer (oldest first): lane"*"fm-review-shelf.sh claim"*) ;; *) fail "queue: tick reads '$out'" ;; esac
+  case "$out" in "ready for a senior reviewer (oldest first): lane - dispatch"*) ;; *) fail "queue: tick reads '$out'" ;; esac
+  case "$out" in *lane2*) fail "queue: the second lane was named with one free slot: '$out'" ;; esac
+  grep -q '^notified_at=' "$w/state/lane.review-shelf" || fail "queue: the named lane was not stamped"
+  ! grep -q '^notified_at=' "$w/state/lane2.review-shelf" || fail "queue: the unnamed lane was stamped"
   out=$(run_shelf "$w" tick)
-  [ -z "$out" ] || fail "queue: the same lane was asked for again inside the window: $out"
+  case "$out" in *"oldest first): lane2 - dispatch"*) ;; *) fail "queue: the waiting lane was not named next: '$out'" ;; esac
+  out=$(run_shelf "$w" tick)
+  [ -z "$out" ] || fail "queue: a lane was asked for again inside the window: $out"
   [ ! -e "$w/control.log" ] || fail "queue: the queue tick called agent control"
-  pass "the queue names the oldest unclaimed shelved lane once a slot frees, and not again inside the window"
+  pass "the queue names at most free_lanes shelved lanes, oldest first, and not again inside the window"
 }
 
 test_claim_stops_the_ask_and_a_lost_reviewer_requeues() {
