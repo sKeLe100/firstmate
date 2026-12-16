@@ -3148,7 +3148,26 @@ test_account_list_relaunch_onto_orchestrator_account_obeys_the_cap() {
   out=$(run_spawn "$dir" "$id" --relaunch); rc=$?
   expect_code 0 "$rc" "a same-account relaunch must stay admitted"$'\n'"$out"
   assert_contains "$out" "account=$dir/first" "the relaunch should keep the orchestrator account"
-  pass "fm-spawn relaunch: moving onto the orchestrator account obeys the worker cap; staying on it is admitted"
+  # A same-account relaunch still obeys the current cap: it only excludes the
+  # task's own record, so another live lane on the account makes it defer.
+  printf 'zsh' > "$dir/fake/command"
+  {
+    echo "harness=claude"
+    echo "kind=ship"
+    echo "account=$dir/first"
+  } > "$dir/home/state/rl-orch-holder.meta"
+  out=$(run_spawn "$dir" "$id" --relaunch); rc=$?
+  expect_code 75 "$rc" "a same-account relaunch over the cap must defer"$'\n'"$out"
+  assert_contains "$out" "admits at most 1 worker beside the orchestrator" \
+    "the deferral should state the current cap"
+  assert_contains "$out" "rl-orch-holder already holds its place" \
+    "the deferral should name the other live lane on the account"
+  printf '2\n' > "$dir/home/config/claude-orchestrator-worker-cap"
+  printf 'zsh' > "$dir/fake/command"
+  out=$(run_spawn "$dir" "$id" --relaunch); rc=$?
+  expect_code 0 "$rc" "a same-account relaunch within a raised cap must launch"$'\n'"$out"
+  [ "$(meta_field "$dir" "$id" account)" = "$dir/first" ] || fail "the relaunch should keep the orchestrator account"
+  pass "fm-spawn relaunch: moving onto the orchestrator account obeys the worker cap; staying on it obeys the current cap"
 }
 
 test_herdr_move_session_relocates_a_proven_gone_endpoint() {
