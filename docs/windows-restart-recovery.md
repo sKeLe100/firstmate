@@ -39,11 +39,7 @@ Run these in Windows PowerShell on the host itself, from a folder that holds the
 4. Test it: sign in normally, then run `shutdown /g /t 0`, which restarts and uses the same sign-in path as an update restart on a home PC.
 5. After the restart, check that the PC shows the lock screen rather than the sign-in screen, that the host answers over Tailscale, and that the work in WSL came back.
 
-On a Firstmate primary host such as PC01, pass the primary's boot recovery as the command:
-
-```powershell
-.\fm-windows-restart-recovery.ps1 Apply -WslCommand '~/firstmate/bin/fm-primary-herdr.sh normal --boot --no-attach'
-```
+On a Firstmate primary host such as PC01, the simplest way to get the work back is a visible window that starts WSL and runs herdr, which reopens the previous Herdr session (next section).
 
 On a worker host such as PC02, starting WSL is enough, because its services and scheduled tasks already start on their own:
 
@@ -52,3 +48,17 @@ On a worker host such as PC02, starting WSL is enough, because its services and 
 ```
 
 To remove everything the script set, run `.\fm-windows-restart-recovery.ps1 Undo` in an elevated PowerShell.
+
+## Bring back Herdr at sign-in
+
+`bin/fm-windows-signin-herdr.ps1` puts one shortcut in the account's Startup folder.
+At sign-in, including the automatic sign-in after an update restart, it opens a PowerShell window that starts WSL, changes to `~/firstmate` and runs `herdr`, so the previous Herdr session comes back on screen.
+It does not run `bin/fm-primary-herdr.sh`, whose startup checks refuse and exit when Herdr has already restored the primary's agents or the recorded endpoint is still live, which is the duplicate-session error a login launcher hits after a restart.
+It needs no administrator rights.
+
+1. Look first: `.\fm-windows-signin-herdr.ps1 Check`. It also lists any other startup item or scheduled task that mentions WSL, herdr or Firstmate, so an older start script can be found.
+2. Install: `.\fm-windows-signin-herdr.ps1 Install`.
+3. Remove or turn off the older start script that Check listed, so two starters don't run.
+4. Test with `shutdown /g /t 0` as above. The herdr window should be open after you unlock.
+
+`.\fm-windows-signin-herdr.ps1 Remove` deletes only its own shortcut.
