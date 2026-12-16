@@ -1,0 +1,28 @@
+=== NEW script (--reemit) ===
+PASS new reemit exit 0
+PASS new reemit shows [order-01]
+PASS new reemit shows [order-39]
+PASS new reemit shows [order-40]
+PASS new reemit shows [order-41]
+PASS new reemit shows [order-59]
+PASS new reemit marks runaway line [order-60] truncated
+PASS new reemit shows second-block [order-61]
+PASS standing orders precede FLEET STATE
+PASS no standing-order line exceeds 600 chars
+PASS no whole-excerpt truncation banner
+PASS Preferences content not leaked
+PASS Other-preferences content not leaked
+=== OLD script (--reemit) regression reproduction ===
+PASS old reemit exit 0
+PASS old reemit still shows [order-39] (baseline sanity)
+PASS old reemit drops [order-40] at the 40-line cap (reported failure reproduced)
+PASS old reemit drops second-block [order-61] (reported failure reproduced)
+PASS old reemit carried the line-cap truncation banner
+=== scenario C: no STANDING ORDERS block ===
+PASS reemit without orders exits 0
+PASS no STANDING ORDERS section invented
+=== scenario D: full startup prints all blocks whole ===
+PASS full startup exit 0
+PASS full startup shows [order-59]
+PASS full startup shows second-block [order-61]
+FAILS=0

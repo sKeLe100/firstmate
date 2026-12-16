@@ -1,0 +1,162 @@
+RE-EMIT CUE: if this output ends with "Output too large ... Full output saved to <path>",
+read it to the end, paging with offset until the line 'The digest above is complete', before acting.
+data/secondmates.md, data/captain.md, data/captain-shared.md, and data/learnings.md
+under /var/tmp/nm-daemon-tmp/fm-session-start-tests.0FYSQS/reemit-live/home/data are not reprinted; read one only when this turn needs it.
+
+================================================================================
+SESSION START (CONTEXT RE-EMIT) - /var/tmp/nm-daemon-tmp/fm-session-start-tests.0FYSQS/reemit-live/home
+================================================================================
+This session already took the helm at its own startup and has only lost its
+context. Lock ownership is re-verified and the durable records below are
+reprinted, but the sweeps startup already reconciled - project clone refresh,
+secondmate convergence and liveness, pending remote handoff
+retry, X-mode artifact writes, and stale Herdr child cleanup - are NOT repeated.
+Queued wakes ARE still drained: they arrived after startup and are this turn work.
+
+LOCK
+--------------------------------------------------------------------------------
+lock acquired: harness pid 3082141
+
+HOME ROLE
+--------------------------------------------------------------------------------
+fm-role: user (default)
+
+BOOTSTRAP
+--------------------------------------------------------------------------------
+MISSING: tasks-axi (install: npm install -g tasks-axi)
+MISSING: quota-axi (install: npm install -g quota-axi)
+MISSING_MANUAL: gh (instructions: https://cli.github.com)
+
+WAKE QUEUE
+--------------------------------------------------------------------------------
+(no queued wakes)
+================================================================================
+SUPERVISION OPERATING INSTRUCTIONS - primary harness: claude
+================================================================================
+Current state:
+- Lock: held by this session; this session owns normal supervision unless away mode says otherwise.
+- Away/quiet mode: inactive.
+- X mode: inactive; use the default watcher cadence.
+- Ordinary wake: the Stop-owned auto-arm (bin/fm-claude-stop-autoarm.sh) already owns watcher continuity; drain and handle the wake, and do not arm another cycle yourself.
+
+/var/tmp/nm-daemon-tmp/fm-reemit-manual.LaXMsf/bin-old/bin/fm-supervision-instructions.sh: line 170: /var/tmp/nm-daemon-tmp/fm-reemit-manual.LaXMsf/bin-old/docs/supervision-protocols/unknown.md: No such file or directory
+
+================================================================================
+READ-ONCE CONTRACT
+================================================================================
+This post-clear digest is deliberately slim: it carries only the active
+data/backlog.md rows (in flight, held one short line each with shelved and
+parked rows counted instead of listed, and the top dispatchable queue), one
+line per task in state/*.meta, and one line per project in data/projects.md.
+Every task's full status log path is printed with its line.
+Do NOT bulk-read data/backlog.md or state/*.status: query one record when it
+is needed. data/secondmates.md, data/captain.md, data/captain-shared.md, and
+data/learnings.md are not reprinted here.
+
+Go to a source directly only when:
+  - this digest flagged it ABSENT (then rebuild or create it per AGENTS.md),
+  - its contents looked unparseable or corrupt,
+  - an individual full status log is needed for older wake-event history, or a
+    status line was capped and its tail matters (each task's full log path is
+    printed with its line),
+  - a task's other meta fields are needed (state/<id>.meta),
+  - the STANDING ORDERS excerpt said it was truncated (read data/captain.md
+    under the data directory for the rest),
+  - a full task body is needed (bin/fm-tasks-axi.sh show <id> --full, or data/backlog.md),
+  - the backlog listing disclosed omitted queued items and this turn needs them,
+  - the NETWORK CHECKS section reported its checks still IN PROGRESS and this
+    turn needs their verdict (bin/fm-startup-network.sh report),
+  - or a STARTUP TRUNCATED banner named the stage that would have printed it, in
+    which case that stage's sources were never emitted and must be reconciled,
+  - or a context re-emit opened with a read cue because the
+    harness cut the digest short.
+## STANDING ORDERS
+- [order-01] rule 1
+- [order-02] rule 2
+- [order-03] rule 3
+- [order-04] rule 4
+- [order-05] rule 5
+- [order-06] rule 6
+- [order-07] rule 7
+- [order-08] rule 8
+- [order-09] rule 9
+- [order-10] rule 10
+- [order-11] rule 11
+- [order-12] rule 12
+- [order-13] rule 13
+- [order-14] rule 14
+- [order-15] rule 15
+- [order-16] rule 16
+- [order-17] rule 17
+- [order-18] rule 18
+- [order-19] rule 19
+- [order-20] rule 20
+- [order-21] rule 21
+- [order-22] rule 22
+- [order-23] rule 23
+- [order-24] rule 24
+- [order-25] rule 25
+- [order-26] rule 26
+- [order-27] rule 27
+- [order-28] rule 28
+- [order-29] rule 29
+- [order-30] rule 30
+- [order-31] rule 31
+- [order-32] rule 32
+- [order-33] rule 33
+- [order-34] rule 34
+- [order-35] rule 35
+- [order-36] rule 36
+- [order-37] rule 37
+- [order-38] rule 38
+- [order-39] rule 39
+[STANDING ORDERS excerpt truncated; read data/captain.md under /var/tmp/nm-daemon-tmp/fm-session-start-tests.0FYSQS/reemit-live/home/data for the rest]
+
+================================================================================
+FLEET STATE
+================================================================================
+
+data/backlog.md
+--------------------------------------------------------------------------------
+ABSENT
+
+Work under way (one line per task: endpoint, kind, PR, newest status; full meta and status log on disk)
+--------------------------------------------------------------------------------
+(none)
+
+Orphan status logs (state/*.status without matching .meta)
+--------------------------------------------------------------------------------
+(none)
+
+AFK
+--------------------------------------------------------------------------------
+absent
+
+================================================================================
+NETWORK CHECKS
+================================================================================
+completed off the startup path in 0s: GitHub authentication.
+(silent - no problems found)
+
+================================================================================
+CONTEXT
+================================================================================
+
+data/projects.md (one line per project)
+--------------------------------------------------------------------------------
+ABSENT
+
+Not reprinted in this post-clear digest: data/secondmates.md, data/captain.md,
+data/captain-shared.md, and data/learnings.md. Read them from /var/tmp/nm-daemon-tmp/fm-session-start-tests.0FYSQS/reemit-live/home/data now if this
+turn needs them.
+
+================================================================================
+NEXT STEP
+================================================================================
+Follow the supervision operating instructions block above for harness 'claude'.
+This script never starts supervision itself.
+
+If this digest was saved to a file, read it to the end, paging with offset until
+the line 'The digest above is complete'.
+The digest above is complete for this session start. The READ-ONCE CONTRACT
+section near the top of it governs what may still be read from disk.
