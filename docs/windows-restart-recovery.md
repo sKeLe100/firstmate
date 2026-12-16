@@ -47,6 +47,9 @@ On a worker host such as PC02, starting WSL is enough, because its services and 
 .\fm-windows-restart-recovery.ps1 Apply
 ```
 
+PC02 may already start WSL without this: a 2026-08-14 check on PC02 recorded a `WSL-SSH-AutoStart` scheduled task that starts WSL and its SSH server when Windows boots, before anyone signs in (PC02 lab notes, `power/README.md` in the pc02-llm-lab-tooling project).
+The inventory in the last section shows whether that task is still there and how its last run ended.
+
 To remove everything the script set, run `.\fm-windows-restart-recovery.ps1 Undo` in an elevated PowerShell.
 
 ## Bring back Herdr at sign-in
@@ -62,3 +65,15 @@ It needs no administrator rights.
 4. Test with `shutdown /g /t 0` as above. The herdr window should be open after you unlock.
 
 `.\fm-windows-signin-herdr.ps1 Remove` deletes only its own shortcut.
+
+## See what starts on its own
+
+`bin/fm-windows-startup-inventory.ps1` lists everything that starts by itself on a PC, so its startup can be tidied by hand.
+It only reads and changes nothing.
+It lists Startup-folder and Run entries with whether Task Manager has each on or off, scheduled tasks outside Windows' own folder with when they run and how their last run ended, services that start automatically from outside `C:\Windows`, and the WSL distributions.
+It saves the list as a text file on the Desktop.
+
+1. Run `.\fm-windows-startup-inventory.ps1`, in an elevated PowerShell to also see tasks that belong to other accounts.
+2. Decide what to turn off from the list.
+   On PC02, keep anything that starts WSL or its SSH server, Tailscale, and the llama-swap start and watchdog tasks, which serve the local models.
+3. Turn items off rather than delete them, so each can be turned back on: Task Manager's Startup apps page for apps, Task Scheduler's Disable for tasks, and the Manual start type for services.
