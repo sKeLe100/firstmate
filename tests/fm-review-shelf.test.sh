@@ -113,6 +113,15 @@ wait_report() {  # <world> <label>
   fail "$2: no detached action reported within 20s"
 }
 
+# A second shelf record, shelved after lane and sharing its copy; only the
+# queue reads it, so it needs no agent of its own.
+make_second_lane() {  # <world>
+  fm_write_meta "$1/state/two.meta" "worktree=$(sed -n 's/^worktree=//p' "$1/state/lane.meta")" \
+    "kind=ship" "harness=claude" "branch=fm/two"
+  printf 'shelved_at=%s\nhead=%s\nbranch=fm/two\nloop=%s\n' "$(( $(date +%s) + 5 ))" "$(cat "$1/head")" "$AT_REVIEW" \
+    > "$1/state/two.review-shelf"
+}
+
 shelve_lane() {  # <world>
   run_shelf "$1" shelve lane >/dev/null 2>&1 || fail "shelve_lane: shelving the fixture lane failed"
   rm -f "$1/control.log"
@@ -257,6 +266,72 @@ test_claim_stops_the_ask_and_a_lost_reviewer_requeues() {
   pass "a claim stops the reviewer ask, and a reviewer that ends without a review puts the lane back in the queue"
 }
 
+test_ready_confirms_a_shelved_lane_before_a_reviewer_is_spent() {
+  local w out head wt
+  w=$(make_world ready)
+  head=$(cat "$w/head")
+  wt=$(sed -n 's/^worktree=//p' "$w/state/lane.meta")
+  out=$(run_shelf "$w" ready lane) && fail "ready: an unshelved lane reads ready"
+  case "$out" in "not-ready lane: not shelved") ;; *) fail "ready: unshelved reads '$out'" ;; esac
+  shelve_lane "$w"
+  out=$(run_shelf "$w" ready lane) || fail "ready: a shelved lane exits non-zero: $out"
+  [ "$out" = "ready lane branch=fm/lane head=${head:0:12} implementor=claude" ] || fail "ready: reads '$out'"
+  printf 'model=opus\n' >> "$w/state/lane.meta"
+  out=$(run_shelf "$w" ready lane)
+  case "$out" in *" implementor=claude/opus") ;; *) fail "ready: implementor with a model reads '$out'" ;; esac
+  printf 'stray\n' > "$wt/stray.txt"
+  out=$(run_shelf "$w" ready lane) && fail "ready: a dirty copy reads ready"
+  case "$out" in *"uncommitted changes"*) ;; *) fail "ready: dirty reads '$out'" ;; esac
+  rm -f "$wt/stray.txt"
+  printf '%s\n' "${AT_REVIEW/rounds=0/rounds=1}" > "$w/loop"
+  out=$(run_shelf "$w" ready lane) && fail "ready: a changed review loop reads ready"
+  case "$out" in *"changed since shelving"*) ;; *) fail "ready: changed loop reads '$out'" ;; esac
+  printf '%s\n' "$AT_REVIEW" > "$w/loop"
+  fm_write_meta "$w/state/rev.meta" "kind=scout" "window=fm:fm-rev"
+  run_shelf "$w" claim lane rev >/dev/null || fail "ready: claim failed"
+  out=$(run_shelf "$w" ready lane) && fail "ready: a claimed lane reads ready"
+  case "$out" in *"reviewer rev already claims it"*) ;; *) fail "ready: claimed reads '$out'" ;; esac
+  [ ! -e "$w/control.log" ] || fail "ready: the read-only confirm called agent control"
+  pass "ready confirms the shelved head, a clean copy, an unchanged review loop, and no claim, and names the implementor lane"
+}
+
+test_defer_keeps_a_lane_shelved_and_lets_the_next_one_be_offered() {
+  local w out rec
+  w=$(make_world defer)
+  shelve_lane "$w"
+  rec="$w/state/lane.review-shelf"
+  printf '1\n' > "$w/free"
+  run_shelf "$w" defer lane >/dev/null 2>&1 && fail "defer: no reason was accepted"
+  run_shelf "$w" defer lane --reason x --until 1 >/dev/null 2>&1 && fail "defer: a past time was accepted"
+  out=$(run_shelf "$w" defer lane --reason "senior quota is out
+until the reset") || fail "defer: failed: $out"
+  case "$out" in "deferred lane until "*": senior quota is out until the reset") ;; *) fail "defer: reads '$out'" ;; esac
+  grep -qx 'deferred_reason=senior quota is out until the reset' "$rec" || fail "defer: reason not recorded on one line: $(cat "$rec")"
+  grep -q '^deferred_until=[0-9][0-9]*$' "$rec" || fail "defer: until not recorded"
+  out=$(run_shelf "$w" tick)
+  [ -z "$out" ] || fail "defer: a deferred lane was offered: $out"
+  out=$(run_shelf "$w" queue)
+  case "$out" in *"kept on the shelf until "*"senior quota is out"*) ;; *) fail "defer: queue reads '$out'" ;; esac
+  run_shelf "$w" ready lane >/dev/null || fail "defer: a deferred lane no longer confirms ready"
+  out=$(FM_HOME="$w" FM_STATE_OVERRIDE="$w/state" FM_CONFIG_OVERRIDE="$w/config" \
+    PATH="$w/fakebin:$PATH" "$ROOT/bin/fm-crew-state.sh" lane 2>/dev/null | head -1)
+  case "$out" in *"kept on the shelf until "*"(senior quota is out until the reset)"*) ;; *) fail "defer: crew state reads '$out'" ;; esac
+  # A second lane shelved after the first is offered while the first waits.
+  make_second_lane "$w"
+  out=$(run_shelf "$w" tick)
+  case "$out" in "ready for a senior reviewer (oldest first): two (implementor claude)"*) ;; *) fail "defer: the next lane was not offered: '$out'" ;; esac
+  # Once the defer runs out the lane is offered again with why it was kept.
+  sed -i.bak 's/^deferred_until=.*/deferred_until=1/' "$rec"
+  out=$(run_shelf "$w" tick)
+  case "$out" in "ready for a senior reviewer (oldest first): lane (implementor claude, kept earlier: senior quota is out until the reset)"*"fm-review-shelf.sh defer"*) ;; *) fail "defer: expiry tick reads '$out'" ;; esac
+  fm_write_meta "$w/state/rev.meta" "kind=scout" "window=fm:fm-rev"
+  run_shelf "$w" claim lane rev >/dev/null || fail "defer: claim failed"
+  ! grep -q '^deferred_' "$rec" || fail "defer: claim kept the defer"
+  run_shelf "$w" defer lane --reason x >/dev/null 2>&1 && fail "defer: a claimed lane was deferred"
+  [ ! -e "$w/control.log" ] || fail "defer: deferring called agent control"
+  pass "defer keeps a lane shelved with its reason, frees its slot in the ask for the next lane, and re-offers it when the wait ends"
+}
+
 test_recorded_review_relaunches_the_same_lane_with_its_carryover() {
   local w out
   w=$(make_world relaunch)
@@ -360,6 +435,8 @@ fm_test_run \
   test_refused_or_failed_shelve_leaves_the_agent_running \
   test_queue_asks_for_reviewers_oldest_first_within_free_slots \
   test_claim_stops_the_ask_and_a_lost_reviewer_requeues \
+  test_ready_confirms_a_shelved_lane_before_a_reviewer_is_spent \
+  test_defer_keeps_a_lane_shelved_and_lets_the_next_one_be_offered \
   test_recorded_review_relaunches_the_same_lane_with_its_carryover \
   test_inconclusive_review_requeues_without_relaunching \
   test_a_steer_relaunches_and_a_failed_relaunch_stops_retrying \
