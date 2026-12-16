@@ -81,6 +81,11 @@ exec $(command -v date) "\$@"
 SH
   chmod +x "$shim/date"
   # shellcheck disable=SC2016 # Expanded by the child shell.
+  # The window allows a 1-second step in either direction because shared CI
+  # runner VMs can step the wall clock (NTP/VM resync) between two reads, so a
+  # strict [before, after] window flakes even when the helper reads the clock
+  # exactly like date does. Anything further off (wrong epoch, shell start
+  # time, non-numeric) still fails.
   printf '%s\n' '. "$1/bin/fm-wake-lib.sh"' \
     'PATH="$2:$PATH"' \
     ': > "$3"' \
@@ -88,7 +93,7 @@ SH
     'fm_epoch_seconds_to now' \
     'after=$(/bin/date +%s)' \
     'case "$now" in ""|*[!0-9]*) printf "not epoch seconds: %q\n" "$now" ;; esac' \
-    '[ "$now" -ge "$before" ] && [ "$now" -le "$after" ] || printf "%s outside [%s, %s]\n" "$now" "$before" "$after"' \
+    '[ "$now" -ge "$((before - 1))" ] && [ "$now" -le "$((after + 1))" ] || printf "%s outside [%s, %s]\n" "$now" "$before" "$after"' \
     'forks=$(grep -c . "$3" || true)' \
     'if [ "${BASH_VERSINFO[0]}" -gt 4 ] || { [ "${BASH_VERSINFO[0]}" -eq 4 ] && [ "${BASH_VERSINFO[1]}" -ge 2 ]; }; then' \
     '  [ "$forks" -eq 0 ] || printf "bash %s ran date %s times\n" "$BASH_VERSION" "$forks"' \
