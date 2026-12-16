@@ -377,7 +377,9 @@ cmd_shelve() {
 
 cmd_claim() {
   local id=${1-} review=${2-}
-  task_id_ok "$id" && task_id_ok "$review" || die "usage: fm-review-shelf.sh claim <task-id> <review-task-id>" 2
+  if ! task_id_ok "$id" || ! task_id_ok "$review"; then
+    die "usage: fm-review-shelf.sh claim <task-id> <review-task-id>" 2
+  fi
   [ -f "$(record_path "$id")" ] || die "$id is not shelved"
   [ "$review" != "$id" ] || die "a lane cannot review itself" 2
   [ -f "$STATE/$review.meta" ] || die "$review has no task record; dispatch the reviewer first"
@@ -563,7 +565,7 @@ maybe_shelve() {  # <id>
 
 # Names the oldest unclaimed shelved lanes for firstmate to review.
 notify_ready() {
-  local n now at id names='' count=0 notified
+  local n now at id ready_ids='' count=0 notified
   local -a picked=()
   admitted || return 0
   n=$(free_slots)
@@ -577,10 +579,10 @@ notify_ready() {
     notified=$(record_get "$id" notified_at)
     [[ "$notified" =~ ^[0-9]+$ ]] && [ "$(( now - notified ))" -lt "$RENOTIFY_SECS" ] && continue
     picked+=("$id")
-    names+="${names:+, }$id"
+    ready_ids+="${ready_ids:+, }$id"
   done < <(shelved_ids)
-  [ -n "$names" ] || return 0
-  printf 'ready for a senior reviewer (oldest first): %s - dispatch each review through the ship-landing skill, then run fm-review-shelf.sh claim <lane> <review-task>\n' "$names"
+  [ -n "$ready_ids" ] || return 0
+  printf 'ready for a senior reviewer (oldest first): %s - dispatch each review through the ship-landing skill, then run fm-review-shelf.sh claim <lane> <review-task>\n' "$ready_ids"
   for id in "${picked[@]}"; do
     ( LOCKS_HELD=; trap release_locks EXIT; lock_try "$(lane_lock "$id")" && record_update "$id" "notified_at=$now" ) || true
   done
