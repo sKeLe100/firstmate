@@ -1,0 +1,16 @@
+=== Scenario 3: 'on' and 'off' preserve caller stdin and flip the remote flag for real ===
+--- on (stdin payload piped in):
+on output    : [on]
+stdin after on: [prompt-for-on]
+remote flag exists after on? YES
+--- status (should now report 'on' from the remote):
+status output: [on]
+stdin after status: [prompt-for-status]
+--- off (stdin payload piped in):
+off output   : [off]
+stdin after off: [prompt-for-off]
+remote flag exists after off? NO
+--- ssh client invocations logged (all non-streaming calls must carry -n):
+-n pc02
+-n pc02
+-n pc02

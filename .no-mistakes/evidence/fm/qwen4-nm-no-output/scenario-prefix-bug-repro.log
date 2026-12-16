@@ -1,0 +1,6 @@
+=== Scenario 2 (adversarial): PRE-FIX base commit 8b2ca4a1 must reproduce the reported bug ===
+$ { out=$(fm-pc02-personal-use.sh status); rem=$(cat); } <<< 'pi-prompt-payload'   [script = base commit, no -n]
+status output : [off]
+stdin survived: []   <- expected EMPTY: plain ssh swallowed the caller's prompt
+--- ssh client invocations logged (note: no -n):
+pc02 bash -lc \[\ -f\ \"\$HOME/.fm-pc02-personal-use\"\ \]\ \&\&\ echo\ on\ \|\|\ echo\ off

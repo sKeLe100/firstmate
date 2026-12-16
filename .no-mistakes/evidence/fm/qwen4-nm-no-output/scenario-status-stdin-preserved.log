@@ -1,0 +1,10 @@
+=== Scenario 1: 'fm-pc02-personal-use.sh status' with caller stdin payload (pi prompt simulation) ===
+$ { out=$(fm-pc02-personal-use.sh status); rem=$(cat); } <<< 'pi-prompt-payload'
+status output : [off]
+stdin survived: [pi-prompt-payload]
+--- ssh client invocations logged by the lab wrapper:
+-n pc02 bash -lc \[\ -f\ \"\$HOME/.fm-pc02-personal-use\"\ \]\ \&\&\ echo\ on\ \|\|\ echo\ off
+-n pc02 bash -lc \[\ -f\ \"\$HOME/.fm-pc02-personal-use\"\ \]\ \&\&\ echo\ on\ \|\|\ echo\ off
+--- flag absent in remote (lab) home -> 'off' is the real remote answer:
+0
+no flag file (expected)

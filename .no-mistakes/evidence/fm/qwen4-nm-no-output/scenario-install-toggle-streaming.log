@@ -1,0 +1,15 @@
+=== Scenario 4 (adversarial): install-toggle's streaming ssh call must NOT get -n and must deliver the helper intact ===
+$ echo payload | fm-pc02-personal-use.sh install-toggle
+note: remote_units step fails in the lab (no systemd user manager in the namespace);
+      the assertion is about the step-2 streaming call, which runs before it.
+install-toggle exit: 1 (expected 1: lab has no systemd user manager for the units step)
+--- install-toggle stderr tail:
+Failed to connect to user scope bus via local transport: $DBUS_SESSION_BUS_ADDRESS and $XDG_RUNTIME_DIR not defined (consider using --machine=<user>@.host --user to connect to bus of other user)
+--- helper streamed to remote home: present
+repo  sha256: 89bd922aba77df2fab559d9bee649bb8578d86d3cf0097efad2dc9c0b50b57d2
+remote sha256: 89bd922aba77df2fab559d9bee649bb8578d86d3cf0097efad2dc9c0b50b57d2
+remote perms : -rwxr-xr-x
+--- ssh client invocations logged (streaming call = the one WITHOUT -n):
+-n pc02
+pc02
+-n pc02
