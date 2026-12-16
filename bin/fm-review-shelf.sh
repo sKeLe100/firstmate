@@ -62,7 +62,8 @@
 # reviewer claim or "waiting for a reviewer".
 #
 # tick is what bin/fm-watch.sh runs every check interval. With no
-# config/review-shelf and no shelf record it exits after those file tests.
+# config/review-shelf, no shelf record, and no pending report it exits after
+# those file tests.
 # Otherwise, holding state/.review-shelf-tick.lock (a held lock exits silently),
 # it collects the outcome lines detached actions published since the last tick,
 # then for each shelved lane:
@@ -78,11 +79,12 @@
 #   - drops a claim whose review task record is gone.
 # With config/review-shelf, each other ship lane that check finds eligible and
 # whose status log has not changed for FM_REVIEW_SHELF_SETTLE_SECS (default 300,
-# room for firstmate to act on the report first) is shelved. Then, when
+# room for firstmate to act on the report first) is shelved. When
 # bin/fm-capacity.sh --admit admits, the oldest unclaimed shelved lanes, as many
 # as its free_lanes (one when free_lanes is unknown), are named in the wake as
 # ready for a reviewer, each at most once per FM_REVIEW_SHELF_RENOTIFY_SECS
-# (default 3600). The tick records its lines as one check review-shelf wake
+# (default 3600), whether or not the flag is present. The tick records its
+# lines as one check review-shelf wake
 # before it removes the reports they came from, then prints them for the
 # watcher to ring; a quiet tick prints nothing.
 #

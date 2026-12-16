@@ -1059,7 +1059,7 @@ Rounds are kept in the ship task's runtime state, which its cleanup removes, so 
 
 A ship lane whose review loop reads `next=review` is waiting for an independent reviewer, and its live worker holds a slot while it waits.
 `bin/fm-review-shelf.sh` moves such a lane off its slot: it keeps the committed work in its leased local copy, writes a carryover note, stops the idle agent, and puts the lane in a queue that firstmate drains oldest first as lanes free.
-Once the review is recorded, the watcher relaunches the same implementor with the carryover and the review report, when capacity admits it.
+Once a review is recorded that moves the loop to `next=fix` or `next=devops`, the watcher relaunches the same implementor with the carryover and the review report, when capacity admits it; a review leaving `next=review` returns the lane to the queue.
 Shelving never pushes, never picks a reviewer, model, or account, never reads quota, and never touches a lane that is working, has uncommitted changes, or has an unhandled instruction.
 Firstmate still dispatches each reviewer through the ship-landing skill and then records it with `fm-review-shelf.sh claim <lane> <review-task>`.
 `fm-review-shelf.sh shelve <lane>` works in any home; the optional local, gitignored `config/review-shelf` presence flag also lets the watcher's check sweep shelve eligible lanes on its own once their report has settled.
