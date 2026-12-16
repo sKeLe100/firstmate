@@ -356,12 +356,82 @@ fm_worker_account_root() {
   fi
 }
 
+# fm_worker_account_task_finished <state-dir> <task-id>
+# Returns 0 when <state-dir>/<task-id>.status is a regular non-symlink file
+# whose latest non-empty status line has leading verb `done` or `failed`.
+# Absent, unreadable, empty, or non-terminal status files return 1 so a task
+# without a recorded terminal state still counts as active.
+fm_worker_account_task_finished() {
+  local status_file="$1/$2.status" last
+  [ -f "$status_file" ] && [ ! -L "$status_file" ] || return 1
+  last=$(awk 'NF { line = $0 } END { print line }' "$status_file" 2>/dev/null) || return 1
+  case "$last" in
+  done:* | "done "* | failed:* | "failed "*)
+    printf '%s\n' "$last" | grep -Eq '^(done|failed)([[:space:]]*\[[^]]*\])*[[:space:]]*:'
+    return $?
+    ;;
+  esac
+  return 1
+}
+
+# fm_worker_account_orchestrator_quota_cap <root>
+# Derives the orchestrator account's allowed worker count (1, 2, or 3) from
+# that account's isolated quota-axi reading (--provider claude --profile-only
+# --json). Keeps the floor of 1 when quota-axi is absent, fails, or reports
+# unknown, tight, or exhausted quota/runway; expands to 2 or 3 when remaining
+# quota and usable runway comfortably outlast running work.
+fm_worker_account_orchestrator_quota_cap() {
+  local root=$1 snap cap
+  if ! command -v quota-axi >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1; then
+    printf '1\n'
+    return 0
+  fi
+  snap=$(fm_run_timed "${FM_ORCHESTRATOR_QUOTA_SECONDS:-30}" \
+    env -u QUOTA_AXI_SNAPSHOT CLAUDE_CONFIG_DIR="$root" \
+    quota-axi --provider claude --profile-only --json 2>/dev/null </dev/null) || true
+  [ -n "$snap" ] || { printf '1\n'; return 0; }
+  cap=$(printf '%s\n' "$snap" | jq -r '
+    if type != "object" or (.providers | type) != "array" then 1
+    else
+      ([.providers[]? | select(type == "object" and .provider == "claude")] | first) as $row |
+      if $row == null then 1
+      elif (["known", "partial"] | index($row.quotaSemantics.status)) == null then 1
+      else
+        ([$row.quotaSemantics.effectiveAvailability[]? | select(type == "object" and (.scope == "all_models" or .scope == "all_products"))] | first) as $scope |
+        ([$row.windows[]? | select(type == "object" and .id == "five_hour")] | first) as $w5 |
+        ([$row.windows[]? | select(type == "object" and .id == "seven_day")] | first) as $w7 |
+        if $scope == null then 1
+        elif (["known", "partial"] | index($scope.status)) == null then 1
+        elif ($scope.effectivePercentRemaining | type) != "number" or $scope.effectivePercentRemaining < 25 then 1
+        elif ($w5 != null and ($w5.percentRemaining | type) == "number" and $w5.percentRemaining < 25) then 1
+        elif ($w7 != null and ($w7.percentRemaining | type) == "number" and $w7.percentRemaining < 20) then 1
+        elif ($scope.runway.status == null or $scope.runway.status == "exhausted_now" or $scope.runway.status == "exhausted" or $scope.runway.status == "unknown") then 1
+        elif $scope.runway.status == "projected_exhaustion" then
+          if ($scope.runway.usableRunwaySeconds | type) != "number" or $scope.runway.usableRunwaySeconds < 14400 then 1
+          elif $scope.runway.usableRunwaySeconds < 43200 then 2
+          elif $scope.effectivePercentRemaining >= 50 then 3
+          else 2
+          end
+        elif $scope.effectivePercentRemaining >= 50 then 3
+        else 2
+        end
+      end
+    end
+  ' 2>/dev/null) || cap=1
+  case "$cap" in
+  1 | 2 | 3) printf '%s\n' "$cap" ;;
+  *) printf '1\n' ;;
+  esac
+}
+
 # fm_worker_account_orchestrator_cap_check <state-dir> <config-dir> <root> <task-id>
 # The launch of <task-id> onto Claude config root <root> (empty selects
 # $HOME/.claude). While the primary orchestrator is Claude or its harness could
-# not be identified (`unknown`), that account admits one other live lane by default
-# (captain 2026-11-23: "Account 1 can handle 1 worker at a time alongside orch",
-# raised by the optional cap file described below).
+# not be identified (`unknown`), that account's worker allowance is derived from
+# its measured quota and runway (fm_worker_account_orchestrator_quota_cap):
+# floor of 1 when quota or runway is unknown, tight, or exhausted, expanding to
+# 2 or 3 while headroom and runway comfortably outlast running work, bounded
+# above by config/claude-orchestrator-worker-cap when present (default ceiling 3).
 # An undetected harness (for example a manual launch from a plain terminal) is
 # treated like claude, because dropping the cap on unknown evidence would fail
 # open and silently oversubscribe the account. Under a positively detected
@@ -372,14 +442,16 @@ fm_worker_account_root() {
 # on a malformed config/claude-orchestrator-account or
 # config/claude-orchestrator-worker-cap (or a cap path that is not a readable
 # regular file).
-# Counts this home's non-secondmate Claude records on the root, minus a recorded
-# PR handoff and the task's own record, advisory under concurrent launches.
-# The cap defaults to 1; an optional <config-dir>/claude-orchestrator-worker-cap
-# holding one positive integer (comment lines allowed) raises it for this home,
-# and a malformed value returns 2 rather than guessing.
+# Counts this home's active non-secondmate Claude records on the root, excluding
+# any with a recorded PR handoff, any whose latest status line is terminal
+# (`done` or `failed`), and the task's own record; advisory under concurrent
+# launches.
+# An optional <config-dir>/claude-orchestrator-worker-cap holding one positive
+# integer (comment lines allowed) sets the upper bound for this home, and a
+# malformed value returns 2 rather than guessing.
 fm_worker_account_orchestrator_cap_check() {
   local state=$1 config=$2 root=${3:-${HOME:-}/.claude} id=$4
-  local cap=1 reserved count=0 holders='' meta account cap_file
+  local max_cap=3 cap=1 quota_cap reserved count=0 holders='' meta holder_id account cap_file
   reserved=$(fm_worker_account_orchestrator_root "$config") || return 2
   [ -n "$reserved" ] || return 0
   reserved=$(realpath -m -- "$reserved" 2>/dev/null || printf '%s\n' "$reserved")
@@ -398,7 +470,7 @@ fm_worker_account_orchestrator_cap_check() {
     # Parse bytes directly so a NUL or control byte cannot smuggle a second
     # value past a line tool, and bound the integer to bash's arithmetic range
     # so an overflow can never reach the comparison below.
-    cap=$(perl -e '
+    max_cap=$(perl -e '
       open(my $fh, "<", $ARGV[0]) or exit 1;
       my $body = do { local $/; <$fh> } // "";
       $body =~ s/^[^\S\n]*#[^\n]*(?:\n|\z)//mg;
@@ -420,14 +492,26 @@ fm_worker_account_orchestrator_cap_check() {
     [ "$(fm_meta_get "$meta" harness)" = claude ] || continue
     [ "$(fm_meta_get "$meta" kind)" != secondmate ] || continue
     [ -z "$(fm_meta_get "$meta" pr)" ] || continue
+    holder_id=$(basename "$meta" .meta)
+    fm_worker_account_task_finished "$state" "$holder_id" && continue
     account=$(fm_meta_get "$meta" account)
     [ -n "$account" ] || continue
     account=$(fm_worker_account_root "$account")
     account=$(realpath -m -- "$account" 2>/dev/null || printf '%s\n' "$account")
     [ "$account" = "$root" ] || continue
     count=$((count + 1))
-    holders="${holders:+$holders, }$(basename "$meta" .meta)"
+    holders="${holders:+$holders, }$holder_id"
   done
+  if [ "$count" -eq 0 ]; then
+    return 0
+  fi
+  if [ "$max_cap" -le 1 ]; then
+    cap=1
+  else
+    quota_cap=$(fm_worker_account_orchestrator_quota_cap "$root")
+    cap=$quota_cap
+    [ "$cap" -le "$max_cap" ] || cap=$max_cap
+  fi
   if [ "$count" -ge "$cap" ]; then
     printf 'deferred: Claude account %s is the orchestrator account and admits at most %s worker beside the orchestrator (%s already holds its place); task %s was not launched and its backlog item stays queued - dispatch it on another declared account or again once that worker finishes\n' \
       "$root" "$cap" "$holders" "$id"
