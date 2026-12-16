@@ -1,7 +1,7 @@
 ---
 name: fleet
 description: >-
-  Show every fleet resource and live worker when the captain invokes /fleet or asks what hosts, drives, quota lanes and accounts, workers, panes, secondmates, roles, testing environments, connected compute accounts, or tool, runtime, service, project, and dependency versions the fleet has.
+  Show every fleet resource and live worker when the captain invokes /fleet or asks what hosts, drives, quota lanes and accounts, workers, panes, secondmates, roles, testing environments, connected compute accounts, or tool, runtime, service, project, and dependency versions the fleet has, or whether the PC02 model is generating right now.
 user-invocable: true
 metadata:
   internal: true
@@ -35,6 +35,11 @@ This is a resource and worker inventory, not a resume digest: use `bearings` for
 3. **Stay observational.**
    Never spawn, steer, merge, tear down, reorder, edit backlog, or change a project, host, account, or test slot from this skill.
    Recommend the next action only when the snapshot itself exposes a decision the captain needs, and leave acting on it to the normal lifecycle.
+
+## PC02 model status
+
+When the captain asks whether the PC02 model (Qwen) is working, what it is generating, or whether the task holding its lane is finished, run `bin/fm-pc02-model-status.sh` and relay its one line in plain words; its header and `--help` own the verdicts and how each is measured.
+A loaded model or an occupied lane alone is not evidence of generation, and an `unread`, `unknown`, or `unreachable` reading is reported as such, never as idle or 0%.
 
 ## /fleet versions
 
