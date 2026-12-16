@@ -1062,8 +1062,10 @@ A ship lane whose review loop reads `next=review` is waiting for an independent 
 Once the review is recorded, the watcher relaunches the same implementor with the carryover and the review report, when capacity admits it.
 Shelving never pushes, never picks a reviewer, model, or account, never reads quota, and never touches a lane that is working, has uncommitted changes, or has an unhandled instruction.
 Firstmate still dispatches each reviewer through the ship-landing skill and then records it with `fm-review-shelf.sh claim <lane> <review-task>`.
-`fm-review-shelf.sh shelve <lane>` works in any home; the optional local, gitignored `config/review-shelf` presence flag also lets the watcher's check sweep shelve eligible lanes on its own once their report has settled.
-The flag is home-local and not inherited by secondmate homes.
+A finished or paused ship or scout worker on the single PC02 lane (a `pc02-llamaswap/*` model) is shelved the same way with `reason=lane`, so the PC02 lane frees for the next job; it is not a review request, and it relaunches only when firstmate sends it an instruction and no other task holds the PC02 lane.
+Either way the watcher's `check: review-shelf` notification reports `shelved <task>: ... its slot is free`, which tells firstmate the lane is open for another job; only lanes waiting for a review are then named as ready for a senior reviewer.
+`fm-review-shelf.sh shelve <lane>` works in any home, and the watcher's check sweep shelves eligible lanes on its own once their report has settled.
+To switch the automatic shelving off, put `off` as the first word of the local, gitignored `config/review-shelf`; it is home-local and not inherited by secondmate homes.
 The full behavior contract, record format, and command details are owned by [`bin/fm-review-shelf.sh`](../bin/fm-review-shelf.sh).
 
 ## No-mistakes pipeline spend (config/pipeline-spend)

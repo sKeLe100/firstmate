@@ -344,11 +344,16 @@ if [ -f "$SHELF_RECORD" ]; then
   SHELF_AT=$(fm_meta_get "$SHELF_RECORD" shelved_at)
   SHELF_WHEN=$(date -u -r "$SHELF_AT" +%Y-%m-%dT%H:%MZ 2>/dev/null || date -u -d "@$SHELF_AT" +%Y-%m-%dT%H:%MZ 2>/dev/null || printf '%s' "$SHELF_AT")
   SHELF_CLAIM=$(fm_meta_get "$SHELF_RECORD" claimed_by)
+  SHELF_FOR="for review"
+  [ "$(fm_meta_get "$SHELF_RECORD" reason)" != lane ] || SHELF_FOR="to free the PC02 lane"
   if [ -n "$(fm_meta_get "$SHELF_RECORD" resume_error)" ]; then
-    emit blocked review-shelf "shelved for review at ${SHELF_HEAD:0:12}; the relaunch after the review failed - run bin/fm-review-shelf.sh resume"
+    emit blocked review-shelf "shelved $SHELF_FOR at ${SHELF_HEAD:0:12}; its relaunch failed - run bin/fm-review-shelf.sh resume"
   fi
   if [ -n "$(fm_meta_get "$SHELF_RECORD" pending)" ]; then
-    emit paused review-shelf "shelving for review at ${SHELF_HEAD:0:12} since $SHELF_WHEN; the agent's stop is not yet confirmed"
+    emit paused review-shelf "shelving $SHELF_FOR at ${SHELF_HEAD:0:12} since $SHELF_WHEN; the agent's stop is not yet confirmed"
+  fi
+  if [ "$SHELF_FOR" != "for review" ]; then
+    emit paused review-shelf "shelved to free the PC02 lane at ${SHELF_HEAD:0:12} since $SHELF_WHEN; agent stopped, relaunches when firstmate sends an instruction and the PC02 lane is free"
   fi
   emit paused review-shelf "shelved for review at ${SHELF_HEAD:0:12} since $SHELF_WHEN; agent stopped, ${SHELF_CLAIM:+reviewer $SHELF_CLAIM}${SHELF_CLAIM:-waiting for a reviewer}, relaunches when the review is recorded"
 fi
