@@ -1,0 +1,36 @@
+== Scenario A: default cap of 1 -> second worker deferred (regression)
+out: deferred: Claude account /var/tmp/nm-mirror-tmp/cap-lab.IIC0xO/claude-root is the orchestrator account and admits at most 1 worker beside the orchestrator (existing already holds its place); task t2 was not launched and its backlog item stays queued - dispatch it on another declared account or again once that worker finishes
+rc=1
+== Scenario B: cap file "2" -> second worker admitted
+out: rc=0
+== Scenario C: cap file "# tonight
+2
+" -> comment + 2 admitted
+out: rc=0
+== Scenario D: adversarial two-line "2
+3" must REFUSE (old bug: concatenated to 23)
+out: error: /var/tmp/nm-mirror-tmp/cap-lab.IIC0xO/config/claude-orchestrator-worker-cap must hold one positive integer
+rc=2
+== Scenario E: adversarial "2 3" one-line must REFUSE
+out: error: /var/tmp/nm-mirror-tmp/cap-lab.IIC0xO/config/claude-orchestrator-worker-cap must hold one positive integer
+rc=2
+== Scenario F: INT64_MAX accepted
+out: rc=0
+== Scenario G: INT64_MAX+1 refused (bash overflow would admit pre-fix)
+out: error: /var/tmp/nm-mirror-tmp/cap-lab.IIC0xO/config/claude-orchestrator-worker-cap must hold one positive integer
+rc=2
+== Scenario H: "0" refused, "-1" refused, "abc" refused
+out: error: /var/tmp/nm-mirror-tmp/cap-lab.IIC0xO/config/claude-orchestrator-worker-cap must hold one positive integer
+rc=2
+out: error: /var/tmp/nm-mirror-tmp/cap-lab.IIC0xO/config/claude-orchestrator-worker-cap must hold one positive integer
+rc=2
+out: error: /var/tmp/nm-mirror-tmp/cap-lab.IIC0xO/config/claude-orchestrator-worker-cap must hold one positive integer
+rc=2
+out: error: /var/tmp/nm-mirror-tmp/cap-lab.IIC0xO/config/claude-orchestrator-worker-cap must hold one positive integer
+rc=2
+== Scenario I: cap path is a directory -> rc 2 refusal
+out: error: /var/tmp/nm-mirror-tmp/cap-lab.IIC0xO/config/claude-orchestrator-worker-cap must be a readable regular file
+rc=2
+== Scenario J: launch guard hint names the cap file
+out: error: this Claude launch would run on /var/tmp/nm-mirror-tmp/cap-lab.IIC0xO/claude-root, the orchestrator account reserved by /var/tmp/nm-mirror-tmp/cap-lab.IIC0xO/config/claude-orchestrator-account; declare it in config/claude-accounts to run up to one worker beside the orchestrator, which /var/tmp/nm-mirror-tmp/cap-lab.IIC0xO/config/claude-orchestrator-worker-cap can raise, choose another account, or remove /var/tmp/nm-mirror-tmp/cap-lab.IIC0xO/config/claude-orchestrator-account
+rc=1
