@@ -344,13 +344,14 @@ if [ -f "$SHELF_RECORD" ]; then
   SHELF_AT=$(fm_meta_get "$SHELF_RECORD" shelved_at)
   SHELF_WHEN=$(date -u -r "$SHELF_AT" +%Y-%m-%dT%H:%MZ 2>/dev/null || date -u -d "@$SHELF_AT" +%Y-%m-%dT%H:%MZ 2>/dev/null || printf '%s' "$SHELF_AT")
   SHELF_CLAIM=$(fm_meta_get "$SHELF_RECORD" claimed_by)
+  if [ -n "$SHELF_CLAIM" ]; then SHELF_CLAIM_LABEL="reviewer $SHELF_CLAIM"; else SHELF_CLAIM_LABEL='waiting for a reviewer'; fi
   if [ -n "$(fm_meta_get "$SHELF_RECORD" resume_error)" ]; then
     emit blocked review-shelf "shelved for review at ${SHELF_HEAD:0:12}; the relaunch after the review failed - run bin/fm-review-shelf.sh resume"
   fi
   if [ -n "$(fm_meta_get "$SHELF_RECORD" pending)" ]; then
     emit paused review-shelf "shelving for review at ${SHELF_HEAD:0:12} since $SHELF_WHEN; the agent's stop is not yet confirmed"
   fi
-  emit paused review-shelf "shelved for review at ${SHELF_HEAD:0:12} since $SHELF_WHEN; agent stopped, ${SHELF_CLAIM:+reviewer $SHELF_CLAIM}${SHELF_CLAIM:-waiting for a reviewer}, relaunches when the review is recorded"
+  emit paused review-shelf "shelved for review at ${SHELF_HEAD:0:12} since $SHELF_WHEN; agent stopped, $SHELF_CLAIM_LABEL, relaunches when the review is recorded"
 fi
 
 # --- status log ------------------------------------------------------------

@@ -201,12 +201,16 @@ record_path() { printf '%s/%s.review-shelf' "$STATE" "$1"; }
 carryover_path() { printf '%s/%s.review-shelf.carryover' "$STATE" "$1"; }
 record_get() { fm_meta_get "$(record_path "$1")" "$2"; }
 
-# record_update <id> <key=value>... rewrites the record with the given keys
-# replaced (an empty value removes the key) and every other key kept.
-record_update() {  # <id> <key=value>...
-  local id=$1 dest tmp pair key line drop=''
+# record_update <id> [-create] <key=value>... rewrites the record with the
+# given keys replaced (an empty value removes the key) and every other key
+# kept. Without -create the record must already exist and the update is
+# refused when it does not; only shelve creates records.
+record_update() {  # <id> [-create] <key=value>...
+  local id=$1 create='' dest tmp pair key line drop=''
   shift
+  if [ "${1-}" = -create ]; then create=1; shift; fi
   dest=$(record_path "$id")
+  [ -n "$create" ] || [ -f "$dest" ] || return 1
   for pair in "$@"; do drop="$drop ${pair%%=*}"; done
   tmp=$(mktemp "$STATE/.review-shelf.XXXXXX") || return 1
   if ! {
@@ -309,7 +313,7 @@ cmd_check() {
 
 # --- shelve ----------------------------------------------------------------
 
-carryover_write() {  # <id> <head> <branch> <loop>
+carryover_write() {  # <id> <branch> <head> <loop>
   local id=$1 dest tmp
   dest=$(carryover_path "$id")
   tmp=$(mktemp "$STATE/.review-shelf.XXXXXX") || return 1
@@ -359,7 +363,7 @@ cmd_shelve() {
   fi
   # Written before the stop and marked pending, so a shelve that dies after
   # the stop still leaves the lane on the shelf; the next tick settles it.
-  record_update "$id" "shelved_at=$(date +%s)" "head=$head" "branch=$branch" "slot_leased=$lease" \
+  record_update "$id" -create "shelved_at=$(date +%s)" "head=$head" "branch=$branch" "slot_leased=$lease" \
     "loop=$loop" "pending=1" || die "refusing to shelve $id: its shelf record could not be written"
   out=$(FM_HOME=$FM_HOME fm_run_timed "$ACTION_SECS" "$CONTROL_BIN" "$id" exit 2>&1) || rc=$?
   if [ "$rc" -ne 0 ]; then
@@ -447,13 +451,14 @@ shelved_ids() {
 }
 
 cmd_queue() {
-  local at id claim
+  local at id claim label
   while read -r at id; do
     [ -n "$id" ] || continue
     claim=$(record_get "$id" claimed_by)
+    if [ -n "$claim" ]; then label="reviewer $claim"; else label='waiting for a reviewer'; fi
     printf '%s\tshelved %s\thead %s\t%s%s%s\n' "$id" "$(epoch_utc "$at")" \
       "$(record_get "$id" head | cut -c1-12)" \
-      "${claim:+reviewer $claim}${claim:-waiting for a reviewer}" \
+      "$label" \
       "$([ -z "$(record_get "$id" pending)" ] || printf '\tshelving; stop not yet confirmed')" \
       "$([ -z "$(record_get "$id" resume_error)" ] || printf '\trelaunch failed; run fm-review-shelf.sh resume by hand')"
   done < <(shelved_ids)
@@ -573,11 +578,12 @@ notify_ready() {
   now=$(date +%s)
   while read -r at id; do
     [ -n "$id" ] && [ "$count" -lt "$n" ] || continue
+    [ -f "$(record_path "$id")" ] || continue
     [ -z "$(record_get "$id" claimed_by)" ] && [ -z "$(record_get "$id" pending)" ] \
       && [ -z "$(record_get "$id" resume_error)" ] || continue
-    count=$((count + 1))
     notified=$(record_get "$id" notified_at)
     [[ "$notified" =~ ^[0-9]+$ ]] && [ "$(( now - notified ))" -lt "$RENOTIFY_SECS" ] && continue
+    ! lane_busy "$id" || continue
     picked+=("$id")
     ready_ids+="${ready_ids:+, }$id"
   done < <(shelved_ids)

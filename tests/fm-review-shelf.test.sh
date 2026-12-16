@@ -104,6 +104,56 @@ run_shelf() {  # <world> <args...>
     PATH="$world/fakebin:$PATH" "$SHELF" "$@"
 }
 
+# A home whose ship lane has landed on origin, so the real bin/fm-teardown.sh
+# admits it, and which carries a shelf record and carryover note for the lane.
+make_landed_world() {
+  local name=$1 w fakebin
+  w="$TMP_ROOT/$name"; fakebin="$w/fakebin"
+  mkdir -p "$w/state" "$w/config" "$w/data" "$fakebin"
+  for t in treehouse tmux; do printf '#!/usr/bin/env bash\nexit 0\n' > "$fakebin/$t"; done
+  cat > "$fakebin/gh-axi" <<'SH'
+#!/usr/bin/env bash
+case "${1:-} ${2:-}" in
+  "pr list") printf '%s\n' "count: 0 (showing first 0)" "pull_requests[]: []"; exit 0 ;;
+  "pr view") echo "error: pull request not found" >&2; exit 1 ;;
+esac
+exit 0
+SH
+  cat > "$fakebin/gh" <<'SH'
+#!/usr/bin/env bash
+case "${1:-} ${2:-}" in
+  "pr view") echo "error: pull request not found" >&2; exit 1 ;;
+esac
+exit 0
+SH
+  cat > "$fakebin/no-mistakes" <<'SH'
+#!/usr/bin/env bash
+exit 0
+SH
+  chmod +x "$fakebin"/*
+  git init -q --bare "$w/origin.git"
+  git -C "$w/origin.git" symbolic-ref HEAD refs/heads/main
+  git clone -q "$w/origin.git" "$w/_seed"
+  git -C "$w/_seed" commit -q --allow-empty -m baseline
+  git -C "$w/_seed" push -q origin main
+  rm -rf "$w/_seed"
+  git clone -q "$w/origin.git" "$w/project"
+  git -C "$w/project" remote set-head origin main 2>/dev/null || true
+  git -C "$w/project" worktree add -q -b fm/lane "$w/wt" main
+  git -C "$w/wt" commit -q --allow-empty -m work
+  git -C "$w/wt" push -q origin fm/lane
+  git -C "$w/project" fetch -q origin
+  fm_write_meta "$w/state/lane.meta" \
+    "window=firstmate:fm-lane" "endpoint_task_id=lane" \
+    "worktree=$w/wt" "project=$w/project" \
+    "kind=ship" "mode=no-mistakes"
+  touch "$w/state/.last-watcher-beat"
+  printf 'shelved_at=%s\nhead=%s\nbranch=fm/lane\n' "$(date +%s)" "$(git -C "$w/wt" rev-parse HEAD)" \
+    > "$w/state/lane.review-shelf"
+  printf 'Shelved for review.\n' > "$w/state/lane.review-shelf.carryover"
+  printf '%s\n' "$w"
+}
+
 # Waits for a detached action to publish its outcome for the next tick.
 wait_report() {  # <world> <label>
   for _ in $(seq 1 200); do
@@ -248,6 +298,10 @@ test_claim_stops_the_ask_and_a_lost_reviewer_requeues() {
   fm_write_meta "$w/state/rev.meta" "kind=scout" "window=fm:fm-rev"
   out=$(run_shelf "$w" claim lane rev) || fail "claim: failed: $out"
   grep -qx 'claimed_by=rev' "$w/state/lane.review-shelf" || fail "claim: not recorded"
+  out=$(run_shelf "$w" queue)
+  case "$out" in *"reviewer rev"*) ;; *) fail "claim: queue reads '$out'" ;; esac
+  ! grep -q 'revrev' <<<"$out" || fail "claim: queue doubled the reviewer label: '$out'"
+  ! grep -q 'waiting for a reviewer' <<<"$out" || fail "claim: queue still asks for a reviewer: '$out'"
   out=$(run_shelf "$w" tick)
   [ -z "$out" ] || fail "claim: a claimed lane was asked for again: $out"
   rm -f "$w/state/rev.meta"
@@ -341,17 +395,33 @@ test_tick_shelves_only_when_opted_in_and_settled() {
   pass "the tick shelves an eligible lane only with config/review-shelf and after its report settles"
 }
 
-test_shelved_lane_reads_as_paused_and_teardown_clears_it() {
+test_shelved_lane_reads_as_paused_and_claimed() {
   local w out
   w=$(make_world crew)
   shelve_lane "$w"
   out=$(FM_HOME="$w" FM_STATE_OVERRIDE="$w/state" FM_CONFIG_OVERRIDE="$w/config" \
     PATH="$w/fakebin:$PATH" "$ROOT/bin/fm-crew-state.sh" lane 2>/dev/null | head -1)
   case "$out" in "state: paused · source: review-shelf · shelved for review"*"waiting for a reviewer"*) ;; *) fail "crew: crew state reads '$out'" ;; esac
-  # shellcheck disable=SC2016 # matches the literal variable names in fm-teardown.sh
-  grep -q '"\$STATE/\$ID.review-shelf" "\$STATE/\$ID.review-shelf.carryover"' "$ROOT/bin/fm-teardown.sh" \
-    || fail "crew: teardown does not clear the shelf record and carryover"
-  pass "crew state reports a shelved lane as paused on the review shelf"
+  printf 'claimed_by=rev\nclaimed_at=2\n' >> "$w/state/lane.review-shelf"
+  out=$(FM_HOME="$w" FM_STATE_OVERRIDE="$w/state" FM_CONFIG_OVERRIDE="$w/config" \
+    PATH="$w/fakebin:$PATH" "$ROOT/bin/fm-crew-state.sh" lane 2>/dev/null | head -1)
+  case "$out" in *"reviewer rev"*) ;; *) fail "crew: claimed crew state reads '$out'" ;; esac
+  ! grep -q 'revrev' <<<"$out" || fail "crew: crew state doubled the reviewer label: '$out'"
+  pass "crew state reports a shelved lane as paused on the review shelf, claimed or not"
+}
+
+test_teardown_clears_the_shelf_record_and_carryover() {
+  local w out
+  w=$(make_landed_world teardown-shelf)
+  [ -f "$w/state/lane.review-shelf" ] && [ -f "$w/state/lane.review-shelf.carryover" ] \
+    || fail "teardown: the fixture lacks its shelf record or carryover"
+  out=$( ( cd "$w" && env -u NO_MISTAKES_GATE \
+    FM_HOME="$w" FM_ROOT_OVERRIDE="$ROOT" PATH="$w/fakebin:$PATH" \
+    "$ROOT/bin/fm-teardown.sh" lane ) 2>&1 ) || fail "teardown: failed: $out"
+  [ ! -e "$w/state/lane.review-shelf" ] || fail "teardown: the shelf record survived"
+  [ ! -e "$w/state/lane.review-shelf.carryover" ] || fail "teardown: the carryover note survived"
+  [ ! -e "$w/state/lane.meta" ] || fail "teardown: the task record survived"
+  pass "teardown clears the shelf record and carryover with the rest of the lane"
 }
 
 fm_test_run \
@@ -364,4 +434,5 @@ fm_test_run \
   test_inconclusive_review_requeues_without_relaunching \
   test_a_steer_relaunches_and_a_failed_relaunch_stops_retrying \
   test_tick_shelves_only_when_opted_in_and_settled \
-  test_shelved_lane_reads_as_paused_and_teardown_clears_it
+  test_shelved_lane_reads_as_paused_and_claimed \
+  test_teardown_clears_the_shelf_record_and_carryover
