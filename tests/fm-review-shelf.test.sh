@@ -87,8 +87,20 @@ SH
 case " \$* " in *" -t ttysfake "*) echo "1 1 1 claude"; exit 0 ;; esac
 exec /bin/ps "\$@"
 SH
+  # The PC02 lane: free unless pc02.holder names the task holding it.
+  cat > "$fakebin/fm-autonomous-pc02-lane.sh" <<SH
+#!/usr/bin/env bash
+if [ -s "$world/pc02.holder" ]; then echo "occupied: \$(cat "$world/pc02.holder")"; exit 1; fi
+echo free
+SH
   chmod +x "$fakebin"/*
   printf '%s\n' "$world"
+}
+
+# Turns the fixture lane into a PC02 Qwen worker with no review loop running.
+make_pc02_lane() {  # <world>
+  printf 'model=pc02-llamaswap/qwen4-264k\n' >> "$1/state/lane.meta"
+  printf 'review_loop=off rounds=0 max=3 last=none last_head=none open=0 next=off\n' > "$1/loop"
 }
 
 run_shelf() {  # <world> <args...>
@@ -100,6 +112,7 @@ run_shelf() {  # <world> <args...>
     FM_REVIEW_SHELF_CREW_STATE_BIN="$world/fakebin/fm-crew-state.sh" \
     FM_REVIEW_SHELF_REVIEW_LOOP_BIN="$world/fakebin/fm-review-loop.sh" \
     FM_REVIEW_SHELF_CAPACITY_BIN="$world/fakebin/fm-capacity.sh" \
+    FM_REVIEW_SHELF_PC02_LANE_BIN="$world/fakebin/fm-autonomous-pc02-lane.sh" \
     FM_REVIEW_SHELF_SETTLE_SECS="${FM_TEST_SETTLE:-300}" \
     PATH="$world/fakebin:$PATH" "$SHELF" "$@"
 }
@@ -168,7 +181,7 @@ test_shelve_keeps_the_work_stops_the_agent_and_frees_the_slot() {
   w=$(make_world shelve)
   head=$(cat "$w/head")
   out=$(run_shelf "$w" shelve lane 2>&1) || fail "shelve: failed: $out"
-  case "$out" in "shelved lane: fm/lane at ${head:0:12}"*) ;; *) fail "shelve: reports '$out'" ;; esac
+  case "$out" in "shelved lane: fm/lane at ${head:0:12} waits for a reviewer; its slot is free") ;; *) fail "shelve: reports '$out'" ;; esac
   [ "$(cat "$w/control.log")" = "lane exit" ] || fail "shelve: control calls were '$(cat "$w/control.log")'"
   grep -q '^lease 3 --lease-holder lane' "$w/treehouse.log" || fail "shelve: the slot was not leased: $(cat "$w/treehouse.log" 2>/dev/null)"
   rec="$w/state/lane.review-shelf"
@@ -323,22 +336,88 @@ test_a_steer_relaunches_and_a_failed_relaunch_stops_retrying() {
   pass "a waiting instruction relaunches a shelved lane, and a failed relaunch is kept and not retried"
 }
 
-test_tick_shelves_only_when_opted_in_and_settled() {
+test_tick_shelves_by_default_unless_off_and_only_once_settled() {
   local w out
   w=$(make_world auto)
+  printf 'off\n' > "$w/config/review-shelf"
   out=$(FM_TEST_SETTLE=0 run_shelf "$w" tick)
-  [ -z "$out" ] || fail "auto: a tick without config printed '$out'"
-  [ ! -e "$w/state/lane.review-shelf" ] || fail "auto: shelved without config/review-shelf"
-  : > "$w/config/review-shelf"
+  [ -z "$out" ] || fail "auto: a tick switched off printed '$out'"
+  sleep 1
+  [ ! -e "$w/state/lane.review-shelf" ] || fail "auto: shelved with config/review-shelf reading off"
+  rm -f "$w/config/review-shelf"
   FM_TEST_SETTLE=3600 run_shelf "$w" tick >/dev/null
   sleep 1
   [ ! -e "$w/state/lane.review-shelf" ] || fail "auto: shelved before the report settled"
   FM_TEST_SETTLE=0 run_shelf "$w" tick >/dev/null
   wait_report "$w" auto
   out=$(FM_TEST_SETTLE=0 run_shelf "$w" tick)
-  case "$out" in *"shelved lane: fm/lane"*) ;; *) fail "auto: report reads '$out'" ;; esac
-  [ -f "$w/state/lane.review-shelf" ] || fail "auto: no record after an opted-in tick"
-  pass "the tick shelves an eligible lane only with config/review-shelf and after its report settles"
+  case "$out" in *"shelved lane: fm/lane"*"waits for a reviewer"*) ;; *) fail "auto: report reads '$out'" ;; esac
+  [ -f "$w/state/lane.review-shelf" ] || fail "auto: no record after a default tick"
+  pass "the tick shelves an eligible lane by default, not when switched off, and only once its report settles"
+}
+
+test_pc02_lane_holder_is_shelved_and_its_lane_signalled_free() {
+  local w out head
+  w=$(make_world pc02)
+  make_pc02_lane "$w"
+  head=$(cat "$w/head")
+  printf 'state: paused · source: status-log · waiting for an answer\n' > "$w/crew-state"
+  out=$(run_shelf "$w" check lane) || fail "pc02: a paused PC02 lane is refused: $out"
+  sed -i.bak '/^model=/d' "$w/state/lane.meta"
+  run_shelf "$w" check lane >/dev/null && fail "pc02: a lane off PC02 with no review wait is eligible"
+  make_pc02_lane "$w"
+  printf 'x\n' >> "$w/root/.treehouse/repo-1/3/repo/work.txt"
+  out=$(run_shelf "$w" check lane) && fail "pc02: a lane with uncommitted changes is eligible"
+  case "$out" in *"uncommitted changes"*) ;; *) fail "pc02: dirty refusal reads '$out'" ;; esac
+  git -C "$w/root/.treehouse/repo-1/3/repo" checkout -q -- work.txt
+  rm -f "$w/state/lane.busy-state"
+  run_shelf "$w" check lane >/dev/null && fail "pc02: a lane whose agent is not proved idle is eligible"
+  printf 'v1 gen=gen1 seq=3 state=idle source=claude-hook event=Stop ts=%s\n' "$(date +%s)" > "$w/state/lane.busy-state"
+  FM_TEST_SETTLE=0 run_shelf "$w" tick >/dev/null
+  wait_report "$w" pc02
+  out=$(FM_TEST_SETTLE=0 run_shelf "$w" tick)
+  case "$out" in "shelved lane: fm/lane at ${head:0:12} waits for an instruction; its slot is free") ;; *) fail "pc02: tick reads '$out'" ;; esac
+  grep -qx 'reason=lane' "$w/state/lane.review-shelf" || fail "pc02: the record lacks reason=lane"
+  grep -q 'Shelved to free the PC02 lane' "$w/state/lane.review-shelf.carryover" || fail "pc02: carryover lacks its reason"
+  grep -q 'shelved to free the PC02 lane' "$w/state/lane.status" || fail "pc02: no paused status line"
+  [ "$(cat "$w/control.log")" = "lane exit" ] || fail "pc02: control calls were '$(cat "$w/control.log")'"
+  rm -f "$w/control.log"
+  printf '3\n' > "$w/free"
+  out=$(FM_TEST_SETTLE=0 run_shelf "$w" tick)
+  [ -z "$out" ] || fail "pc02: a lane-reason shelf was offered to a reviewer: '$out'"
+  out=$(run_shelf "$w" queue)
+  case "$out" in *"PC02 lane released, waiting for an instruction"*) ;; *) fail "pc02: queue reads '$out'" ;; esac
+  out=$(FM_HOME="$w" FM_STATE_OVERRIDE="$w/state" FM_CONFIG_OVERRIDE="$w/config" \
+    PATH="$w/fakebin:$PATH" "$ROOT/bin/fm-crew-state.sh" lane 2>/dev/null | head -1)
+  case "$out" in "state: paused · source: review-shelf · shelved to free the PC02 lane"*) ;; *) fail "pc02: crew state reads '$out'" ;; esac
+  [ ! -e "$w/control.log" ] || fail "pc02: the lane was relaunched without an instruction"
+  pass "a finished or paused PC02 worker is shelved with its work and notes, and its lane is signalled free, not queued for review"
+}
+
+test_pc02_lane_relaunch_waits_for_the_lane() {
+  local w out
+  w=$(make_world pc02wait)
+  make_pc02_lane "$w"
+  shelve_lane "$w"
+  printf 'other-qwen\n' > "$w/pc02.holder"
+  mkdir -p "$w/state/lane.inbox"
+  printf 'carry on\n' > "$w/state/lane.inbox/1.msg"
+  out=$(run_shelf "$w" tick)
+  case "$out" in "lane is ready to relaunch but waits for the PC02 lane (held by other-qwen)") ;; *) fail "wait: tick reads '$out'" ;; esac
+  out=$(run_shelf "$w" tick)
+  [ -z "$out" ] || fail "wait: the wait was reported twice: '$out'"
+  sleep 1
+  [ ! -e "$w/control.log" ] || fail "wait: relaunched while another task held the PC02 lane"
+  out=$(run_shelf "$w" resume lane) && fail "wait: a manual resume ignored the held lane"
+  case "$out" in "waiting-lane lane: the PC02 lane is held by other-qwen") ;; *) fail "wait: resume reads '$out'" ;; esac
+  rm -f "$w/pc02.holder"
+  run_shelf "$w" tick >/dev/null
+  wait_report "$w" wait
+  out=$(run_shelf "$w" tick)
+  case "$out" in *"relaunched lane: firstmate sent it an instruction"*) ;; *) fail "wait: tick reads '$out'" ;; esac
+  grep -q 'free the PC02 lane for another job' "$w/control.log" || fail "wait: the relaunch note lacks its reason"
+  [ ! -e "$w/state/lane.review-shelf" ] || fail "wait: the record survived the relaunch"
+  pass "a shelved PC02 worker relaunches on an instruction only once the PC02 lane is free"
 }
 
 test_shelved_lane_reads_as_paused_and_teardown_clears_it() {
@@ -363,5 +442,7 @@ fm_test_run \
   test_recorded_review_relaunches_the_same_lane_with_its_carryover \
   test_inconclusive_review_requeues_without_relaunching \
   test_a_steer_relaunches_and_a_failed_relaunch_stops_retrying \
-  test_tick_shelves_only_when_opted_in_and_settled \
+  test_tick_shelves_by_default_unless_off_and_only_once_settled \
+  test_pc02_lane_holder_is_shelved_and_its_lane_signalled_free \
+  test_pc02_lane_relaunch_waits_for_the_lane \
   test_shelved_lane_reads_as_paused_and_teardown_clears_it
