@@ -214,8 +214,9 @@ test_refused_or_failed_shelve_leaves_the_agent_running() {
   # The agent is dead now (no tmux server), so the tick settles the record.
   rm -f "$w/control.fail"
   run_shelf "$w" tick >/dev/null
-  [ -f "$w/state/lane.review-shelf" ] && ! grep -q '^pending=' "$w/state/lane.review-shelf" \
-    || fail "refuse: the tick did not settle a pending record for a dead agent"
+  if [ ! -f "$w/state/lane.review-shelf" ] || grep -q '^pending=' "$w/state/lane.review-shelf"; then
+    fail "refuse: the tick did not settle a pending record for a dead agent"
+  fi
   pass "a refused shelve leaves no record and the agent running; a failed stop is settled by the tick"
 }
 
@@ -347,6 +348,7 @@ test_shelved_lane_reads_as_paused_and_teardown_clears_it() {
   out=$(FM_HOME="$w" FM_STATE_OVERRIDE="$w/state" FM_CONFIG_OVERRIDE="$w/config" \
     PATH="$w/fakebin:$PATH" "$ROOT/bin/fm-crew-state.sh" lane 2>/dev/null | head -1)
   case "$out" in "state: paused · source: review-shelf · shelved for review"*"waiting for a reviewer"*) ;; *) fail "crew: crew state reads '$out'" ;; esac
+  # shellcheck disable=SC2016 # matches the literal variable names in fm-teardown.sh
   grep -q '"\$STATE/\$ID.review-shelf" "\$STATE/\$ID.review-shelf.carryover"' "$ROOT/bin/fm-teardown.sh" \
     || fail "crew: teardown does not clear the shelf record and carryover"
   pass "crew state reports a shelved lane as paused on the review shelf"
