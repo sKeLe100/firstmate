@@ -4269,6 +4269,7 @@ rm -f "$STATE/$ID.turn-ended" "$STATE/$ID.progress" \
   "$STATE/$ID.claude-settings.json" "$STATE/$ID.devin-config.json" \
   "$STATE/$ID.polytoken-busy.sh" "$STATE/$ID.pr-register-refused" \
   "$STATE/$ID.review-park" "$STATE/.review-park-closed-$ID" \
+  "$STATE/$ID.review-shelf" "$STATE/$ID.review-shelf.carryover" \
   "$STATE/$ID.review-loop" \
   "$STATE/$ID.review-loop-used" \
   "$STATE/$ID.pr-register-timed-out" \
