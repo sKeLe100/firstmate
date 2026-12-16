@@ -84,4 +84,4 @@ Standing `yolo` merge authority is not a substitute for a current explicit capta
 
 ## Not loaded here
 
-Sections 2, 5, 6, 10, 11, 12, 13, and 14, the Relay rules, and the detail of sections 3, 4, 7, 8, and 9 are not in this file.
+Sections 2, 5, 6, 10, 11, 12, 13, and 14, the detail of section 1, and the detail of sections 3, 4, 7, 8, and 9 are not in this file.
