@@ -50,7 +50,7 @@
 #   5. read-once contract - the do-not-re-read contract covering every source
 #                       represented by the two digests below.
 #   6. fleet digest   - the captain STANDING ORDERS (whole in a full startup,
-#                       a bounded excerpt in a post-clear re-emit), then any
+#                       per-line width-bounded in a post-clear re-emit), then any
 #                       captain-declared next-session priority callout, then
 #                       a compact data/backlog.md identity/metadata listing,
 #                       one compact line per state/*.meta (endpoint, kind, PR,
@@ -108,7 +108,7 @@
 # orders are the least stable memory, so the STANDING ORDERS lead the fleet
 # digest. Live fleet identity - tasks, windows, kinds, backends, PR URLs, and
 # endpoint liveness - follows before the full memory files.
-# The saved digest must still be read to the end; neither the excerpt nor one
+# The saved digest must still be read to the end; neither the re-emit nor one
 # file read guarantees that all current orders have been seen. The read-once
 # contract precedes both digests and carries the truncation caveat for any
 # stage below it that never ran.
@@ -520,13 +520,13 @@ print_projects_one_line() {
 
 # Print the STANDING ORDERS. The full startup prints every such block whole,
 # since CONTEXT's captain.md view omits them all (print_captain_context). The
-# post-clear re-emit prints the full first block with each line bounded to 600
+# post-clear re-emit prints every such block with each line bounded to 600
 # characters (and a [truncated] marker on any runaway line) so newer orders are
 # never dropped by a line cap.
 print_standing_orders() {
   [ -f "$DATA/captain.md" ] || return 0
   awk -v bounded="$REEMIT" '
-    /^## / { if (active && bounded) exit; active = ($0 == "## STANDING ORDERS") }
+    /^## / { active = ($0 == "## STANDING ORDERS") }
     active {
       if (!bounded) { print; next }
       print (length($0) > 600 ? substr($0, 1, 588) " [truncated]" : $0)
@@ -1352,8 +1352,8 @@ Go to a source directly only when:
     status line was capped and its tail matters (each task's full log path is
     printed with its line),
   - a task's other meta fields are needed (state/<id>.meta),
-  - the STANDING ORDERS excerpt said it was truncated (read data/captain.md
-    under the data directory for the rest),
+  - a standing-order line ended with [truncated] (read data/captain.md
+    under the data directory for the full line),
   - a full task body is needed (bin/fm-tasks-axi.sh show <id> --full, or data/backlog.md),
   - the backlog listing disclosed omitted queued items and this turn needs them,
   - the NETWORK CHECKS section reported its checks still IN PROGRESS and this
