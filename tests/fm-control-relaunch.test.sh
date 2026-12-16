@@ -3162,6 +3162,18 @@ test_account_list_relaunch_onto_orchestrator_account_obeys_the_cap() {
     "the deferral should state the current cap"
   assert_contains "$out" "rl-orch-holder already holds its place" \
     "the deferral should name the other live lane on the account"
+  # A finished worker (terminal status line) must not hold the slot.
+  printf 'done [at=1700000001]: finished\n' > "$dir/home/state/rl-orch-holder.status"
+  printf 'zsh' > "$dir/fake/command"
+  out=$(run_spawn "$dir" "$id" --relaunch); rc=$?
+  expect_code 0 "$rc" "a finished worker on the orchestrator account must not block relaunch"$'\n'"$out"
+  # Restore active status and supply comfortable quota so the raised cap of 2 admits it.
+  printf 'working [at=1700000002]: active\n' > "$dir/home/state/rl-orch-holder.status"
+  cat > "$dir/fakebin/quota-axi" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' '{"schemaVersion":5,"providers":[{"provider":"claude","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":75,"runway":{"status":"through_reset"}}]}}]}'
+EOF
+  chmod +x "$dir/fakebin/quota-axi"
   printf '2\n' > "$dir/home/config/claude-orchestrator-worker-cap"
   printf 'zsh' > "$dir/fake/command"
   out=$(run_spawn "$dir" "$id" --relaunch); rc=$?

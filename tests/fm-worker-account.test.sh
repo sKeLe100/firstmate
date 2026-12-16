@@ -126,12 +126,24 @@ run_pane() {
 cap_check_rc() {
   local case_dir=$1 root=$2 id=$3
   # shellcheck disable=SC2016 # $1..$4 must expand when bash -c evaluates the probe with its supplied arguments.
-  env FM_TEST_SEAM=1 FM_TEST_HARNESS=claude HOME="$HOME_DIR/user-home" \
+  env FM_TEST_SEAM=1 FM_TEST_HARNESS=claude HOME="$HOME_DIR/user-home" PATH="$FAKEBIN:$PATH" \
     bash -c '
       . "$1/bin/fm-worker-account-lib.sh"
       . "$1/bin/fm-backend.sh"
       fm_worker_account_orchestrator_cap_check "$2/state" "$2/config" "$3" "$4"
     ' _ "$ROOT" "$case_dir" "$root" "$id" 2>&1
+}
+
+# set_quota_axi_fixture <json>: installs a fake quota-axi in $FAKEBIN that
+# prints <json> when queried for Claude quota.
+set_quota_axi_fixture() {
+  local payload=$1
+  printf '%s\n' "$payload" > "$CASE/quota-axi.json"
+  cat > "$FAKEBIN/quota-axi" <<EOF
+#!/usr/bin/env bash
+cat '$CASE/quota-axi.json'
+EOF
+  chmod +x "$FAKEBIN/quota-axi"
 }
 
 # assert_refused_before_launch <id> <out> <needle>
@@ -732,6 +744,7 @@ test_orchestrator_worker_cap_file_raises_or_refuses() {
   signed_in_claude_root "$CASE/reserved"
   declare_accounts "$CASE/first" "$CASE/reserved"
   printf '%s\n' "$CASE/reserved" > "$HOME_DIR/config/claude-orchestrator-account"
+  set_quota_axi_fixture '{"schemaVersion":5,"providers":[{"provider":"claude","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":75,"runway":{"status":"through_reset"}}]}}]}'
   printf '# one night\n2\n' > "$HOME_DIR/config/claude-orchestrator-worker-cap"
   out=$(spawn_ship "$id-one" --account "$CASE/reserved"); rc=$?
   expect_code 0 "$rc" "the first worker under a cap of 2 should launch: $out"
@@ -796,6 +809,65 @@ test_orchestrator_worker_cap_file_raises_or_refuses() {
   out=$(spawn_ship "$id-other" --account "$CASE/first"); rc=$?
   expect_code 0 "$rc" "a malformed cap file must not block a non-orchestrator account: $out"
   pass "config/claude-orchestrator-worker-cap raises the orchestrator-account cap and a malformed value refuses"
+}
+
+test_orchestrator_cap_follows_quota_and_excludes_finished_workers() {
+  local out rc id=acct-orch-quota
+  new_case orchestrator-quota-cap claude
+  signed_in_claude_root "$CASE/first"
+  signed_in_claude_root "$CASE/reserved"
+  declare_accounts "$CASE/first" "$CASE/reserved"
+  printf '%s\n' "$CASE/reserved" > "$HOME_DIR/config/claude-orchestrator-account"
+
+  # Unknown quota (no fixture / unreadable) keeps the floor of 1 even when the
+  # upper-bound cap file is higher.
+  printf '3\n' > "$HOME_DIR/config/claude-orchestrator-worker-cap"
+  set_quota_axi_fixture '{"schemaVersion":5,"providers":[{"provider":"claude","quotaSemantics":{"status":"unknown","effectiveAvailability":[]}}]}'
+  out=$(spawn_ship "$id-one" --account "$CASE/reserved"); rc=$?
+  expect_code 0 "$rc" "the first worker must launch at the floor of 1: $out"
+  out=$(spawn_ship "$id-two" --account "$CASE/reserved"); rc=$?
+  expect_code 75 "$rc" "unknown quota must keep the floor of 1 even when cap file is 3: $out"
+  assert_refused_before_launch "$id-two" "$out" "admits at most 1 worker beside the orchestrator"
+
+  # Tight runway (<4h) or low remaining (<25%) keeps the floor of 1.
+  set_quota_axi_fixture '{"schemaVersion":5,"providers":[{"provider":"claude","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":60,"runway":{"status":"projected_exhaustion","usableRunwaySeconds":7200}}]}}]}'
+  out=$(spawn_ship "$id-tight" --account "$CASE/reserved"); rc=$?
+  expect_code 75 "$rc" "short runway (<4h) must keep the floor of 1: $out"
+  assert_refused_before_launch "$id-tight" "$out" "admits at most 1 worker beside the orchestrator"
+
+  # Moderate runway (6h) expands to 2 workers and defers the 3rd.
+  rm -f "$HOME_DIR/config/claude-orchestrator-worker-cap"
+  set_quota_axi_fixture '{"schemaVersion":5,"providers":[{"provider":"claude","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":60,"runway":{"status":"projected_exhaustion","usableRunwaySeconds":21600}}]}}]}'
+  out=$(spawn_ship "$id-two" --account "$CASE/reserved"); rc=$?
+  expect_code 0 "$rc" "moderate runway (6h) should admit a 2nd worker: $out"
+  out=$(spawn_ship "$id-three" --account "$CASE/reserved"); rc=$?
+  expect_code 75 "$rc" "moderate runway (6h) must defer a 3rd worker: $out"
+  assert_refused_before_launch "$id-three" "$out" "admits at most 2 worker beside the orchestrator"
+
+  # Comfortable quota and runway (>=50% and through_reset) expands to 3,
+  # while config/claude-orchestrator-worker-cap remains an upper bound.
+  set_quota_axi_fixture '{"schemaVersion":5,"providers":[{"provider":"claude","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":70,"runway":{"status":"through_reset"}}]}}]}'
+  printf '2\n' > "$HOME_DIR/config/claude-orchestrator-worker-cap"
+  out=$(spawn_ship "$id-capped" --account "$CASE/reserved"); rc=$?
+  expect_code 75 "$rc" "config/claude-orchestrator-worker-cap=2 must cap comfortable quota at 2: $out"
+  assert_refused_before_launch "$id-capped" "$out" "admits at most 2 worker beside the orchestrator"
+
+  rm -f "$HOME_DIR/config/claude-orchestrator-worker-cap"
+  out=$(spawn_ship "$id-three" --account "$CASE/reserved"); rc=$?
+  expect_code 0 "$rc" "comfortable quota without cap file should admit a 3rd worker: $out"
+  out=$(spawn_ship "$id-four" --account "$CASE/reserved"); rc=$?
+  expect_code 75 "$rc" "comfortable quota must defer a 4th worker at default ceiling 3: $out"
+  assert_refused_before_launch "$id-four" "$out" "admits at most 3 worker beside the orchestrator"
+
+  # A worker whose latest status line is terminal (done or failed) must not
+  # hold a slot even when no PR handoff is recorded in .meta.
+  printf 'working [at=1700000001]: started\ndone [at=1700000002]: finished scout report\n' > "$HOME_DIR/state/$id-one.status"
+  out=$(spawn_ship "$id-four" --account "$CASE/reserved"); rc=$?
+  expect_code 0 "$rc" "a done worker with no PR handoff must free its slot: $out"
+  printf 'failed [at=1700000003]: aborted\n' > "$HOME_DIR/state/$id-two.status"
+  out=$(spawn_ship "$id-five" --account "$CASE/reserved"); rc=$?
+  expect_code 0 "$rc" "a failed worker with no PR handoff must free its slot: $out"
+  pass "the orchestrator cap derives from quota and runway, respects the cap file ceiling, and excludes finished workers"
 }
 
 test_non_claude_orchestrator_does_not_cap_the_account() {
@@ -863,6 +935,7 @@ test_account_list_refusals
 test_account_list_secondmate_needs_its_own_pin
 test_account_list_caps_the_orchestrator_account_at_one_worker
 test_orchestrator_worker_cap_file_raises_or_refuses
+test_orchestrator_cap_follows_quota_and_excludes_finished_workers
 test_non_claude_orchestrator_does_not_cap_the_account
 test_unknown_orchestrator_still_applies_the_cap
 
