@@ -1,0 +1,79 @@
+# Live validation artifact for bin/fm-pc02-model-status.sh
+# Scenario file: scenario-07-slots-shapes-and-wording.txt
+# Worktree: {run-worktree}
+
+## Scenario 7: adversarial /slots 200 bodies and corrected no-port wording never guess idle
+### 7a HTTP 200 /slots body is not a JSON array (object)
+fixture server: swap=http://127.0.0.1:42957 slots_port=43143
+fixture spec: {"running":{"status":200,"body":"{\"running\":[{\"model\":\"qwen3.6-35b-a3b-dispatch\",\"state\":\"ready\",\"proxy\":\"http://127.0.0.1:{{SLOTS_PORT}}\"}]}"},"slots":{"status":200,"body":"{\"error\":\"not an array\"}"}}
+RUN: env FM_HOME={run-worktree}/.live-test-tmp/runs/s7/fixture/home FM_STATE_OVERRIDE={run-worktree}/.live-test-tmp/runs/s7/fixture/home/state FM_PC02_MODEL_STATUS_SWAP_URL=http://127.0.0.1:42957 FM_PC02_MODEL_STATUS_TIMEOUT=3 FM_PC02_MODEL_STATUS_SSH={run-worktree}/.live-test-tmp/runs/s7/fixture/fakebin/ssh  {run-worktree}/bin/fm-pc02-model-status.sh
+exit: 0
+stdout+stderr: pc02-model: unknown · model qwen3.6-35b-a3b-dispatch (ready), slots unread (slot monitoring off or no answer) · gpu 87% 9.8/12.0 GiB · lane: free
+HTTP requests observed:
+  {"server": "swap", "method": "GET", "path": "/running", "time": 1797523859.204}
+  {"server": "slots", "method": "GET", "path": "/slots", "time": 1797523859.251}
+
+ASSERT PASS: exit code = 0
+ASSERT PASS: output contains: pc02-model: unknown
+ASSERT PASS: output contains: slots unread
+ASSERT PASS: output omits: jq:
+### 7b /slots array with a non-object element [1]
+fixture server: swap=http://127.0.0.1:43481 slots_port=43271
+fixture spec: {"running":{"status":200,"body":"{\"running\":[{\"model\":\"qwen3.6-35b-a3b-dispatch\",\"state\":\"ready\",\"proxy\":\"http://127.0.0.1:{{SLOTS_PORT}}\"}]}"},"slots":{"status":200,"body":"[1]"}}
+RUN: env FM_HOME={run-worktree}/.live-test-tmp/runs/s7/fixture/home FM_STATE_OVERRIDE={run-worktree}/.live-test-tmp/runs/s7/fixture/home/state FM_PC02_MODEL_STATUS_SWAP_URL=http://127.0.0.1:43481 FM_PC02_MODEL_STATUS_TIMEOUT=3 FM_PC02_MODEL_STATUS_SSH={run-worktree}/.live-test-tmp/runs/s7/fixture/fakebin/ssh  {run-worktree}/bin/fm-pc02-model-status.sh
+exit: 0
+stdout+stderr: pc02-model: unknown · model qwen3.6-35b-a3b-dispatch (ready), slots unread (slot monitoring off or no answer) · gpu 87% 9.8/12.0 GiB · lane: free
+HTTP requests observed:
+  {"server": "swap", "method": "GET", "path": "/running", "time": 1797523859.437}
+  {"server": "slots", "method": "GET", "path": "/slots", "time": 1797523859.478}
+
+ASSERT PASS: exit code = 0
+ASSERT PASS: output contains: pc02-model: unknown
+ASSERT PASS: output contains: slots unread
+ASSERT PASS: output omits: jq:
+ASSERT PASS: output omits: every slot idle
+### 7c empty /slots array []
+fixture server: swap=http://127.0.0.1:43717 slots_port=42505
+fixture spec: {"running":{"status":200,"body":"{\"running\":[{\"model\":\"qwen3.6-35b-a3b-dispatch\",\"state\":\"ready\",\"proxy\":\"http://127.0.0.1:{{SLOTS_PORT}}\"}]}"},"slots":{"status":200,"body":"[]"}}
+RUN: env FM_HOME={run-worktree}/.live-test-tmp/runs/s7/fixture/home FM_STATE_OVERRIDE={run-worktree}/.live-test-tmp/runs/s7/fixture/home/state FM_PC02_MODEL_STATUS_SWAP_URL=http://127.0.0.1:43717 FM_PC02_MODEL_STATUS_TIMEOUT=3 FM_PC02_MODEL_STATUS_SSH={run-worktree}/.live-test-tmp/runs/s7/fixture/fakebin/ssh  {run-worktree}/bin/fm-pc02-model-status.sh
+exit: 0
+stdout+stderr: pc02-model: unknown · model qwen3.6-35b-a3b-dispatch (ready), slots unread (slot monitoring off or no answer) · gpu 87% 9.8/12.0 GiB · lane: free
+HTTP requests observed:
+  {"server": "swap", "method": "GET", "path": "/running", "time": 1797523859.663}
+  {"server": "slots", "method": "GET", "path": "/slots", "time": 1797523859.705}
+
+ASSERT PASS: exit code = 0
+ASSERT PASS: output contains: pc02-model: unknown
+ASSERT PASS: output contains: slots unread
+ASSERT PASS: output omits: every slot idle
+### 7d non-ready model that does name a port: corrected wording
+fixture server: swap=http://127.0.0.1:43453 slots_port=42211
+fixture spec: {"running":{"status":200,"body":"{\"running\":[{\"model\":\"qwen\",\"state\":\"loading\",\"proxy\":\"http://127.0.0.1:{{SLOTS_PORT}}\"}]}"},"slots":{"status":200,"body":"[]"}}
+RUN: env FM_HOME={run-worktree}/.live-test-tmp/runs/s7/fixture/home FM_STATE_OVERRIDE={run-worktree}/.live-test-tmp/runs/s7/fixture/home/state FM_PC02_MODEL_STATUS_SWAP_URL=http://127.0.0.1:43453 FM_PC02_MODEL_STATUS_TIMEOUT=3 FM_PC02_MODEL_STATUS_SSH={run-worktree}/.live-test-tmp/runs/s7/fixture/fakebin/ssh  {run-worktree}/bin/fm-pc02-model-status.sh
+exit: 0
+stdout+stderr: pc02-model: unknown · model qwen (loading), slots unread (no ready model named a loopback proxy) · gpu 87% 9.8/12.0 GiB · lane: free
+HTTP requests observed:
+  {"server": "swap", "method": "GET", "path": "/running", "time": 1797523859.886}
+
+ASSERT PASS: exit code = 0
+ASSERT PASS: output contains: pc02-model: unknown
+ASSERT PASS: output contains: qwen (loading)
+ASSERT PASS: output contains: slots unread (no ready model named a loopback proxy)
+ASSERT PASS: output omits: llama-swap named no model port
+ASSERT PASS: HTTP request log omits: /slots
+### 7e ready model whose proxy is non-loopback
+fixture server: swap=http://127.0.0.1:43923 slots_port=43569
+fixture spec: {"running":{"status":200,"body":"{\"running\":[{\"model\":\"qwen\",\"state\":\"ready\",\"proxy\":\"http://10.0.0.9:5800\"}]}"},"slots":{"status":200,"body":"[]"}}
+RUN: env FM_HOME={run-worktree}/.live-test-tmp/runs/s7/fixture/home FM_STATE_OVERRIDE={run-worktree}/.live-test-tmp/runs/s7/fixture/home/state FM_PC02_MODEL_STATUS_SWAP_URL=http://127.0.0.1:43923 FM_PC02_MODEL_STATUS_TIMEOUT=3 FM_PC02_MODEL_STATUS_SSH={run-worktree}/.live-test-tmp/runs/s7/fixture/fakebin/ssh  {run-worktree}/bin/fm-pc02-model-status.sh
+exit: 0
+stdout+stderr: pc02-model: unknown · model qwen (ready), slots unread (no ready model named a loopback proxy) · gpu 87% 9.8/12.0 GiB · lane: free
+HTTP requests observed:
+  {"server": "swap", "method": "GET", "path": "/running", "time": 1797523860.094}
+
+ASSERT PASS: exit code = 0
+ASSERT PASS: output contains: pc02-model: unknown
+ASSERT PASS: output contains: slots unread (no ready model named a loopback proxy)
+ASSERT PASS: output omits: llama-swap named no model port
+ASSERT PASS: HTTP request log omits: /slots
+### DRIVER SUMMARY
+ALL SCENARIO ASSERTIONS PASSED

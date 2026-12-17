@@ -1,0 +1,19 @@
+# Live validation artifact for bin/fm-pc02-model-status.sh
+# Scenario file: scenario-03-busy-timeout.txt
+# Worktree: {run-worktree}
+
+## Scenario 3: /slots hanging past the HTTP timeout reads busy, not idle
+fixture server: swap=http://127.0.0.1:42145 slots_port=42425
+fixture spec: {"running":{"status":200,"body":"{\"running\":[{\"model\":\"qwen3.6-35b-a3b-dispatch\",\"state\":\"ready\",\"proxy\":\"http://127.0.0.1:{{SLOTS_PORT}}\"}]}"},"slots":{"status":200,"body":"[]","delay":4}}
+RUN: env FM_HOME={run-worktree}/.live-test-tmp/runs/s3/fixture/home FM_STATE_OVERRIDE={run-worktree}/.live-test-tmp/runs/s3/fixture/home/state FM_PC02_MODEL_STATUS_SWAP_URL=http://127.0.0.1:42145 FM_PC02_MODEL_STATUS_TIMEOUT=1 FM_PC02_MODEL_STATUS_SSH={run-worktree}/.live-test-tmp/runs/s3/fixture/fakebin/ssh  {run-worktree}/bin/fm-pc02-model-status.sh
+exit: 0
+stdout+stderr: pc02-model: busy · model qwen3.6-35b-a3b-dispatch (ready), slots did not answer in 1s (long prefill or batch) · gpu 87% 9.8/12.0 GiB · lane: free
+HTTP requests observed:
+  {"server": "swap", "method": "GET", "path": "/running", "time": 1797523856.734}
+  {"server": "slots", "method": "GET", "path": "/slots", "time": 1797523856.775}
+
+ASSERT PASS: exit code = 0
+ASSERT PASS: output contains: pc02-model: busy
+ASSERT PASS: output contains: long prefill or batch
+ASSERT PASS: output contains: lane: free
+ASSERT PASS: HTTP request log contains: "/slots"

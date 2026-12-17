@@ -1,0 +1,88 @@
+# Live validation artifact for bin/fm-pc02-model-status.sh
+# Scenario file: scenario-02-readonly-probe.txt
+# Worktree: {run-worktree}
+
+## Scenario 2: remote probe succeeds with a read-only root on PC02 (no temp-file/state write)
+Read-only enforcement: the ssh command runs the real remote probe inside
+bwrap --ro-bind / / --dev /dev --proc /proc, so every filesystem path on PC02 is read-only.
+fixture server: swap=http://127.0.0.1:42323 slots_port=43111
+fixture spec: {"running":{"status":200,"body":"{\"running\":[{\"model\":\"qwen3.6-35b-a3b-dispatch\",\"state\":\"ready\",\"proxy\":\"http://127.0.0.1:{{SLOTS_PORT}}\"}]}"},"slots":{"status":200,"body":"[{\"id\":0,\"is_processing\":false}]"}}
+RUN: env FM_HOME={run-worktree}/.live-test-tmp/runs/s2/fixture/home FM_STATE_OVERRIDE={run-worktree}/.live-test-tmp/runs/s2/fixture/home/state FM_PC02_MODEL_STATUS_SWAP_URL=http://127.0.0.1:42323 FM_PC02_MODEL_STATUS_TIMEOUT=3 FM_PC02_MODEL_STATUS_SSH={run-worktree}/.live-test-tmp/runs/s2/fixture/fakebin/ssh FM_LIVE_READONLY=1 {run-worktree}/bin/fm-pc02-model-status.sh
+exit: 0
+stdout+stderr: pc02-model: idle · model qwen3.6-35b-a3b-dispatch (ready), every slot idle · gpu 87% 9.8/12.0 GiB · lane: free
+HTTP requests observed:
+  {"server": "swap", "method": "GET", "path": "/running", "time": 1797523856.458}
+  {"server": "slots", "method": "GET", "path": "/slots", "time": 1797523856.508}
+
+ASSERT PASS: exit code = 0
+ASSERT PASS: output contains: pc02-model: idle
+ASSERT PASS: output contains: every slot idle
+ASSERT PASS: HTTP request log contains: "/running"
+ASSERT PASS: HTTP request log contains: "/slots"
+ASSERT PASS: HTTP request log omits: /upstream
+--- public --help contract ---
+exit: 0
+fm-pc02-model-status.sh - one line that says whether the PC02 model lane is
+actually generating right now, which task holds the lane, and whether that
+task's own work is finished.
+
+Why: "Qwen busy" elsewhere means a model is loaded and some task holds the
+PC02 lane (bin/fm-autonomous-pc02-lane.sh), which stays true while the model
+sits idle and while a finished worker keeps the lane. That cannot answer
+"is Qwen generating, on what, and is that work done". This script asks the
+model server itself, reads the GPU, and joins both to the lane holder and its
+current state, so the answer is measured rather than inferred.
+
+Usage:
+  fm-pc02-model-status.sh [--host HOST] [--home FIRSTMATE_HOME]
+  fm-pc02-model-status.sh --help
+
+Runs on PC01. Two bounded `ssh -n` reads to PC02 (never a wake: an asleep
+PC02 reads as unreachable), then local reads of this home's lane and crew
+state. Read-only everywhere: the remote probe only GETs and writes no temp
+file or other state on PC02.
+
+  1. llama-swap's /running (llama-swap URL default http://127.0.0.1:8080 on
+     PC02) lists loaded models and their state, and the GPU is read with
+     nvidia-smi from PATH, else /usr/lib/wsl/lib/nvidia-smi, else
+     /mnt/c/Windows/System32/nvidia-smi.exe (it is not on a non-interactive
+     ssh PATH in PC02's WSL; nothing needs installing).
+  2. For each ready model whose /running entry names a loopback `proxy`, the
+     model server's own /slots is read straight from that port. A slot with
+     is_processing true is generating. A /slots read that times out means the
+     server's main loop is inside a long prefill or batch, which is busy, not
+     idle. llama-swap's /upstream route is never used, because it can load a
+     model that has just unloaded; with no proxy named, generation is unknown.
+
+Output (stdout, exactly one line):
+  pc02-model: <verdict> · <model detail> · gpu <util>% <used>/<total> GiB · lane: <holder>
+where <verdict> is one of:
+  generating   - at least one slot is processing a request
+  busy         - the slot read timed out: a long prefill or batch is running
+  idle         - a model is loaded and every slot is idle
+  unloaded     - llama-swap answered and no model is loaded
+  unknown      - llama-swap or the slot read did not give a usable answer
+  unreachable  - PC02 did not answer ssh (asleep or off the network)
+<holder> is `free`, `held by <task> (state: <state>)` from
+bin/fm-autonomous-pc02-lane.sh and bin/fm-crew-state.sh, or `unreadable`.
+When the model is idle or unloaded while the holder's state is done, paused,
+parked, blocked, or failed, the line ends with
+`· idle holder: <task> holds the lane without using it`.
+A GPU that could not be read says `gpu unread (<reason>)`, never 0%.
+
+Exit status: 0 when evaluated (any verdict but unreachable), 3 when PC02 did
+not answer ssh, 2 on a usage error.
+
+Env overrides (tests and unusual homes):
+  FM_PC02_MODEL_STATUS_HOST       ssh target (default: $FM_PC02_WAKE_HOST, else pc02)
+  FM_PC02_MODEL_STATUS_SWAP_URL   llama-swap base URL on PC02
+                                  (default: http://127.0.0.1:8080)
+  FM_PC02_MODEL_STATUS_TIMEOUT    seconds for each remote HTTP read (default: 3)
+  FM_PC02_MODEL_STATUS_SSH_TIMEOUT  seconds for each ssh call (default: 12)
+  FM_PC02_MODEL_STATUS_SSH        ssh command (default: ssh)
+  FM_PC02_MODEL_STATUS_CREW_STATE crew-state command (default: bin/fm-crew-state.sh)
+ASSERT PASS: exit code = 0
+ASSERT PASS: output contains: writes no temp
+ASSERT PASS: output contains: file or other state on PC02
+ASSERT PASS: output contains: /upstream
+ASSERT PASS: output contains: generating

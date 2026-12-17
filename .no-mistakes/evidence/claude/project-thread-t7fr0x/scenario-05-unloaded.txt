@@ -1,0 +1,17 @@
+# Live validation artifact for bin/fm-pc02-model-status.sh
+# Scenario file: scenario-05-unloaded.txt
+# Worktree: {run-worktree}
+
+## Scenario 5: empty /running reads unloaded and never probes /slots
+fixture server: swap=http://127.0.0.1:43613 slots_port=42363
+fixture spec: {"running":{"status":200,"body":"{\"running\":[]}"},"slots":{"status":200,"body":"[]"}}
+RUN: env FM_HOME={run-worktree}/.live-test-tmp/runs/s5/fixture/home FM_STATE_OVERRIDE={run-worktree}/.live-test-tmp/runs/s5/fixture/home/state FM_PC02_MODEL_STATUS_SWAP_URL=http://127.0.0.1:43613 FM_PC02_MODEL_STATUS_TIMEOUT=3 FM_PC02_MODEL_STATUS_SSH={run-worktree}/.live-test-tmp/runs/s5/fixture/fakebin/ssh  {run-worktree}/bin/fm-pc02-model-status.sh
+exit: 0
+stdout+stderr: pc02-model: unloaded · no model loaded · gpu 87% 9.8/12.0 GiB · lane: free
+HTTP requests observed:
+  {"server": "swap", "method": "GET", "path": "/running", "time": 1797523858.468}
+
+ASSERT PASS: exit code = 0
+ASSERT PASS: output contains: pc02-model: unloaded · no model loaded
+ASSERT PASS: HTTP request log contains: "/running"
+ASSERT PASS: HTTP request log omits: /slots

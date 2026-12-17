@@ -1,0 +1,45 @@
+# Live validation artifact for bin/fm-pc02-model-status.sh
+# Scenario file: scenario-06-malformed-running-and-empty-ssh.txt
+# Worktree: {run-worktree}
+
+## Scenario 6: malformed /running, non-object .running element, and empty ssh reply are unknown with exit 0
+### 6a invalid /running JSON
+fixture server: swap=http://127.0.0.1:43083 slots_port=43685
+fixture spec: {"running":{"status":200,"body":"not json"},"slots":{"status":200,"body":"[]"}}
+RUN: env FM_HOME={run-worktree}/.live-test-tmp/runs/s6/fixture/home FM_STATE_OVERRIDE={run-worktree}/.live-test-tmp/runs/s6/fixture/home/state FM_PC02_MODEL_STATUS_SWAP_URL=http://127.0.0.1:43083 FM_PC02_MODEL_STATUS_TIMEOUT=3 FM_PC02_MODEL_STATUS_SSH={run-worktree}/.live-test-tmp/runs/s6/fixture/fakebin/ssh  {run-worktree}/bin/fm-pc02-model-status.sh
+exit: 0
+stdout+stderr: pc02-model: unknown · llama-swap gave an unusable /running reply · gpu 87% 9.8/12.0 GiB · lane: free
+HTTP requests observed:
+  {"server": "swap", "method": "GET", "path": "/running", "time": 1797523858.678}
+
+ASSERT PASS: exit code = 0
+ASSERT PASS: output contains: pc02-model: unknown
+ASSERT PASS: output omits: jq:
+ASSERT PASS: HTTP request log contains: "/running"
+ASSERT PASS: HTTP request log omits: /slots
+### 6b non-object .running element {"running":[1]}
+fixture server: swap=http://127.0.0.1:43771 slots_port=43459
+fixture spec: {"running":{"status":200,"body":"{\"running\":[1]}"},"slots":{"status":200,"body":"[]"}}
+RUN: env FM_HOME={run-worktree}/.live-test-tmp/runs/s6/fixture/home FM_STATE_OVERRIDE={run-worktree}/.live-test-tmp/runs/s6/fixture/home/state FM_PC02_MODEL_STATUS_SWAP_URL=http://127.0.0.1:43771 FM_PC02_MODEL_STATUS_TIMEOUT=3 FM_PC02_MODEL_STATUS_SSH={run-worktree}/.live-test-tmp/runs/s6/fixture/fakebin/ssh  {run-worktree}/bin/fm-pc02-model-status.sh
+exit: 0
+stdout+stderr: pc02-model: unknown · llama-swap gave an unusable /running reply · gpu 87% 9.8/12.0 GiB · lane: free
+HTTP requests observed:
+  {"server": "swap", "method": "GET", "path": "/running", "time": 1797523858.869}
+
+ASSERT PASS: exit code = 0
+ASSERT PASS: output contains: pc02-model: unknown
+ASSERT PASS: output omits: unloaded
+ASSERT PASS: output omits: jq:
+ASSERT PASS: HTTP request log contains: "/running"
+ASSERT PASS: HTTP request log omits: /slots
+### 6c empty ssh reply
+fixture server: swap=http://127.0.0.1:43293 slots_port=43355
+fixture spec: {"running":{"status":200,"body":"{\"running\":[{\"model\":\"qwen3.6-35b-a3b-dispatch\",\"state\":\"ready\",\"proxy\":\"http://127.0.0.1:{{SLOTS_PORT}}\"}]}"},"slots":{"status":200,"body":"[]"}}
+RUN: env FM_HOME={run-worktree}/.live-test-tmp/runs/s6c/fixture/home FM_STATE_OVERRIDE={run-worktree}/.live-test-tmp/runs/s6c/fixture/home/state FM_PC02_MODEL_STATUS_SWAP_URL=http://127.0.0.1:43293 FM_PC02_MODEL_STATUS_TIMEOUT=3 FM_PC02_MODEL_STATUS_SSH={run-worktree}/.live-test-tmp/runs/s6c/fixture/fakebin/ssh FM_LIVE_SSH_EMPTY=1 {run-worktree}/bin/fm-pc02-model-status.sh
+exit: 0
+stdout+stderr: pc02-model: unknown · llama-swap did not answer on PC02 · gpu unread (nvidia-smi gave no answer) · lane: free
+HTTP requests observed:
+
+ASSERT PASS: exit code = 0
+ASSERT PASS: output contains: pc02-model: unknown
+ASSERT PASS: output omits: unreachable

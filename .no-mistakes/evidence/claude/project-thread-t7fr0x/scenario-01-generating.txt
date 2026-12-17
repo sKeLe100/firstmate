@@ -1,0 +1,24 @@
+# Live validation artifact for bin/fm-pc02-model-status.sh
+# Scenario file: scenario-01-generating.txt
+# Worktree: {run-worktree}
+
+## Scenario 1: generating model is measured with model, slot progress, GPU, and live holder
+fixture server: swap=http://127.0.0.1:42923 slots_port=43779
+fixture spec: {"running":{"status":200,"body":"{\"running\":[{\"model\":\"qwen3.6-35b-a3b-dispatch\",\"state\":\"ready\",\"proxy\":\"http://127.0.0.1:{{SLOTS_PORT}}\"}]}"},"slots":{"status":200,"body":"[{\"id\":0,\"is_processing\":true,\"next_token\":[{\"n_decoded\":412}]}]"}}
+RUN: env FM_HOME={run-worktree}/.live-test-tmp/runs/s1/fixture/home FM_STATE_OVERRIDE={run-worktree}/.live-test-tmp/runs/s1/fixture/home/state FM_PC02_MODEL_STATUS_SWAP_URL=http://127.0.0.1:42923 FM_PC02_MODEL_STATUS_TIMEOUT=3 FM_PC02_MODEL_STATUS_SSH={run-worktree}/.live-test-tmp/runs/s1/fixture/fakebin/ssh  {run-worktree}/bin/fm-pc02-model-status.sh
+exit: 0
+stdout+stderr: pc02-model: generating · model qwen3.6-35b-a3b-dispatch (ready), 1/1 slots processing, 412 tokens decoded · gpu 87% 9.8/12.0 GiB · lane: held by pc02-holder (state: working)
+HTTP requests observed:
+  {"server": "swap", "method": "GET", "path": "/running", "time": 1797523856.001}
+  {"server": "slots", "method": "GET", "path": "/slots", "time": 1797523856.044}
+
+ASSERT PASS: exit code = 0
+ASSERT PASS: output contains: pc02-model: generating
+ASSERT PASS: output contains: qwen3.6-35b-a3b-dispatch (ready)
+ASSERT PASS: output contains: 1/1 slots processing, 412 tokens decoded
+ASSERT PASS: output contains: gpu 87% 9.8/12.0 GiB
+ASSERT PASS: output contains: lane: held by pc02-holder (state: working)
+ASSERT PASS: output omits: idle holder
+ASSERT PASS: HTTP request log contains: "/running"
+ASSERT PASS: HTTP request log contains: "/slots"
+ASSERT PASS: HTTP request log omits: /upstream
