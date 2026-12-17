@@ -291,7 +291,7 @@ test_wedge_idle_since_routes_opencode_reader() {
 # evidence.
 test_wedge_idle_since_opencode_fallbacks() {
   reset_case
-  local wt="$TMP_ROOT/fallback-wt" opencode_args="$TMP_ROOT/fallback-oc-args" out before after
+  local wt="$TMP_ROOT/fallback-wt" opencode_args="$TMP_ROOT/fallback-oc-args" out
   mkdir -p "$wt"
   rm -f "$opencode_args"
   write_meta oc-missing-session opencode pc02-llamaswap/qwen3.6-35b-a3b-dispatch
