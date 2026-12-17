@@ -897,7 +897,7 @@ EOF
   pass "failed PC02 state reads become unavailable rows, not fabricated services"
 }
 
-test_alert_baseline_survives_a_missing_collection() {
+test_unavailable_machine_does_not_realert() {
   local home="$TMP_ROOT/alertgap/home" fb="$TMP_ROOT/alertgap/bin" root="$TMP_ROOT/alertgap/remote"
   setup_world "$home" "$fb"
   mkdir -p "$root/p1"
@@ -917,15 +917,12 @@ done
 [ "\$#" -eq 0 ] || shift
 exec "\$@"
 EOF
-  cat > "$fb/fake" <<EOF
-#!/usr/bin/env bash
-[ -f "$fb/fake-fail" ] && exit 3
-printf 'fake 1.0.0\n'
-EOF
-  chmod +x "$fb/ssh" "$fb/fake"
+  chmod +x "$fb/ssh"
 
   FIXTURE_SKIP_REMOTE=0 FIXTURE_PC02_HOST=pc02 FIXTURE_PC02_ROOT="$root" \
-    run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "baseline collection failed"; return 1; }
+    run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "first collection failed"; return 1; }
+  assert_contains "$(cat "$home/state/versions-alerts.pending")" 'PC02 node 9.0.0 -> 9.9.9 (minor)' \
+    'the first run alerts on the PC02 behind row that the outage will hide'
   rm -f "$home/state/versions-alerts.pending"
 
   touch "$fb/ssh-down"
@@ -933,33 +930,36 @@ EOF
     run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "unreachable collection failed"; return 1; }
   assert_equals '0' "$(jq '[.runtimes[] | select(.machine=="PC02" and .name=="node")] | length' "$(snapshot "$home")")" \
     'the missing collection dropped the PC02 rows'
+  assert_equals '1' "$(jq '[.unavailable[] | select(.machine=="PC02")] | length' "$(snapshot "$home")")" \
+    'the missing collection marks PC02 unavailable'
   assert_absent "$home/state/versions-alerts.pending" 'a missing collection records no new alert'
 
   rm -f "$fb/ssh-down"
   FIXTURE_SKIP_REMOTE=0 FIXTURE_PC02_HOST=pc02 FIXTURE_PC02_ROOT="$root" \
     run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "recovered collection failed"; return 1; }
   assert_absent "$home/state/versions-alerts.pending" 'returned PC02 rows are not reported as newly behind'
-
-  touch "$fb/fake-fail"
-  FIXTURE_SKIP_REMOTE=0 FIXTURE_PC02_HOST=pc02 FIXTURE_PC02_ROOT="$root" \
-    run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "failed-probe collection failed"; return 1; }
-  assert_absent "$home/state/versions-alerts.pending" 'a transient probe failure records no new alert'
-  rm -f "$fb/fake-fail"
-  FIXTURE_SKIP_REMOTE=0 FIXTURE_PC02_HOST=pc02 FIXTURE_PC02_ROOT="$root" \
-    run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "probe-recovered collection failed"; return 1; }
-  assert_absent "$home/state/versions-alerts.pending" 'a probe that answers again is not reported as newly behind'
-  pass "the alert baseline survives a missing collection without re-alerting"
+  pass "an unavailable machine does not trigger a fresh alert when it returns"
 }
 
 test_toolkit_probes_respect_the_deadline() {
-  local start end rc
+  local start end rc out d="$TMP_ROOT/toolkitdeadline"
   start=$(date +%s)
-  FM_TOOLKIT_DEADLINE=$((start + 1)) bash -c ". '$ROOT/bin/fm-toolkit-health-lib.sh'; fm_toolkit_bounded 10 sleep 5" >/dev/null
+  FM_TOOLKIT_DEADLINE=$((start - 1)) bash -c ". '$ROOT/bin/fm-toolkit-health-lib.sh'; fm_toolkit_bounded 10 sleep 5" >/dev/null
   rc=$?
   end=$(date +%s)
-  assert_equals '124' "$rc" 'a probe past the toolkit deadline reports timeout'
+  assert_equals '125' "$rc" 'a probe past the toolkit deadline reports deadline exhaustion'
   [ $((end - start)) -lt 4 ] || fail "a probe ran past the toolkit deadline"
-  pass "toolkit probes are bounded by the collector deadline"
+
+  mkdir -p "$d"
+  fake_axi "$d" ok
+  fake_emulator "$d/sdk/emulator/emulator" ok
+  out=$(PATH="$d:$PATH" FM_TOOLKIT_EMULATOR="$d/sdk/emulator/emulator" \
+    FM_TOOLKIT_DEADLINE=$(( $(date +%s) - 1 )) \
+    bash -c ". '$ROOT/bin/fm-toolkit-health-lib.sh'; fm_toolkit_checks")
+  assert_contains "$out" $'U\ttoolkit\t' 'a check with no time left emits an unavailable toolkit record'
+  assert_not_contains "$out" $'K\t' 'a check with no time left emits no toolkit record'
+  assert_not_contains "$out" 'broken' 'a check with no time left is never called broken'
+  pass "toolkit probes are bounded by the collector deadline without false broken rows"
 }
 
 test_pc02_dependency_cap_and_budget_are_named_once() {
@@ -1709,7 +1709,7 @@ fm_test_run test_fixture_snapshot_shape test_reader_summary_and_sections \
   test_pc02_failed_state_reads_are_unavailable_not_services \
   test_toolkit_checks_report_launchability \
   test_alerts_wake_once_on_new_behind_and_broken_rows \
-  test_alert_baseline_survives_a_missing_collection \
+  test_unavailable_machine_does_not_realert \
   test_toolkit_probes_respect_the_deadline \
   test_pc02_dependency_cap_and_budget_are_named_once \
   test_pc02_timeout_keeps_the_partial_output \

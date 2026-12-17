@@ -62,6 +62,10 @@ set -u
 export LC_ALL=C
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=bin/fm-tasks-axi-lib.sh
+. "$SCRIPT_DIR/fm-tasks-axi-lib.sh"
+# shellcheck source=bin/fm-backlog-transition-lib.sh
+. "$SCRIPT_DIR/fm-backlog-transition-lib.sh"
 FM_ROOT="${FM_ROOT_OVERRIDE:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 if [ -n "${FM_VERSIONS_HOME:-}" ]; then
   FM_HOME="$FM_VERSIONS_HOME"
@@ -201,42 +205,6 @@ plan_rows() {
     | @tsv' "$SNAPSHOT"
 }
 
-toml_markdown_archive() {  # <toml-file>
-  [ -f "$1" ] || return 0
-  LC_ALL=C awk '
-    function trim(v) { sub(/^[[:space:]]+/, "", v); sub(/[[:space:]]+$/, "", v); return v }
-    BEGIN { insection = 0 }
-    {
-      line = $0
-      sub(/[[:space:]]*#.*/, "", line)
-      line = trim(line)
-      if (line ~ /^\[[^]]+\]$/) { insection = (line == "[markdown]"); next }
-      if (!insection) next
-      if (line ~ /^archive[[:space:]]*=/) {
-        sub(/^[^=]*=[[:space:]]*/, "", line)
-        line = trim(line)
-        gsub(/^"|"$/, "", line); gsub(/^\047|\047$/, "", line)
-        print line
-        exit
-      }
-    }
-  ' "$1"
-}
-
-done_archive_path() {
-  local data=$1 root archive=''
-  root=$(CDPATH='' cd -- "$data/.." 2>/dev/null && pwd -P) || root=${data%/*}
-  archive=$(toml_markdown_archive "$root/.tasks.toml")
-  if [ -z "$archive" ] && [ -n "${HOME:-}" ]; then
-    archive=$(toml_markdown_archive "$HOME/.tasks-axi/config.toml")
-  fi
-  case "$archive" in
-    '') printf '%s/done-archive.md\n' "$data" ;;
-    /*) printf '%s\n' "$archive" ;;
-    *) printf '%s/%s\n' "$root" "$archive" ;;
-  esac
-}
-
 # all_task_states: "<id> <state>" for every backlog item (including done and
 # done-archived); status 1 when the backlog cannot be read, so an unread
 # backlog never looks empty.
@@ -246,19 +214,14 @@ all_task_states() {
   printf '%s\n' "$listing" | grep -q '^count: ' || return 1
   printf '%s\n' "$listing" \
     | sed -n 's/^  \([A-Za-z0-9._-]\{1,\}\),\([a-z_]\{1,\}\),.*/\1 \2/p'
-  archive=$(done_archive_path "$DATA")
+  archive=$(fm_backlog_markdown_archive_path "$DATA" 2>/dev/null) || return 0
   [ -f "$archive" ] || return 0
   awk '
-    /^- \[[ x]\] / {
-      id = substr($0, 7)
+    /^- \[.\] / {
+      rest = substr($0, 7)
+      id = rest
       sub(/[ \t].*/, "", id)
-      if (id ~ /^[A-Za-z0-9._-]+$/) print id " done"
-      next
-    }
-    /^- \*\*/ {
-      id = substr($0, 4)
-      sub(/\*\*.*/, "", id)
-      if (id ~ /^[A-Za-z0-9._-]+$/) print id " done"
+      if (rest == id || index(rest, id " ") == 1) print id " done"
     }
   ' "$archive"
 }

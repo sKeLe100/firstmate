@@ -14,7 +14,9 @@
 # state is `launches` or `broken` for the browser, `launchable` or `broken`
 # for each emulator binary found (named android-emulator:<sdk dir>). A host
 # with no Android SDK at all prints no emulator record, because a missing
-# optional toolkit is not a broken one.
+# optional toolkit is not a broken one. A check skipped because
+# FM_TOOLKIT_DEADLINE left no time prints instead:
+#   U toolkit <detail>
 #
 # Seams (tests): FM_TOOLKIT_BROWSER_SECS (default 90), FM_TOOLKIT_EMULATOR_SECS
 # (default 20), FM_TOOLKIT_EMULATOR (explicit emulator path; empty means none),
@@ -33,9 +35,9 @@ fm_toolkit_bounded() {
     ''|*[!0-9]*) ;;
     *)
       rem=$(( FM_TOOLKIT_DEADLINE - $(date +%s) ))
-      [ "$rem" -gt 0 ] || return 124
+      [ "$rem" -gt 0 ] || return 125
       [ "$bound" -le "$rem" ] || bound=$rem
-      [ "$bound" -ge 1 ] || return 124
+      [ "$bound" -ge 1 ] || return 125
       ;;
   esac
   if command -v timeout >/dev/null 2>&1; then
@@ -54,6 +56,19 @@ fm_toolkit_record() {  # <name> <installed> <state> <detail>
   printf 'K\t%s\t%s\t%s\t%s\n' "$1" "${2:--}" "$3" "$(fm_toolkit_one_line "${4:--}")"
 }
 
+FM_TOOLKIT_UNAVAILABLE=0
+
+fm_toolkit_unavailable() {  # <detail>
+  [ "${FM_TOOLKIT_UNAVAILABLE:-0}" = 1 ] && return 0
+  FM_TOOLKIT_UNAVAILABLE=1
+  printf 'U\ttoolkit\t%s\n' "$(fm_toolkit_one_line "${1:--}")"
+}
+
+fm_toolkit_deadline_hit() {  # <status>
+  case "${FM_TOOLKIT_DEADLINE:-}" in ''|*[!0-9]*) return 1 ;; esac
+  [ "$1" -eq 125 ]
+}
+
 # fm_toolkit_browser_check: open about:blank through chrome-devtools-axi in a
 # private session with the caller's own environment (so it sees exactly the
 # CHROME_DEVTOOLS_AXI_* settings a worker launched from here would), then stop
@@ -61,7 +76,13 @@ fm_toolkit_record() {  # <name> <installed> <state> <detail>
 fm_toolkit_browser_check() {
   local axi ver out rc session detail stable open_bound rem
   axi=$(command -v chrome-devtools-axi 2>/dev/null) || return 0
-  ver=$(fm_toolkit_bounded 10 "$axi" --version | grep -oE '[0-9]+(\.[0-9]+)+' | head -n 1)
+  out=$(fm_toolkit_bounded 10 "$axi" --version)
+  rc=$?
+  if fm_toolkit_deadline_hit "$rc"; then
+    fm_toolkit_unavailable 'toolkit check budget ran out before the browser check'
+    return 0
+  fi
+  ver=$(printf '%s\n' "$out" | grep -oE '[0-9]+(\.[0-9]+)+' | head -n 1)
   session="fm-toolkit-health-$$-${RANDOM:-0}"
   open_bound=${FM_TOOLKIT_BROWSER_SECS:-90}
   case "${FM_TOOLKIT_DEADLINE:-}" in
@@ -71,9 +92,17 @@ fm_toolkit_browser_check() {
       [ "$open_bound" -le "$rem" ] || open_bound=$rem
       ;;
   esac
+  if [ "$open_bound" -lt 1 ]; then
+    fm_toolkit_unavailable 'toolkit check budget ran out before the browser check'
+    return 0
+  fi
   out=$(CHROME_DEVTOOLS_AXI_SESSION=$session fm_toolkit_bounded "$open_bound" \
     "$axi" open about:blank)
   rc=$?
+  if fm_toolkit_deadline_hit "$rc"; then
+    fm_toolkit_unavailable 'toolkit check budget ran out before the browser check'
+    return 0
+  fi
   CHROME_DEVTOOLS_AXI_SESSION=$session fm_toolkit_bounded 30 "$axi" stop >/dev/null 2>&1
   if [ "$rc" -eq 0 ] && printf '%s\n' "$out" | grep -q 'url: "about:blank"'; then
     fm_toolkit_record browser-tool "$ver" launches 'chrome-devtools-axi opened about:blank'
@@ -81,7 +110,7 @@ fm_toolkit_browser_check() {
   fi
   detail=$(printf '%s\n' "$out" | grep -m1 -E '^(error|code):' || true)
   [ -n "$detail" ] || detail=$(printf '%s\n' "$out" | grep -m1 . || true)
-  [ "$rc" -ne 124 ] || detail="open did not finish within ${FM_TOOLKIT_BROWSER_SECS:-90}s"
+  [ "$rc" -ne 124 ] || detail="open did not finish within ${open_bound}s"
   detail="open about:blank failed (status $rc): ${detail:-no output}"
   stable=${FM_TOOLKIT_STABLE_CHROME-/opt/google/chrome/chrome}
   if [ -z "${CHROME_DEVTOOLS_AXI_EXECUTABLE_PATH:-}" ] && [ ! -x "$stable" ]; then
@@ -156,6 +185,10 @@ fm_toolkit_emulator_one() {
     || where='; emulator is not on PATH'
   out=$(fm_toolkit_bounded "$bound" "$emu" -version)
   rc=$?
+  if fm_toolkit_deadline_hit "$rc"; then
+    fm_toolkit_unavailable 'toolkit check budget ran out before the emulator check'
+    return 0
+  fi
   ver=$(printf '%s\n' "$out" | grep -i 'emulator version' | grep -oE '[0-9]+(\.[0-9]+)+' | head -n 1)
   if [ "$rc" -ne 0 ] || [ -z "$ver" ]; then
     fm_toolkit_record "$name" "$ver" broken \
@@ -164,6 +197,10 @@ fm_toolkit_emulator_one() {
   fi
   out=$(fm_toolkit_bounded "$bound" "$emu" -accel-check)
   rc=$?
+  if fm_toolkit_deadline_hit "$rc"; then
+    fm_toolkit_unavailable 'toolkit check budget ran out before the emulator check'
+    return 0
+  fi
   if [ "$rc" -ne 0 ]; then
     fm_toolkit_record "$name" "$ver" broken \
       "no usable hardware accelerator (-accel-check status $rc): $(printf '%s\n' "$out" | grep -v '^accel' | grep -m1 . || true)$where"
@@ -213,6 +250,10 @@ fm_toolkit_emulator_one() {
     out=$(fm_toolkit_bounded "$bound" "$emu" -list-avds)
   fi
   rc=$?
+  if fm_toolkit_deadline_hit "$rc"; then
+    fm_toolkit_unavailable 'toolkit check budget ran out before the emulator check'
+    return 0
+  fi
   avds=$(printf '%s\n' "$out" | grep -E '^[A-Za-z0-9._-]+$' | paste -sd, -)
   if [ "$rc" -ne 0 ] || [ -z "$avds" ]; then
     fm_toolkit_record "$name" "$ver" broken "no AVD listed (-list-avds status $rc)$where"
@@ -224,11 +265,14 @@ fm_toolkit_emulator_one() {
 fm_toolkit_emulator_check() {
   local emu
   while IFS= read -r emu; do
-    [ -n "$emu" ] && fm_toolkit_emulator_one "$emu"
+    [ -n "$emu" ] || continue
+    fm_toolkit_emulator_one "$emu"
+    [ "${FM_TOOLKIT_UNAVAILABLE:-0}" = 1 ] && break
   done < <(fm_toolkit_find_emulators)
 }
 
 fm_toolkit_checks() {
+  FM_TOOLKIT_UNAVAILABLE=0
   fm_toolkit_browser_check
-  fm_toolkit_emulator_check
+  [ "${FM_TOOLKIT_UNAVAILABLE:-0}" = 1 ] || fm_toolkit_emulator_check
 }

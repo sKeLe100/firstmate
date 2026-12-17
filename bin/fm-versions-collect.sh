@@ -136,7 +136,6 @@ CHECK_ID=versions
 CHECK_SHIM="$STATE/$CHECK_ID.check.sh"
 CHECK_TRUST="$STATE/$CHECK_ID.check-trust"
 ALERTS="$STATE/versions-alerts.pending"
-ALERT_BASELINE="$STATE/versions-alerts.baseline.json"
 QUEUE_BIN=${FM_VERSIONS_QUEUE_BIN:-$SCRIPT_DIR/fm-versions-queue.sh}
 REGISTER_BIN="$SCRIPT_DIR/fm-check-register.sh"
 GH_BIN=${FM_VERSIONS_GH-gh}
@@ -770,8 +769,10 @@ collect_toolkit() {
   budget_left || { unavailable_row PC01 toolkit 'sweep budget ran out before the toolkit checks'; return 0; }
   FM_TOOLKIT_DEADLINE=$DEADLINE
   while IFS=$'\t' read -r tag name inst state detail; do
-    [ "$tag" = K ] || continue
-    toolkit_row PC01 "$name" "$inst" "$state" "$detail"
+    case "$tag" in
+      K) toolkit_row PC01 "$name" "$inst" "$state" "$detail" ;;
+      U) unavailable_row PC01 "$name" "$inst" ;;
+    esac
   done < <(fm_toolkit_checks 2>/dev/null)
   unset FM_TOOLKIT_DEADLINE
 }
@@ -1492,53 +1493,37 @@ collect_pc02() {
 
 # --- alerts ----------------------------------------------------------------
 
-# alert_eval <previous-snapshot> <new-snapshot>: JSON {line, baseline}. line
-# names every row that became behind (or behind a newer release) or broken
-# since the previous snapshot, else empty. baseline carries the known keys
-# forward across a skipped or unavailable collection so a row that simply was
-# not measured is not reported as new when it returns. A first or corrupt
-# previous snapshot has no baseline, so everything behind or broken is new.
-alert_eval() {
-  local prev=$1 new=$2 baseline=$ALERT_BASELINE
+# alert_line <previous-snapshot> <new-snapshot>: one line naming every row that
+# became behind (or behind a newer release) or broken since the previous
+# snapshot, else nothing. Rows on a machine that either snapshot marks
+# unavailable are not reported as new: an outage is not a regression. A first
+# snapshot has no previous one, so everything behind or broken in it is new.
+alert_line() {
+  local prev=$1 new=$2
   if [ ! -f "$prev" ] || ! jq -e . "$prev" >/dev/null 2>&1; then
     prev=/dev/null
-    baseline=/dev/null
   fi
-  if [ ! -f "$baseline" ] || ! jq -e . "$baseline" >/dev/null 2>&1; then
-    baseline=/dev/null
-  fi
-  jq -cn --slurpfile p "$prev" --slurpfile n "$new" --slurpfile b "$baseline" '
+  jq -rn --slurpfile p "$prev" --slurpfile n "$new" '
     def rows($s): ($s[0] // {}) as $x
       | [ (($x.tools // []), ($x.runtimes // []), ($x.services // []))[] ];
+    def gaps($s): [ ($s[0].unavailable // [])[] | .machine // empty ] | unique;
     def behind_items($s): [ rows($s)[] | select(.behind == "patch" or .behind == "minor" or .behind == "major")
-      | {t: "behind", id: "\(.machine)|\(.kind)|\(.name)", k: "\(.machine)|\(.kind)|\(.name)|\(.latest)",
-         text: "\(.machine) \(.name) \(.installed) -> \(.latest) (\(.behind))"} ];
+      | {g: "behind", machine: .machine, k: "\(.machine)|\(.kind)|\(.name)|\(.latest)",
+         t: "\(.machine) \(.name) \(.installed) -> \(.latest) (\(.behind))"} ];
     def broken_items($s): [ rows($s)[] | select(.state == "broken" or .state == "failed")
-      | {t: "broken", id: "\(.machine)|\(.kind)|\(.name)", k: "\(.machine)|\(.kind)|\(.name)",
-         text: "\(.machine) \(.name) \(.state)\(if (.reason // "") != "" then ": " + (.reason | .[0:90]) else "" end)"} ];
-    def prior($b): [ ($b[0].keys // [])[]
-      | select(type == "object" and (.k | type == "string") and (.id | type == "string") and (.t | type == "string")) ];
-    def observed($s; $e):
-      if $e.t == "behind" then
-        any(rows($s)[]; "\(.machine)|\(.kind)|\(.name)" == $e.id and .behind != "unknown")
-      else
-        any(rows($s)[]; "\(.machine)|\(.kind)|\(.name)" == $e.id)
-      end;
+      | {g: "broken", machine: .machine, k: "\(.machine)|\(.kind)|\(.name)",
+         t: "\(.machine) \(.name) \(.state)\(if (.reason // "") != "" then ": " + (.reason | .[0:90]) else "" end)"} ];
     def list($xs): ($xs[0:6] | join(", ")) + (if ($xs | length) > 6 then ", and \(($xs | length) - 6) more" else "" end);
-    (behind_items($p) + broken_items($p) + prior($b) | map(.k)) as $old
-    | (behind_items($n) + broken_items($n)) as $new_items
-    | ([ $new_items[] | select(.k as $k | $old | index($k) | not) ]) as $fresh
-    | ([ $fresh[] | select(.t == "behind") | .text ]) as $fb
-    | ([ $fresh[] | select(.t == "broken") | .text ]) as $fk
-    | {
-        line: ([ (if ($fb | length) > 0 then "\($fb | length) newly behind: \(list($fb))" else empty end),
-                  (if ($fk | length) > 0 then "\($fk | length) newly broken: \(list($fk))" else empty end) ]
-               | if length > 0 then "versions: " + join("; ") else "" end),
-        baseline: {schema: "fm-versions-alerts.v1",
-          keys: (([ (prior($b) + behind_items($p) + broken_items($p))[]
-                    | select(observed($n; .) | not) ] + $new_items)
-                 | map({t: .t, id: .id, k: .k}) | unique_by(.t, .k))}
-      }' 2>/dev/null
+    (behind_items($p) + broken_items($p) | map(.k)) as $old
+    | (gaps($p) + gaps($n)) as $gap
+    | ([ (behind_items($n) + broken_items($n))[]
+         | select(.k as $k | $old | index($k) | not)
+         | select(.machine as $m | $gap | index($m) | not) ]) as $fresh
+    | ([ $fresh[] | select(.g == "behind") | .t ]) as $fb
+    | ([ $fresh[] | select(.g == "broken") | .t ]) as $fk
+    | [ (if ($fb | length) > 0 then "\($fb | length) newly behind: \(list($fb))" else empty end),
+        (if ($fk | length) > 0 then "\($fk | length) newly broken: \(list($fk))" else empty end) ]
+    | if length > 0 then "versions: " + join("; ") else empty end' 2>/dev/null
 }
 
 queue_enabled() {
@@ -1569,17 +1554,8 @@ queue_summary() {
 # record_alerts <previous-snapshot>: append this run's alert as one pending
 # line; `start` prints and clears pending lines so the watcher wakes on them.
 record_alerts() {
-  local prev=$1 result line queue='' tmp
-  result=$(alert_eval "$prev" "$SNAPSHOT")
-  line=$(printf '%s' "$result" | jq -r '.line // empty' 2>/dev/null)
-  if [ -n "$result" ]; then
-    tmp="$STATE/.versions-alerts.baseline.$$"
-    if printf '%s' "$result" | jq -c '.baseline' > "$tmp" 2>/dev/null; then
-      mv -f -- "$tmp" "$ALERT_BASELINE" 2>/dev/null || rm -f -- "$tmp"
-    else
-      rm -f -- "$tmp"
-    fi
-  fi
+  local prev=$1 line queue=''
+  line=$(alert_line "$prev" "$SNAPSHOT")
   if queue_enabled; then queue=$(queue_summary); fi
   if [ -n "$queue" ]; then
     if [ -n "$line" ]; then line="$line; $queue"; else line="versions: $queue"; fi
@@ -1803,7 +1779,7 @@ action_arm() {
 }
 
 action_disarm() {
-  rm -f -- "$CHECK_SHIM" "$CHECK_TRUST" "$SNAPSHOT" "$ALERTS" "$ALERT_BASELINE"
+  rm -f -- "$CHECK_SHIM" "$CHECK_TRUST" "$SNAPSHOT" "$ALERTS"
   printf 'disarmed: state/%s.check.sh\n' "$CHECK_ID"
   printf 'removed: state/versions-snapshot.json\n'
 }
