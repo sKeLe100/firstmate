@@ -394,7 +394,10 @@ status_is_captain_held() {  # <status-line>
 # unknown), reads as unknown: a reused worktree's prior tenant never binds this
 # task to its band.
 FM_CLASSIFY_SESSION_LIMIT_KEY=session-limit
-status_pause_context_band() {  # <worktree> [claude-store] [harness] [session-file] -> ok|warn|restart|unknown
+# Prints the chosen context reader's trusted raw line for the task, or nothing
+# when the worktree, reader, or OpenCode session binding is missing or
+# unreadable, or an OpenCode answer could only match by worktree.
+status_context_reader_line() {  # <worktree> [claude-store] [harness] [session-file]
   local wt=$1 store=${2:-${FM_CLAUDE_STORE:-}} harness=${3:-} session_file=${4:-} out reader
   if [ "$harness" = opencode ]; then
     reader=${FM_OPENCODE_CONTEXT_USAGE_BIN:-$(dirname "${BASH_SOURCE[0]}")/fm-opencode-context-usage.sh}
@@ -402,21 +405,25 @@ status_pause_context_band() {  # <worktree> [claude-store] [harness] [session-fi
     reader=${FM_CONTEXT_USAGE_BIN:-$(dirname "${BASH_SOURCE[0]}")/fm-context-usage.sh}
   fi
   if [ -z "$wt" ] || [ ! -d "$wt" ] || [ ! -x "$reader" ]; then
-    printf 'unknown'
     return 0
   fi
   if [ "$harness" = opencode ]; then
     if [ -z "$session_file" ] || [ ! -f "$session_file" ] || [ ! -r "$session_file" ]; then
-      printf 'unknown'
       return 0
     fi
     out=$(FM_HOME="$wt" "$reader" --worktree "$wt" --session-file "$session_file" 2>/dev/null </dev/null) || out=
     case " $out " in
-      *" match=worktree "*) printf 'unknown'; return 0 ;;
+      *" match=worktree "*) return 0 ;;
     esac
   else
     out=$(FM_CLAUDE_STORE="${store:-auto}" FM_HOME="$wt" "$reader" 2>/dev/null </dev/null) || out=
   fi
+  [ -n "$out" ] || return 0
+  printf '%s\n' "$out"
+}
+status_pause_context_band() {  # <worktree> [claude-store] [harness] [session-file] -> ok|warn|restart|unknown
+  local out
+  out=$(status_context_reader_line "$@")
   case " $out " in
     *" band=warn "*) printf 'warn' ;;
     *" band=restart "*) printf 'restart' ;;

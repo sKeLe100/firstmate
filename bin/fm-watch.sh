@@ -2015,7 +2015,7 @@ wedge_seed_first_observation() {  # <window-key> <task>
 # Epoch second the task's pane was last observed to go idle, from durable
 # evidence outside this watcher process; empty when none is available.
 wedge_idle_since() {  # <task>
-  local task=$1 rec wt out age reader store harness session_file
+  local task=$1 rec wt out age store harness
   # fm_busy_record_read validates gen, source trust, and shape; only a verdict
   # of idle lets the raw record's ts field seed the clock.
   rec=$(fm_busy_record_read "$STATE" "$task" 2>/dev/null) || rec=
@@ -2026,23 +2026,8 @@ wedge_idle_since() {  # <task>
   esac
   wt=$(task_worktree "$task")
   harness=$(task_harness "$task")
-  if [ "$harness" = opencode ]; then
-    reader=${FM_OPENCODE_CONTEXT_USAGE_BIN:-$SCRIPT_DIR/fm-opencode-context-usage.sh}
-  else
-    reader=${FM_CONTEXT_USAGE_BIN:-$SCRIPT_DIR/fm-context-usage.sh}
-  fi
-  [ -n "$wt" ] && [ -d "$wt" ] && [ -x "$reader" ] || return 0
-  if [ "$harness" = opencode ]; then
-    session_file="$STATE/$task.opencode-session"
-    [ -f "$session_file" ] && [ -r "$session_file" ] || return 0
-    out=$(FM_HOME="$wt" "$reader" --worktree "$wt" --session-file "$session_file" 2>/dev/null </dev/null) || return 0
-    case " $out " in
-      *" match=worktree "*) return 0 ;;
-    esac
-  else
-    store=$(task_claude_store "$task")
-    out=$(FM_CLAUDE_STORE="${store:-auto}" FM_HOME="$wt" "$reader" 2>/dev/null </dev/null) || return 0
-  fi
+  store=$(task_claude_store "$task")
+  out=$(status_context_reader_line "$wt" "${store:-auto}" "$harness" "$STATE/$task.opencode-session") || return 0
   age=${out##* age_seconds=}; age=${age%% *}
   case "$age" in ''|*[!0-9]*) return 0 ;; esac
   printf '%s' $(( $(date +%s) - age ))
@@ -3240,7 +3225,11 @@ EOF
       case "$key" in
         captain-hold-*) open_decision_hold_deferred "$until" "$now" && continue ;;
       esac
-      status_is_paused_or_captain_held "$(status_declared_wait_line "$f")" "$(task_worktree "$task")" "$(task_claude_store "$task")" "$(task_harness "$task")" "$STATE/$task.opencode-session" && continue
+      if [ "$(task_harness "$task")" = opencode ]; then
+        status_is_paused_or_captain_held "$(status_declared_wait_line "$f")" "$(task_worktree "$task")" "$(task_claude_store "$task")" opencode "$STATE/$task.opencode-session" && continue
+      else
+        status_is_paused_or_captain_held "$(status_declared_wait_line "$f")" && continue
+      fi
       task_captain_call_open "$task" && continue
       if [ -z "$due_opened" ] || [ "$opened" -lt "$due_opened" ]; then
         due_task=$task; due_key=$key; due_opened=$opened; due_delay=$delay

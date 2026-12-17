@@ -341,13 +341,12 @@ test_watcher_loop() {
   pass "the actual watcher wakes and exits on an overdue key without any recorded pane"
 }
 
-# A paused task with a recorded .meta file reaches the context-band check: an
-# OpenCode worker whose bound reader reports a restart band is a context-
-# exhausted stop needing action, so its overdue key still reminds; a plain
-# declared wait on the same recorded-meta route stays exempt.
+# The reminder-exemption path reads a context band only for OpenCode workers:
+# an OpenCode worker whose bound reader reports warn or restart is a context-
+# exhausted stop needing action, so its overdue key still reminds, while an ok
+# band stays exempt. Claude and harness-less workers keep the band-free
+# exemption, so a paused Claude worker in a restart band still does not remind.
 test_paused_meta_context_band() {
-  reset_case
-  touch "$CONFIG/open-decision-reminders"
   mkdir -p "$TMP_ROOT/band-wt"
   # shellcheck disable=SC2016 # $* and $FM_TEST_OC_ARGS expand when the stub runs.
   cat > "$TMP_ROOT/band-opencode.sh" <<'SH'
@@ -355,18 +354,31 @@ test_paused_meta_context_band() {
 printf '%s\n' "$*" > "$FM_TEST_OC_ARGS"
 case "${FM_TEST_OC_MODE:-restart}" in
   restart) printf 'context_tokens=260000 window=200000 percent=130.0 warn_tokens=150000 restart_tokens=250000 band=restart harness=opencode session=ses_oc age_seconds=1 match=session\n' ;;
+  warn) printf 'context_tokens=160000 window=200000 percent=80.0 warn_tokens=150000 restart_tokens=250000 band=warn harness=opencode session=ses_oc age_seconds=1 match=session\n' ;;
   ok) printf 'context_tokens=1 window=200000 percent=0.0 warn_tokens=150000 restart_tokens=250000 band=ok harness=opencode session=ses_oc age_seconds=1 match=session\n' ;;
 esac
 SH
-  chmod 0700 "$TMP_ROOT/band-opencode.sh"
-  printf 'worktree=%s\nharness=opencode\n' "$TMP_ROOT/band-wt" > "$STATE/paused-oc.meta"
-  printf 'ses_oc\n' > "$STATE/paused-oc.opencode-session"
-  printf 'needs-decision [at=1000] [key=api]: choose\npaused [at=1050]: context exhausted, relaunch to continue\n' > "$STATE/paused-oc.status"
-  FM_OPENCODE_CONTEXT_USAGE_BIN="$TMP_ROOT/band-opencode.sh" FM_TEST_OC_ARGS="$TMP_ROOT/band-oc-args" \
-    FM_TEST_OC_MODE=restart open_decision_reminder_tick 1200
-  [ "$(count_wakes)" = 1 ] || fail "a context-exhausted OpenCode pause did not remind"
-  grep -qF -- "--session-file $STATE/paused-oc.opencode-session" "$TMP_ROOT/band-oc-args" \
-    || fail "the reminder tick did not bind the OpenCode reader to the task's session file: $(cat "$TMP_ROOT/band-oc-args")"
+  # shellcheck disable=SC2016 # $* and $FM_TEST_CL_ARGS expand when the stub runs.
+  cat > "$TMP_ROOT/band-claude.sh" <<'SH'
+#!/bin/sh
+printf '%s\n' "$*" > "$FM_TEST_CL_ARGS"
+printf 'context_tokens=260000 window=200000 percent=130.0 warn_tokens=150000 restart_tokens=250000 band=restart transcript=/tmp/x age_seconds=1\n'
+SH
+  chmod 0700 "$TMP_ROOT/band-opencode.sh" "$TMP_ROOT/band-claude.sh"
+  local mode worker
+  for mode in warn restart; do
+    reset_case
+    touch "$CONFIG/open-decision-reminders"
+    printf 'worktree=%s\nharness=opencode\n' "$TMP_ROOT/band-wt" > "$STATE/paused-oc.meta"
+    printf 'ses_oc\n' > "$STATE/paused-oc.opencode-session"
+    printf 'needs-decision [at=1000] [key=api]: choose\npaused [at=1050]: context exhausted, relaunch to continue\n' > "$STATE/paused-oc.status"
+    rm -f "$TMP_ROOT/band-oc-args"
+    FM_OPENCODE_CONTEXT_USAGE_BIN="$TMP_ROOT/band-opencode.sh" FM_TEST_OC_ARGS="$TMP_ROOT/band-oc-args" \
+      FM_TEST_OC_MODE="$mode" open_decision_reminder_tick 1200
+    [ "$(count_wakes)" = 1 ] || fail "a $mode-band OpenCode pause did not remind"
+    grep -qF -- "--session-file $STATE/paused-oc.opencode-session" "$TMP_ROOT/band-oc-args" \
+      || fail "the reminder tick did not bind the OpenCode reader to the task's session file: $(cat "$TMP_ROOT/band-oc-args")"
+  done
   reset_case
   touch "$CONFIG/open-decision-reminders"
   printf 'worktree=%s\nharness=opencode\n' "$TMP_ROOT/band-wt" > "$STATE/wait-oc.meta"
@@ -375,7 +387,22 @@ SH
   FM_OPENCODE_CONTEXT_USAGE_BIN="$TMP_ROOT/band-opencode.sh" FM_TEST_OC_ARGS="$TMP_ROOT/band-oc-args" \
     FM_TEST_OC_MODE=ok open_decision_reminder_tick 1200
   [ "$(count_wakes)" = 0 ] || fail "a self-clearing pause on a recorded-meta task queued a reminder"
-  pass "recorded-meta tasks run the context-band check and only a non-self-clearing pause reminds"
+  for worker in claude no-harness; do
+    reset_case
+    touch "$CONFIG/open-decision-reminders"
+    if [ "$worker" = claude ]; then
+      printf 'worktree=%s\nharness=claude\n' "$TMP_ROOT/band-wt" > "$STATE/paused-cl.meta"
+    else
+      printf 'worktree=%s\n' "$TMP_ROOT/band-wt" > "$STATE/paused-cl.meta"
+    fi
+    printf 'needs-decision [at=1000] [key=api]: choose\npaused [at=1050]: context exhausted, relaunch to continue\n' > "$STATE/paused-cl.status"
+    rm -f "$TMP_ROOT/band-cl-args"
+    FM_CONTEXT_USAGE_BIN="$TMP_ROOT/band-claude.sh" FM_TEST_CL_ARGS="$TMP_ROOT/band-cl-args" \
+      open_decision_reminder_tick 1200
+    [ "$(count_wakes)" = 0 ] || fail "a paused $worker worker must keep the band-free exemption"
+    [ ! -s "$TMP_ROOT/band-cl-args" ] || fail "the reminder tick read a band for a $worker worker: $(cat "$TMP_ROOT/band-cl-args")"
+  done
+  pass "only OpenCode workers read the context band on the reminder tick; other harnesses keep the band-free exemption"
 }
 
 fm_test_run test_disabled test_oldest_and_backoff test_numeric_keys_are_distinct \
