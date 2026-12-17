@@ -27,7 +27,8 @@
 #     parked on review (bin/fm-park.sh);
 #   - its backend can prove a stop and launch a replacement;
 #   - the review loop reads review_loop=on and next=review;
-#   - bin/fm-crew-state.sh reads done or paused (the worker reported);
+#   - the worker's current status-log report is done and passes bin/fm-dod-lib.sh's
+#     ready-signal acceptance (the pipeline handoff included);
 #   - the local copy exists and git status --porcelain is empty, so every
 #     change is committed on the task branch;
 #   - the agent is idle and its steering inbox holds no unhandled message.
@@ -126,10 +127,13 @@ export FM_HOME FM_STATE_OVERRIDE="$STATE" FM_CONFIG_OVERRIDE="$CONFIG"
 . "$SCRIPT_DIR/fm-timeout-lib.sh"
 # shellcheck source=bin/fm-parent-channel-lib.sh
 . "$SCRIPT_DIR/fm-parent-channel-lib.sh"
+# shellcheck source=bin/fm-classify-lib.sh
+. "$SCRIPT_DIR/fm-classify-lib.sh"
+# shellcheck source=bin/fm-dod-lib.sh
+. "$SCRIPT_DIR/fm-dod-lib.sh"
 
 # The owners this script drives; the overrides exist for tests.
 CONTROL_BIN="${FM_REVIEW_SHELF_CONTROL_BIN:-$SCRIPT_DIR/fm-control.sh}"
-CREW_STATE_BIN="${FM_REVIEW_SHELF_CREW_STATE_BIN:-$SCRIPT_DIR/fm-crew-state.sh}"
 REVIEW_LOOP_BIN="${FM_REVIEW_SHELF_REVIEW_LOOP_BIN:-$SCRIPT_DIR/fm-review-loop.sh}"
 CAPACITY_BIN="${FM_REVIEW_SHELF_CAPACITY_BIN:-$SCRIPT_DIR/fm-capacity.sh}"
 PARK_BIN="${FM_REVIEW_SHELF_PARK_BIN:-$SCRIPT_DIR/fm-park.sh}"
@@ -273,7 +277,7 @@ epoch_utc() {  # <epoch>
 
 # Prints the first refusal and returns 1, or prints nothing and returns 0.
 shelf_preflight() {  # <id>
-  local id=$1 meta kind backend loop wt crew secs
+  local id=$1 meta kind backend loop wt line report
   meta="$STATE/$id.meta"
   [ -f "$meta" ] || { echo "no task record"; return 1; }
   kind=$(fm_meta_get "$meta" kind)
@@ -294,12 +298,13 @@ shelf_preflight() {  # <id>
   git -C "$wt" rev-parse --verify -q HEAD >/dev/null 2>&1 || { echo "the local copy has no commit"; return 1; }
   [ -z "$(git -C "$wt" status --porcelain 2>/dev/null)" ] || { echo "the local copy has uncommitted changes"; return 1; }
   agent_quiet "$id" || return 1
-  secs=$(step_secs 60) || { echo "the tick ran out of time"; return 1; }
-  crew=$(FM_HOME=$FM_HOME FM_STATE_OVERRIDE=$STATE fm_run_timed "$secs" "$CREW_STATE_BIN" "$id" 2>/dev/null | head -1 || true)
-  case "$crew" in
-    'state: done '*|'state: paused '*) ;;
-    *) echo "the worker has not finished at a ready report (${crew:-crew state unreadable})"; return 1 ;;
-  esac
+  line=$(status_current_line "$STATE/$id.status" "${kind:-ship}")
+  [ "$(status_line_verb "$line")" = done ] \
+    || { echo "the worker has not finished at a ready report (${line:-status log unreadable})"; return 1; }
+  if ! report=$(fm_dod_accept_ship_done "${kind:-ship}" "$(fm_meta_get "$meta" mode)" "$wt" \
+    "$(fm_meta_get "$meta" project)" "$line" "$STATE" "$id" "$meta"); then
+    echo "the worker has not finished at a ready report (${report:-ready report refused})"; return 1
+  fi
 }
 
 cmd_check() {

@@ -68,10 +68,6 @@ SH
 if [ "\${1:-}" = --admit ]; then [ ! -e "$world/capacity.full" ] || exit 1; exit 0; fi
 printf 'capacity: free_lanes=%s reason=ok lanes=8 target=8\n' "\$(cat "$world/free" 2>/dev/null || echo unknown)"
 SH
-  cat > "$fakebin/fm-crew-state.sh" <<SH
-#!/usr/bin/env bash
-cat "$world/crew-state" 2>/dev/null || echo 'state: done · source: status-log · validated'
-SH
   # The lane's tmux window: no server (the agent is dead) unless agent.alive.
   cat > "$fakebin/tmux" <<SH
 #!/usr/bin/env bash
@@ -97,7 +93,6 @@ run_shelf() {  # <world> <args...>
   FM_HOME="$world" FM_STATE_OVERRIDE="$world/state" FM_CONFIG_OVERRIDE="$world/config" \
     FM_DATA_OVERRIDE="$world/data" \
     FM_REVIEW_SHELF_CONTROL_BIN="$world/fakebin/fm-control.sh" \
-    FM_REVIEW_SHELF_CREW_STATE_BIN="$world/fakebin/fm-crew-state.sh" \
     FM_REVIEW_SHELF_REVIEW_LOOP_BIN="$world/fakebin/fm-review-loop.sh" \
     FM_REVIEW_SHELF_CAPACITY_BIN="$world/fakebin/fm-capacity.sh" \
     FM_REVIEW_SHELF_SETTLE_SECS="${FM_TEST_SETTLE:-300}" \
@@ -198,10 +193,15 @@ test_check_admits_only_a_quiet_validated_lane_waiting_for_review() {
   run_shelf "$w" check lane >/dev/null && fail "check: a lane with the loop off is eligible"
   printf '%s\n' "$AT_REVIEW" > "$w/loop"
 
-  printf 'state: working · source: pane · editing\n' > "$w/crew-state"
+  cp "$w/state/lane.status" "$w/status.done"
+  printf 'paused [at=2]: waiting on the session limit\n' >> "$w/state/lane.status"
+  out=$(run_shelf "$w" check lane) && fail "check: a paused lane is eligible"
+  case "$out" in *"has not finished at a ready report"*) ;; *) fail "check: paused refusal reads '$out'" ;; esac
+  cp "$w/status.done" "$w/state/lane.status"
+  printf 'working [at=2]: editing\n' >> "$w/state/lane.status"
   out=$(run_shelf "$w" check lane) && fail "check: a working lane is eligible"
   case "$out" in *"has not finished at a ready report"*) ;; *) fail "check: working refusal reads '$out'" ;; esac
-  rm -f "$w/crew-state"
+  cp "$w/status.done" "$w/state/lane.status"
 
   printf 'unsaved\n' >> "$(fm_meta_get "$w/state/lane.meta" worktree 2>/dev/null || sed -n 's/^worktree=//p' "$w/state/lane.meta")/work.txt"
   out=$(run_shelf "$w" check lane) && fail "check: a lane with uncommitted changes is eligible"
@@ -260,11 +260,12 @@ test_shelve_keeps_the_work_stops_the_agent_and_frees_the_slot() {
 test_refused_or_failed_shelve_leaves_the_agent_running() {
   local w out
   w=$(make_world refuse)
-  printf 'state: working · source: pane · editing\n' > "$w/crew-state"
-  run_shelf "$w" shelve lane >/dev/null 2>&1 && fail "refuse: a working lane was shelved"
+  cp "$w/state/lane.status" "$w/status.done"
+  printf 'paused [at=2]: waiting on the session limit\n' >> "$w/state/lane.status"
+  run_shelf "$w" shelve lane >/dev/null 2>&1 && fail "refuse: a paused lane was shelved"
   [ ! -e "$w/state/lane.review-shelf" ] || fail "refuse: a refused shelve left a record"
   [ ! -e "$w/control.log" ] || fail "refuse: a refused shelve called agent control"
-  rm -f "$w/crew-state"
+  cp "$w/status.done" "$w/state/lane.status"
 
   : > "$w/treehouse.fail"
   out=$(run_shelf "$w" shelve lane 2>&1) && fail "refuse: shelved without a lease"
