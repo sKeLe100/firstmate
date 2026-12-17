@@ -182,14 +182,14 @@ EOF
       while read -r tag model code curl_rc body; do
         [ "$tag" = SLOTS ] || continue
         if [ "$curl_rc" = 28 ]; then busy=$((busy + 1)); continue; fi
-        if [ "$code" != 200 ] || ! printf '%s' "$body" | jq -e 'type == "array"' >/dev/null 2>&1; then
+        if [ "$code" != 200 ] || ! printf '%s' "$body" | jq -e 'type == "array" and length > 0 and all(.[]; type == "object")' >/dev/null 2>&1; then
           unread=$((unread + 1)); continue
         fi
-        p=$(printf '%s' "$body" | jq '[.[] | select(.is_processing == true)] | length')
+        p=$(printf '%s' "$body" | jq '[.[] | select(.is_processing == true)] | length' 2>/dev/null)
         if [ "$p" -gt 0 ]; then
           gen=$((gen + 1))
-          total=$(printf '%s' "$body" | jq 'length')
-          d=$(printf '%s' "$body" | jq -r '[.[] | select(.is_processing == true) | (.next_token[0].n_decoded? // empty)] | first // empty')
+          total=$(printf '%s' "$body" | jq 'length' 2>/dev/null)
+          d=$(printf '%s' "$body" | jq -r '[.[] | select(.is_processing == true) | (.next_token[0].n_decoded? // empty)] | first // empty' 2>/dev/null)
           decoded="$p/$total slots processing${d:+, $d tokens decoded}"
         else
           idle=$((idle + 1))

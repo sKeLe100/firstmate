@@ -237,6 +237,19 @@ test_malformed_replies_read_unknown_with_exit_zero() {
   expect_code 0 "$status" "non-array /slots body should exit 0: $out"
   assert_contains "$out" "pc02-model: unknown" "non-array /slots body verdict: $out"
   assert_contains "$out" "slots unread" "non-array /slots body detail: $out"
+  out=$(run_status "$home" "$fakebin" FM_FAKE_RUNNING="$RUNNING_READY" \
+    FM_FAKE_SLOTS='[1]')
+  status=$?
+  expect_code 0 "$status" "non-object /slots element should exit 0: $out"
+  assert_contains "$out" "pc02-model: unknown" "non-object /slots element verdict: $out"
+  assert_contains "$out" "slots unread" "non-object /slots element detail: $out"
+  assert_not_contains "$out" "jq:" "non-object /slots element leaks no jq error: $out"
+  out=$(run_status "$home" "$fakebin" FM_FAKE_RUNNING="$RUNNING_READY" \
+    FM_FAKE_SLOTS='[]')
+  status=$?
+  expect_code 0 "$status" "empty /slots array should exit 0: $out"
+  assert_contains "$out" "pc02-model: unknown" "empty /slots array verdict: $out"
+  assert_contains "$out" "slots unread" "empty /slots array detail: $out"
   out=$(run_status "$home" "$fakebin" FM_FAKE_SSH_EMPTY=1)
   status=$?
   expect_code 0 "$status" "empty ssh reply should exit 0: $out"
