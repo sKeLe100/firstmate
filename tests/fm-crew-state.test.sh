@@ -3256,28 +3256,106 @@ test_paused_band_reads_the_crews_own_store() {
 
 # (g''''') an OpenCode worker's paused band comes from the OpenCode reader, not
 # the Claude transcript reader, so a context-exhausted OpenCode pause is actioned
-# rather than silently self-clearing. The harness= line in the task meta matched
-# by the recorded worktree is the switch.
+# rather than silently self-clearing. The task's harness= and recorded session
+# file select and bind the reader; an absent harness= line keeps the Claude one.
 test_paused_band_routes_opencode_worker() {
   reset_fakes
   local d out; d=$(new_case paused-opencode)
   make_repo_on_branch "$d/wt" fm/feat-oc
   make_fakebin "$d" >/dev/null
-  printf '#!/bin/sh\nprintf "band=ok age_seconds=1\\n"\n' > "$d/claude-usage.sh"
-  printf '#!/bin/sh\nprintf "band=restart age_seconds=1 harness=opencode\\n"\n' > "$d/opencode-usage.sh"
+  # shellcheck disable=SC2016 # $* and FM_TEST_* expand when the stubs run.
+  printf '#!/bin/sh\nprintf "%%s\\n" "$*" > "$FM_TEST_CL_ARGS"\nprintf "band=ok age_seconds=1\\n"\n' > "$d/claude-usage.sh"
+  # shellcheck disable=SC2016 # $* and FM_TEST_* expand when the stubs run.
+  printf '#!/bin/sh\nprintf "%%s\\n" "$*" > "$FM_TEST_OC_ARGS"\nprintf "band=restart age_seconds=1 harness=opencode\\n"\n' > "$d/opencode-usage.sh"
   chmod 0700 "$d/claude-usage.sh" "$d/opencode-usage.sh"
+  printf 'ses_feat_oc\n' > "$d/state/feat-oc.opencode-session"
   fm_write_meta "$d/state/feat-oc.meta" "window=fm:fm-feat-oc" "worktree=$d/wt" "kind=ship" "harness=opencode"
   FM_FAKE_AXI_STATUS=""
   FM_FAKE_BUSY=0
   arm_idle_record "$d/state" feat-oc opencode-plugin
   printf 'paused: context exhausted, relaunch to continue\n' > "$d/state/feat-oc.status"
-  out=$(FM_CONTEXT_USAGE_BIN="$d/claude-usage.sh" FM_OPENCODE_CONTEXT_USAGE_BIN="$d/opencode-usage.sh" run_crew_state "$d" feat-oc)
+  out=$(FM_CONTEXT_USAGE_BIN="$d/claude-usage.sh" FM_OPENCODE_CONTEXT_USAGE_BIN="$d/opencode-usage.sh" \
+    FM_TEST_CL_ARGS="$d/cl-args" FM_TEST_OC_ARGS="$d/oc-args" run_crew_state "$d" feat-oc)
   assert_contains "$out" "state: blocked" "an OpenCode worker's restart band is actioned through the OpenCode reader"
+  grep -qF -- "--worktree $d/wt" "$d/oc-args" || fail "the OpenCode reader was not given the task worktree: $(cat "$d/oc-args")"
+  grep -qF -- "--session-file $d/state/feat-oc.opencode-session" "$d/oc-args" \
+    || fail "the classifier did not bind the OpenCode reader to the task's session file: $(cat "$d/oc-args")"
+  [ ! -s "$d/cl-args" ] || fail "the Claude reader ran for an OpenCode task: $(cat "$d/cl-args")"
+  rm -f "$d/cl-args" "$d/oc-args"
   fm_write_meta "$d/state/feat-oc.meta" "window=fm:fm-feat-oc" "worktree=$d/wt" "kind=ship" "harness=claude"
   arm_idle_record "$d/state" feat-oc claude-hook
-  out=$(FM_CONTEXT_USAGE_BIN="$d/claude-usage.sh" FM_OPENCODE_CONTEXT_USAGE_BIN="$d/opencode-usage.sh" run_crew_state "$d" feat-oc)
+  out=$(FM_CONTEXT_USAGE_BIN="$d/claude-usage.sh" FM_OPENCODE_CONTEXT_USAGE_BIN="$d/opencode-usage.sh" \
+    FM_TEST_CL_ARGS="$d/cl-args" FM_TEST_OC_ARGS="$d/oc-args" run_crew_state "$d" feat-oc)
   assert_contains "$out" "state: paused" "a Claude worker still reads the Claude reader, not the OpenCode one"
+  [ -s "$d/cl-args" ] || fail "the Claude reader did not run for a Claude task"
+  [ ! -s "$d/oc-args" ] || fail "the OpenCode reader ran for a Claude task: $(cat "$d/oc-args")"
+  rm -f "$d/cl-args" "$d/oc-args"
+  local band
+  band=$(FM_CONTEXT_USAGE_BIN="$d/claude-usage.sh" FM_OPENCODE_CONTEXT_USAGE_BIN="$d/opencode-usage.sh" \
+    FM_TEST_CL_ARGS="$d/cl-args" FM_TEST_OC_ARGS="$d/oc-args" \
+    bash -c '. "$1/bin/fm-classify-lib.sh"; status_pause_context_band "$2"' _ "$ROOT" "$d/wt")
+  [ "$band" = ok ] || fail "an absent harness= line must keep the Claude reader, got band=$band"
+  [ -s "$d/cl-args" ] || fail "the Claude reader did not run for an absent harness= line"
+  [ ! -s "$d/oc-args" ] || fail "the OpenCode reader ran for an absent harness= line: $(cat "$d/oc-args")"
   pass "paused: OpenCode workers read their band from the OpenCode reader"
+}
+
+# The OpenCode classifier route's fallback paths: an unreadable/missing session
+# file falls back to the worktree query, and a missing/non-executable reader or
+# a non-zero, empty, malformed, or unknown-band read classifies as unknown, so
+# the pause stays self-clearing rather than becoming a false blocked.
+test_paused_band_opencode_fallbacks() {
+  reset_fakes
+  local d out mode; d=$(new_case paused-opencode-fallback)
+  make_repo_on_branch "$d/wt" fm/feat-ocf
+  make_fakebin "$d" >/dev/null
+  cat > "$d/opencode-usage.sh" <<'SH'
+#!/bin/sh
+printf '%s\n' "$*" > "$FM_TEST_OC_ARGS"
+case "${FM_TEST_OC_MODE:-ok}" in
+  ok) printf 'band=restart age_seconds=1 harness=opencode\n' ;;
+  nonzero) exit 1 ;;
+  empty) : ;;
+  malformed) printf 'band=bogus age_seconds=1\n' ;;
+  unknown) printf 'band=unknown age_seconds=unknown\n' ;;
+esac
+SH
+  chmod 0700 "$d/opencode-usage.sh"
+  fm_write_meta "$d/state/feat-ocf.meta" "window=fm:fm-feat-ocf" "worktree=$d/wt" "kind=ship" "harness=opencode"
+  FM_FAKE_AXI_STATUS=""
+  FM_FAKE_BUSY=0
+  arm_idle_record "$d/state" feat-ocf opencode-plugin
+  printf 'paused: context exhausted, relaunch to continue\n' > "$d/state/feat-ocf.status"
+  # Missing session file: still actionable through the reader's worktree fallback.
+  rm -f "$d/state/feat-ocf.opencode-session" "$d/oc-args"
+  out=$(FM_OPENCODE_CONTEXT_USAGE_BIN="$d/opencode-usage.sh" FM_TEST_OC_ARGS="$d/oc-args" \
+    FM_TEST_OC_MODE=ok run_crew_state "$d" feat-ocf)
+  assert_contains "$out" "state: blocked" "a missing session file still uses the worktree fallback"
+  grep -qF -- "--worktree $d/wt" "$d/oc-args" || fail "the worktree fallback did not pass --worktree: $(cat "$d/oc-args")"
+  grep -q -- '--session-file' "$d/oc-args" && fail "an absent session file must not be passed as a binding"
+  # Unreadable (dangling) session file: same worktree fallback.
+  rm -f "$d/state/feat-ocf.opencode-session" "$d/oc-args"
+  ln -s "$d/does-not-exist" "$d/state/feat-ocf.opencode-session"
+  out=$(FM_OPENCODE_CONTEXT_USAGE_BIN="$d/opencode-usage.sh" FM_TEST_OC_ARGS="$d/oc-args" \
+    FM_TEST_OC_MODE=ok run_crew_state "$d" feat-ocf)
+  assert_contains "$out" "state: blocked" "an unreadable session file still uses the worktree fallback"
+  grep -q -- '--session-file' "$d/oc-args" && fail "an unreadable session file must not be passed as a binding"
+  # Missing and non-executable readers classify unknown.
+  chmod 0600 "$d/opencode-usage.sh"
+  out=$(FM_OPENCODE_CONTEXT_USAGE_BIN="$d/opencode-usage.sh" FM_TEST_OC_ARGS="$d/oc-args" \
+    FM_TEST_OC_MODE=ok run_crew_state "$d" feat-ocf)
+  assert_contains "$out" "state: paused" "a non-executable OpenCode reader leaves the pause self-clearing"
+  out=$(FM_OPENCODE_CONTEXT_USAGE_BIN="$d/no-such-reader.sh" FM_TEST_OC_ARGS="$d/oc-args" \
+    FM_TEST_OC_MODE=ok run_crew_state "$d" feat-ocf)
+  assert_contains "$out" "state: paused" "a missing OpenCode reader leaves the pause self-clearing"
+  chmod 0700 "$d/opencode-usage.sh"
+  # Non-zero, empty, malformed, and unknown-band reads classify unknown.
+  for mode in nonzero empty malformed unknown; do
+    out=$(FM_OPENCODE_CONTEXT_USAGE_BIN="$d/opencode-usage.sh" FM_TEST_OC_ARGS="$d/oc-args" \
+      FM_TEST_OC_MODE="$mode" run_crew_state "$d" feat-ocf)
+    assert_contains "$out" "state: paused" "OpenCode reader mode $mode leaves the pause self-clearing"
+  done
+  pass "paused: OpenCode classifier fallbacks never invent a blocked band"
 }
 
 test_secondmate_open_block_survives_unrelated_append() {
@@ -7158,6 +7236,7 @@ test_no_run_idle_pane_uses_keyed_log
 test_no_run_idle_pane_paused
 test_no_run_idle_pane_paused_split
 test_paused_band_routes_opencode_worker
+test_paused_band_opencode_fallbacks
 test_paused_band_reads_the_crews_own_store
 test_no_run_idle_pane_custom_paused_verb
 test_no_run_idle_secondmate_resolved_event_not_state

@@ -2874,7 +2874,7 @@ busy_turn_bound_check() {  # <window> <task> <hash> <since-file> <escalation-fil
     clear_write_tracking "$(window_key "$win")"
     return 0
   fi
-  if status_is_paused_or_captain_held "$(status_declared_wait_line "$statusf")" "$(task_worktree "$task")" "$(task_claude_store "$task")"; then
+  if status_is_paused_or_captain_held "$(status_declared_wait_line "$statusf")" "$(task_worktree "$task")" "$(task_claude_store "$task")" "$(task_harness "$task")" "$STATE/$task.opencode-session"; then
     if afk_present; then
       # Away mode is daemon-owned, so this bound hands off the PLAIN wake identity
       # and lets the daemon classify the declaration itself - the undecorated
@@ -3068,7 +3068,7 @@ pause_state_class() {  # <window> <task>
     age=$(status_pause_age "$last" "$(( now - mtime ))" "$now")
     status_pause_is_overdue "$last" "$age" "$now" && { printf 'paused'; return; }
   fi
-  if ! status_is_paused_or_captain_held "$last" "$(task_worktree "$task")" "$(task_claude_store "$task")"; then
+  if ! status_is_paused_or_captain_held "$last" "$(task_worktree "$task")" "$(task_claude_store "$task")" "$(task_harness "$task")" "$STATE/$task.opencode-session"; then
     rm -f "$recheck_file"
     crew_absorb_class "$task"
     return
@@ -3240,7 +3240,7 @@ EOF
       case "$key" in
         captain-hold-*) open_decision_hold_deferred "$until" "$now" && continue ;;
       esac
-      status_is_paused_or_captain_held "$(status_declared_wait_line "$f")" && continue
+      status_is_paused_or_captain_held "$(status_declared_wait_line "$f")" "$(task_worktree "$task")" "$(task_claude_store "$task")" "$(task_harness "$task")" "$STATE/$task.opencode-session" && continue
       task_captain_call_open "$task" && continue
       if [ -z "$due_opened" ] || [ "$opened" -lt "$due_opened" ]; then
         due_task=$task; due_key=$key; due_opened=$opened; due_delay=$delay
@@ -3355,7 +3355,7 @@ surface_nonterminal_stale() {  # <window> <hash> [dialog-name]
   last=$(status_declared_wait_line "$STATE/$task.status")
   if paused_wait_superseded "$win" "$task"; then return 0; fi
   STALE_WAIT_DECLARATION=
-  if status_is_paused "$last" && status_is_paused_or_captain_held "$last" "$(task_worktree "$task")" "$(task_claude_store "$task")"; then
+  if status_is_paused "$last" && status_is_paused_or_captain_held "$last" "$(task_worktree "$task")" "$(task_claude_store "$task")" "$(task_harness "$task")" "$STATE/$task.opencode-session"; then
     declared=0
     bounded=0
     STALE_WAIT_DECLARATION=$(stale_wait_declaration "$task")
@@ -5425,7 +5425,7 @@ EOF
     [ -z "$task" ] || inbox_steer_check "$w" "$task"
     key=$(window_key "$w")
     last=$(status_declared_wait_line "$STATE/$task.status")
-    if ! status_is_paused_or_captain_held "$last" "$(task_worktree "$task")" "$(task_claude_store "$task")" && [ -e "$STATE/.paused-$key" ]; then
+    if ! status_is_paused_or_captain_held "$last" "$(task_worktree "$task")" "$(task_claude_store "$task")" "$(task_harness "$task")" "$STATE/$task.opencode-session" && [ -e "$STATE/.paused-$key" ]; then
       clear_pause_tracking "$key"
     fi
     # An idle secondmate endpoint is healthy by design, so a mate is admitted to
@@ -5435,7 +5435,7 @@ EOF
     # in the backlog while the mate still says `working:` or `done:` is outside
     # this guard: reaching it would require backlog reads for windows this gate
     # deliberately skips, putting that read on the ordinary poll hot path.
-    if [ "$kind" = secondmate ] && ! status_is_paused_or_captain_held "$last" "$(task_worktree "$task")" "$(task_claude_store "$task")"; then
+    if [ "$kind" = secondmate ] && ! status_is_paused_or_captain_held "$last" "$(task_worktree "$task")" "$(task_claude_store "$task")" "$(task_harness "$task")" "$STATE/$task.opencode-session"; then
       continue
     fi
     watcher_capture "$(window_backend "$w")" "$w" 40 "$(window_label "$w")" || continue
@@ -5610,7 +5610,7 @@ EOF
             esac
           else
             task=$(window_to_task "$w" "$STATE")
-            if [ -e "$pf" ] || status_is_paused_or_captain_held "$(status_declared_wait_line "$STATE/$task.status")" "$(task_worktree "$task")" "$(task_claude_store "$task")"; then
+            if [ -e "$pf" ] || status_is_paused_or_captain_held "$(status_declared_wait_line "$STATE/$task.status")" "$(task_worktree "$task")" "$(task_claude_store "$task")" "$(task_harness "$task")" "$STATE/$task.opencode-session"; then
               case "$(pause_state_class "$w" "$task")" in
                 paused)  handle_paused_stale "$w" "$task" "$h" ;;
                 working) clear_pause_state "$key"
@@ -5644,7 +5644,7 @@ EOF
         # is cleared - but not in the same poll the declared-pause cadence just
         # recorded it, or the re-surface throttle it depends on would be erased and
         # the pause would re-surface every poll instead of once per long cadence.
-        if [ "$paused_bound" -ne 0 ] && [ -e "$pf" ] && { [ "$n" -ge 2 ] || ! status_is_paused_or_captain_held "$(status_declared_wait_line "$STATE/$(window_to_task "$w" "$STATE").status")" "$(task_worktree "$(window_to_task "$w" "$STATE")")" "$(task_claude_store "$(window_to_task "$w" "$STATE")")"; }; then
+        if [ "$paused_bound" -ne 0 ] && [ -e "$pf" ] && { [ "$n" -ge 2 ] || ! status_is_paused_or_captain_held "$(status_declared_wait_line "$STATE/$(window_to_task "$w" "$STATE").status")" "$(task_worktree "$(window_to_task "$w" "$STATE")")" "$(task_claude_store "$(window_to_task "$w" "$STATE")")" "$(task_harness "$(window_to_task "$w" "$STATE")")" "$STATE/$(window_to_task "$w" "$STATE").opencode-session"; }; then
           clear_pause_tracking "$key"
         fi
       fi
@@ -5662,7 +5662,7 @@ EOF
         clear_write_tracking "$key"
       fi
       task=$(window_to_task "$w" "$STATE")
-      if ! afk_present && status_is_paused_or_captain_held "$(status_declared_wait_line "$STATE/$task.status")" "$(task_worktree "$task")" "$(task_claude_store "$task")" && [ "$busy_now" -ne 0 ]; then
+      if ! afk_present && status_is_paused_or_captain_held "$(status_declared_wait_line "$STATE/$task.status")" "$(task_worktree "$task")" "$(task_claude_store "$task")" "$(task_harness "$task")" "$STATE/$task.opencode-session" && [ "$busy_now" -ne 0 ]; then
         case "$(pause_state_class "$w" "$task")" in
           paused) handle_paused_stale "$w" "$task" "$h" ;;
           # Inconclusive, but the declared wait itself still stands, so only the

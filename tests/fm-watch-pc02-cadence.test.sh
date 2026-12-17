@@ -233,7 +233,7 @@ test_absorb_clears_write_tracking() {
 # reader actually ran.
 test_wedge_idle_since_routes_opencode_reader() {
   reset_case
-  local wt="$TMP_ROOT/route-wt" claude_args="$TMP_ROOT/route-claude-args" opencode_args="$TMP_ROOT/route-opencode-args" out expected
+  local wt="$TMP_ROOT/route-wt" claude_args="$TMP_ROOT/route-claude-args" opencode_args="$TMP_ROOT/route-opencode-args" out before after
   mkdir -p "$wt"
   rm -f "$STATE/opencode-task.busy-state" "$STATE/opencode-task.busy-gen" "$claude_args" "$opencode_args"
   write_meta opencode-task opencode pc02-llamaswap/qwen3.6-35b-a3b-dispatch
@@ -244,25 +244,109 @@ test_wedge_idle_since_routes_opencode_reader() {
   # shellcheck disable=SC2016 # the stub's $* and $FM_TEST_* expand when it runs.
   printf '#!/bin/sh\nprintf "%%s\\n" "$*" > "$FM_TEST_OPENCODE_ARGS"\nprintf "context_tokens=1 band=ok age_seconds=100 harness=opencode\\n"\n' > "$TMP_ROOT/opencode-usage.sh"
   chmod 0700 "$TMP_ROOT/claude-usage.sh" "$TMP_ROOT/opencode-usage.sh"
+  before=$(date +%s)
   out=$(FM_CONTEXT_USAGE_BIN="$TMP_ROOT/claude-usage.sh" \
     FM_OPENCODE_CONTEXT_USAGE_BIN="$TMP_ROOT/opencode-usage.sh" \
     FM_TEST_CLAUDE_ARGS="$claude_args" FM_TEST_OPENCODE_ARGS="$opencode_args" \
     wedge_idle_since opencode-task)
-  expected=$(( $(date +%s) - 100 ))
-  [ "$out" = "$expected" ] || fail "OpenCode task age came from the wrong reader: $out != $expected"
+  after=$(date +%s)
+  [ -n "$out" ] && [ "$out" -ge $((before - 100)) ] && [ "$out" -le $((after - 100)) ] \
+    || fail "OpenCode task age came from the wrong reader: $out not in [$((before - 100)), $((after - 100))]"
   [ ! -s "$claude_args" ] || fail "the Claude reader ran for an OpenCode task: $(cat "$claude_args")"
-  grep -q -- '--session-file' "$opencode_args" || fail "the OpenCode reader was not bound to the task's session file"
+  grep -qF -- "--worktree $wt" "$opencode_args" || fail "the OpenCode reader was not given the task worktree"
+  grep -qF -- "--session-file $STATE/opencode-task.opencode-session" "$opencode_args" \
+    || fail "the OpenCode reader was not bound to the task's session file"
   write_meta claude-task claude claude-sonnet-4
   printf 'worktree=%s\n' "$wt" >> "$STATE/claude-task.meta"
   rm -f "$STATE/claude-task.busy-state" "$STATE/claude-task.busy-gen" "$claude_args" "$opencode_args"
+  before=$(date +%s)
   out=$(FM_CONTEXT_USAGE_BIN="$TMP_ROOT/claude-usage.sh" \
     FM_OPENCODE_CONTEXT_USAGE_BIN="$TMP_ROOT/opencode-usage.sh" \
     FM_TEST_CLAUDE_ARGS="$claude_args" FM_TEST_OPENCODE_ARGS="$opencode_args" \
     wedge_idle_since claude-task)
-  expected=$(( $(date +%s) - 999999 ))
-  [ "$out" = "$expected" ] || fail "Claude task age came from the wrong reader: $out != $expected"
+  after=$(date +%s)
+  [ -n "$out" ] && [ "$out" -ge $((before - 999999)) ] && [ "$out" -le $((after - 999999)) ] \
+    || fail "Claude task age came from the wrong reader: $out not in [$((before - 999999)), $((after - 999999))]"
   [ ! -s "$opencode_args" ] || fail "the OpenCode reader ran for a Claude task: $(cat "$opencode_args")"
+  # A task meta with no harness= line keeps the Claude reader.
+  printf 'window=firstmate:fm-no-harness\nkind=ship\nworktree=%s\n' "$wt" > "$STATE/no-harness-task.meta"
+  rm -f "$STATE/no-harness-task.busy-state" "$STATE/no-harness-task.busy-gen" "$claude_args" "$opencode_args"
+  before=$(date +%s)
+  out=$(FM_CONTEXT_USAGE_BIN="$TMP_ROOT/claude-usage.sh" \
+    FM_OPENCODE_CONTEXT_USAGE_BIN="$TMP_ROOT/opencode-usage.sh" \
+    FM_TEST_CLAUDE_ARGS="$claude_args" FM_TEST_OPENCODE_ARGS="$opencode_args" \
+    wedge_idle_since no-harness-task)
+  after=$(date +%s)
+  [ -n "$out" ] && [ "$out" -ge $((before - 999999)) ] && [ "$out" -le $((after - 999999)) ] \
+    || fail "a task with no harness= line must keep the Claude reader: $out"
+  [ -s "$claude_args" ] || fail "the Claude reader did not run for a task with no harness= line"
+  [ ! -s "$opencode_args" ] || fail "the OpenCode reader ran for a task with no harness= line: $(cat "$opencode_args")"
   pass "the idle-seed read routes OpenCode tasks to the OpenCode reader"
+}
+
+# The OpenCode route's fallback paths: an unreadable/missing session file falls
+# back to the worktree query, and a missing/non-executable reader or a non-zero,
+# empty, malformed, or unknown-band read seeds no idle evidence instead of
+# inventing one.
+test_wedge_idle_since_opencode_fallbacks() {
+  reset_case
+  local wt="$TMP_ROOT/fallback-wt" opencode_args="$TMP_ROOT/fallback-oc-args" out before after
+  mkdir -p "$wt"
+  rm -f "$opencode_args"
+  write_meta oc-missing-session opencode pc02-llamaswap/qwen3.6-35b-a3b-dispatch
+  printf 'worktree=%s\n' "$wt" >> "$STATE/oc-missing-session.meta"
+  rm -f "$STATE/oc-missing-session.opencode-session" "$STATE/oc-missing-session.busy-state" "$STATE/oc-missing-session.busy-gen"
+  cat > "$TMP_ROOT/fallback-opencode.sh" <<'SH'
+#!/bin/sh
+printf '%s\n' "$*" > "$FM_TEST_OPENCODE_ARGS"
+case "${FM_TEST_OC_MODE:-ok}" in
+  ok) printf 'context_tokens=1 band=restart age_seconds=50 harness=opencode\n' ;;
+  nonzero) exit 1 ;;
+  empty) : ;;
+  malformed) printf 'garbage output without an age\n' ;;
+  unknown) printf 'context_tokens=0 band=unknown age_seconds=unknown\n' ;;
+esac
+SH
+  chmod 0700 "$TMP_ROOT/fallback-opencode.sh"
+  before=$(date +%s)
+  out=$(FM_OPENCODE_CONTEXT_USAGE_BIN="$TMP_ROOT/fallback-opencode.sh" \
+    FM_TEST_OPENCODE_ARGS="$opencode_args" FM_TEST_OC_MODE=ok \
+    wedge_idle_since oc-missing-session)
+  after=$(date +%s)
+  [ -n "$out" ] && [ "$out" -ge $((before - 50)) ] && [ "$out" -le $((after - 50)) ] \
+    || fail "a missing session file must still use the reader's worktree fallback: $out"
+  grep -qF -- "--worktree $wt" "$opencode_args" || fail "the worktree fallback did not pass --worktree"
+  grep -q -- '--session-file' "$opencode_args" && fail "an absent session file must not be passed as a binding"
+  # An unreadable (dangling) session file also takes the worktree fallback.
+  rm -f "$opencode_args"
+  write_meta oc-unreadable-session opencode pc02-llamaswap/qwen3.6-35b-a3b-dispatch
+  printf 'worktree=%s\n' "$wt" >> "$STATE/oc-unreadable-session.meta"
+  ln -s "$TMP_ROOT/does-not-exist" "$STATE/oc-unreadable-session.opencode-session"
+  before=$(date +%s)
+  out=$(FM_OPENCODE_CONTEXT_USAGE_BIN="$TMP_ROOT/fallback-opencode.sh" \
+    FM_TEST_OPENCODE_ARGS="$opencode_args" FM_TEST_OC_MODE=ok \
+    wedge_idle_since oc-unreadable-session)
+  after=$(date +%s)
+  [ -n "$out" ] && [ "$out" -ge $((before - 50)) ] && [ "$out" -le $((after - 50)) ] \
+    || fail "an unreadable session file must still use the reader's worktree fallback: $out"
+  grep -q -- '--session-file' "$opencode_args" && fail "an unreadable session file must not be passed as a binding"
+  # Missing and non-executable readers seed nothing.
+  write_meta oc-broken-reader opencode pc02-llamaswap/qwen3.6-35b-a3b-dispatch
+  printf 'worktree=%s\n' "$wt" >> "$STATE/oc-broken-reader.meta"
+  out=$(FM_OPENCODE_CONTEXT_USAGE_BIN="$TMP_ROOT/no-such-reader.sh" wedge_idle_since oc-broken-reader)
+  [ -z "$out" ] || fail "a missing OpenCode reader must seed nothing: $out"
+  printf '#!/bin/sh\nprintf "age_seconds=50\\n"\n' > "$TMP_ROOT/nonexec-opencode.sh"
+  chmod 0600 "$TMP_ROOT/nonexec-opencode.sh"
+  out=$(FM_OPENCODE_CONTEXT_USAGE_BIN="$TMP_ROOT/nonexec-opencode.sh" wedge_idle_since oc-broken-reader)
+  [ -z "$out" ] || fail "a non-executable OpenCode reader must seed nothing: $out"
+  # Non-zero, empty, malformed, and unknown-band reads seed nothing.
+  for mode in nonzero empty malformed unknown; do
+    out=$(FM_OPENCODE_CONTEXT_USAGE_BIN="$TMP_ROOT/fallback-opencode.sh" \
+      FM_TEST_OPENCODE_ARGS="$opencode_args" FM_TEST_OC_MODE="$mode" \
+      wedge_idle_since oc-broken-reader)
+    [ -z "$out" ] || fail "an OpenCode reader in $mode mode must seed nothing: $out"
+  done
+  pass "the OpenCode idle-seed read handles its fallback inputs without inventing evidence"
 }
 
 test_lane_classifier
@@ -276,5 +360,6 @@ test_unbound_session_does_not_absorb
 test_absorb_clears_write_tracking
 test_fresh_step_survives_other_sessions_log_traffic
 test_wedge_idle_since_routes_opencode_reader
+test_wedge_idle_since_opencode_fallbacks
 
 echo "# all fm-watch-pc02-cadence tests passed"

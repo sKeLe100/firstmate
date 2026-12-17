@@ -372,8 +372,10 @@ status_is_captain_held() {  # <status-line>
 # report, section 2e). The discriminator is stated once here:
 #   - `paused [key=session-limit]:` is ALWAYS self-clearing, whatever the band.
 #   - any other `paused:` line is self-clearing unless the worker's own
-#     session-context band (bin/fm-context-usage.sh run under its worktree, the
-#     one owner of that read) is warn or restart, in which case it needs action.
+#     session-context band (bin/fm-context-usage.sh for Claude,
+#     bin/fm-opencode-context-usage.sh for OpenCode, each run under its
+#     worktree and the one owner of that read) is warn or restart, in which
+#     case it needs action.
 # The band fallback is what carries old bare `paused:` lines already logged by
 # in-flight briefs: an unreadable or ok band keeps them self-clearing, so nothing
 # is retroactively misclassified, while an exhausted session is caught even when
@@ -383,36 +385,32 @@ status_is_captain_held() {  # <status-line>
 # The band read is the chosen reader's contract (its header owns it);
 # <claude-store> is the target task's recorded account=, or nothing when it
 # recorded no pin.
-# A worktree's task meta names the harness, so an OpenCode worker reads its band
-# from bin/fm-opencode-context-usage.sh instead of falling through to the
-# Claude-only reader. The meta is matched by the worktree the caller already
-# resolved; an absent or non-opencode harness keeps the Claude reader.
+# A worktree's task meta names the harness, so the caller passes the task's
+# harness= and recorded OpenCode session file: an OpenCode worker reads its band
+# from bin/fm-opencode-context-usage.sh bound to that session file instead of
+# falling through to the Claude-only reader. An absent or non-opencode harness
+# keeps the Claude reader.
 FM_CLASSIFY_SESSION_LIMIT_KEY=session-limit
-_fm_context_usage_reader() {  # <worktree> -> reader path
-  local wt=$1 state meta harness=
-  state=${FM_STATE_OVERRIDE:-${FM_HOME:-}/state}
-  if [ -n "$wt" ] && [ -d "$state" ]; then
-    for meta in "$state"/*.meta; do
-      [ -f "$meta" ] || continue
-      if [ "$(grep '^worktree=' "$meta" 2>/dev/null | tail -1 | cut -d= -f2-)" = "$wt" ]; then
-        harness=$(grep '^harness=' "$meta" 2>/dev/null | tail -1 | cut -d= -f2-)
-        break
-      fi
-    done
+status_pause_context_band() {  # <worktree> [claude-store] [harness] [session-file] -> ok|warn|restart|unknown
+  local wt=$1 store=${2:-${FM_CLAUDE_STORE:-}} harness=${3:-} session_file=${4:-} out reader
+  if [ "$harness" = opencode ]; then
+    reader=${FM_OPENCODE_CONTEXT_USAGE_BIN:-$(dirname "${BASH_SOURCE[0]}")/fm-opencode-context-usage.sh}
+  else
+    reader=${FM_CONTEXT_USAGE_BIN:-$(dirname "${BASH_SOURCE[0]}")/fm-context-usage.sh}
   fi
-  case "$harness" in
-    opencode) printf '%s' "${FM_OPENCODE_CONTEXT_USAGE_BIN:-$(dirname "${BASH_SOURCE[0]}")/fm-opencode-context-usage.sh}" ;;
-    *) printf '%s' "${FM_CONTEXT_USAGE_BIN:-$(dirname "${BASH_SOURCE[0]}")/fm-context-usage.sh}" ;;
-  esac
-}
-status_pause_context_band() {  # <worktree> [claude-store] -> ok|warn|restart|unknown
-  local wt=$1 store=${2:-${FM_CLAUDE_STORE:-}} out reader
-  reader=$(_fm_context_usage_reader "$wt")
   if [ -z "$wt" ] || [ ! -d "$wt" ] || [ ! -x "$reader" ]; then
     printf 'unknown'
     return 0
   fi
-  out=$(FM_CLAUDE_STORE="${store:-auto}" FM_HOME="$wt" "$reader" 2>/dev/null </dev/null) || out=
+  if [ "$harness" = opencode ]; then
+    if [ -n "$session_file" ] && [ -r "$session_file" ]; then
+      out=$(FM_HOME="$wt" "$reader" --worktree "$wt" --session-file "$session_file" 2>/dev/null </dev/null) || out=
+    else
+      out=$(FM_HOME="$wt" "$reader" --worktree "$wt" 2>/dev/null </dev/null) || out=
+    fi
+  else
+    out=$(FM_CLAUDE_STORE="${store:-auto}" FM_HOME="$wt" "$reader" 2>/dev/null </dev/null) || out=
+  fi
   case " $out " in
     *" band=warn "*) printf 'warn' ;;
     *" band=restart "*) printf 'restart' ;;
@@ -421,26 +419,26 @@ status_pause_context_band() {  # <worktree> [claude-store] -> ok|warn|restart|un
   esac
 }
 # 0 when a `paused:` line is NOT a self-clearing wait and needs firstmate action.
-status_pause_needs_action() {  # <status-line> [worktree] [claude-store]
-  local line=$1 wt=${2:-} store=${3:-}
+status_pause_needs_action() {  # <status-line> [worktree] [claude-store] [harness] [session-file]
+  local line=$1 wt=${2:-} store=${3:-} harness=${4:-} session_file=${5:-}
   status_is_paused "$line" || return 1
   [ "$(_fm_decision_key "$line")" = "$FM_CLASSIFY_SESSION_LIMIT_KEY" ] && return 1
-  case "$(status_pause_context_band "$wt" "$store")" in
+  case "$(status_pause_context_band "$wt" "$store" "$harness" "$session_file")" in
     warn|restart) return 0 ;;
     *) return 1 ;;
   esac
 }
 # 0 when a `paused:` line is a self-clearing declared wait.
-status_is_self_clearing_pause() {  # <status-line> [worktree] [claude-store]
-  status_is_paused "$1" && ! status_pause_needs_action "$1" "${2:-}" "${3:-}"
+status_is_self_clearing_pause() {  # <status-line> [worktree] [claude-store] [harness] [session-file]
+  status_is_paused "$1" && ! status_pause_needs_action "$1" "${2:-}" "${3:-}" "${4:-}" "${5:-}"
 }
 
 # With a worktree, a context-exhausted pause is excluded: only a self-clearing
 # wait or a captain hold earns the bounded long-cadence treatment.
-status_is_paused_or_captain_held() {  # <status-line> [worktree] [claude-store]
-  local line=$1 wt=${2:-} store=${3:-}
+status_is_paused_or_captain_held() {  # <status-line> [worktree] [claude-store] [harness] [session-file]
+  local line=$1 wt=${2:-} store=${3:-} harness=${4:-} session_file=${5:-}
   if status_is_paused "$line"; then
-    status_is_self_clearing_pause "$line" "$wt" "$store"
+    status_is_self_clearing_pause "$line" "$wt" "$store" "$harness" "$session_file"
   else
     status_is_captain_held "$line"
   fi
