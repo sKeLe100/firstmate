@@ -1,0 +1,63 @@
+
+=== S1: OpenCode classify via real SQLite store ===
+ok - restart-band OpenCode pause classifies blocked
+ok - warn-band OpenCode pause classifies blocked
+ok - ok-band OpenCode pause stays paused
+ok - restart-band Claude pause still routes to Claude transcript reader
+reader restart: context_tokens=260000 window=200000 percent=130.0 warn_tokens=150000 restart_tokens=250000 band=restart harness=opencode session=ses_restart age_seconds=121 match=session
+crew-state oc-restart: state: blocked · source: status-log · context exhausted, relaunch to continue
+
+=== S2: OpenCode session binding on reused worktree ===
+ok - task recording prior tenant restart id is blocked
+ok - task bound to its own ok session stays paused on reused worktree
+ok - missing session file cannot borrow prior tenant band
+ok - empty session file cannot borrow prior tenant band
+ok - unwritten session id cannot borrow prior tenant band
+ok - real reader confirms fallback is match=worktree for prior tenant
+reader fallback line: context_tokens=260000 window=200000 percent=130.0 warn_tokens=150000 restart_tokens=250000 band=restart harness=opencode session=ses_prior age_seconds=32 match=worktree
+
+=== S3: watch routing (idle seed + overdue reminder + real watcher) ===
+ok - wedge_idle_since reads bound OpenCode session age (1797540021 ~ now-360)
+ok - wedge_idle_since reads bound restart OpenCode session age (1797540260 ~ now-120)
+ok - wedge_idle_since missing session file seeds nothing
+ok - wedge_idle_since rejects worktree-only prior tenant
+ok - wedge_idle_since Claude task still reads Claude transcript age (1797540081)
+ok - overdue reminder fires for restart-band OpenCode paused worker
+ok - overdue reminder fires for warn-band OpenCode paused worker
+ok - overdue reminder stays exempt for ok-band OpenCode paused worker
+ok - overdue reminder stays band-free/exempt for Claude paused worker even with restart transcript
+ok - overdue reminder stays exempt for harness-less paused worker
+ok - real watcher process exits 0 after queueing OpenCode overdue reminder (rc=0)
+ok - real watcher durably queued the OpenCode reminder wake
+ok - real watcher exited successfully
+
+=== S4: heartbeat supervisor daemon band routing ===
+ok - restart-band OpenCode pause is not self-clearing pause in daemon
+ok - restart-band OpenCode pause falls to transient stale classification
+ok - ok-band OpenCode pause classifies as declared wait pause
+ok - missing OpenCode session file stays fail-safe declared wait
+ok - restart-band Claude pause also reads its own band as non-wait
+ok - reconcile_pause_tracking clears pause marker for restart-band OpenCode worker
+ok - reconcile_pause_tracking records pause marker for ok-band OpenCode worker
+ok - reconcile_pause_tracking clears wedge marker for ok-band OpenCode worker
+
+=== S5: OpenCode reader honors existing config/context-thresholds ===
+ok - custom warn=100000/restart=200000: 120k tokens -> blocked
+ok - custom thresholds: 50k tokens -> paused
+ok - default warn=150000: 160k tokens -> blocked
+ok - default warn=150000: 140k tokens -> paused
+configured-threshold reader: context_tokens=120000 window=200000 percent=60.0 warn_tokens=100000 restart_tokens=200000 band=warn harness=opencode session=ses_cwarn age_seconds=98 match=session
+
+=== S6: push-transition route honors OpenCode band ===
+ok - restart-band OpenCode pause does not absorb push transition (wakes)
+ok - restart-band push transition enqueues a stale wake
+ok - ok-band OpenCode pause absorbs push transition (no fast wake)
+ok - ok-band push transition logs absorption
+
+=== S7: no pane auto-close on OpenCode band action ===
+ok - real watcher action on OpenCode restart band issued no tmux kill/close command
+ok - no close subcommand appeared in watcher tmux log
+ok - no respawn-pane appeared in watcher tmux log
+ok - push-transition action issued no tmux kill/close
+
+LIVE_VALIDATION_FAILS=0
