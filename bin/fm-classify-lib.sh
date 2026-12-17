@@ -389,7 +389,10 @@ status_is_captain_held() {  # <status-line>
 # harness= and recorded OpenCode session file: an OpenCode worker reads its band
 # from bin/fm-opencode-context-usage.sh bound to that session file instead of
 # falling through to the Claude-only reader. An absent or non-opencode harness
-# keeps the Claude reader.
+# keeps the Claude reader. A missing or unreadable OpenCode session file, or a
+# reader answer that could only match by worktree (the recorded id was empty or
+# unknown), reads as unknown: a reused worktree's prior tenant never binds this
+# task to its band.
 FM_CLASSIFY_SESSION_LIMIT_KEY=session-limit
 status_pause_context_band() {  # <worktree> [claude-store] [harness] [session-file] -> ok|warn|restart|unknown
   local wt=$1 store=${2:-${FM_CLAUDE_STORE:-}} harness=${3:-} session_file=${4:-} out reader
@@ -403,11 +406,14 @@ status_pause_context_band() {  # <worktree> [claude-store] [harness] [session-fi
     return 0
   fi
   if [ "$harness" = opencode ]; then
-    if [ -n "$session_file" ] && [ -r "$session_file" ]; then
-      out=$(FM_HOME="$wt" "$reader" --worktree "$wt" --session-file "$session_file" 2>/dev/null </dev/null) || out=
-    else
-      out=$(FM_HOME="$wt" "$reader" --worktree "$wt" 2>/dev/null </dev/null) || out=
+    if [ -z "$session_file" ] || [ ! -f "$session_file" ] || [ ! -r "$session_file" ]; then
+      printf 'unknown'
+      return 0
     fi
+    out=$(FM_HOME="$wt" "$reader" --worktree "$wt" --session-file "$session_file" 2>/dev/null </dev/null) || out=
+    case " $out " in
+      *" match=worktree "*) printf 'unknown'; return 0 ;;
+    esac
   else
     out=$(FM_CLAUDE_STORE="${store:-auto}" FM_HOME="$wt" "$reader" 2>/dev/null </dev/null) || out=
   fi

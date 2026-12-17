@@ -2034,11 +2034,11 @@ wedge_idle_since() {  # <task>
   [ -n "$wt" ] && [ -d "$wt" ] && [ -x "$reader" ] || return 0
   if [ "$harness" = opencode ]; then
     session_file="$STATE/$task.opencode-session"
-    if [ -r "$session_file" ]; then
-      out=$(FM_HOME="$wt" "$reader" --worktree "$wt" --session-file "$session_file" 2>/dev/null </dev/null) || return 0
-    else
-      out=$(FM_HOME="$wt" "$reader" --worktree "$wt" 2>/dev/null </dev/null) || return 0
-    fi
+    [ -f "$session_file" ] && [ -r "$session_file" ] || return 0
+    out=$(FM_HOME="$wt" "$reader" --worktree "$wt" --session-file "$session_file" 2>/dev/null </dev/null) || return 0
+    case " $out " in
+      *" match=worktree "*) return 0 ;;
+    esac
   else
     store=$(task_claude_store "$task")
     out=$(FM_CLAUDE_STORE="${store:-auto}" FM_HOME="$wt" "$reader" 2>/dev/null </dev/null) || return 0

@@ -284,10 +284,11 @@ test_wedge_idle_since_routes_opencode_reader() {
   pass "the idle-seed read routes OpenCode tasks to the OpenCode reader"
 }
 
-# The OpenCode route's fallback paths: an unreadable/missing session file falls
-# back to the worktree query, and a missing/non-executable reader or a non-zero,
-# empty, malformed, or unknown-band read seeds no idle evidence instead of
-# inventing one.
+# The OpenCode route's fallback paths: a missing or unreadable session file, or
+# a reader answer that matched only by worktree, seeds nothing instead of
+# borrowing a prior tenant's age, and a missing/non-executable reader or a
+# non-zero, empty, malformed, or unknown-band read likewise seeds no idle
+# evidence.
 test_wedge_idle_since_opencode_fallbacks() {
   reset_case
   local wt="$TMP_ROOT/fallback-wt" opencode_args="$TMP_ROOT/fallback-oc-args" out before after
@@ -301,6 +302,7 @@ test_wedge_idle_since_opencode_fallbacks() {
 printf '%s\n' "$*" > "$FM_TEST_OPENCODE_ARGS"
 case "${FM_TEST_OC_MODE:-ok}" in
   ok) printf 'context_tokens=1 band=restart age_seconds=50 harness=opencode\n' ;;
+  matchworktree) printf 'context_tokens=1 window=262144 percent=0.0 warn_tokens=150000 restart_tokens=250000 band=restart harness=opencode session=prior age_seconds=50 match=worktree\n' ;;
   nonzero) exit 1 ;;
   empty) : ;;
   malformed) printf 'garbage output without an age\n' ;;
@@ -308,31 +310,36 @@ case "${FM_TEST_OC_MODE:-ok}" in
 esac
 SH
   chmod 0700 "$TMP_ROOT/fallback-opencode.sh"
-  before=$(date +%s)
   out=$(FM_OPENCODE_CONTEXT_USAGE_BIN="$TMP_ROOT/fallback-opencode.sh" \
     FM_TEST_OPENCODE_ARGS="$opencode_args" FM_TEST_OC_MODE=ok \
     wedge_idle_since oc-missing-session)
-  after=$(date +%s)
-  [ -n "$out" ] && [ "$out" -ge $((before - 50)) ] && [ "$out" -le $((after - 50)) ] \
-    || fail "a missing session file must still use the reader's worktree fallback: $out"
-  grep -qF -- "--worktree $wt" "$opencode_args" || fail "the worktree fallback did not pass --worktree"
-  grep -q -- '--session-file' "$opencode_args" && fail "an absent session file must not be passed as a binding"
-  # An unreadable (dangling) session file also takes the worktree fallback.
+  [ -z "$out" ] || fail "a missing session file must seed nothing: $out"
+  [ ! -s "$opencode_args" ] || fail "a missing session file must not invoke the reader: $(cat "$opencode_args")"
+  # An unreadable (dangling) session file also seeds nothing.
   rm -f "$opencode_args"
   write_meta oc-unreadable-session opencode pc02-llamaswap/qwen3.6-35b-a3b-dispatch
   printf 'worktree=%s\n' "$wt" >> "$STATE/oc-unreadable-session.meta"
   ln -s "$TMP_ROOT/does-not-exist" "$STATE/oc-unreadable-session.opencode-session"
-  before=$(date +%s)
   out=$(FM_OPENCODE_CONTEXT_USAGE_BIN="$TMP_ROOT/fallback-opencode.sh" \
     FM_TEST_OPENCODE_ARGS="$opencode_args" FM_TEST_OC_MODE=ok \
     wedge_idle_since oc-unreadable-session)
-  after=$(date +%s)
-  [ -n "$out" ] && [ "$out" -ge $((before - 50)) ] && [ "$out" -le $((after - 50)) ] \
-    || fail "an unreadable session file must still use the reader's worktree fallback: $out"
-  grep -q -- '--session-file' "$opencode_args" && fail "an unreadable session file must not be passed as a binding"
+  [ -z "$out" ] || fail "an unreadable session file must seed nothing: $out"
+  [ ! -s "$opencode_args" ] || fail "an unreadable session file must not invoke the reader: $(cat "$opencode_args")"
+  # An empty readable session file whose reader matches only by worktree seeds
+  # nothing: a prior tenant's age never becomes this task's idle seed.
+  write_meta oc-worktree-match opencode pc02-llamaswap/qwen3.6-35b-a3b-dispatch
+  printf 'worktree=%s\n' "$wt" >> "$STATE/oc-worktree-match.meta"
+  : > "$STATE/oc-worktree-match.opencode-session"
+  rm -f "$opencode_args"
+  out=$(FM_OPENCODE_CONTEXT_USAGE_BIN="$TMP_ROOT/fallback-opencode.sh" \
+    FM_TEST_OPENCODE_ARGS="$opencode_args" FM_TEST_OC_MODE=matchworktree \
+    wedge_idle_since oc-worktree-match)
+  [ -z "$out" ] || fail "a worktree-only match must seed nothing: $out"
+  grep -q -- '--session-file' "$opencode_args" || fail "a readable session file must be passed as a binding: $(cat "$opencode_args")"
   # Missing and non-executable readers seed nothing.
   write_meta oc-broken-reader opencode pc02-llamaswap/qwen3.6-35b-a3b-dispatch
   printf 'worktree=%s\n' "$wt" >> "$STATE/oc-broken-reader.meta"
+  printf 'ses_broken\n' > "$STATE/oc-broken-reader.opencode-session"
   out=$(FM_OPENCODE_CONTEXT_USAGE_BIN="$TMP_ROOT/no-such-reader.sh" wedge_idle_since oc-broken-reader)
   [ -z "$out" ] || fail "a missing OpenCode reader must seed nothing: $out"
   printf '#!/bin/sh\nprintf "age_seconds=50\\n"\n' > "$TMP_ROOT/nonexec-opencode.sh"
