@@ -39,11 +39,12 @@
 # while any open backlog item (state != done) has that exact stem or that stem
 # followed by a dot, so a newer upstream release does not stack a second item
 # beside one still open. For captain holds (vh-, vm-), an exact-id done item
-# is skipped because the captain already decided that exact target or finding
-# set; a newer version or changed finding set produces a new id. For work
-# items (vu-, vs-), an exact-id done item whose update still appears in a
-# fresh snapshot advances to a fresh -r2/-r3/... suffix so recurring updates
-# are never silently swallowed by tasks-axi's already-exists response.
+# (live or in the tasks-axi Done archive) is skipped because the captain
+# already decided that exact target or finding set; a newer version or changed
+# finding set produces a new id. For work items (vu-, vs-), an exact-id done
+# item whose update still appears in a fresh snapshot advances to a fresh
+# -r2/-r3/... suffix so recurring updates are never silently swallowed by
+# tasks-axi's already-exists response.
 #
 # config/versions-snapshot.json "queue_updates": true makes
 # `fm-versions-collect.sh run` call `file` after every collection; absent or
@@ -70,6 +71,7 @@ else
 fi
 export FM_HOME
 STATE="${FM_VERSIONS_STATE_DIR:-${FM_STATE_OVERRIDE:-$FM_HOME/state}}"
+DATA="${FM_DATA_OVERRIDE:-$FM_HOME/data}"
 CONFIG_DIR="${FM_CONFIG_OVERRIDE:-$FM_HOME/config}"
 CONFIG=${FM_VERSIONS_CONFIG:-$CONFIG_DIR/versions-snapshot.json}
 WATCHED=${FM_VERSIONS_WATCHED_TOOLS:-$CONFIG_DIR/watched-tools.json}
@@ -199,14 +201,66 @@ plan_rows() {
     | @tsv' "$SNAPSHOT"
 }
 
-# all_task_states: "<id> <state>" for every backlog item (including done);
-# status 1 when the backlog cannot be read, so an unread backlog never looks empty.
+toml_markdown_archive() {  # <toml-file>
+  [ -f "$1" ] || return 0
+  LC_ALL=C awk '
+    function trim(v) { sub(/^[[:space:]]+/, "", v); sub(/[[:space:]]+$/, "", v); return v }
+    BEGIN { insection = 0 }
+    {
+      line = $0
+      sub(/[[:space:]]*#.*/, "", line)
+      line = trim(line)
+      if (line ~ /^\[[^]]+\]$/) { insection = (line == "[markdown]"); next }
+      if (!insection) next
+      if (line ~ /^archive[[:space:]]*=/) {
+        sub(/^[^=]*=[[:space:]]*/, "", line)
+        line = trim(line)
+        gsub(/^"|"$/, "", line); gsub(/^\047|\047$/, "", line)
+        print line
+        exit
+      }
+    }
+  ' "$1"
+}
+
+done_archive_path() {
+  local data=$1 root archive=''
+  root=$(CDPATH='' cd -- "$data/.." 2>/dev/null && pwd -P) || root=${data%/*}
+  archive=$(toml_markdown_archive "$root/.tasks.toml")
+  if [ -z "$archive" ] && [ -n "${HOME:-}" ]; then
+    archive=$(toml_markdown_archive "$HOME/.tasks-axi/config.toml")
+  fi
+  case "$archive" in
+    '') printf '%s/done-archive.md\n' "$data" ;;
+    /*) printf '%s\n' "$archive" ;;
+    *) printf '%s/%s\n' "$root" "$archive" ;;
+  esac
+}
+
+# all_task_states: "<id> <state>" for every backlog item (including done and
+# done-archived); status 1 when the backlog cannot be read, so an unread
+# backlog never looks empty.
 all_task_states() {
-  local listing
+  local listing archive
   listing=$("$TASKS_BIN" list --limit 100000 2>/dev/null) || return 1
   printf '%s\n' "$listing" | grep -q '^count: ' || return 1
   printf '%s\n' "$listing" \
     | sed -n 's/^  \([A-Za-z0-9._-]\{1,\}\),\([a-z_]\{1,\}\),.*/\1 \2/p'
+  archive=$(done_archive_path "$DATA")
+  [ -f "$archive" ] || return 0
+  awk '
+    /^- \[[ x]\] / {
+      id = substr($0, 7)
+      sub(/[ \t].*/, "", id)
+      if (id ~ /^[A-Za-z0-9._-]+$/) print id " done"
+      next
+    }
+    /^- \*\*/ {
+      id = substr($0, 4)
+      sub(/\*\*.*/, "", id)
+      if (id ~ /^[A-Za-z0-9._-]+$/) print id " done"
+    }
+  ' "$archive"
 }
 
 run() {  # <plan|file>

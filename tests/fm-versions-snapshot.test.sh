@@ -897,6 +897,71 @@ EOF
   pass "failed PC02 state reads become unavailable rows, not fabricated services"
 }
 
+test_alert_baseline_survives_a_missing_collection() {
+  local home="$TMP_ROOT/alertgap/home" fb="$TMP_ROOT/alertgap/bin" root="$TMP_ROOT/alertgap/remote"
+  setup_world "$home" "$fb"
+  mkdir -p "$root/p1"
+  printf '{"name":"p1","dependencies":{"left-pad":"1.0.0"}}\n' > "$root/p1/package.json"
+  printf '{"lockfileVersion":3}\n' > "$root/p1/package-lock.json"
+  git -C "$root/p1" init -q
+  cat > "$fb/ssh" <<EOF
+#!/usr/bin/env bash
+[ -f "$fb/ssh-down" ] && exit 255
+while [ "\$#" -gt 0 ]; do
+  case "\$1" in
+    -o) shift 2 ;;
+    --) shift; break ;;
+    *) shift ;;
+  esac
+done
+[ "\$#" -eq 0 ] || shift
+exec "\$@"
+EOF
+  cat > "$fb/fake" <<EOF
+#!/usr/bin/env bash
+[ -f "$fb/fake-fail" ] && exit 3
+printf 'fake 1.0.0\n'
+EOF
+  chmod +x "$fb/ssh" "$fb/fake"
+
+  FIXTURE_SKIP_REMOTE=0 FIXTURE_PC02_HOST=pc02 FIXTURE_PC02_ROOT="$root" \
+    run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "baseline collection failed"; return 1; }
+  rm -f "$home/state/versions-alerts.pending"
+
+  touch "$fb/ssh-down"
+  FIXTURE_SKIP_REMOTE=0 FIXTURE_PC02_HOST=pc02 FIXTURE_PC02_ROOT="$root" \
+    run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "unreachable collection failed"; return 1; }
+  assert_equals '0' "$(jq '[.runtimes[] | select(.machine=="PC02" and .name=="node")] | length' "$(snapshot "$home")")" \
+    'the missing collection dropped the PC02 rows'
+  assert_absent "$home/state/versions-alerts.pending" 'a missing collection records no new alert'
+
+  rm -f "$fb/ssh-down"
+  FIXTURE_SKIP_REMOTE=0 FIXTURE_PC02_HOST=pc02 FIXTURE_PC02_ROOT="$root" \
+    run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "recovered collection failed"; return 1; }
+  assert_absent "$home/state/versions-alerts.pending" 'returned PC02 rows are not reported as newly behind'
+
+  touch "$fb/fake-fail"
+  FIXTURE_SKIP_REMOTE=0 FIXTURE_PC02_HOST=pc02 FIXTURE_PC02_ROOT="$root" \
+    run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "failed-probe collection failed"; return 1; }
+  assert_absent "$home/state/versions-alerts.pending" 'a transient probe failure records no new alert'
+  rm -f "$fb/fake-fail"
+  FIXTURE_SKIP_REMOTE=0 FIXTURE_PC02_HOST=pc02 FIXTURE_PC02_ROOT="$root" \
+    run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "probe-recovered collection failed"; return 1; }
+  assert_absent "$home/state/versions-alerts.pending" 'a probe that answers again is not reported as newly behind'
+  pass "the alert baseline survives a missing collection without re-alerting"
+}
+
+test_toolkit_probes_respect_the_deadline() {
+  local start end rc
+  start=$(date +%s)
+  FM_TOOLKIT_DEADLINE=$((start + 1)) bash -c ". '$ROOT/bin/fm-toolkit-health-lib.sh'; fm_toolkit_bounded 10 sleep 5" >/dev/null
+  rc=$?
+  end=$(date +%s)
+  assert_equals '124' "$rc" 'a probe past the toolkit deadline reports timeout'
+  [ $((end - start)) -lt 4 ] || fail "a probe ran past the toolkit deadline"
+  pass "toolkit probes are bounded by the collector deadline"
+}
+
 test_pc02_dependency_cap_and_budget_are_named_once() {
   local home="$TMP_ROOT/pc02deps/home" fb="$TMP_ROOT/pc02deps/bin" root="$TMP_ROOT/pc02deps/remote"
   local budget_root="$TMP_ROOT/pc02deps/remote-budget" clock="$TMP_ROOT/pc02deps/clock" snap i
@@ -1644,6 +1709,8 @@ fm_test_run test_fixture_snapshot_shape test_reader_summary_and_sections \
   test_pc02_failed_state_reads_are_unavailable_not_services \
   test_toolkit_checks_report_launchability \
   test_alerts_wake_once_on_new_behind_and_broken_rows \
+  test_alert_baseline_survives_a_missing_collection \
+  test_toolkit_probes_respect_the_deadline \
   test_pc02_dependency_cap_and_budget_are_named_once \
   test_pc02_timeout_keeps_the_partial_output \
   test_pc02_timeout_keeps_a_complete_last_row \

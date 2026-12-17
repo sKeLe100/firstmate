@@ -248,6 +248,28 @@ EOF
   list_out=$(FM_HOME="$dir" "$ROOT/bin/fm-tasks-axi.sh" list --limit 100000)
   assert_contains "$list_out" "${vs_id}-r2,queued," 'recurring security fix is genuinely queued in real backlog'
 
+  # Done retention archives every closed row; the archived answers must still
+  # dedupe holds instead of re-asking the captain after the rotation.
+  cat > "$dir/.tasks.toml" <<'TOML'
+backend = "markdown"
+
+[markdown]
+path = "data/backlog.md"
+archive = "data/done-archive.md"
+done_keep = 0
+TOML
+  FM_HOME="$dir" "$ROOT/bin/fm-tasks-axi.sh" add archive-trigger "Trigger Done retention" >/dev/null \
+    || { fail "could not add archive trigger"; return 1; }
+  FM_HOME="$dir" "$ROOT/bin/fm-tasks-axi.sh" 'done' archive-trigger >/dev/null \
+    || { fail "could not close archive trigger"; return 1; }
+  assert_grep "vh-pc01-node.v26-15-0" "$dir/data/done-archive.md" "the answered hold was not archived"
+  list_out=$(FM_HOME="$dir" "$ROOT/bin/fm-tasks-axi.sh" list --limit 100000)
+  assert_not_contains "$list_out" "vh-pc01-node.v26-15-0,done," 'the archived hold is no longer listed live'
+  out=$(FM_HOME="$other" FM_DATA_OVERRIDE="$other/data" FM_VERSIONS_HOME="$dir" "$QUEUE" file) \
+    || { fail "archived-hold file failed: $out"; return 1; }
+  assert_contains "$out" 'skip vh-pc01-node.v26-15-0: already decided (done)' 'an archived answered vh hold stays skipped'
+  assert_contains "$out" "skip ${vm_id}: already decided (done)" 'an archived answered vm hold stays skipped'
+
   # A new major dependency finding produces a new vm-* fingerprint and files a new hold.
   jq '.dependency_findings += [{"machine":"PC01","project":"shop","ecosystem":"node","name":"next","installed":"14.0.0","latest":"15.0.0","kind":"major","severity":""}]' \
     "$dir/state/versions-snapshot.json" > "$dir/state/versions-snapshot.json.tmp"
@@ -256,7 +278,7 @@ EOF
     || { fail "third real-tool file failed: $out"; return 1; }
   assert_contains "$out" 'held vm-shop-node.f' 'a changed major-dep finding set files a new hold'
   assert_not_contains "$out" "held ${vm_id}:" 'the new hold uses a new fingerprint id'
-  pass "real fm-tasks-axi and fm-captain-hold round-trip respects FM_VERSIONS_HOME and done states"
+  pass "real fm-tasks-axi and fm-captain-hold round-trip respects FM_VERSIONS_HOME, done, and archived states"
 }
 
 fm_test_run test_plan_classifies_under_the_safe_updates_rule \

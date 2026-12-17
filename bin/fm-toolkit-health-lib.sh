@@ -20,14 +20,24 @@
 # (default 20), FM_TOOLKIT_EMULATOR (explicit emulator path; empty means none),
 # FM_TOOLKIT_ANDROID_ROOTS (colon-separated SDK roots replacing the defaults),
 # FM_TOOLKIT_STABLE_CHROME (stable-channel Chrome path, default
-# /opt/google/chrome/chrome).
+# /opt/google/chrome/chrome), FM_TOOLKIT_DEADLINE (epoch seconds bounding every
+# bounded probe).
 
 # fm_toolkit_bounded <secs> <command...>: combined output, stdin closed, NUL
 # bytes and carriage returns stripped (Windows emulator.exe); status preserved.
 fm_toolkit_bounded() {
-  local bound=$1 rc
+  local bound=$1 rc rem
   shift
   local out
+  case "${FM_TOOLKIT_DEADLINE:-}" in
+    ''|*[!0-9]*) ;;
+    *)
+      rem=$(( FM_TOOLKIT_DEADLINE - $(date +%s) ))
+      [ "$rem" -gt 0 ] || return 124
+      [ "$bound" -le "$rem" ] || bound=$rem
+      [ "$bound" -ge 1 ] || return 124
+      ;;
+  esac
   if command -v timeout >/dev/null 2>&1; then
     out=$(timeout "$bound" "$@" 2>&1 </dev/null | tr -d '\000\r'; exit "${PIPESTATUS[0]}")
   else
@@ -49,11 +59,19 @@ fm_toolkit_record() {  # <name> <installed> <state> <detail>
 # CHROME_DEVTOOLS_AXI_* settings a worker launched from here would), then stop
 # that session. Prints nothing when chrome-devtools-axi is not installed.
 fm_toolkit_browser_check() {
-  local axi ver out rc session detail stable
+  local axi ver out rc session detail stable open_bound rem
   axi=$(command -v chrome-devtools-axi 2>/dev/null) || return 0
   ver=$(fm_toolkit_bounded 10 "$axi" --version | grep -oE '[0-9]+(\.[0-9]+)+' | head -n 1)
   session="fm-toolkit-health-$$-${RANDOM:-0}"
-  out=$(CHROME_DEVTOOLS_AXI_SESSION=$session fm_toolkit_bounded "${FM_TOOLKIT_BROWSER_SECS:-90}" \
+  open_bound=${FM_TOOLKIT_BROWSER_SECS:-90}
+  case "${FM_TOOLKIT_DEADLINE:-}" in
+    ''|*[!0-9]*) ;;
+    *)
+      rem=$(( FM_TOOLKIT_DEADLINE - $(date +%s) - 30 ))
+      [ "$open_bound" -le "$rem" ] || open_bound=$rem
+      ;;
+  esac
+  out=$(CHROME_DEVTOOLS_AXI_SESSION=$session fm_toolkit_bounded "$open_bound" \
     "$axi" open about:blank)
   rc=$?
   CHROME_DEVTOOLS_AXI_SESSION=$session fm_toolkit_bounded 30 "$axi" stop >/dev/null 2>&1
