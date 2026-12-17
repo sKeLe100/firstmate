@@ -1,0 +1,50 @@
+=== Scenario 6: snapshot reader on missing arrays, non-numeric epoch, and project reason ===
+--- --summary (runtimes key absent, generated_epoch non-numeric) ---
+Versions: 1 behind (security unmeasured) | 1 projects with unreleased merges | deps: 0 major, 1 security | 1 unreadable | never collected
+rc=0
+
+--- --section projects (reason column) ---
+Projects
+MACHINE  PROJECT  RELEASE  UNRELEASED  LAST WORKED           WORKER   LAST MERGED PR  REASON
+PC02     shop     v2.0.0   2           2026-12-10T00:00:00Z  worker1  -               merged PR not read on PC02
+rc=0
+
+--- --section services (toolkit row state/reason) ---
+Hosted services
+MACHINE  NAME          INSTALLED  LATEST  BEHIND   STATE   REASON                                           URL
+PC01     browser-tool  0.1.46     -       unknown  broken  open about:blank failed (status 1): bridge gone  -
+rc=0
+
+--- full report (missing runtimes array does not abort) ---
+Fleet versions - checked 2026-12-11T00:00:00Z (never collected)
+
+Tools and CLIs
+MACHINE  NAME  INSTALLED  LATEST   BEHIND  SECURITY  STATE  REASON
+PC01     gh    2.104.0    2.107.0  minor   unknown   -      -
+
+Runtimes and system
+MACHINE  NAME  INSTALLED  LATEST  BEHIND  STATE  REASON
+
+Hosted services
+MACHINE  NAME          INSTALLED  LATEST  BEHIND   STATE   REASON                                           URL
+PC01     browser-tool  0.1.46     -       unknown  broken  open about:blank failed (status 1): bridge gone  -
+
+Projects
+MACHINE  PROJECT  RELEASE  UNRELEASED  LAST WORKED           WORKER   LAST MERGED PR  REASON
+PC02     shop     v2.0.0   2           2026-12-10T00:00:00Z  worker1  -               merged PR not read on PC02
+
+Project dependencies
+MACHINE  PROJECT  ECOSYSTEM  OUTDATED  TOTAL  MAJOR  SECURITY  REASON
+
+Named findings (security and major gaps)
+MACHINE  PROJECT  ECOSYSTEM  PACKAGE  INSTALLED  LATEST  KIND      SEVERITY
+PC01     shop     node       lodash   -          -       security  high
+
+Unreadable sources
+MACHINE  SOURCE    REASON
+PC02     projects  no PC02 projects root configured
+rc=0
+
+--- absent snapshot --summary ---
+Versions: no snapshot yet (run bin/fm-versions-collect.sh arm)
+rc=1

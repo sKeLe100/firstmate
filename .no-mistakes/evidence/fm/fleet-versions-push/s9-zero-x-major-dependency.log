@@ -1,0 +1,7 @@
+=== Scenario 9: 0.x minor bump is classified as a major dependency gap ===
+fake npm outdated: a 0.1.0 -> 0.2.0 (0.x semantics: major), b 1.0.0 -> 1.5.0 (minor)
+collector rc=0
+dependency row:
+{"machine":"PC01","project":"proj","ecosystem":"node","outdated":2,"total":2,"major":1,"security":0,"reason":"","read_utc":"2026-11-19T21:20:00Z"}
+dependency findings:
+{"machine":"PC01","project":"proj","ecosystem":"node","name":"a","installed":"0.1.0","latest":"0.2.0","kind":"major","severity":"","read_utc":"2026-11-19T21:20:00Z"}

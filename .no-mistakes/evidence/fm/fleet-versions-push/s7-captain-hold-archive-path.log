@@ -1,0 +1,14 @@
+=== Scenario 7: captain hold resolves archived rows through the shared archive path ===
+--- Case A: [markdown] archive configured in the backlog root .tasks.toml ---
+verify before retention: ok
+archived row present in data/done-archive.md: yes
+live show of archived hold: absent (expected)
+verify after retention archive: ok
+complete after retention archive: ok
+
+--- Case B: archive path only in user-level HOME/.tasks-axi/config.toml (relative) ---
+archived row present in HOME-configured data/relocated-done-archive.md: yes
+verify after HOME-configured archive: ok
+
+--- Case C: non-markdown backend ignores a leftover markdown archive ---
+fm_backlog_markdown_archive_path rc=1 output=[]

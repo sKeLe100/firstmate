@@ -1,0 +1,84 @@
+=== Scenario 4: update queue plan and real filing into tasks-axi + captain holds ===
+--- Plan (must change nothing) ---
+would-item vu-pc01-gh.v2-107-0: Update gh on PC01: 2.104.0 -> 2.107.0 (minor)
+would-item vu-pc01-gh-axi.v0-1-53: Update gh-axi on PC01: 0.1.50 -> 0.1.53 (patch)
+would-hold vh-pc01-held-tool.v1-1-0: Captain decision: update held-tool on PC01 1.0.0 -> 1.1.0 (minor)
+would-hold vh-pc01-claude.v3-0-0: Captain decision: update claude on PC01 2.0.0 -> 3.0.0 (major)
+would-hold vh-pc01-node.v26-15-0: Captain decision: update node on PC01 26.14.0 -> 26.15.0 (minor)
+would-item vu-pc01-pi.v1-9-1: Update pi on PC01: 1.8.0 -> 1.9.1 (minor)
+would-hold vh-pc02-node.v26-15-0: Captain decision: update node on PC02 26.14.0 -> 26.15.0 (minor)
+would-hold vh-pc01-forgejo.v9-0-2: Captain decision: update forgejo on PC01 9.0.1 -> 9.0.2 (patch)
+would-item vs-shop-node.f6876c73b: Security dependency fixes: shop node (2 vulnerable)
+would-hold vm-shop-node.fbff7c93d: Captain decision: 2 major dependency update(s) in shop node
+backlog unchanged by plan: 0 matching lines
+
+--- File (real tasks-axi add and real fm-captain-hold hold) ---
+queued vu-pc01-gh.v2-107-0: Update gh on PC01: 2.104.0 -> 2.107.0 (minor)
+queued vu-pc01-gh-axi.v0-1-53: Update gh-axi on PC01: 0.1.50 -> 0.1.53 (patch)
+held vh-pc01-held-tool.v1-1-0: Captain decision: update held-tool on PC01 1.0.0 -> 1.1.0 (minor)
+held vh-pc01-claude.v3-0-0: Captain decision: update claude on PC01 2.0.0 -> 3.0.0 (major)
+held vh-pc01-node.v26-15-0: Captain decision: update node on PC01 26.14.0 -> 26.15.0 (minor)
+queued vu-pc01-pi.v1-9-1: Update pi on PC01: 1.8.0 -> 1.9.1 (minor)
+held vh-pc02-node.v26-15-0: Captain decision: update node on PC02 26.14.0 -> 26.15.0 (minor)
+held vh-pc01-forgejo.v9-0-2: Captain decision: update forgejo on PC01 9.0.1 -> 9.0.2 (patch)
+queued vs-shop-node.f6876c73b: Security dependency fixes: shop node (2 vulnerable)
+held vm-shop-node.fbff7c93d: Captain decision: 2 major dependency update(s) in shop node
+
+Backlog rows filed:
+  vu-pc01-gh.v2-107-0,queued,task,firstmate,"Update gh on PC01: 2.104.0 -> 2.107.0 (minor)"
+  vu-pc01-gh-axi.v0-1-53,queued,task,firstmate,"Update gh-axi on PC01: 0.1.50 -> 0.1.53 (patch)"
+  vh-pc01-held-tool.v1-1-0,queued,captain,firstmate,"Captain decision: update held-tool on PC01 1.0.0 -> 1.1.0 (minor)"
+  vh-pc01-claude.v3-0-0,queued,captain,firstmate,"Captain decision: update claude on PC01 2.0.0 -> 3.0.0 (major)"
+  vh-pc01-node.v26-15-0,queued,captain,firstmate,"Captain decision: update node on PC01 26.14.0 -> 26.15.0 (minor)"
+  vu-pc01-pi.v1-9-1,queued,task,firstmate,"Update pi on PC01: 1.8.0 -> 1.9.1 (minor)"
+  vh-pc02-node.v26-15-0,queued,captain,firstmate,"Captain decision: update node on PC02 26.14.0 -> 26.15.0 (minor)"
+  vh-pc01-forgejo.v9-0-2,queued,captain,firstmate,"Captain decision: update forgejo on PC01 9.0.1 -> 9.0.2 (patch)"
+  vs-shop-node.f6876c73b,queued,task,shop,"Security dependency fixes: shop node (2 vulnerable)"
+  vm-shop-node.fbff7c93d,queued,captain,shop,"Captain decision: 2 major dependency update(s) in shop node"
+
+Backlog file excerpt:
+- [ ] vu-pc01-gh.v2-107-0 - Update gh on PC01: 2.104.0 -> 2.107.0 (minor) (repo: firstmate) (kind: task) (priority: 2) (since 2026-12-17)
+- [ ] vu-pc01-gh-axi.v0-1-53 - Update gh-axi on PC01: 0.1.50 -> 0.1.53 (patch) (repo: firstmate) (kind: task) (priority: 2) (since 2026-12-17)
+- [ ] vh-pc01-held-tool.v1-1-0 - Captain decision: update held-tool on PC01 1.0.0 -> 1.1.0 (minor) (repo: firstmate) (kind: captain) (since 2026-12-17) (hold: fm-hold-v1:RmlsZWQgYn
+- [ ] vh-pc01-claude.v3-0-0 - Captain decision: update claude on PC01 2.0.0 -> 3.0.0 (major) (repo: firstmate) (kind: captain) (since 2026-12-17) (hold: fm-hold-v1:RmlsZWQgYnkgYmlu
+- [ ] vh-pc01-node.v26-15-0 - Captain decision: update node on PC01 26.14.0 -> 26.15.0 (minor) (repo: firstmate) (kind: captain) (since 2026-12-17) (hold: fm-hold-v1:RmlsZWQgYnkgYm
+- [ ] vu-pc01-pi.v1-9-1 - Update pi on PC01: 1.8.0 -> 1.9.1 (minor) (repo: firstmate) (kind: task) (priority: 2) (since 2026-12-17)
+- [ ] vh-pc02-node.v26-15-0 - Captain decision: update node on PC02 26.14.0 -> 26.15.0 (minor) (repo: firstmate) (kind: captain) (since 2026-12-17) (hold: fm-hold-v1:RmlsZWQgYnkgYm
+- [ ] vh-pc01-forgejo.v9-0-2 - Captain decision: update forgejo on PC01 9.0.1 -> 9.0.2 (patch) (repo: firstmate) (kind: captain) (since 2026-12-17) (hold: fm-hold-v1:RmlsZWQgYnkgYm
+- [ ] vs-shop-node.f6876c73b - Security dependency fixes: shop node (2 vulnerable) (repo: shop) (kind: task) (priority: 2) (since 2026-12-17)
+- [ ] vm-shop-node.fbff7c93d - Captain decision: 2 major dependency update(s) in shop node (repo: shop) (kind: captain) (since 2026-12-17) (hold: fm-hold-v1:RmlsZWQgYnkgYmluL2ZtLXZ
+
+Derived ids: VS=vs-shop-node.f6876c73b VM=vm-shop-node.fbff7c93d
+
+--- Answer both captain holds and close both work items, then file again ---
+queued vu-pc01-gh.v2-107-0-r2: Update gh on PC01: 2.104.0 -> 2.107.0 (minor)
+skip vu-pc01-gh-axi.v0-1-53: open item vu-pc01-gh-axi.v0-1-53
+skip vh-pc01-held-tool.v1-1-0: open item vh-pc01-held-tool.v1-1-0
+skip vh-pc01-claude.v3-0-0: open item vh-pc01-claude.v3-0-0
+skip vh-pc01-node.v26-15-0: already decided (done)
+skip vu-pc01-pi.v1-9-1: open item vu-pc01-pi.v1-9-1
+skip vh-pc02-node.v26-15-0: open item vh-pc02-node.v26-15-0
+skip vh-pc01-forgejo.v9-0-2: open item vh-pc01-forgejo.v9-0-2
+queued vs-shop-node.f6876c73b-r2: Security dependency fixes: shop node (2 vulnerable)
+skip vm-shop-node.fbff7c93d: already decided (done)
+
+Recurring work landed in real backlog:
+  vu-pc01-gh.v2-107-0-r2,queued,task,firstmate,"Update gh on PC01: 2.104.0 -> 2.107.0 (minor)"
+  vs-shop-node.f6876c73b-r2,queued,task,shop,"Security dependency fixes: shop node (2 vulnerable)"
+
+--- Archive closed rows (done_keep=0) and file again ---
+Archive contains answered holds:
+vh-pc01-node.v26-15-0
+vm-shop-node.fbff7c93d
+Live show of archived hold (expect failure):
+not in live backlog (expected)
+skip vu-pc01-gh.v2-107-0: open item vu-pc01-gh.v2-107-0-r2
+skip vu-pc01-gh-axi.v0-1-53: open item vu-pc01-gh-axi.v0-1-53
+skip vh-pc01-held-tool.v1-1-0: open item vh-pc01-held-tool.v1-1-0
+skip vh-pc01-claude.v3-0-0: open item vh-pc01-claude.v3-0-0
+skip vh-pc01-node.v26-15-0: already decided (done)
+skip vu-pc01-pi.v1-9-1: open item vu-pc01-pi.v1-9-1
+skip vh-pc02-node.v26-15-0: open item vh-pc02-node.v26-15-0
+skip vh-pc01-forgejo.v9-0-2: open item vh-pc01-forgejo.v9-0-2
+skip vs-shop-node.f6876c73b: open item vs-shop-node.f6876c73b-r2
+skip vm-shop-node.fbff7c93d: already decided (done)

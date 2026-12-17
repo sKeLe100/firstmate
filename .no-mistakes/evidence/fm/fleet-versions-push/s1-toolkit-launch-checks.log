@@ -1,0 +1,25 @@
+=== Scenario 1: toolkit launch checks in real collector run ===
+--- Case A: chrome-devtools-axi opens about:blank; emulator has accel and AVD ---
+collector rc=0
+{"machine":"PC01","kind":"toolkit","name":"android-emulator:/var/tmp/nm-daemon-tmp/fm-live-versions.rCUORN/sdk","installed":"37.1.11.0","latest":"","behind":"unknown","security":"unknown","source":"launch-check","url":"","state":"launchable","reason":"AVDs: pixel_fixture; emulator is not on PATH","read_utc":"2026-11-19T21:20:00Z"}
+{"machine":"PC01","kind":"toolkit","name":"browser-tool","installed":"0.1.46","latest":"","behind":"unknown","security":"unknown","source":"launch-check","url":"","state":"launches","reason":"chrome-devtools-axi opened about:blank","read_utc":"2026-11-19T21:20:00Z"}
+axi calls log:
+none --version
+fm-toolkit-health-1369340-24875 open about:blank
+fm-toolkit-health-1369340-24875 stop
+
+--- Case B: browser bridge fails; emulator cannot load libraries ---
+collector rc=0
+{"machine":"PC01","kind":"toolkit","name":"android-emulator:/var/tmp/nm-daemon-tmp/fm-live-versions.rCUORN/sdk","installed":"","latest":"","behind":"unknown","security":"unknown","source":"launch-check","url":"","state":"broken","reason":"-version failed (status 127): qemu-system-x86_64: error while loading shared libraries: libpulse.so.0; emulator is not on PATH","read_utc":"2026-11-19T21:20:00Z"}
+{"machine":"PC01","kind":"toolkit","name":"browser-tool","installed":"0.1.46","latest":"","behind":"unknown","security":"unknown","source":"launch-check","url":"","state":"broken","reason":"no stable Chrome at /nonexistent/chrome and CHROME_DEVTOOLS_AXI_EXECUTABLE_PATH is unset; open about:blank failed (status 1): error: Bridge is running but the attached CDP target appears to have gone away","read_utc":"2026-11-19T21:20:00Z"}
+
+--- Case C: no browser bridge, no emulator configured -> no toolkit rows ---
+collector rc=0
+toolkit row count: 0
+services section via real reader:
+Hosted services
+MACHINE  NAME            INSTALLED                           LATEST  BEHIND   STATE    REASON                                              URL
+PC01     docker:forgejo  codeberg.org/forgejo/forgejo:9.0.0  -       unknown  running  container image tag (registry digest not compared)  -
+PC01     forgejo         9.0.1                               -       unknown  active   Codeberg latest release lookup failed               http://100.93.55.109:3000
+PC01     forgejo-runner  12.0.0                              -       unknown  active   Forgejo latest release lookup failed                -
+PC01     tailscale       -                                   -       unknown  unknown  not installed (not on PATH)                         https://login.tailscale.com

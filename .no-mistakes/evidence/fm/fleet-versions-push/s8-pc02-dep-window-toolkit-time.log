@@ -1,0 +1,10 @@
+=== Scenario 8: PC02 dependency window stops at its own bound while toolkit still has time ===
+batch_start=1000 (batch_deadline=1285, dep_end=1180); clock then 1181, still before batch_deadline
+collector rc=0
+PC02 project rows:
+{"name":"proj","current_release":"v1.0.0","reason":"merged PR not read on PC02"}
+PC02 dependency rows count: 0
+PC02 unavailable rows:
+{"machine":"PC02","source":"dependencies","reason":"time budget ran out before every PC02 dependency audit","read_utc":"2026-11-19T21:20:00Z"}
+PC02 toolkit rows (still ran because batch deadline remained):
+{"name":"browser-tool","state":"launches","reason":"chrome-devtools-axi opened about:blank"}

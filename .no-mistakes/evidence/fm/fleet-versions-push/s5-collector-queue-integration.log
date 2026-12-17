@@ -1,0 +1,20 @@
+=== Scenario 5: collector queue_updates integration with real backlog ===
+--- Case A: queue_updates true -> collector files through real queue and reports on stderr ---
+collector rc=0
+stderr:
+update queue: 1 queued, 1 held for the captainbacklog rows:
+  vu-pc01-fakecli.v1-1-0,queued,task,firstmate,"Update fakecli on PC01: 1.0.0 -> 1.1.0 (minor)"
+  vh-pc01-node.v9-9-9,queued,captain,firstmate,"Captain decision: update node on PC01 9.0.0 -> 9.9.9 (minor)"
+snapshot runtime rows for fakecli and node:
+{"machine":"PC01","name":"fakecli","installed":"1.0.0","latest":"1.1.0","behind":"minor"}
+{"machine":"PC01","name":"node","installed":"9.0.0","latest":"9.9.9","behind":"minor"}
+
+--- Case B: queue_updates false -> collector does not invoke queue ---
+collector rc=0
+stderr: []
+queue not invoked (expected)
+
+--- Case C: FM_VERSIONS_QUEUE=0 overrides config true -> queue not invoked ---
+collector rc=0
+stderr: []
+queue not invoked (expected)

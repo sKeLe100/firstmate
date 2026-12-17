@@ -1,0 +1,21 @@
+=== Scenario 3: PC02 batch config, failure reporting, and project reason ===
+--- Case A: pc02_host set but no pc02_projects_root -> unavailable row, no guessed root, toolkit still runs ---
+collector rc=0
+PC02 unavailable rows:
+{"machine":"PC02","source":"projects","reason":"no PC02 projects root configured; PC02 project and dependency rows not collected (set pc02_projects_root in config/versions-snapshot.json)","read_utc":"2026-11-19T21:20:00Z"}
+PC02 project/dependency counts: 0 / 0
+PC02 toolkit rows:
+{"name":"browser-tool","installed":"0.1.46","state":"launches","reason":"chrome-devtools-axi opened about:blank"}
+
+--- Case B: configured root; systemctl inactive; docker ps fails; git project read ---
+collector rc=0
+PC02 service rows:
+{"name":"browser-tool","kind":"toolkit","installed":"0.1.46","state":"launches","reason":"chrome-devtools-axi opened about:blank"}
+{"name":"forgejo","kind":"service","installed":"9.0.1","state":"inactive","reason":"Codeberg latest release lookup failed"}
+{"name":"forgejo-runner","kind":"service","installed":"12.0.0","state":"inactive","reason":"Forgejo latest release lookup failed"}
+PC02 unavailable rows:
+{"machine":"PC02","source":"docker","reason":"docker ps failed (status 1); running containers not read","read_utc":"2026-11-19T21:20:00Z"}
+PC02 project rows:
+{"name":"proj","current_release":"v2.0.0","merged_unreleased":0,"reason":"merged PR not read on PC02"}
+PC02 dependency rows:
+{"machine":"PC02","project":"proj","ecosystem":"node","outdated":1,"total":1,"major":1,"security":1,"reason":"","read_utc":"2026-11-19T21:20:00Z"}

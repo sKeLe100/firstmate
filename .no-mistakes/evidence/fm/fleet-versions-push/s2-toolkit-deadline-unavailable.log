@@ -1,0 +1,14 @@
+=== Scenario 2: exhausted toolkit deadline is reported unavailable, never broken ===
+--- Case A: fm_toolkit_checks with the deadline already spent ---
+U	toolkit	toolkit check budget ran out before the browser check
+K rows: 0
+U rows: 1
+contains broken: 0
+
+--- Case B: real collector run with PC02 batch clock past its batch deadline ---
+collector rc=0
+PC02 toolkit rows:
+PC02 unavailable toolkit rows:
+{"machine":"PC02","source":"toolkit","reason":"toolkit check budget ran out before the browser check","read_utc":"2026-11-19T21:20:00Z"}
+PC01 toolkit rows still present:
+[{"name":"android-emulator:/var/tmp/nm-daemon-tmp/fm-live-versions.f4Hip8/sdk","state":"launchable"},{"name":"browser-tool","state":"launches"}]
