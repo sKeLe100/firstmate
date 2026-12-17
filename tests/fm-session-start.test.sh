@@ -1248,21 +1248,31 @@ EOF
   assert_not_contains "$early" "Not an early order." "excerpt included the preceding section"
   assert_not_contains "$early" "Not part of standing orders." "excerpt included the following section"
 
-  awk 'BEGIN { print "## STANDING ORDERS"; for (i = 1; i <= 42; i++) { printf "order-%02d: ", i; for (j = 0; j < 700; j++) printf "x"; print "" } }' > "$home/data/captain.md"
+  awk 'BEGIN {
+    print "## STANDING ORDERS"
+    for (i = 1; i <= 59; i++) printf "- [order-%02d] rule %d\n", i, i
+    printf "- [order-60] "; for (j = 0; j < 700; j++) printf "x"; print ""
+    print "## Preferences"
+    print "## STANDING ORDERS"
+    print "- [order-61] second block order"
+  }' > "$home/data/captain.md"
   out=$(FM_HOME="$home" FM_ROOT_OVERRIDE="$root" FM_FAKE_HARNESS_PID=$$ \
     PATH="$fakebin:$BASE_PATH" env -u CLAUDECODE -u PI_CODING_AGENT -u FM_PI_HARNESS -u GROK_AGENT \
     "$SESSION_START" --reemit)
   early=$(printf '%s\n' "$out" | sed '/^FLEET STATE$/,$d')
-  assert_contains "$early" "order-39:" "excerpt dropped an order within its line bound"
-  assert_not_contains "$early" "order-40:" "excerpt exceeded its 40-line bound"
-  assert_contains "$early" "[STANDING ORDERS excerpt truncated;" "excerpt did not disclose omitted lines"
-  printf '%s\n' "$early" | awk '/^order-/ && length($0) > 600 { exit 1 }' \
+  for i in 01 39 40 41 59 60; do
+    assert_contains "$early" "[order-$i]" "re-emit dropped standing order [order-$i]"
+  done
+  assert_contains "$early" "[order-61]" "re-emit dropped a standing order from a later block"
+  assert_not_contains "$early" "[STANDING ORDERS excerpt truncated;" "re-emit truncated standing orders by line count"
+  assert_contains "$early" "[truncated]" "re-emit did not mark a runaway standing-order line as truncated"
+  printf '%s\n' "$early" | awk '/^- \[order-/ && length($0) > 600 { exit 1 }' \
     || fail "standing-order line exceeded 600 characters"
-  pass "standing orders lead the fleet listing, with size bounds on re-emit"
+  pass "standing orders lead the fleet listing, with all keys and per-line width bound on re-emit"
 }
 
 # Every order line prints exactly once in a full startup, past the re-emit's
-# line and width bounds and across a second STANDING ORDERS heading. The
+# width bound and across a second STANDING ORDERS heading. The
 # reproducer is the duplicate the 2026-11-27 digest carried (about 8.5 KB).
 test_captain_orders_print_once() {
   local rec root home fakebin out i marker count
@@ -2245,8 +2255,10 @@ EOF
     "the post-clear digest reprinted the full captain preferences"
   assert_not_contains "$reemit" "LEARNINGS-FULL-MARKER" \
     "the post-clear digest reprinted the full learnings file"
-  assert_contains "$reemit" "[STANDING ORDERS excerpt truncated; read data/captain.md under $home/data for the rest]" \
-    "the post-clear digest's standing-orders truncation did not point at the captain file path"
+  assert_contains "$reemit" "- ORDER-MARKER standing order 59" \
+    "the post-clear digest dropped the last standing order"
+  assert_not_contains "$reemit" "[STANDING ORDERS excerpt truncated;" \
+    "the post-clear digest truncated standing orders by line count"
   assert_not_contains "$reemit" "in CONTEXT below" \
     "the post-clear digest pointed at a CONTEXT copy it does not print"
   assert_contains "$reemit" "Not reprinted in this post-clear digest" \
