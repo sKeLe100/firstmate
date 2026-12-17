@@ -3307,13 +3307,12 @@ It reports only: it never installs, updates, restarts, or edits anything.
   The reader uses the same `interval_seconds` value for its fresh/stale label.
 - A lock makes concurrent starts single-flight and reclaims a dead owner, and `disarm` removes the shim, its trust binding, and the snapshot record to stop the schedule.
 - Nothing here is a Windows scheduled task, and `/fleet` never collects synchronously.
-- Each collection compares its snapshot with the one it replaced and records one alert line in `state/versions-alerts.pending` naming every row newly behind (or behind a newer release) and every row newly `broken` or `failed`; the shim's next `start` prints and clears it, so the watcher wakes firstmate once per change rather than once per collection.
 
 **Update queue**
 
 `bin/fm-versions-queue.sh plan` prints, and `file` files, the update work the snapshot implies: patch and minor CLI updates and project security fixes become queued backlog items, while runtime, service, OS, driver, and every major update becomes a captain hold.
 It queues work only and installs nothing; its header owns the classification, the id scheme, and the deduplication against open items.
-`"queue_updates": true` in `config/versions-snapshot.json` makes every collection run `file` and add its result to the alert line.
+`"queue_updates": true` in `config/versions-snapshot.json` makes every collection run `file` and print its condensed result to standard error; absent or false keeps filing manual.
 
 **`config/versions-snapshot.json` (optional, local, gitignored)**
 
@@ -3355,6 +3354,7 @@ It queues work only and installs nothing; its header owns the classification, th
   A `tools` entry in `config/versions-snapshot.json` or `config/watched-tools.json` may likewise declare `"update_class": "hold"` (or any value other than `"cli"`) to route its patch and minor updates to captain holds instead of queued work items.
 - `pc02_host` is an ssh alias already in `~/.ssh/config`; when it is absent, PC02 is reported as not configured, never guessed from the secondmate records.
 - `pc02_projects_root` names the project root directory on PC02; when it is omitted, PC02 projects are reported as not configured rather than guessed.
+  The former `/mnt/e/Projects` default was removed, so an install that relied on it must set its real path in local `config/versions-snapshot.json` to keep collecting PC02 project and dependency rows; the `unavailable[]` row names the missing key.
 - A malformed config never stops the sweep: the collector records the reason in `unavailable[]` and falls back to the built-in probes.
 - `FM_VERSIONS_PC02_HOST` (an explicitly empty value skips PC02), `FM_VERSIONS_PROJECTS_DIR`, `FM_VERSIONS_INTERVAL`, `FM_VERSIONS_STATE_DIR`, `FM_VERSIONS_NOW`, and the probe/budget bounds override their config or defaults for a run; the collector header owns the full list.
 - See [`docs/examples/versions-snapshot.json`](examples/versions-snapshot.json) for a starting point to copy into local `config/versions-snapshot.json`.

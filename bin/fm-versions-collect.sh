@@ -15,22 +15,18 @@
 # Usage:
 #   fm-versions-collect.sh run [--json]     collect now, write the snapshot
 #                                           (--json also prints it to stdout)
-#   fm-versions-collect.sh start [--force] [--quiet] [--emit-alerts]
+#   fm-versions-collect.sh start [--force] [--quiet]
 #                                           detach a collection and return at
 #                                           once; the lock keeps concurrent
 #                                           starts single-flight and --force
 #                                           skips only the interval gate, not the
-#                                           lock; --emit-alerts prints and clears
-#                                           any pending alert line (see Alerts)
-#                                           before checking the interval gate,
-#                                           and --quiet suppresses the detached
-#                                           PID (the shim passes both, so the
-#                                           watcher wakes only on an alert)
+#                                           lock; silent when --quiet (the shim
+#                                           uses it so the watcher wakes on
+#                                           nothing)
 #   fm-versions-collect.sh arm              write and register the daily check
 #                                           shim (bin/fm-check-register.sh)
 #   fm-versions-collect.sh disarm           remove the shim, its trust binding,
-#                                           the snapshot record, and pending
-#                                           alerts
+#                                           and the snapshot record
 #   fm-versions-collect.sh status           print the snapshot's generated time,
 #                                           behind-tool count, project count,
 #                                           and unavailable count
@@ -45,13 +41,9 @@
 # bound, so `start` detaches it with nohup in its own process group and the shim
 # returns immediately. A lock file makes concurrent starts single-flight.
 #
-# Alerts. After writing a snapshot, `run` compares it with the one it replaced
-# and appends one line to state/versions-alerts.pending naming every row newly
-# behind (or behind a newer release) and every row newly broken or failed,
-# plus, when config "queue_updates" is true (FM_VERSIONS_QUEUE=1/0 overrides),
-# the result of bin/fm-versions-queue.sh file. The shim's next `start` prints
-# and clears those lines, and the watcher turns that output into one check
-# wake for firstmate. A collection that finds nothing new records nothing.
+# Update queue. When config "queue_updates" is true (FM_VERSIONS_QUEUE=1/0
+# overrides), `run` calls bin/fm-versions-queue.sh file after writing the
+# snapshot and prints its condensed result to standard error.
 #
 # Sources, reused rather than reimplemented:
 #   tools      config/watched-tools.json (same schema as fm-tool-update-check;
@@ -135,7 +127,6 @@ LOCKDIR="$STATE/.versions-snapshot.lock.d"
 CHECK_ID=versions
 CHECK_SHIM="$STATE/$CHECK_ID.check.sh"
 CHECK_TRUST="$STATE/$CHECK_ID.check-trust"
-ALERTS="$STATE/versions-alerts.pending"
 QUEUE_BIN=${FM_VERSIONS_QUEUE_BIN:-$SCRIPT_DIR/fm-versions-queue.sh}
 REGISTER_BIN="$SCRIPT_DIR/fm-check-register.sh"
 GH_BIN=${FM_VERSIONS_GH-gh}
@@ -1127,6 +1118,7 @@ remote_script() {
   printf 'set -u\nexport LC_ALL=C\nroot=%q\n' "$root"
   # The toolkit checks ship as the same functions PC01 runs.
   declare -f fm_toolkit_bounded fm_toolkit_one_line fm_toolkit_record \
+    fm_toolkit_unavailable fm_toolkit_deadline_hit \
     fm_toolkit_wsl_to_win fm_toolkit_env_json \
     fm_toolkit_browser_check fm_toolkit_find_emulators fm_toolkit_emulator_one \
     fm_toolkit_emulator_check fm_toolkit_checks
@@ -1397,7 +1389,7 @@ collect_pc02() {
   root=$(cfg '.pc02_projects_root')
   [ -n "$root" ] || root=${FM_VERSIONS_PC02_PROJECTS_ROOT:-}
   if [ -z "$root" ]; then
-    unavailable_row PC02 projects 'no PC02 projects root configured (set pc02_projects_root in config/versions-snapshot.json)'
+    unavailable_row PC02 projects 'no PC02 projects root configured; PC02 project and dependency rows not collected (set pc02_projects_root in config/versions-snapshot.json)'
   fi
   out=$(run_pc02_remote "$host" "$root" 2>/dev/null; r=$?; printf .; exit "$r")
   rc=$?
@@ -1491,40 +1483,7 @@ collect_pc02() {
   done <<< "$out"
 }
 
-# --- alerts ----------------------------------------------------------------
-
-# alert_line <previous-snapshot> <new-snapshot>: one line naming every row that
-# became behind (or behind a newer release) or broken since the previous
-# snapshot, else nothing. Rows on a machine that either snapshot marks
-# unavailable are not reported as new: an outage is not a regression. A first
-# snapshot has no previous one, so everything behind or broken in it is new.
-alert_line() {
-  local prev=$1 new=$2
-  if [ ! -f "$prev" ] || ! jq -e . "$prev" >/dev/null 2>&1; then
-    prev=/dev/null
-  fi
-  jq -rn --slurpfile p "$prev" --slurpfile n "$new" '
-    def rows($s): ($s[0] // {}) as $x
-      | [ (($x.tools // []), ($x.runtimes // []), ($x.services // []))[] ];
-    def gaps($s): [ ($s[0].unavailable // [])[] | .machine // empty ] | unique;
-    def behind_items($s): [ rows($s)[] | select(.behind == "patch" or .behind == "minor" or .behind == "major")
-      | {g: "behind", machine: .machine, k: "\(.machine)|\(.kind)|\(.name)|\(.latest)",
-         t: "\(.machine) \(.name) \(.installed) -> \(.latest) (\(.behind))"} ];
-    def broken_items($s): [ rows($s)[] | select(.state == "broken" or .state == "failed")
-      | {g: "broken", machine: .machine, k: "\(.machine)|\(.kind)|\(.name)",
-         t: "\(.machine) \(.name) \(.state)\(if (.reason // "") != "" then ": " + (.reason | .[0:90]) else "" end)"} ];
-    def list($xs): ($xs[0:6] | join(", ")) + (if ($xs | length) > 6 then ", and \(($xs | length) - 6) more" else "" end);
-    (behind_items($p) + broken_items($p) | map(.k)) as $old
-    | (gaps($p) + gaps($n)) as $gap
-    | ([ (behind_items($n) + broken_items($n))[]
-         | select(.k as $k | $old | index($k) | not)
-         | select(.machine as $m | $gap | index($m) | not) ]) as $fresh
-    | ([ $fresh[] | select(.g == "behind") | .t ]) as $fb
-    | ([ $fresh[] | select(.g == "broken") | .t ]) as $fk
-    | [ (if ($fb | length) > 0 then "\($fb | length) newly behind: \(list($fb))" else empty end),
-        (if ($fk | length) > 0 then "\($fk | length) newly broken: \(list($fk))" else empty end) ]
-    | if length > 0 then "versions: " + join("; ") else empty end' 2>/dev/null
-}
+# --- update queue ----------------------------------------------------------
 
 queue_enabled() {
   case "${FM_VERSIONS_QUEUE:-}" in
@@ -1549,30 +1508,6 @@ queue_summary() {
   [ $((queued + held + failed)) -gt 0 ] || return 0
   printf 'update queue: %s queued, %s held for the captain%s' "$queued" "$held" \
     "$([ "$failed" -eq 0 ] || printf ', %s failed (run bin/fm-versions-queue.sh plan)' "$failed")"
-}
-
-# record_alerts <previous-snapshot>: append this run's alert as one pending
-# line; `start` prints and clears pending lines so the watcher wakes on them.
-record_alerts() {
-  local prev=$1 line queue=''
-  line=$(alert_line "$prev" "$SNAPSHOT")
-  if queue_enabled; then queue=$(queue_summary); fi
-  if [ -n "$queue" ]; then
-    if [ -n "$line" ]; then line="$line; $queue"; else line="versions: $queue"; fi
-  fi
-  [ -n "$line" ] || return 0
-  printf '%s; full report: bin/fm-versions-snapshot.sh\n' "$line" >> "$ALERTS" 2>/dev/null \
-    || printf 'fm-versions-collect: could not record alerts in %s\n' "$ALERTS" >&2
-}
-
-# emit_alerts: print pending alert lines once and clear them. The rename makes
-# a concurrent run's append land in a fresh file instead of being lost.
-emit_alerts() {
-  local taken="$ALERTS.emitting.$$"
-  [ -s "$ALERTS" ] || return 0
-  mv -f -- "$ALERTS" "$taken" 2>/dev/null || return 0
-  paste -sd'|' "$taken" | sed 's/|/ | /g'
-  rm -f -- "$taken"
 }
 
 # --- assemble --------------------------------------------------------------
@@ -1621,9 +1556,8 @@ action_run() {  # <print-json>
   collect_toolkit
   collect_pc02
   mkdir -p "$STATE" 2>/dev/null || true
-  if [ -f "$SNAPSHOT" ]; then cp -- "$SNAPSHOT" "$TMP/previous.json" 2>/dev/null || true; fi
   write_snapshot || { printf 'fm-versions-collect: could not write snapshot %s\n' "$SNAPSHOT" >&2; return 1; }
-  record_alerts "$TMP/previous.json"
+  if queue_enabled; then queue_summary >&2; fi
   if [ "$print_json" = 1 ]; then cat "$SNAPSHOT"; fi
   return 0
 }
@@ -1675,9 +1609,8 @@ take_run_lock() {
 }
 release_run_lock() { rm -rf -- "$LOCKDIR" 2>/dev/null || true; }
 
-action_start() {  # <force> <quiet> <emit-alerts>
-  local force=$1 quiet=${2:-0} emit=${3:-0} epoch now
-  [ "$emit" = 1 ] && emit_alerts
+action_start() {  # <force> <quiet>
+  local force=$1 quiet=${2:-0} epoch now
   now=$(now_epoch)
   if [ "$force" != 1 ] && [ "$INTERVAL" -ne 0 ]; then
     epoch=$(snapshot_epoch) || epoch=0
@@ -1720,7 +1653,7 @@ shim_content() {
     '#!/usr/bin/env bash' \
     '# Auto-generated by fm-versions-collect.sh - daily versions snapshot shim.' \
     "export FM_HOME=$(printf '%q' "$home")" \
-    "exec $(printf '%q' "$SCRIPT_DIR/fm-versions-collect.sh") start --quiet --emit-alerts"
+    "exec $(printf '%q' "$SCRIPT_DIR/fm-versions-collect.sh") start --quiet"
 }
 
 action_arm() {
@@ -1779,7 +1712,7 @@ action_arm() {
 }
 
 action_disarm() {
-  rm -f -- "$CHECK_SHIM" "$CHECK_TRUST" "$SNAPSHOT" "$ALERTS"
+  rm -f -- "$CHECK_SHIM" "$CHECK_TRUST" "$SNAPSHOT"
   printf 'disarmed: state/%s.check.sh\n' "$CHECK_ID"
   printf 'removed: state/versions-snapshot.json\n'
 }
@@ -1812,17 +1745,16 @@ case "${1:-run}" in
     ;;
   start)
     shift || true
-    f=0 q=0 e=0
+    f=0 q=0
     while [ "$#" -gt 0 ]; do
       case "$1" in
         --force) f=1 ;;
         --quiet) q=1 ;;
-        --emit-alerts) e=1 ;;
         *) die_usage "unknown start option: $1" ;;
       esac
       shift
     done
-    action_start "$f" "$q" "$e"
+    action_start "$f" "$q"
     ;;
   arm) shift || true; [ "$#" -eq 0 ] || die_usage "unknown arm option: $1"; action_arm ;;
   disarm) shift || true; [ "$#" -eq 0 ] || die_usage "unknown disarm option: $1"; action_disarm ;;

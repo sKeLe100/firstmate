@@ -345,10 +345,7 @@ EOF
 test_daily_gate_skips_a_current_snapshot() {
   local home="$TMP_ROOT/shape/home" out
   out=$(run_fixture "$home" "$TMP_ROOT/shape/bin" "$COLLECT" start --quiet)
-  assert_equals '' "$out" 'start without --emit-alerts does not emit pending alerts'
-  assert_present "$home/state/versions-alerts.pending" 'start without --emit-alerts leaves pending alerts intact'
-  out=$(run_fixture "$home" "$TMP_ROOT/shape/bin" "$COLLECT" start --quiet --emit-alerts)
-  assert_contains "$out" 'versions: ' 'start --emit-alerts reports the first snapshot alert'
+  assert_equals '' "$out" 'start --quiet is silent while the snapshot is current'
   out=$(run_fixture "$home" "$TMP_ROOT/shape/bin" "$COLLECT" start)
   assert_equals '' "$out" 'silent gate'
   pass "start is silent while the snapshot is within its interval"
@@ -471,49 +468,11 @@ test_toolkit_checks_report_launchability() {
   pass "toolkit checks report whether the browser and emulator can launch, on PC01 and PC02"
 }
 
-test_alerts_wake_once_on_new_behind_and_broken_rows() {
-  local home="$TMP_ROOT/alerts/home" fb="$TMP_ROOT/alerts/bin" out
+test_queue_updates_runs_the_update_queue() {
+  local home="$TMP_ROOT/queueupdates/home" fb="$TMP_ROOT/queueupdates/bin" out snap
   setup_world "$home" "$fb"
   fake_axi "$fb" ok
-  run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "first collection failed"; return 1; }
-  out=$(cat "$home/state/versions-alerts.pending")
-  assert_contains "$out" 'newly behind: PC01 fake 1.0.0 -> 9.9.9 (major)' 'a first snapshot alerts on what is behind'
-  assert_not_contains "$out" 'newly broken' 'a working toolkit is not an alert'
-  out=$(FIXTURE_INTERVAL=86400 run_fixture "$home" "$fb" "$COLLECT" start --quiet)
-  assert_equals '' "$out" 'plain start --quiet does not consume pending alerts'
-  assert_present "$home/state/versions-alerts.pending" 'pending alerts survive manual start'
-  out=$(FIXTURE_INTERVAL=86400 run_fixture "$home" "$fb" "$COLLECT" start --quiet --emit-alerts)
-  assert_contains "$out" 'versions: 4 newly behind' 'start --emit-alerts prints the pending alert even when quiet'
-  assert_contains "$out" 'full report: bin/fm-versions-snapshot.sh' 'the alert points at the full report'
-  assert_equals '1' "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" 'the alert is one wake line'
-  assert_absent "$home/state/versions-alerts.pending" 'a printed alert is cleared'
-  out=$(FIXTURE_INTERVAL=86400 run_fixture "$home" "$fb" "$COLLECT" start --quiet --emit-alerts)
-  assert_equals '' "$out" 'an alert is printed only once'
-
-  # Multi-line pending alerts are joined with " | ".
-  printf 'versions: line one\nversions: line two\n' > "$home/state/versions-alerts.pending"
-  out=$(FIXTURE_INTERVAL=86400 run_fixture "$home" "$fb" "$COLLECT" start --quiet --emit-alerts)
-  assert_equals 'versions: line one | versions: line two' "$out" 'multiple pending alert lines join with pipe'
-
-  # A corrupt previous snapshot falls back to /dev/null instead of dropping alerts.
-  printf 'not valid json\n' > "$home/state/versions-snapshot.json"
-  run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "collection after corrupt snapshot failed"; return 1; }
-  out=$(cat "$home/state/versions-alerts.pending")
-  assert_contains "$out" 'newly behind: PC01 fake 1.0.0 -> 9.9.9 (major)' 'corrupt previous snapshot still emits alerts'
-  FIXTURE_INTERVAL=86400 run_fixture "$home" "$fb" "$COLLECT" start --quiet --emit-alerts >/dev/null
-
-  run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "unchanged collection failed"; return 1; }
-  assert_absent "$home/state/versions-alerts.pending" 'an unchanged snapshot records no alert'
-
-  fake_axi "$fb" broken
-  run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "broken collection failed"; return 1; }
-  run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "repeat broken collection failed"; return 1; }
-  out=$(FIXTURE_INTERVAL=86400 run_fixture "$home" "$fb" "$COLLECT" start --quiet --emit-alerts)
-  assert_contains "$out" 'versions: 1 newly broken: PC01 browser-tool broken: no stable Chrome' \
-    'a toolkit that breaks wakes firstmate'
-  assert_not_contains "$out" 'newly behind' 'an already-reported behind row is not repeated'
-  assert_not_contains "$out" ' | ' 'a row that stays broken is reported once, not per collection'
-
+  run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "snapshot collection failed"; return 1; }
   printf '{"queue_updates": true}\n' > "$home/config/versions-snapshot.json"
   cat > "$fb/fake-tasks" <<'EOF'
 #!/usr/bin/env bash
@@ -527,26 +486,25 @@ EOF
 printf 'hold %s\n' "$2" >> "${0%/*}/tasks.log"
 EOF
   chmod +x "$fb/fake-tasks" "$fb/fake-hold"
-  FIXTURE_QUEUE='' FM_VERSIONS_QUEUE_TASKS="$fb/fake-tasks" FM_VERSIONS_QUEUE_HOLD="$fb/fake-hold" \
-    run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "queueing collection failed"; return 1; }
-  out=$(cat "$home/state/versions-alerts.pending")
-  assert_contains "$out" 'versions: update queue: 2 queued, 5 held for the captain' \
-    'queue_updates files the plan and reports it in the alert'
+  out=$(FIXTURE_QUEUE='' FM_VERSIONS_QUEUE_TASKS="$fb/fake-tasks" FM_VERSIONS_QUEUE_HOLD="$fb/fake-hold" \
+    run_fixture "$home" "$fb" "$COLLECT" run 2>&1) \
+    || { fail "queueing collection failed: $out"; return 1; }
+  assert_contains "$out" 'update queue: ' 'queue_updates reports the queue result'
+  assert_contains "$out" 'held for the captain' 'queue_updates reports the captain holds'
   assert_contains "$(cat "$fb/tasks.log")" 'vs-proj-node.f' 'the repo-scoped security dependency item was filed'
-  rm -f "$home/state/versions-alerts.pending"
+  assert_contains "$(cat "$fb/tasks.log")" 'hold vh-pc01-node.v9-9-9' 'the runtime update became a captain hold'
 
-  # A silent non-zero exit from the queue binary still reports 1 failed.
   cat > "$fb/failing-queue" <<'EOF'
 #!/usr/bin/env bash
 exit 1
 EOF
   chmod +x "$fb/failing-queue"
-  FIXTURE_QUEUE='' FM_VERSIONS_QUEUE_BIN="$fb/failing-queue" \
-    run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "failing queue collection failed"; return 1; }
-  out=$(cat "$home/state/versions-alerts.pending")
+  out=$(FIXTURE_QUEUE='' FM_VERSIONS_QUEUE_BIN="$fb/failing-queue" \
+    run_fixture "$home" "$fb" "$COLLECT" run 2>&1) \
+    || { fail "failing queue collection failed: $out"; return 1; }
   assert_contains "$out" '1 failed (run bin/fm-versions-queue.sh plan)' \
-    'a silent non-zero queue exit is surfaced as a failure in the alert'
-  pass "new behind and broken rows wake firstmate once, with the update queue result"
+    'a silent non-zero queue exit is surfaced as a failure'
+  pass "queue_updates files the plan and reports the queue result without alerts"
 }
 
 test_malformed_config_falls_back() {
@@ -897,50 +855,6 @@ EOF
   pass "failed PC02 state reads become unavailable rows, not fabricated services"
 }
 
-test_unavailable_machine_does_not_realert() {
-  local home="$TMP_ROOT/alertgap/home" fb="$TMP_ROOT/alertgap/bin" root="$TMP_ROOT/alertgap/remote"
-  setup_world "$home" "$fb"
-  mkdir -p "$root/p1"
-  printf '{"name":"p1","dependencies":{"left-pad":"1.0.0"}}\n' > "$root/p1/package.json"
-  printf '{"lockfileVersion":3}\n' > "$root/p1/package-lock.json"
-  git -C "$root/p1" init -q
-  cat > "$fb/ssh" <<EOF
-#!/usr/bin/env bash
-[ -f "$fb/ssh-down" ] && exit 255
-while [ "\$#" -gt 0 ]; do
-  case "\$1" in
-    -o) shift 2 ;;
-    --) shift; break ;;
-    *) shift ;;
-  esac
-done
-[ "\$#" -eq 0 ] || shift
-exec "\$@"
-EOF
-  chmod +x "$fb/ssh"
-
-  FIXTURE_SKIP_REMOTE=0 FIXTURE_PC02_HOST=pc02 FIXTURE_PC02_ROOT="$root" \
-    run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "first collection failed"; return 1; }
-  assert_contains "$(cat "$home/state/versions-alerts.pending")" 'PC02 node 9.0.0 -> 9.9.9 (minor)' \
-    'the first run alerts on the PC02 behind row that the outage will hide'
-  rm -f "$home/state/versions-alerts.pending"
-
-  touch "$fb/ssh-down"
-  FIXTURE_SKIP_REMOTE=0 FIXTURE_PC02_HOST=pc02 FIXTURE_PC02_ROOT="$root" \
-    run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "unreachable collection failed"; return 1; }
-  assert_equals '0' "$(jq '[.runtimes[] | select(.machine=="PC02" and .name=="node")] | length' "$(snapshot "$home")")" \
-    'the missing collection dropped the PC02 rows'
-  assert_equals '1' "$(jq '[.unavailable[] | select(.machine=="PC02")] | length' "$(snapshot "$home")")" \
-    'the missing collection marks PC02 unavailable'
-  assert_absent "$home/state/versions-alerts.pending" 'a missing collection records no new alert'
-
-  rm -f "$fb/ssh-down"
-  FIXTURE_SKIP_REMOTE=0 FIXTURE_PC02_HOST=pc02 FIXTURE_PC02_ROOT="$root" \
-    run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "recovered collection failed"; return 1; }
-  assert_absent "$home/state/versions-alerts.pending" 'returned PC02 rows are not reported as newly behind'
-  pass "an unavailable machine does not trigger a fresh alert when it returns"
-}
-
 test_toolkit_probes_respect_the_deadline() {
   local start end rc out d="$TMP_ROOT/toolkitdeadline"
   start=$(date +%s)
@@ -960,6 +874,47 @@ test_toolkit_probes_respect_the_deadline() {
   assert_not_contains "$out" $'K\t' 'a check with no time left emits no toolkit record'
   assert_not_contains "$out" 'broken' 'a check with no time left is never called broken'
   pass "toolkit probes are bounded by the collector deadline without false broken rows"
+}
+
+test_pc02_exhausted_deadline_reports_unavailable_toolkit() {
+  local home="$TMP_ROOT/pc02toolkitdeadline/home" fb="$TMP_ROOT/pc02toolkitdeadline/bin"
+  local root="$TMP_ROOT/pc02toolkitdeadline/remote" clock="$TMP_ROOT/pc02toolkitdeadline/clock" snap
+  setup_world "$home" "$fb"
+  fake_axi "$fb" ok
+  mkdir -p "$root" "$clock"
+  cat > "$clock/date" <<EOF
+#!/usr/bin/env bash
+n=0
+[ -f "$clock/count" ] && n=\$(cat "$clock/count")
+n=\$((n + 1))
+printf '%s' "\$n" > "$clock/count"
+[ "\$n" -le 1 ] && { printf '0\n'; exit 0; }
+printf '1000\n'
+EOF
+  chmod +x "$clock/date"
+  cat > "$fb/ssh" <<EOF
+#!/usr/bin/env bash
+while [ "\$#" -gt 0 ]; do
+  case "\$1" in
+    -o) shift 2 ;;
+    --) shift; break ;;
+    *) shift ;;
+  esac
+done
+[ "\$#" -gt 0 ] || exit 255
+shift
+PATH="$clock:\$PATH" exec "\$@"
+EOF
+  chmod +x "$fb/ssh"
+  FIXTURE_SKIP_REMOTE=0 FIXTURE_PC02_HOST=pc02 FIXTURE_PC02_ROOT="$root" \
+    run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
+    || { fail "collector run failed with an exhausted PC02 batch deadline"; return 1; }
+  snap=$(snapshot "$home")
+  assert_equals '1' "$(jq '[.unavailable[] | select(.machine=="PC02" and .source=="toolkit")] | length' "$snap")" \
+    'an exhausted PC02 batch deadline reports the toolkit check unavailable'
+  assert_equals '0' "$(jq '[.services[] | select(.machine=="PC02" and .kind=="toolkit")] | length' "$snap")" \
+    'an exhausted PC02 batch deadline records no broken toolkit row'
+  pass "an exhausted PC02 batch deadline reports the toolkit unavailable, never broken"
 }
 
 test_pc02_dependency_cap_and_budget_are_named_once() {
@@ -1044,6 +999,13 @@ EOF
     'FM_VERSIONS_PC02_HOST outranks pc02_host'
   assert_equals '0' "$(jq '[.unavailable[] | select(.machine=="PC02")] | length' "$snap")" \
     'the config host is not read once the override is set'
+
+  FIXTURE_SKIP_REMOTE=0 FIXTURE_PC02_HOST=pc02 FIXTURE_PC02_ROOT='' run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
+    || { fail "collector run failed without a PC02 projects root"; return 1; }
+  snap=$(snapshot "$home")
+  assert_contains "$(jq -r '.unavailable[] | select(.machine=="PC02" and .source=="projects") | .reason' "$snap")" \
+    'PC02 project and dependency rows not collected (set pc02_projects_root in config/versions-snapshot.json)' \
+    'an install without pc02_projects_root names the missing PC02 project and dependency rows'
   pass "the PC02 host seam outranks config and an empty value skips"
 }
 
@@ -1155,13 +1117,11 @@ test_disarm_removes_the_snapshot_record() {
   run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "collector run failed"; return 1; }
   printf '#!/usr/bin/env bash\n' > "$home/state/versions.check.sh"
   printf 'trust\n' > "$home/state/versions.check-trust"
-  printf 'versions: pending alert\n' > "$home/state/versions-alerts.pending"
   out=$(run_fixture "$home" "$fb" "$COLLECT" disarm)
   assert_contains "$out" 'disarmed' 'disarm report'
   assert_absent "$home/state/versions.check.sh" 'shim removed'
   assert_absent "$home/state/versions.check-trust" 'trust binding removed'
   assert_absent "$home/state/versions-snapshot.json" 'snapshot record removed'
-  assert_absent "$home/state/versions-alerts.pending" 'pending alerts removed'
   out=$(run_fixture "$home" "$fb" "$READER" --summary)
   assert_contains "$out" 'no snapshot yet' 'reader sees the removed snapshot'
   pass "disarm removes the shim, its trust binding, and the snapshot record"
@@ -1708,9 +1668,9 @@ fm_test_run test_fixture_snapshot_shape test_reader_summary_and_sections \
   test_pc02_failures_are_named \
   test_pc02_failed_state_reads_are_unavailable_not_services \
   test_toolkit_checks_report_launchability \
-  test_alerts_wake_once_on_new_behind_and_broken_rows \
-  test_unavailable_machine_does_not_realert \
+  test_queue_updates_runs_the_update_queue \
   test_toolkit_probes_respect_the_deadline \
+  test_pc02_exhausted_deadline_reports_unavailable_toolkit \
   test_pc02_dependency_cap_and_budget_are_named_once \
   test_pc02_timeout_keeps_the_partial_output \
   test_pc02_timeout_keeps_a_complete_last_row \

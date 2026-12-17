@@ -47,9 +47,10 @@
 # tasks-axi's already-exists response.
 #
 # config/versions-snapshot.json "queue_updates": true makes
-# `fm-versions-collect.sh run` call `file` after every collection; absent or
-# false keeps filing manual. docs/configuration.md's "Fleet versions" section
-# owns that key and the update_class entry field.
+# `fm-versions-collect.sh run` call `file` after every collection and print the
+# condensed result to standard error; absent or false keeps filing manual.
+# docs/configuration.md's "Fleet versions" section owns that key and the
+# update_class entry field.
 #
 # Seams (tests): FM_VERSIONS_HOME, FM_VERSIONS_STATE_DIR, FM_VERSIONS_CONFIG,
 # FM_VERSIONS_WATCHED_TOOLS as in the collector; FM_VERSIONS_QUEUE_TASKS
