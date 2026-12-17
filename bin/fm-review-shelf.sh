@@ -299,7 +299,7 @@ shelf_preflight() {  # <id>
   [ -z "$(git -C "$wt" status --porcelain 2>/dev/null)" ] || { echo "the local copy has uncommitted changes"; return 1; }
   agent_quiet "$id" || return 1
   line=$(status_current_line "$STATE/$id.status" "${kind:-ship}")
-  [ "$(status_line_verb "$line")" = done ] \
+  [ "$(status_line_verb "$line")" = "done" ] \
     || { echo "the worker has not finished at a ready report (${line:-status log unreadable})"; return 1; }
   if ! report=$(fm_dod_accept_ship_done "${kind:-ship}" "$(fm_meta_get "$meta" mode)" "$wt" \
     "$(fm_meta_get "$meta" project)" "$line" "$STATE" "$id" "$meta"); then
