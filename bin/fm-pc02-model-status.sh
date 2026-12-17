@@ -16,7 +16,8 @@
 #
 # Runs on PC01. Two bounded `ssh -n` reads to PC02 (never a wake: an asleep
 # PC02 reads as unreachable), then local reads of this home's lane and crew
-# state. Read-only everywhere.
+# state. Read-only everywhere: the remote probe only GETs and writes no temp
+# file or other state on PC02.
 #
 #   1. llama-swap's /running (llama-swap URL default http://127.0.0.1:8080 on
 #      PC02) lists loaded models and their state, and the GPU is read with
@@ -148,31 +149,34 @@ EOF
 # --- read 2: each ready model's own slots -----------------------------------
 verdict=unknown
 detail="llama-swap did not answer on PC02"
-if [ -n "$running_json" ] && printf '%s' "$running_json" | jq -e '.running | type == "array"' >/dev/null 2>&1; then
-  models=$(printf '%s' "$running_json" | jq -r '.running[] | [(.model // ""), (.state // ""), (.proxy // "")] | @tsv')
-  if [ -z "$models" ]; then
-    verdict=unloaded
-    detail="no model loaded"
+if [ -n "$running_json" ]; then
+  if ! printf '%s' "$running_json" | jq -e 'type == "object" and (.running | type == "array") and all(.running[]; type == "object")' >/dev/null 2>&1; then
+    detail="llama-swap gave an unusable /running reply"
   else
-    probe=
-    names=
-    while IFS=$'\t' read -r model state proxy; do
-      case "$model" in '' | *[!A-Za-z0-9._:/-]*) model=unnamed ;; esac
-      names="${names:+$names, }$model ($state)"
-      [ "$state" = ready ] || continue
-      case "$proxy" in
-        http://127.0.0.1:[0-9]* | http://localhost:[0-9]*) ;;
-        *) continue ;;
-      esac
-      case "$proxy" in *[!A-Za-z0-9.:/]*) continue ;; esac
-      probe="${probe}printf 'SLOTS %s ' '$model'; curl -sS -o /tmp/.fm-pc02-slots.\$\$ -w '%{http_code}' --max-time $HTTP_TIMEOUT '${proxy%/}/slots' 2>/dev/null; printf ' %s ' \$?; tr -d '\n' < /tmp/.fm-pc02-slots.\$\$ 2>/dev/null; rm -f /tmp/.fm-pc02-slots.\$\$; printf '\n';"
-    done <<EOF
+    models=$(printf '%s' "$running_json" | jq -r '.running[] | [(.model // ""), (.state // ""), (.proxy // "")] | @tsv' 2>/dev/null)
+    if [ -z "$models" ]; then
+      verdict=unloaded
+      detail="no model loaded"
+    else
+      probe=
+      names=
+      while IFS=$'\t' read -r model state proxy; do
+        case "$model" in '' | *[!A-Za-z0-9._:/-]*) model=unnamed ;; esac
+        names="${names:+$names, }$model ($state)"
+        [ "$state" = ready ] || continue
+        case "$proxy" in
+          http://127.0.0.1:[0-9]* | http://localhost:[0-9]*) ;;
+          *) continue ;;
+        esac
+        case "$proxy" in *[!A-Za-z0-9.:/]*) continue ;; esac
+        probe="${probe}printf 'SLOTS %s ' '$model'; slot_out=\$(curl -sS -w '\n%{http_code}' --max-time $HTTP_TIMEOUT '${proxy%/}/slots' 2>/dev/null); slot_rc=\$?; slot_code=\${slot_out##*\$'\n'}; slot_body=\${slot_out%\$'\n'*}; printf '%s %s ' \"\$slot_code\" \"\$slot_rc\"; printf '%s' \"\$slot_body\" | tr -d '\n'; printf '\n';"
+      done <<EOF
 $models
 EOF
-    detail="model $names"
-    if [ -z "$probe" ]; then
-      detail="$detail, slots unread (llama-swap named no model port)"
-    else
+      detail="model $names"
+      if [ -z "$probe" ]; then
+        detail="$detail, slots unread (no ready model named a loopback proxy)"
+      else
       read2=$(remote "$probe")
       gen=0 busy=0 idle=0 unread=0 decoded=
       while read -r tag model code curl_rc body; do
@@ -197,6 +201,7 @@ EOF
       elif [ "$busy" -gt 0 ]; then verdict=busy; detail="$detail, slots did not answer in ${HTTP_TIMEOUT}s (long prefill or batch)"
       elif [ "$idle" -gt 0 ] && [ "$unread" -eq 0 ]; then verdict=idle; detail="$detail, every slot idle"
       else detail="$detail, slots unread (slot monitoring off or no answer)"
+      fi
       fi
     fi
   fi
