@@ -3,7 +3,7 @@
 # transition, the reviewer queue, and the tick that relaunches a shelved lane
 # once its review is recorded.
 #
-# The review loop, lane capacity, crew state, and agent control are faked
+# The review loop, lane capacity, and agent control are faked
 # through the script's documented FM_REVIEW_SHELF_*_BIN overrides; the slot
 # lease runs through the real bin/fm-park.sh lease against a fake treehouse.
 # Each case drives the real procedure and asserts what it did to the lane: its

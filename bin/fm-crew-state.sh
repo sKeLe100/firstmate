@@ -36,8 +36,9 @@
 #
 # Logic, numbered for reference; rules 2b and 3 each record that rule 3's
 # status-log reconciliation is applied before rule 2b. A lane parked on review
-# by bin/fm-park.sh short-circuits after the worktree check: paused, or blocked
-# when its relaunch failed.
+# by bin/fm-park.sh or shelved for review by bin/fm-review-shelf.sh
+# short-circuits after the worktree check: paused, or blocked when its relaunch
+# failed.
 #   1. Resolve worktree + backend target + kind from state/<id>.meta. A meta
 #      recording remote_host= is a remote secondmate: its worktree and endpoint
 #      live on that host, so the local worktree and pane reads are skipped and
