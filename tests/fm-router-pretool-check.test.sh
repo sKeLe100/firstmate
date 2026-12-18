@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2016
 # Behavior tests for the router-session no-task-work PreToolUse guard
-# (bin/fm-router-pretool-check.sh and bin/fm-router-pretool-allowlist.txt).
+# (bin/fm-router-pretool-check.sh and bin/fm-router-pretool-allowlist.conf).
 set -u
 
 # shellcheck source=tests/fixtures.sh
@@ -13,7 +13,7 @@ mkdir -p "$HOME_DIR/bin" "$HOME_DIR/data/router/jobs" "$HOME_DIR/data/router/clo
   "$HOME_DIR/data/plans" "$HOME_DIR/data/task-1" "$HOME_DIR/data/extensions/packages" \
   "$HOME_DIR/state" "$HOME_DIR/config" "$HOME_DIR/projects/demo" "$HOME_DIR/docs" \
   "$HOME_DIR/tests" "$HOME_DIR/.agents/skills/router"
-cp "$ROOT/bin/fm-router-pretool-check.sh" "$ROOT/bin/fm-router-pretool-allowlist.txt" "$HOME_DIR/bin/"
+cp "$ROOT/bin/fm-router-pretool-check.sh" "$ROOT/bin/fm-router-pretool-allowlist.conf" "$HOME_DIR/bin/"
 chmod +x "$HOME_DIR/bin/fm-router-pretool-check.sh"
 CHECK="$HOME_DIR/bin/fm-router-pretool-check.sh"
 OUT="$TMP_ROOT/out"
@@ -25,7 +25,7 @@ stage_home() {
   cp "$ROOT/bin/fm-router-pretool-check.sh" "$dir/bin/"
   chmod +x "$dir/bin/fm-router-pretool-check.sh"
   if [ "$allowlist" = yes ]; then
-    cp "$ROOT/bin/fm-router-pretool-allowlist.txt" "$dir/bin/"
+    cp "$ROOT/bin/fm-router-pretool-allowlist.conf" "$dir/bin/"
   fi
   printf '%s\n' "$dir/bin/fm-router-pretool-check.sh"
 }
@@ -212,7 +212,7 @@ test_allowlist_file_controls_behavior() {
   rc=0
   run_hook 1 "$payload" "$check" "$home" || rc=$?
   [ "$rc" -eq 2 ] || fail "custom path must be denied before the allow-list names it, got $rc"
-  printf '# custom test list\n\ncustom/\n' > "$home/bin/fm-router-pretool-allowlist.txt"
+  printf '# custom test list\n\ncustom/\n' > "$home/bin/fm-router-pretool-allowlist.conf"
   rc=0
   run_hook 1 "$payload" "$check" "$home" || rc=$?
   [ "$rc" -eq 0 ] || fail "custom path must be allowed once the data file names it, got $rc: $(cat "$ERR")"
@@ -241,15 +241,15 @@ test_unreadable_or_empty_config_fails_open_visible() {
   [ "$rc" -eq 0 ] || fail "missing config must never lock the router out of its own state, got exit $rc"
   grep -q 'unreadable' "$ERR" || fail "missing config must stay visibly fail-open on own-state writes: $(cat "$ERR")"
 
-  printf '# only comments\n\n' > "$home/bin/fm-router-pretool-allowlist.txt"
+  printf '# only comments\n\n' > "$home/bin/fm-router-pretool-allowlist.conf"
   payload=$(payload_for Write bin/fm-brief.sh "$home")
   rc=0
   run_hook 1 "$payload" "$check" "$home" || rc=$?
   [ "$rc" -eq 0 ] || fail "empty config must fail open, got exit $rc"
   grep -q 'no usable entries' "$ERR" || fail "empty config must warn visibly: $(cat "$ERR")"
 
-  rm -f "$home/bin/fm-router-pretool-allowlist.txt"
-  mkdir -p "$home/bin/fm-router-pretool-allowlist.txt"
+  rm -f "$home/bin/fm-router-pretool-allowlist.conf"
+  mkdir -p "$home/bin/fm-router-pretool-allowlist.conf"
   rc=0
   run_hook 1 "$payload" "$check" "$home" || rc=$?
   [ "$rc" -eq 0 ] || fail "unreadable config directory must fail open, got exit $rc"
@@ -279,7 +279,7 @@ test_tracked_settings_registration() {
     | if length == 1 then .[0] else empty end' "$ROOT/.claude/settings.json") \
     || fail "tracked .claude/settings.json could not be read"
   [ -n "$command" ] || fail "expected one tracked Claude router guard registration"
-  [ -r "$ROOT/bin/fm-router-pretool-allowlist.txt" ] || fail "tracked router allow-list data file is missing"
+  [ -r "$ROOT/bin/fm-router-pretool-allowlist.conf" ] || fail "tracked router allow-list data file is missing"
 
   home="$TMP_ROOT/registered-home"
   stage_home "$home" >/dev/null
@@ -341,7 +341,7 @@ test_worker_dispatch_clears_router_env_and_keeps_router_guard() {
   [ -n "$launch" ] || fail "spawn sent no launch command"
 
   mkdir -p "$wt/bin"
-  cp "$ROOT/bin/fm-router-pretool-check.sh" "$ROOT/bin/fm-router-pretool-allowlist.txt" "$wt/bin/"
+  cp "$ROOT/bin/fm-router-pretool-check.sh" "$ROOT/bin/fm-router-pretool-allowlist.conf" "$wt/bin/"
   chmod +x "$wt/bin/fm-router-pretool-check.sh"
   cat > "$fakebin/codex" <<'SH'
 #!/usr/bin/env bash

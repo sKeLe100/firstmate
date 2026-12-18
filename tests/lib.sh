@@ -199,7 +199,7 @@ fm_test_launch_unframe() {  # <launch>
 }
 
 # The command a pane runs after the launch's Git configuration prefix and its
-# leading export statements, for suites that split it into arguments.
+# leading export/unset statements, for suites that split it into arguments.
 fm_test_launch_command() {  # <launch>
   local command=$1 end=' || return 1 2>/dev/null || exit 1; '
   # Drop the launch-path guard prelude bin/fm-spawn.sh may stage ahead of the
@@ -210,8 +210,11 @@ fm_test_launch_command() {  # <launch>
       command=${command# } ;;
   esac
   case "$command" in *"$end"*) command=${command#*"$end"} ;; esac
-  while [[ "$command" == export\ *\;* ]]; do
-    command=${command#*; }
+  while :; do
+    case "$command" in
+      export\ *\;* | unset\ *\;*) command=${command#*; } ;;
+      *) break ;;
+    esac
   done
   printf '%s' "$command"
 }

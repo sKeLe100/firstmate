@@ -19,7 +19,7 @@
 # writers, so the router keeps its normal dispatch and tracking commands.  Bash
 # read-only commands and the router's own state paths stay allowed.
 #
-# The allow-list lives in bin/fm-router-pretool-allowlist.txt beside this
+# The allow-list lives in bin/fm-router-pretool-allowlist.conf beside this
 # script, one path pattern per line relative to the firstmate home, so it can
 # be changed without editing code.  It covers only the router's own state
 # (data/router/jobs/, data/router/closed/, data/plans/, data/advisor-calls.md,
@@ -58,7 +58,7 @@ Usage: fm-router-pretool-check.sh [--claude]
 
 Reads a Claude PreToolUse-style JSON payload on stdin.
 With FM_ROUTER=1, denies file edits/writes outside the router allow-list in
-bin/fm-router-pretool-allowlist.txt (relative to the firstmate home), which
+bin/fm-router-pretool-allowlist.conf (relative to the firstmate home), which
 covers the router's own state and pre-spawn task inputs, and denies obvious
 Bash file-writing forms whose target is outside that list.
 Without FM_ROUTER=1 it is a silent no-op.
@@ -94,7 +94,7 @@ SCRIPT_DIR=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" 2>/dev/null && 
   echo "warning: [router-no-task-work] could not resolve the hook directory; allowing this tool call (fail-open)" >&2
   exit 0
 }
-ALLOWLIST="$SCRIPT_DIR/fm-router-pretool-allowlist.txt"
+ALLOWLIST="$SCRIPT_DIR/fm-router-pretool-allowlist.conf"
 if [ -n "${FM_HOME:-}" ]; then
   FM_HOME_ROOT=$FM_HOME
 elif [ -n "${CLAUDE_PROJECT_DIR:-}" ]; then
