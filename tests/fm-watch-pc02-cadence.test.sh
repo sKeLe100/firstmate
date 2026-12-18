@@ -307,6 +307,7 @@ case "${FM_TEST_OC_MODE:-ok}" in
   empty) : ;;
   malformed) printf 'garbage output without an age\n' ;;
   unknown) printf 'context_tokens=0 band=unknown age_seconds=unknown\n' ;;
+  timeout) sleep 5; printf 'context_tokens=1 band=restart age_seconds=50 harness=opencode\n' ;;
 esac
 SH
   chmod 0700 "$TMP_ROOT/fallback-opencode.sh"
@@ -353,6 +354,15 @@ SH
       wedge_idle_since oc-broken-reader)
     [ -z "$out" ] || fail "an OpenCode reader in $mode mode must seed nothing: $out"
   done
+  # A hung reader is bounded by the short timeout and seeds nothing.
+  local start elapsed
+  start=$(date +%s)
+  out=$(FM_OPENCODE_CONTEXT_USAGE_BIN="$TMP_ROOT/fallback-opencode.sh" \
+    FM_TEST_OPENCODE_ARGS="$opencode_args" FM_TEST_OC_MODE=timeout \
+    FM_CLASSIFY_CONTEXT_TIMEOUT=1 wedge_idle_since oc-broken-reader)
+  elapsed=$(( $(date +%s) - start ))
+  [ -z "$out" ] || fail "a timed-out OpenCode reader must seed nothing: $out"
+  [ "$elapsed" -lt 5 ] || fail "a hung OpenCode reader was not bounded by the short timeout (${elapsed}s)"
   pass "the OpenCode idle-seed read handles its fallback inputs without inventing evidence"
 }
 

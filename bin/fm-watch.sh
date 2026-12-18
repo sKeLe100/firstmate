@@ -3226,7 +3226,7 @@ EOF
         captain-hold-*) open_decision_hold_deferred "$until" "$now" && continue ;;
       esac
       if [ "$(task_harness "$task")" = opencode ]; then
-        status_is_paused_or_captain_held "$(status_declared_wait_line "$f")" "$(task_worktree "$task")" "$(task_claude_store "$task")" opencode "$STATE/$task.opencode-session" && continue
+        status_is_paused_or_captain_held "$(status_declared_wait_line "$f")" "$(task_worktree "$task")" '' opencode "$STATE/$task.opencode-session" && continue
       else
         status_is_paused_or_captain_held "$(status_declared_wait_line "$f")" && continue
       fi

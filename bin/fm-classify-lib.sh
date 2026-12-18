@@ -397,8 +397,21 @@ FM_CLASSIFY_SESSION_LIMIT_KEY=session-limit
 # Prints the chosen context reader's trusted raw line for the task, or nothing
 # when the worktree, reader, or OpenCode session binding is missing or
 # unreadable, or an OpenCode answer could only match by worktree.
+# Each reader call is bounded by FM_CLASSIFY_CONTEXT_TIMEOUT (default 2s) via
+# fm_run_timed; a timeout or hard failure reads as no line, so the band is
+# unknown. A short-lived per-process cache (FM_CLASSIFY_CONTEXT_CACHE_SECS,
+# default 2s, 0 disables) reuses the last bound read for the same inputs so one
+# supervision poll does not repeat the synchronous SQLite read.
 status_context_reader_line() {  # <worktree> [claude-store] [harness] [session-file]
-  local wt=$1 store=${2:-${FM_CLAUDE_STORE:-}} harness=${3:-} session_file=${4:-} out reader
+  status_context_reader_line_value "$@"
+  [ -z "$_FM_CLASSIFY_READER_LINE" ] || printf '%s\n' "$_FM_CLASSIFY_READER_LINE"
+}
+
+# Sets _FM_CLASSIFY_READER_LINE in the calling shell, so the short-lived cache
+# survives direct calls such as status_pause_needs_action's.
+status_context_reader_line_value() {  # <worktree> [claude-store] [harness] [session-file]
+  local wt=$1 store=${2:-${FM_CLAUDE_STORE:-}} harness=${3:-} session_file=${4:-} out reader timeout ttl key key_store
+  _FM_CLASSIFY_READER_LINE=
   if [ "$harness" = opencode ]; then
     reader=${FM_OPENCODE_CONTEXT_USAGE_BIN:-$(dirname "${BASH_SOURCE[0]}")/fm-opencode-context-usage.sh}
   else
@@ -411,32 +424,60 @@ status_context_reader_line() {  # <worktree> [claude-store] [harness] [session-f
     if [ -z "$session_file" ] || [ ! -f "$session_file" ] || [ ! -r "$session_file" ]; then
       return 0
     fi
-    out=$(FM_HOME="$wt" "$reader" --worktree "$wt" --session-file "$session_file" 2>/dev/null </dev/null) || out=
+  fi
+  ttl=${FM_CLASSIFY_CONTEXT_CACHE_SECS:-2}
+  case "$ttl" in ''|*[!0-9]*) ttl=2 ;; esac
+  key_store=
+  [ "$harness" = opencode ] || key_store=${store:-auto}
+  key="$wt"$'\n'"$key_store"$'\n'"$harness"$'\n'"$session_file"$'\n'"$reader"
+  if [ "$ttl" -gt 0 ] && [ "$key" = "$_FM_CLASSIFY_READER_CACHE_KEY" ] \
+    && [ "$SECONDS" -lt "$_FM_CLASSIFY_READER_CACHE_UNTIL" ]; then
+    _FM_CLASSIFY_READER_LINE=$_FM_CLASSIFY_READER_CACHE_LINE
+    return 0
+  fi
+  timeout=${FM_CLASSIFY_CONTEXT_TIMEOUT:-2}
+  case "$timeout" in ''|*[!0-9]*|0) timeout=2 ;; esac
+  if [ "$harness" = opencode ]; then
+    out=$(fm_run_timed "$timeout" env FM_HOME="$wt" "$reader" --worktree "$wt" --session-file "$session_file" 2>/dev/null </dev/null) || out=
     case " $out " in
-      *" match=worktree "*) return 0 ;;
+      *" match=worktree "*) out= ;;
     esac
   else
-    out=$(FM_CLAUDE_STORE="${store:-auto}" FM_HOME="$wt" "$reader" 2>/dev/null </dev/null) || out=
+    out=$(fm_run_timed "$timeout" env FM_CLAUDE_STORE="${store:-auto}" FM_HOME="$wt" "$reader" 2>/dev/null </dev/null) || out=
   fi
-  [ -n "$out" ] || return 0
-  printf '%s\n' "$out"
+  _FM_CLASSIFY_READER_LINE=$out
+  if [ "$ttl" -gt 0 ]; then
+    _FM_CLASSIFY_READER_CACHE_KEY=$key
+    _FM_CLASSIFY_READER_CACHE_LINE=$out
+    _FM_CLASSIFY_READER_CACHE_UNTIL=$((SECONDS + ttl))
+  fi
+  return 0
+}
+_FM_CLASSIFY_READER_CACHE_KEY=
+_FM_CLASSIFY_READER_CACHE_LINE=
+_FM_CLASSIFY_READER_CACHE_UNTIL=0
+
+# Sets _FM_CLASSIFY_PAUSE_BAND to ok|warn|restart|unknown in the calling shell.
+_fm_status_pause_context_band_set() {  # <worktree> [claude-store] [harness] [session-file]
+  status_context_reader_line_value "$@"
+  case " $_FM_CLASSIFY_READER_LINE " in
+    *" band=warn "*) _FM_CLASSIFY_PAUSE_BAND=warn ;;
+    *" band=restart "*) _FM_CLASSIFY_PAUSE_BAND=restart ;;
+    *" band=ok "*) _FM_CLASSIFY_PAUSE_BAND=ok ;;
+    *) _FM_CLASSIFY_PAUSE_BAND=unknown ;;
+  esac
 }
 status_pause_context_band() {  # <worktree> [claude-store] [harness] [session-file] -> ok|warn|restart|unknown
-  local out
-  out=$(status_context_reader_line "$@")
-  case " $out " in
-    *" band=warn "*) printf 'warn' ;;
-    *" band=restart "*) printf 'restart' ;;
-    *" band=ok "*) printf 'ok' ;;
-    *) printf 'unknown' ;;
-  esac
+  _fm_status_pause_context_band_set "$@"
+  printf '%s' "$_FM_CLASSIFY_PAUSE_BAND"
 }
 # 0 when a `paused:` line is NOT a self-clearing wait and needs firstmate action.
 status_pause_needs_action() {  # <status-line> [worktree] [claude-store] [harness] [session-file]
   local line=$1 wt=${2:-} store=${3:-} harness=${4:-} session_file=${5:-}
   status_is_paused "$line" || return 1
   [ "$(_fm_decision_key "$line")" = "$FM_CLASSIFY_SESSION_LIMIT_KEY" ] && return 1
-  case "$(status_pause_context_band "$wt" "$store" "$harness" "$session_file")" in
+  _fm_status_pause_context_band_set "$wt" "$store" "$harness" "$session_file"
+  case "$_FM_CLASSIFY_PAUSE_BAND" in
     warn|restart) return 0 ;;
     *) return 1 ;;
   esac

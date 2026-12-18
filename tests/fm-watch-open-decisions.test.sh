@@ -365,18 +365,19 @@ printf '%s\n' "$*" > "$FM_TEST_CL_ARGS"
 printf 'context_tokens=260000 window=200000 percent=130.0 warn_tokens=150000 restart_tokens=250000 band=restart transcript=/tmp/x age_seconds=1\n'
 SH
   chmod 0700 "$TMP_ROOT/band-opencode.sh" "$TMP_ROOT/band-claude.sh"
-  local mode worker
+  local mode worker task
   for mode in warn restart; do
     reset_case
     touch "$CONFIG/open-decision-reminders"
-    printf 'worktree=%s\nharness=opencode\n' "$TMP_ROOT/band-wt" > "$STATE/paused-oc.meta"
-    printf 'ses_oc\n' > "$STATE/paused-oc.opencode-session"
-    printf 'needs-decision [at=1000] [key=api]: choose\npaused [at=1050]: context exhausted, relaunch to continue\n' > "$STATE/paused-oc.status"
+    task="paused-oc-$mode"
+    printf 'worktree=%s\nharness=opencode\n' "$TMP_ROOT/band-wt" > "$STATE/$task.meta"
+    printf 'ses_oc\n' > "$STATE/$task.opencode-session"
+    printf 'needs-decision [at=1000] [key=api]: choose\npaused [at=1050]: context exhausted, relaunch to continue\n' > "$STATE/$task.status"
     rm -f "$TMP_ROOT/band-oc-args"
     FM_OPENCODE_CONTEXT_USAGE_BIN="$TMP_ROOT/band-opencode.sh" FM_TEST_OC_ARGS="$TMP_ROOT/band-oc-args" \
       FM_TEST_OC_MODE="$mode" open_decision_reminder_tick 1200
     [ "$(count_wakes)" = 1 ] || fail "a $mode-band OpenCode pause did not remind"
-    grep -qF -- "--session-file $STATE/paused-oc.opencode-session" "$TMP_ROOT/band-oc-args" \
+    grep -qF -- "--session-file $STATE/$task.opencode-session" "$TMP_ROOT/band-oc-args" \
       || fail "the reminder tick did not bind the OpenCode reader to the task's session file: $(cat "$TMP_ROOT/band-oc-args")"
   done
   reset_case

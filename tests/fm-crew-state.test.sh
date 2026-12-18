@@ -3369,6 +3369,53 @@ SH
   pass "paused: OpenCode classifier fallbacks never invent a blocked band"
 }
 
+# Each reader call is bounded by FM_CLASSIFY_CONTEXT_TIMEOUT, so a hung OpenCode
+# reader times out as unknown (the pause stays self-clearing) instead of
+# stalling the classifier, and an immediate repeat in one process reuses the
+# bounded read rather than forking the reader again.
+test_paused_band_opencode_timeout_and_cache() {
+  reset_fakes
+  local d out start elapsed calls; d=$(new_case paused-opencode-timeout)
+  make_repo_on_branch "$d/wt" fm/feat-oct
+  make_fakebin "$d" >/dev/null
+  cat > "$d/hung-opencode.sh" <<'SH'
+#!/bin/sh
+sleep 5
+printf 'context_tokens=1 window=200000 percent=0.0 warn_tokens=150000 restart_tokens=250000 band=restart harness=opencode session=ses_oct age_seconds=1 match=session\n'
+SH
+  chmod 0700 "$d/hung-opencode.sh"
+  fm_write_meta "$d/state/feat-oct.meta" "window=fm:fm-feat-oct" "worktree=$d/wt" "kind=ship" "harness=opencode"
+  printf 'ses_oct\n' > "$d/state/feat-oct.opencode-session"
+  printf 'paused: context exhausted, relaunch to continue\n' > "$d/state/feat-oct.status"
+  FM_FAKE_AXI_STATUS=""
+  FM_FAKE_BUSY=0
+  arm_idle_record "$d/state" feat-oct opencode-plugin
+  start=$(date +%s)
+  out=$(FM_OPENCODE_CONTEXT_USAGE_BIN="$d/hung-opencode.sh" FM_CLASSIFY_CONTEXT_TIMEOUT=1 \
+    run_crew_state "$d" feat-oct)
+  elapsed=$(( $(date +%s) - start ))
+  assert_contains "$out" "state: paused" "a timed-out OpenCode band read leaves the pause self-clearing"
+  [ "$elapsed" -lt 5 ] || fail "a hung OpenCode reader was not bounded by the short timeout (${elapsed}s)"
+  calls="$d/cache-calls"
+  : > "$calls"
+  cat > "$d/cache-opencode.sh" <<'SH'
+#!/bin/sh
+printf 'call\n' >> "$FM_TEST_OC_CALLS"
+printf 'context_tokens=1 window=200000 percent=0.0 warn_tokens=150000 restart_tokens=250000 band=restart harness=opencode session=ses_oct age_seconds=1 match=session\n'
+SH
+  chmod 0700 "$d/cache-opencode.sh"
+  out=$(FM_OPENCODE_CONTEXT_USAGE_BIN="$d/cache-opencode.sh" FM_TEST_OC_CALLS="$calls" \
+    FM_CLASSIFY_CONTEXT_CACHE_SECS=5 \
+    bash -c '. "$1/bin/fm-classify-lib.sh"
+      status_pause_needs_action "paused: context exhausted" "$2" "" opencode "$3" && printf A
+      status_pause_needs_action "paused: context exhausted" "$2" "" opencode "$3" && printf B
+    ' _ "$ROOT" "$d/wt" "$d/state/feat-oct.opencode-session")
+  [ "$out" = AB ] || fail "both cached classifier reads must still report needs-action: $out"
+  [ "$(wc -l < "$calls" | tr -d ' ')" = 1 ] \
+    || fail "an immediate repeat within one poll re-forked the OpenCode reader: $(wc -l < "$calls") calls"
+  pass "paused: an OpenCode band read is time-bounded and briefly cached"
+}
+
 # A real SQLite store on a reused worktree: a prior tenant's restart-band
 # session is bound to the task that records its id, but a new task with a
 # missing, empty, or unwritten session id stays paused instead of borrowing the
@@ -7302,6 +7349,7 @@ test_no_run_idle_pane_paused
 test_no_run_idle_pane_paused_split
 test_paused_band_routes_opencode_worker
 test_paused_band_opencode_fallbacks
+test_paused_band_opencode_timeout_and_cache
 test_paused_band_opencode_reused_worktree_real_db
 test_paused_band_reads_the_crews_own_store
 test_no_run_idle_pane_custom_paused_verb
