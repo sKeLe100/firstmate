@@ -80,9 +80,10 @@
 #     firstmate chose to steer it;
 #   - once the review loop's status differs from the status saved at shelving
 #     (a review was recorded): at next=fix or next=devops it resumes the lane
-#     when bin/fm-capacity.sh --admit admits, and reports the wait once when it
-#     does not; at next=review (an incomplete or inconclusive review) it drops
-#     the claim and the lane queues again;
+#     when bin/fm-capacity.sh --admit admits and free_lanes minus the lanes
+#     this tick is already resuming is above 0, and reports the wait once when
+#     it does not; at next=review (an incomplete or inconclusive review) it
+#     drops the claim and the lane queues again;
 #   - drops a claim whose review task record is gone.
 # With config/review-shelf, each other ship lane that check finds eligible and
 # whose status log has not changed for FM_REVIEW_SHELF_SETTLE_SECS (default 300,
