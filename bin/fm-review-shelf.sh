@@ -27,10 +27,12 @@
 #     parked on review (bin/fm-park.sh);
 #   - its backend can prove a stop and launch a replacement;
 #   - the review loop reads review_loop=on and next=review;
+#   - bin/fm-crew-state.sh does not attribute an active or unresolved no-mistakes
+#     run to the lane;
 #   - the worker's current status-log report is done and passes bin/fm-dod-lib.sh's
 #     ready-signal acceptance (the pipeline handoff included);
-#   - the local copy exists and git status --porcelain is empty, so every
-#     change is committed on the task branch;
+#   - the local copy exists and git status --porcelain succeeds and is empty, so
+#     every change is committed on the task branch;
 #   - the agent is idle and its steering inbox holds no unhandled message.
 #
 # shelve takes the lane lock (state/.review-shelf-<id>.lock), runs check, takes
@@ -57,7 +59,9 @@
 # same copy on the same branch with its original brief plus that note. Success
 # removes the record and the carryover note; failure keeps them with
 # resume_error=, which crew state reports as blocked and which stops the tick
-# retrying until resume runs by hand.
+# retrying until resume runs by hand. A resuming=1 marker is written before the
+# relaunch, so a crash between the launch and record removal never relaunches
+# over a live worker: the next tick settles it by liveness.
 #
 # queue prints each shelved lane, oldest first: id, shelved time, head, and its
 # reviewer claim or "waiting for a reviewer".
@@ -69,7 +73,9 @@
 # it collects the outcome lines detached actions published since the last tick,
 # then for each shelved lane:
 #   - settles a pending record (dead agent: shelved; still alive after
-#     FM_REVIEW_SHELF_ACTION_SECS: the record is dropped and the lane is live);
+#     FM_REVIEW_SHELF_ACTION_SECS: the record is dropped and the lane is live)
+#     and a resuming marker left by a crashed resume (live agent: record
+#     dropped; dead agent: marker cleared for a retry);
 #   - resumes it when a message is waiting in its steering inbox, because
 #     firstmate chose to steer it;
 #   - once the review loop's status differs from the status saved at shelving
@@ -82,9 +88,11 @@
 # whose status log has not changed for FM_REVIEW_SHELF_SETTLE_SECS (default 300,
 # room for firstmate to act on the report first) is shelved. When
 # bin/fm-capacity.sh --admit admits, the oldest unclaimed shelved lanes, as many
-# as its free_lanes (one when free_lanes is unknown), are named in the wake as
-# ready for a reviewer, each at most once per FM_REVIEW_SHELF_RENOTIFY_SECS
-# (default 3600), whether or not the flag is present. The tick records its
+# as its free_lanes (one when free_lanes is unknown) minus the lanes this tick
+# is already resuming, are named in the wake as ready for a reviewer, skipping
+# lanes being resumed, waiting for a slot, or holding a waiting instruction,
+# each at most once per FM_REVIEW_SHELF_RENOTIFY_SECS (default 3600), whether
+# or not the flag is present. The tick records its
 # lines as one check review-shelf wake
 # before it removes the reports they came from, then prints them for the
 # watcher to ring; a quiet tick prints nothing.
@@ -98,8 +106,9 @@
 #
 # The record is key=value lines (shelved_at, head, branch, slot_leased, loop =
 # the review-loop status line at shelving, claimed_by, claimed_at, notified_at,
-# waiting_slot, pending until the stop is confirmed, resume_error after a failed
-# relaunch), mode 0600, published by rename.
+# waiting_slot, pending until the stop is confirmed, resuming while a relaunch
+# is in flight, resume_error after a failed relaunch), mode 0600, published by
+# rename.
 # docs/configuration.md "Review shelf" owns the operator contract.
 set -eu
 
@@ -134,6 +143,7 @@ export FM_HOME FM_STATE_OVERRIDE="$STATE" FM_CONFIG_OVERRIDE="$CONFIG"
 
 # The owners this script drives; the overrides exist for tests.
 CONTROL_BIN="${FM_REVIEW_SHELF_CONTROL_BIN:-$SCRIPT_DIR/fm-control.sh}"
+CREW_STATE_BIN="${FM_REVIEW_SHELF_CREW_STATE_BIN:-$SCRIPT_DIR/fm-crew-state.sh}"
 REVIEW_LOOP_BIN="${FM_REVIEW_SHELF_REVIEW_LOOP_BIN:-$SCRIPT_DIR/fm-review-loop.sh}"
 CAPACITY_BIN="${FM_REVIEW_SHELF_CAPACITY_BIN:-$SCRIPT_DIR/fm-capacity.sh}"
 PARK_BIN="${FM_REVIEW_SHELF_PARK_BIN:-$SCRIPT_DIR/fm-park.sh}"
@@ -176,6 +186,16 @@ step_secs() {  # <secs>
   left=$(( DEADLINE - $(date +%s) ))
   [ "$left" -gt 0 ] || return 1
   if [ "$left" -lt "$1" ]; then printf '%s\n' "$left"; else printf '%s\n' "$1"; fi
+}
+
+# Lanes this tick has already started resuming, so the reviewer queue neither
+# contends on their lane lock nor counts their slots as free.
+TICK_RESUMED_FILE=
+mark_resumed() {  # <id>
+  [ -z "$TICK_RESUMED_FILE" ] || printf '%s\n' "$1" >> "$TICK_RESUMED_FILE" || true
+}
+resumed_this_tick() {  # <id>
+  [ -n "$TICK_RESUMED_FILE" ] && [ -s "$TICK_RESUMED_FILE" ] && grep -qxF -- "$1" "$TICK_RESUMED_FILE"
 }
 
 lane_lock() { printf '%s/.review-shelf-%s.lock' "$STATE" "$1"; }
@@ -248,6 +268,16 @@ agent_idle() {  # <id>
   case "$verdict" in idle\ *) return 0 ;; *) return 1 ;; esac
 }
 
+agent_alive_state() {  # <id>
+  local id=$1 meta secs
+  meta="$STATE/$id.meta"
+  [ -f "$meta" ] || { printf 'unknown\n'; return 0; }
+  secs=$(step_secs "$READ_SECS") || { printf 'unknown\n'; return 0; }
+  # shellcheck disable=SC2016  # The inner script expands after bash -c receives positional args.
+  fm_run_timed "$secs" bash -c '. "$1"; fm_backend_agent_alive "$2" "$3"' _ \
+    "$SCRIPT_DIR/fm-backend.sh" "$(fm_backend_of_meta "$meta")" "$(fm_backend_target_of_meta "$meta")" 2>/dev/null || true
+}
+
 inbox_waiting() {  # <id>
   find "$STATE/$1.inbox" -maxdepth 1 -name '*.msg' 2>/dev/null | grep -q .
 }
@@ -277,7 +307,7 @@ epoch_utc() {  # <epoch>
 
 # Prints the first refusal and returns 1, or prints nothing and returns 0.
 shelf_preflight() {  # <id>
-  local id=$1 meta kind backend loop wt line report
+  local id=$1 meta kind backend loop wt line report status_out secs crew
   meta="$STATE/$id.meta"
   [ -f "$meta" ] || { echo "no task record"; return 1; }
   kind=$(fm_meta_get "$meta" kind)
@@ -296,8 +326,16 @@ shelf_preflight() {  # <id>
   wt=$(fm_meta_get "$meta" worktree)
   [ -n "$wt" ] && [ -d "$wt" ] || { echo "the local copy is missing"; return 1; }
   git -C "$wt" rev-parse --verify -q HEAD >/dev/null 2>&1 || { echo "the local copy has no commit"; return 1; }
-  [ -z "$(git -C "$wt" status --porcelain 2>/dev/null)" ] || { echo "the local copy has uncommitted changes"; return 1; }
+  status_out=$(git -C "$wt" status --porcelain 2>/dev/null) \
+    || { echo "the local copy's git status could not be read"; return 1; }
+  [ -z "$status_out" ] || { echo "the local copy has uncommitted changes"; return 1; }
   agent_quiet "$id" || return 1
+  secs=$(step_secs 60) || { echo "the tick ran out of time"; return 1; }
+  crew=$(FM_HOME=$FM_HOME FM_STATE_OVERRIDE=$STATE fm_run_timed "$secs" "$CREW_STATE_BIN" "$id" 2>/dev/null | head -1 || true)
+  case "$crew" in
+    'state: working · source: run-step'*|'state: parked · source: run-step'*|'state: failed · source: run-step'*|'state: unknown · source: run-step'*)
+      echo "a no-mistakes run is active or unresolved for this lane"; return 1 ;;
+  esac
   line=$(status_current_line "$STATE/$id.status" "${kind:-ship}")
   [ "$(status_line_verb "$line")" = "done" ] \
     || { echo "the worker has not finished at a ready report (${line:-status log unreadable})"; return 1; }
@@ -341,7 +379,7 @@ carryover_write() {  # <id> <branch> <head> <loop>
 }
 
 cmd_shelve() {
-  local id=${1-} why meta wt head branch loop lease secs inbox_lock out rc=0 line
+  local id=${1-} why meta wt head branch loop lease secs inbox_lock out rc=0 line status_out
   task_id_ok "$id" || die "usage: fm-review-shelf.sh shelve <task-id>" 2
   lock_try "$(lane_lock "$id")" || die "another shelf action holds $id"
   why=$(shelf_preflight "$id") || die "refusing to shelve $id: $why" 3
@@ -364,7 +402,15 @@ cmd_shelve() {
     rm -f -- "$(carryover_path "$id")"
     die "refusing to shelve $id: $why"
   fi
-  if [ -n "$(git -C "$wt" status --porcelain 2>/dev/null)" ] || [ "$(git -C "$wt" rev-parse HEAD 2>/dev/null)" != "$head" ]; then
+  if [ -e "$STATE/$id.review-park" ]; then
+    rm -f -- "$(carryover_path "$id")"
+    die "refusing to shelve $id: parked on review"
+  fi
+  status_out=$(git -C "$wt" status --porcelain 2>/dev/null) || {
+    rm -f -- "$(carryover_path "$id")"
+    die "refusing to shelve $id: the local copy's git status could not be read"
+  }
+  if [ -n "$status_out" ] || [ "$(git -C "$wt" rev-parse HEAD 2>/dev/null)" != "$head" ]; then
     rm -f -- "$(carryover_path "$id")"
     die "refusing to shelve $id: the local copy changed while shelving"
   fi
@@ -413,6 +459,15 @@ cmd_resume() {
   [ -f "$(record_path "$id")" ] || die "$id is not shelved"
   lock_try "$(lane_lock "$id")" || die "another shelf action holds $id"
   [ -f "$(record_path "$id")" ] || die "$id is not shelved"
+  if [ -n "$(record_get "$id" resuming)" ]; then
+    settle_resuming "$id" || die "the interrupted resume state of $id could not be settled"
+    if [ ! -f "$(record_path "$id")" ]; then
+      printf 'relaunched %s: %s\n' "$id" "$reason"
+      return 0
+    fi
+    [ -z "$(record_get "$id" resuming)" ] \
+      || die "$id: its worker is in an unknown state after an interrupted relaunch; inspect it before resuming again"
+  fi
   loop=$(loop_status "$id") || loop=
   next=$(loop_field "$loop" next)
   claim=$(record_get "$id" claimed_by)
@@ -431,11 +486,13 @@ cmd_resume() {
       *) printf 'Check your steering inbox, act on what firstmate sent, and report again exactly as your instructions define done.\n' ;;
     esac
   } > "$note"
+  record_update "$id" "resuming=1" "resume_error=" \
+    || die "refusing to resume $id: its resume marker could not be recorded"
   # Written before the launch, so the fresh worker's own reports follow it.
   status_append "$id" "working [at=$(date +%s)]: relaunched from the review shelf: $reason"
   out=$(FM_HOME=$FM_HOME fm_run_timed "$ACTION_SECS" "$CONTROL_BIN" "$id" relaunch --note-file "$note" 2>&1) || rc=$?
   if [ "$rc" -ne 0 ]; then
-    record_update "$id" "resume_error=$(date +%s)" || true
+    record_update "$id" "resuming=" "resume_error=$(date +%s)" || true
     printf 'relaunch-failed %s: %s: %s\n' "$id" "$reason" "$(printf '%s\n' "$out" | tail -1)"
     return 1
   fi
@@ -502,6 +559,20 @@ free_slots() {
   case "$n" in ''|unknown) echo 1 ;; *[!0-9]*) echo 0 ;; *) echo "$n" ;; esac
 }
 
+# A resuming marker left by a crashed resume: a live agent means the relaunch
+# succeeded and only the record removal was lost; a confirmed dead agent clears
+# the marker for a retry; unknown keeps the marker so a live worker is never
+# relaunched over. Caller holds the lane lock.
+settle_resuming() {  # <id>
+  local id=$1 alive
+  [ -n "$(record_get "$id" resuming)" ] || return 0
+  alive=$(agent_alive_state "$id")
+  case "$alive" in
+    alive) rm -f -- "$(record_path "$id")" "$(carryover_path "$id")" ;;
+    dead) record_update "$id" "resuming=" ;;
+  esac
+}
+
 settle_pending() {  # <id>
   local id=$1 meta secs alive at
   lock_try "$(lane_lock "$id")" || return 0
@@ -529,8 +600,14 @@ watch_shelved() {  # <id>
     ( LOCKS_HELD=; trap release_locks EXIT; settle_pending "$id" ) || true
     [ -e "$(record_path "$id")" ] && [ -z "$(record_get "$id" pending)" ] || return 0
   fi
+  if [ -n "$(record_get "$id" resuming)" ]; then
+    ( LOCKS_HELD=; trap release_locks EXIT; lock_try "$(lane_lock "$id")" && settle_resuming "$id" ) || true
+    [ -f "$(record_path "$id")" ] || return 0
+    [ -z "$(record_get "$id" resuming)" ] || return 0
+  fi
   [ -z "$(record_get "$id" resume_error)" ] || return 0
   if inbox_waiting "$id"; then
+    mark_resumed "$id"
     action_start "$id" resume --reason "firstmate sent it an instruction"
     return 0
   fi
@@ -543,6 +620,7 @@ watch_shelved() {  # <id>
     case "$next" in
       fix|devops)
         if admitted; then
+          mark_resumed "$id"
           action_start "$id" resume --reason "the review is recorded (next step: $next)"
         elif [ -z "$(record_get "$id" waiting_slot)" ]; then
           ( LOCKS_HELD=; trap release_locks EXIT; lock_try "$(lane_lock "$id")" && record_update "$id" "waiting_slot=$(date +%s)" ) || true
@@ -551,7 +629,7 @@ watch_shelved() {  # <id>
         return 0 ;;
       review)
         ( LOCKS_HELD=; trap release_locks EXIT; lock_try "$(lane_lock "$id")" \
-          && record_update "$id" "loop=$loop" "claimed_by=" "claimed_at=" "notified_at=" ) || true
+          && record_update "$id" "loop=$loop" "claimed_by=" "claimed_at=" "notified_at=" "waiting_slot=" ) || true
         printf 'review for %s was not conclusive; it is back in the queue for a reviewer\n' "$id"
         return 0 ;;
     esac
@@ -578,17 +656,25 @@ maybe_shelve() {  # <id>
 
 # Names the oldest unclaimed shelved lanes for firstmate to review.
 notify_ready() {
-  local n now at id ready_ids='' count=0 notified
+  local n now at id ready_ids='' count=0 notified resumed_count
   local -a picked=()
   admitted || return 0
   n=$(free_slots)
+  if [ -n "$TICK_RESUMED_FILE" ] && [ -s "$TICK_RESUMED_FILE" ]; then
+    resumed_count=$(sort -u "$TICK_RESUMED_FILE" | wc -l | tr -d ' ')
+    case "$resumed_count" in ''|*[!0-9]*) resumed_count=0 ;; esac
+    n=$(( n - resumed_count ))
+  fi
   [ "$n" -gt 0 ] || return 0
   now=$(date +%s)
   while read -r at id; do
     [ -n "$id" ] && [ "$count" -lt "$n" ] || continue
     [ -f "$(record_path "$id")" ] || continue
     [ -z "$(record_get "$id" claimed_by)" ] && [ -z "$(record_get "$id" pending)" ] \
-      && [ -z "$(record_get "$id" resume_error)" ] || continue
+      && [ -z "$(record_get "$id" resume_error)" ] && [ -z "$(record_get "$id" resuming)" ] \
+      && [ -z "$(record_get "$id" waiting_slot)" ] || continue
+    resumed_this_tick "$id" && continue
+    inbox_waiting "$id" && continue
     notified=$(record_get "$id" notified_at)
     [[ "$notified" =~ ^[0-9]+$ ]] && [ "$(( now - notified ))" -lt "$RENOTIFY_SECS" ] && continue
     ! lane_busy "$id" || continue
@@ -610,6 +696,8 @@ cmd_tick() {
   [ "$any" = 1 ] || [ -e "$CONFIG/review-shelf" ] || return 0
   lock_try "$STATE/.review-shelf-tick.lock" || return 0
   DEADLINE=$(( $(date +%s) + TICK_SECS ))
+  TICK_RESUMED_FILE="$SHELF_TMP/tick-resumed"
+  : > "$TICK_RESUMED_FILE"
   for rec in "$STATE"/.review-shelf-report-*; do
     [ -f "$rec" ] || continue
     reports+=("$rec")

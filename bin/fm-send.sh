@@ -10,9 +10,11 @@
 #   worse than a loud failure.
 #   An ordinary steer to a LOCAL worker idle past the prompt-cache TTL is
 #   refused with the relaunch command it should use instead (a --resolve-key
-#   answer and a remote target are never guarded); pass --steer-stale to
-#   deliberately resume it anyway. docs/configuration.md "Prompt-cache steer
-#   guard" owns the threshold and its config/cache-ttl-seconds override.
+#   answer, a remote target, and a lane shelved for review are never guarded:
+#   the review-shelf tick relaunches that lane fresh when the steer lands);
+#   pass --steer-stale to deliberately resume it anyway.
+#   docs/configuration.md "Prompt-cache steer guard" owns the threshold and its
+#   config/cache-ttl-seconds override.
 # The text must be nonempty: an empty or whitespace-only message is refused
 # before anything is marked, recorded, or submitted, because an empty marked
 # secondmate request delivers only marker and correlation bytes and leaves the
@@ -1211,7 +1213,8 @@ else
           "$(fm_meta_get "$TARGET_META" account)" "$cache_mate") &&
         [ "$cache_ttl" -gt 0 ] && [ "$idle_secs" -gt "$cache_ttl" ]; then
         busy_verdict=$(fm_busy_classify_meta "$TARGET_META" "$INBOX_TASK_ID" "$STATE" 2>/dev/null || printf 'unknown error')
-        if [ "${busy_verdict%% *}" != busy ]; then
+        if [ "${busy_verdict%% *}" != busy ] \
+          && [ ! -f "$STATE/$INBOX_TASK_ID.review-shelf" ]; then
           if [ "$PENDING_REPLY_CREATED" = 1 ] && [ -n "$PENDING_REPLY_CORR" ]; then
             fm_pending_reply_discard_undelivered "$STATE" "$PENDING_REPLY_CORR" || true
           fi

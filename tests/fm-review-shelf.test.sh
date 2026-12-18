@@ -50,11 +50,24 @@ printf '%s\n' "\$*" >> "$world/treehouse.log"
 if [ "\${1:-} \${2:-}" = "status --json" ]; then echo '[]'; exit 0; fi
 [ "\${1:-}" = lease ] || exit 1
 [ ! -e "$world/treehouse.fail" ] || exit 1
+if [ -f "$world/park-during-lease" ]; then
+  : > "$world/state/\$(cat "$world/park-during-lease").review-park"
+fi
+if [ -f "$world/after-lease-touch" ]; then
+  : > "$world/\$(cat "$world/after-lease-touch")"
+fi
 printf '%s\n' "$world/root/.treehouse/repo-1/\${2:-3}/repo"
+SH
+  cat > "$fakebin/fm-crew-state.sh" <<SH
+#!/usr/bin/env bash
+cat "$world/crew-state" 2>/dev/null || echo 'state: done · source: status-log · validated'
 SH
   cat > "$fakebin/fm-control.sh" <<SH
 #!/usr/bin/env bash
 printf '%s\n' "\$*" >> "$world/control.log"
+if [ "\${2:-}" = relaunch ] && grep -qx 'resuming=1' "$world/state/lane.review-shelf" 2>/dev/null; then
+  : > "$world/saw-resuming"
+fi
 if [ "\${2:-}" = relaunch ] && [ "\${3:-}" = --note-file ]; then cat "\$4" >> "$world/control.log"; fi
 [ ! -e "$world/control.fail" ] || { echo "error: control refused"; exit 1; }
 SH
@@ -93,6 +106,7 @@ run_shelf() {  # <world> <args...>
   FM_HOME="$world" FM_STATE_OVERRIDE="$world/state" FM_CONFIG_OVERRIDE="$world/config" \
     FM_DATA_OVERRIDE="$world/data" \
     FM_REVIEW_SHELF_CONTROL_BIN="$world/fakebin/fm-control.sh" \
+    FM_REVIEW_SHELF_CREW_STATE_BIN="$world/fakebin/fm-crew-state.sh" \
     FM_REVIEW_SHELF_REVIEW_LOOP_BIN="$world/fakebin/fm-review-loop.sh" \
     FM_REVIEW_SHELF_CAPACITY_BIN="$world/fakebin/fm-capacity.sh" \
     FM_REVIEW_SHELF_SETTLE_SECS="${FM_TEST_SETTLE:-300}" \
@@ -451,6 +465,169 @@ test_teardown_clears_the_shelf_record_and_carryover() {
   pass "teardown clears the shelf record and carryover with the rest of the lane"
 }
 
+test_tick_does_not_offer_reviewers_for_resuming_lanes_or_steal_their_slot() {
+  local w out
+  w=$(make_world race)
+  add_second_lane "$w"
+  shelve_lane "$w"
+  sleep 1
+  run_shelf "$w" shelve lane2 >/dev/null 2>&1 || fail "race: shelving the second lane failed"
+  rm -f "$w/control.log"
+  printf 'review_loop=on rounds=1 max=3 last=findings last_head=%s open=2 next=fix\n' "$(cat "$w/head")" > "$w/loop"
+  printf '1\n' > "$w/free"
+  out=$(run_shelf "$w" tick)
+  case "$out" in *"ready for a senior reviewer"*) fail "race: tick offered a reviewer while resuming a lane: $out" ;; esac
+  wait_report "$w" race
+  out=$(run_shelf "$w" tick)
+  case "$out" in *"relaunched lane: the review is recorded (next step: fix)"*) ;; *) fail "race: resume outcome missing: $out" ;; esac
+  head -1 "$w/control.log" | grep -q '^lane relaunch' || fail "race: the lane was not relaunched: $(cat "$w/control.log")"
+  [ ! -e "$w/state/lane.review-shelf" ] || fail "race: the resumed lane kept its shelf record"
+
+  w=$(make_world waitingslot)
+  shelve_lane "$w"
+  printf 'waiting_slot=%s\n' "$(date +%s)" >> "$w/state/lane.review-shelf"
+  printf '1\n' > "$w/free"
+  out=$(run_shelf "$w" tick)
+  [ -z "$out" ] || fail "race: a lane waiting for a slot was offered for review: $out"
+
+  w=$(make_world inboxwait)
+  shelve_lane "$w"
+  mkdir -p "$w/state/lane.inbox"
+  printf 'please rebase\n' > "$w/state/lane.inbox/1.msg"
+  printf '1\n' > "$w/free"
+  out=$(run_shelf "$w" tick)
+  case "$out" in *"ready for a senior reviewer"*) fail "race: an inbox-waiting lane was offered for review: $out" ;; esac
+  wait_report "$w" inboxwait
+  pass "the tick never offers a reviewer for a lane it is resuming or waiting on, and subtracts its resumed slots"
+}
+
+test_shelved_lane_steer_is_exempt_from_watch_escalation_and_cache_guard() {
+  local w out err
+  w=$(make_world watchsteer)
+  shelve_lane "$w"
+  mkdir -p "$w/state/lane.inbox"
+  printf 'please rebase\n' > "$w/state/lane.inbox/1.msg"
+  fm_touch_epoch "$(( $(date +%s) - 600 ))" "$w/state/lane.inbox/1.msg"
+  PATH="$w/fakebin:$PATH" FM_HOME="$w" FM_STATE_OVERRIDE="$w/state" \
+    FM_CONFIG_OVERRIDE="$w/config" FM_DATA_OVERRIDE="$w/data" \
+    FM_TASK_INBOX_GRACE_SECS=1 \
+    bash -c '. "$1" && inbox_steer_check fm:fm-lane lane' _ "$ROOT/bin/fm-watch.sh" >/dev/null 2>&1
+  [ ! -s "$w/state/.wake-queue" ] \
+    || fail "watch: steering a shelved lane queued a stale wake: $(cat "$w/state/.wake-queue")"
+  rm -f "$w/state/lane.review-shelf"
+  PATH="$w/fakebin:$PATH" FM_HOME="$w" FM_STATE_OVERRIDE="$w/state" \
+    FM_CONFIG_OVERRIDE="$w/config" FM_DATA_OVERRIDE="$w/data" \
+    FM_TASK_INBOX_GRACE_SECS=1 \
+    bash -c '. "$1" && inbox_steer_check fm:fm-lane lane' _ "$ROOT/bin/fm-watch.sh" >/dev/null 2>&1 || true
+  grep -q 'stale:' "$w/state/.wake-queue" \
+    || fail "watch: the dead-pane fixture did not reproduce a stale wake without the shelf record"
+
+  w=$(make_world sendguard)
+  shelve_lane "$w"
+  rm -rf "$w/state/lane.inbox"
+  printf '60\n' > "$w/config/cache-ttl-seconds"
+  : > "$w/state/lane.turn-ended"
+  fm_touch_epoch "$(( $(date +%s) - 3600 ))" "$w/state/lane.meta" "$w/state/lane.status" "$w/state/lane.turn-ended"
+  err="$w/send.err"
+  PATH="$w/fakebin:$PATH" FM_ROOT_OVERRIDE="$w" FM_HOME="$w" \
+    FM_STATE_OVERRIDE="$w/state" FM_CONFIG_OVERRIDE="$w/config" FM_DATA_OVERRIDE="$w/data" \
+    FM_SEND_SETTLE=0 "$ROOT/bin/fm-send.sh" lane "please resume from the shelf" >/dev/null 2>"$err" \
+    || fail "send: steering a shelved lane was refused: $(cat "$err")"
+  [ -f "$w/state/lane.inbox/001.msg" ] || fail "send: the shelved-lane steer was not recorded"
+  ! grep -q 'fm-control.sh' "$err" || fail "send: the shelved-lane steer advised a raw relaunch: $(cat "$err")"
+  pass "a shelved lane is exempt from watcher dead-pane escalation and routes a stale steer through the shelf resume path"
+}
+
+test_resuming_marker_prevents_double_relaunch_of_a_live_worker() {
+  local w out
+  w=$(make_world resuming)
+  shelve_lane "$w"
+  : > "$w/control.fail"
+  out=$(run_shelf "$w" resume lane --reason "test marker" 2>&1) && fail "resuming: a failed relaunch reported success"
+  case "$out" in *"relaunch-failed lane"*) ;; *) fail "resuming: failure reads '$out'" ;; esac
+  [ -e "$w/saw-resuming" ] || fail "resuming: the relaunch started before resuming=1 was recorded"
+  grep -q '^resume_error=' "$w/state/lane.review-shelf" || fail "resuming: failure did not record resume_error"
+  ! grep -q '^resuming=' "$w/state/lane.review-shelf" || fail "resuming: failure kept the resuming marker"
+
+  w=$(make_world crashalive)
+  shelve_lane "$w"
+  : > "$w/agent.alive"
+  printf 'resuming=1\n' >> "$w/state/lane.review-shelf"
+  rm -f "$w/control.log"
+  out=$(run_shelf "$w" tick)
+  [ -z "$out" ] || fail "resuming: settling a live resuming marker printed '$out'"
+  [ ! -e "$w/state/lane.review-shelf" ] || fail "resuming: a live crashed resume kept its shelf record"
+  [ ! -e "$w/state/lane.review-shelf.carryover" ] || fail "resuming: a live crashed resume kept its carryover"
+  [ ! -e "$w/control.log" ] || fail "resuming: a live crashed resume relaunched the live worker again: $(cat "$w/control.log")"
+
+  w=$(make_world crashdead)
+  shelve_lane "$w"
+  printf 'resuming=1\n' >> "$w/state/lane.review-shelf"
+  printf 'review_loop=on rounds=1 max=3 last=findings last_head=%s open=2 next=fix\n' "$(cat "$w/head")" > "$w/loop"
+  printf '1\n' > "$w/free"
+  run_shelf "$w" tick >/dev/null
+  wait_report "$w" crashdead
+  out=$(run_shelf "$w" tick)
+  case "$out" in *"relaunched lane: the review is recorded (next step: fix)"*) ;; *) fail "resuming: a dead crashed resume did not retry: $out" ;; esac
+  [ ! -e "$w/state/lane.review-shelf" ] || fail "resuming: a retried crashed resume kept its shelf record"
+  pass "a resuming marker prevents double-relaunch of a live worker and retries only after a confirmed dead agent"
+}
+
+test_git_status_errors_refuse_instead_of_reading_clean() {
+  local w out real_git
+  real_git=$(command -v git)
+  w=$(make_world giterr)
+  cat > "$w/fakebin/git" <<SH
+#!/usr/bin/env bash
+if [ -f "$w/git-status-fail" ] && [ "\${1:-}" = -C ] && [ "\${3:-}" = status ]; then exit 128; fi
+exec "$real_git" "\$@"
+SH
+  chmod +x "$w/fakebin/git"
+  : > "$w/git-status-fail"
+  out=$(run_shelf "$w" check lane) && fail "giterr: a failing git status was read as clean"
+  case "$out" in *"git status could not be read"*) ;; *) fail "giterr: refusal reads '$out'" ;; esac
+  run_shelf "$w" shelve lane >/dev/null 2>&1 && fail "giterr: shelved with a failing git status"
+  [ ! -e "$w/state/lane.review-shelf" ] && [ ! -e "$w/control.log" ] || fail "giterr: a failed status check left a record or stopped the agent"
+
+  w=$(make_world giterr-after-lock)
+  cat > "$w/fakebin/git" <<SH
+#!/usr/bin/env bash
+if [ -f "$w/git-status-fail" ] && [ "\${1:-}" = -C ] && [ "\${3:-}" = status ]; then exit 128; fi
+exec "$real_git" "\$@"
+SH
+  chmod +x "$w/fakebin/git"
+  printf 'git-status-fail\n' > "$w/after-lease-touch"
+  out=$(run_shelf "$w" shelve lane 2>&1) && fail "giterr: the post-lock status check read a git error as clean"
+  case "$out" in *"git status could not be read"*) ;; *) fail "giterr: post-lock refusal reads '$out'" ;; esac
+  [ ! -e "$w/state/lane.review-shelf" ] || fail "giterr: a post-lock status failure left a shelf record"
+  [ ! -e "$w/state/lane.review-shelf.carryover" ] || fail "giterr: a post-lock status failure left a carryover note"
+  [ ! -e "$w/control.log" ] || fail "giterr: a post-lock status failure stopped the agent"
+  pass "a git status error refuses the lane at both readiness checks instead of reading as clean"
+}
+
+test_shelve_refuses_an_active_no_mistakes_run_and_a_park_that_lands_while_shelving() {
+  local w out
+  w=$(make_world active-run)
+  printf 'state: working · source: run-step · validating (running)\n' > "$w/crew-state"
+  out=$(run_shelf "$w" check lane) && fail "m5: a lane with an active no-mistakes run is eligible"
+  case "$out" in *"no-mistakes run is active"*) ;; *) fail "m5: active-run refusal reads '$out'" ;; esac
+  run_shelf "$w" shelve lane >/dev/null 2>&1 && fail "m5: a lane with an active no-mistakes run was shelved"
+  [ ! -e "$w/state/lane.review-shelf" ] && [ ! -e "$w/control.log" ] || fail "m5: an active run lane left a record or stopped the agent"
+
+  printf 'state: failed · source: run-step · run failed\n' > "$w/crew-state"
+  out=$(run_shelf "$w" check lane) && fail "m5: a lane with an unresolved no-mistakes run is eligible"
+  case "$out" in *"no-mistakes run is active"*) ;; *) fail "m5: unresolved-run refusal reads '$out'" ;; esac
+
+  w=$(make_world park-race)
+  printf 'lane\n' > "$w/park-during-lease"
+  out=$(run_shelf "$w" shelve lane 2>&1) && fail "m5: shelving succeeded after a park record appeared"
+  case "$out" in *"parked on review"*) ;; *) fail "m5: park re-check refusal reads '$out'" ;; esac
+  [ ! -e "$w/state/lane.review-shelf" ] || fail "m5: a park race left a shelf record"
+  [ ! -e "$w/state/lane.review-shelf.carryover" ] || fail "m5: a park race left a carryover note"
+  [ ! -e "$w/control.log" ] || fail "m5: a park race stopped the agent"
+  pass "shelving refuses an active no-mistakes run and re-checks for review-parking after taking the inbox lock"
+}
+
 fm_test_run \
   test_check_admits_only_a_quiet_validated_lane_waiting_for_review \
   test_shelve_keeps_the_work_stops_the_agent_and_frees_the_slot \
@@ -462,4 +639,9 @@ fm_test_run \
   test_a_steer_relaunches_and_a_failed_relaunch_stops_retrying \
   test_tick_shelves_only_when_opted_in_and_settled \
   test_shelved_lane_reads_as_paused_and_claimed \
-  test_teardown_clears_the_shelf_record_and_carryover
+  test_teardown_clears_the_shelf_record_and_carryover \
+  test_tick_does_not_offer_reviewers_for_resuming_lanes_or_steal_their_slot \
+  test_shelved_lane_steer_is_exempt_from_watch_escalation_and_cache_guard \
+  test_resuming_marker_prevents_double_relaunch_of_a_live_worker \
+  test_git_status_errors_refuse_instead_of_reading_clean \
+  test_shelve_refuses_an_active_no_mistakes_run_and_a_park_that_lands_while_shelving
