@@ -1,0 +1,4 @@
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /var/tmp/nm-daemon-tmp/fm-lab.dXpDNU
+warning: /var/tmp/nm-daemon-tmp/fm-lab.dXpDNU/data/task-raw-1/launch-brief.md records no ship branch; defaulting to legacy branch fm/task-raw-1
+warning: /var/tmp/nm-daemon-tmp/fm-lab.dXpDNU/data/task-raw-1/launch-brief.md records no delivery contract line (scaffolded before ship briefs recorded one); launching on the explicit --mode no-mistakes - confirm its definition of done matches
+spawned task-raw-1 harness=custom-agent kind=ship mode=no-mistakes yolo=off window=firstmate:fm-task-raw-1 worktree=/var/tmp/nm-daemon-tmp/fm-lab.dXpDNU/user-home/.treehouse/project-82a299/1/project

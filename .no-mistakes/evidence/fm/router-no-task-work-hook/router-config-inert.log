@@ -1,0 +1,16 @@
+=== Router guard self-protection, fail-open, non-router and Grok inert behavior (live hook, lab: /var/tmp/nm-daemon-tmp/fm-lab.O24B0K) ===
+--- guard config self-protection when router tries to write bin/fm-router-pretool-allowlist.txt ---
+router write allowlist: rc=2 decision=DENY allowlist_sha=d992c76799920e6497263b91fd955bbedd0b6a6a633c167f4676a00e80a0d071
+  stderr: {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"},"systemMessage":"[router-no-task-work] the router dispatches and tracks and does no task work itself; Write write is blocked (bin/fm-router-pretool-allowlist.txt). Dispatch a worker with bin/fm-brief.sh and bin/fm-spawn.sh instead."}
+--- fail-open matrix: missing, comment-only, and directory allowlist ---
+FM_ROUTER=1 missing allowlist                      rc=0 stdout=0b stderr=warning: [router-no-task-work] allow-list /var/tmp/nm-daemon-tmp/fm-lab.O24B0K/bin/fm-router-pretool-allowlist.txt is unreadable (No such file or directory); allowing this tool cal
+FM_ROUTER=1 comment-only allowlist                 rc=0 stdout=0b stderr=warning: [router-no-task-work] allow-list /var/tmp/nm-daemon-tmp/fm-lab.O24B0K/bin/fm-router-pretool-allowlist.txt has no usable entries; allowing this tool call (fail-open) 
+FM_ROUTER=1 allowlist path is directory            rc=0 stdout=0b stderr=warning: [router-no-task-work] allow-list /var/tmp/nm-daemon-tmp/fm-lab.O24B0K/bin/fm-router-pretool-allowlist.txt is unreadable (Is a directory); allowing this tool call (fail-ope
+FM_ROUTER=1 restored allowlist                     rc=2 stdout=0b stderr={"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"},"systemMessage":"[router-no-task-work] the router dispatches and tracks and does no task work itsel
+--- non-router sessions (FM_ROUTER unset/0/true) are silent no-ops, even with missing config ---
+FM_ROUTER unset (missing config)                   rc=0 stdout=0b stderr=
+FM_ROUTER=0                                        rc=0 stdout=0b stderr=
+FM_ROUTER=true                                     rc=0 stdout=0b stderr=
+--- tracked registration under Grok environment is inert despite FM_ROUTER=1 ---
+FM_ROUTER=1 GROK_AGENT=1                           rc=0 stdout=0b stderr=
+FM_ROUTER=1 GROK_HOOK_EVENT=PreToolUse             rc=0 stdout=0b stderr=

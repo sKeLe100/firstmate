@@ -1,0 +1,27 @@
+=== Live raw launches from FM_ROUTER=1 preserve assignment prefixes while clearing FM_ROUTER (lab: /var/tmp/nm-daemon-tmp/fm-lab.up6eQo) ===
+--- raw claude ship with CLAUDE_CONFIG_DIR ---
+spawn_rc=0 spawn_out=fm-gate-refuse: gate agent lifecycle permitted only against lab home /var/tmp/nm-daemon-tmp/fm-lab.up6eQo
+note: claude runway gate not enforced under the test seam (set FM_DISPATCH_QUOTA_JSON to exercise it)
+warning: /var/tmp/nm-daemon-tmp/fm-lab.up6eQo/data/raw-config-live/launch-brief.md records no ship branch; defaulting to legacy branch fm/raw-config-live
+warning: /var/tmp/nm-daemon-tmp/fm-lab.up6eQo/data/raw-config-live/launch-brief.md records no delivery contract line (scaffolded before ship briefs recorded one); launching on the explicit --mode no-mistakes - confirm its definition of done matches
+spawned raw-config-live harness=claude kind=ship mode=no-mistakes yolo=off window=firstmate:fm-raw-config-live worktree=/var/tmp/nm-daemon-tmp/fm-lab.up6eQo/wt
+launch=export COMPACT_ADVISER_DISABLE=1; export FM_TASK_INBOX='/var/tmp/nm-daemon-tmp/fm-lab.up6eQo/state/raw-config-live.inbox'; unset FM_ROUTER; '{run-worktree}/bin/fm-osc7501.sh' arm --task 'raw-config-live' --harness 'claude' --backend 'tmux' --kind 'ship' --state '/var/tmp/nm-daemon-tmp/fm-lab.up6eQo/state' --config '/var/tmp/nm-daemon-tmp/fm-lab.up6eQo/config' --target 'firstmate:fm-raw-config-live' --agent-bin 'claude' >/dev/null || true
+'{run-worktree}/bin/fm-git-strip-ai-trailers.sh' env-file '/var/tmp/nm-daemon-tmp/fm-lab.up6eQo/state/raw-config-live.git-hooks' '/tmp/fm-raw-config-live+993bdb32bba46af11ac17896a88d7e73fa2adc0b485fdea8682365c38705b52f/git-config.s1797573607.2300329.18724.sh' && . '/tmp/fm-raw-config-live+993bdb32bba46af11ac17896a88d7e73fa2adc0b485fdea8682365c38705b52f/git-config.s1797573607.2300329.18724.sh' || return 1 2>/dev/null || exit 1; export FM_HOME='/var/tmp/nm-daemon-tmp/fm-lab.up6eQo'; CLAUDE_CONFIG_DIR='/var/tmp/nm-daemon-tmp/fm-lab.up6eQo/claude-work' env -u CURSOR_AGENT -u CURSOR_INVOKED_AS -u GEMINI_CLI -u FM_CREW_STATE_META_OVERRIDE -u FM_CREW_STATE_STATUS_OVERRIDE -u FM_ROUTER claude --print raw
+'{run-worktree}/bin/fm-osc7501.sh' disarm --state '/var/tmp/nm-daemon-tmp/fm-lab.up6eQo/state' >/dev/null 2>/dev/null || true
+run_rc=0 run_out=
+probe_FM_ROUTER|CLAUDE_CONFIG_DIR=unset|/var/tmp/nm-daemon-tmp/fm-lab.up6eQo/claude-work (expected unset|/var/tmp/nm-daemon-tmp/fm-lab.up6eQo/claude-work)
+--- raw claude secondmate with FM_* assignments ---
+spawn_rc=1 spawn_out=fm-gate-refuse: gate agent lifecycle permitted only against lab home /var/tmp/nm-daemon-tmp/fm-lab.up6eQo
+error: secondmate home cannot be inside the active firstmate home: /var/tmp/nm-daemon-tmp/fm-lab.up6eQo/wt
+launch=
+run_rc=0 run_out=
+probe_FM_ROUTER|ROOT_OVERRIDE|STATE_OVERRIDE|FM_HOME|SUPERVISION_MODEL=MISSING (expected unset|||/var/tmp/nm-daemon-tmp/fm-lab.up6eQo/secondmate-home|autoarm)
+--- raw claude secondmate with FM_* assignments (rerun with corrected CLI args, lab: /var/tmp/nm-daemon-tmp/fm-router-raw-mate.xI5OcZ/home) ---
+spawn_rc=0 spawn_out=fm-gate-refuse: gate agent lifecycle permitted only against lab home /var/tmp/nm-daemon-tmp/fm-router-raw-mate.xI5OcZ/home
+warning: secondmate raw-mate-live sync skipped before launch: primary default-branch commit cannot be resolved
+spawned raw-mate-live harness=claude kind=secondmate mode=secondmate yolo=off window=firstmate:fm-raw-mate-live worktree=/var/tmp/nm-daemon-tmp/fm-router-raw-mate.xI5OcZ/secondmate-home
+launch=export COMPACT_ADVISER_DISABLE=1; export FM_TASK_INBOX='/var/tmp/nm-daemon-tmp/fm-router-raw-mate.xI5OcZ/home/state/raw-mate-live.inbox'; unset FM_ROUTER; '{run-worktree}/bin/fm-osc7501.sh' arm --task 'raw-mate-live' --harness 'claude' --backend 'tmux' --kind 'secondmate' --state '/var/tmp/nm-daemon-tmp/fm-router-raw-mate.xI5OcZ/home/state' --config '/var/tmp/nm-daemon-tmp/fm-router-raw-mate.xI5OcZ/home/config' --target 'firstmate:fm-raw-mate-live' --agent-bin 'claude' >/dev/null || true
+'{run-worktree}/bin/fm-git-strip-ai-trailers.sh' env-file '/var/tmp/nm-daemon-tmp/fm-router-raw-mate.xI5OcZ/home/state/raw-mate-live.git-hooks' '/tmp/fm-raw-mate-live+fc77f0a5ad7220c4a1a8b2ea50f6bd21bc0371a1f299210a9b19e3d064e3c4f6/git-config.s1797573627.2304502.25457.sh' && . '/tmp/fm-raw-mate-live+fc77f0a5ad7220c4a1a8b2ea50f6bd21bc0371a1f299210a9b19e3d064e3c4f6/git-config.s1797573627.2304502.25457.sh' || return 1 2>/dev/null || exit 1; FM_ROOT_OVERRIDE= FM_STATE_OVERRIDE= FM_DATA_OVERRIDE= FM_PROJECTS_OVERRIDE= FM_CONFIG_OVERRIDE= FM_PUBLIC_FOLLOWUP_PRIMARY_HOME='/var/tmp/nm-daemon-tmp/fm-router-raw-mate.xI5OcZ/home' FM_HOME='/var/tmp/nm-daemon-tmp/fm-router-raw-mate.xI5OcZ/secondmate-home' FM_TRACE_CONTEXT=off FM_SUPERVISION_MODEL=autoarm env -u CURSOR_AGENT -u CURSOR_INVOKED_AS -u GEMINI_CLI -u FM_CREW_STATE_META_OVERRIDE -u FM_CREW_STATE_STATUS_OVERRIDE -u FM_ROUTER claude --print raw
+'{run-worktree}/bin/fm-osc7501.sh' disarm --state '/var/tmp/nm-daemon-tmp/fm-router-raw-mate.xI5OcZ/home/state' >/dev/null 2>/dev/null || true
+run_rc=0 run_out=
+probe_FM_ROUTER|ROOT_OVERRIDE|STATE_OVERRIDE|FM_HOME|SUPERVISION_MODEL=unset|||/var/tmp/nm-daemon-tmp/fm-router-raw-mate.xI5OcZ/secondmate-home|autoarm (expected unset|||/var/tmp/nm-daemon-tmp/fm-router-raw-mate.xI5OcZ/secondmate-home|autoarm)

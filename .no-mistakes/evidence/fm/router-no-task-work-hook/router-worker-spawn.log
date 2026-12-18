@@ -1,0 +1,63 @@
+=== Live fm-spawn from FM_ROUTER=1 router env (lab: /var/tmp/nm-daemon-tmp/fm-lab.B8ZXpL) ===
+spawn_rc=0
+spawn_out=fm-gate-refuse: gate agent lifecycle permitted only against lab home /var/tmp/nm-daemon-tmp/fm-lab.B8ZXpL
+warning: /var/tmp/nm-daemon-tmp/fm-lab.B8ZXpL/data/router-live-x1/launch-brief.md records no ship branch; defaulting to legacy branch fm/router-live-x1
+warning: /var/tmp/nm-daemon-tmp/fm-lab.B8ZXpL/data/router-live-x1/launch-brief.md records no delivery contract line (scaffolded before ship briefs recorded one); launching on the explicit --mode no-mistakes - confirm its definition of done matches
+spawned router-live-x1 harness=codex kind=ship mode=no-mistakes yolo=off window=firstmate:fm-router-live-x1 worktree=/var/tmp/nm-daemon-tmp/fm-lab.B8ZXpL/wt
+--- emitted launch command ---
+if ! command -v 'codex' >/dev/null 2>&1; then
+  __fm_login_shell=${SHELL:-}
+  case "$__fm_login_shell" in
+    /*) [ -x "$__fm_login_shell" ] || __fm_login_shell= ;;
+    *) __fm_login_shell= ;;
+  esac
+  if [ -z "$__fm_login_shell" ] && [ -x /bin/bash ]; then
+    __fm_login_shell=/bin/bash
+  fi
+  if [ -n "$__fm_login_shell" ]; then
+    __fm_login_path=$("$__fm_login_shell" -l -c 'printenv PATH' 2>/dev/null | tail -1) || __fm_login_path=
+    if [ -n "$__fm_login_path" ]; then
+      if [ -n "${PATH:-}" ]; then
+        PATH="$PATH:$__fm_login_path"
+      else
+        PATH="$__fm_login_path"
+      fi
+      export PATH
+    fi
+  fi
+  unset __fm_login_shell __fm_login_path
+fi
+if ! command -v 'codex' >/dev/null 2>&1; then
+  __fm_launch_failure_record='/var/tmp/nm-daemon-tmp/fm-lab.B8ZXpL/state/router-live-x1.launch-failure'
+  {
+    printf 'v1\n'
+    printf 'task=%s\n' 'router-live-x1'
+    printf 'harness=%s\n' 'codex'
+    printf 'binary=%s\n' 'codex'
+    printf 'ts=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    printf 'reason=%s\n' 'harness binary does not resolve on PATH in the launch pane after one login-shell PATH retry; the agent never started'
+    printf 'pane_path=%s\n' "${PATH:-}"
+  } > "$__fm_launch_failure_record" 2>/dev/null || true
+  printf 'error: firstmate launch failure for %s: harness binary %s does not resolve on PATH in this pane; the agent never started. See %s\n' 'router-live-x1' 'codex' "$__fm_launch_failure_record" >&2
+  unset __fm_launch_failure_record
+  return 1 2>/dev/null || exit 1
+fi
+export COMPACT_ADVISER_DISABLE=1; export FM_TASK_INBOX='/var/tmp/nm-daemon-tmp/fm-lab.B8ZXpL/state/router-live-x1.inbox'; unset FM_ROUTER; '{run-worktree}/bin/fm-osc7501.sh' arm --task 'router-live-x1' --harness 'codex' --backend 'tmux' --kind 'ship' --state '/var/tmp/nm-daemon-tmp/fm-lab.B8ZXpL/state' --config '/var/tmp/nm-daemon-tmp/fm-lab.B8ZXpL/config' --target 'firstmate:fm-router-live-x1' --agent-bin 'codex' >/dev/null || true
+'{run-worktree}/bin/fm-git-strip-ai-trailers.sh' env-file '/var/tmp/nm-daemon-tmp/fm-lab.B8ZXpL/state/router-live-x1.git-hooks' '/tmp/fm-router-live-x1+e4fffbaa02392c1ee25f7f1ac6957b7328d33be4c486000dae64457e97cd82c7/git-config.s1797573581.2286703.24984.sh' && . '/tmp/fm-router-live-x1+e4fffbaa02392c1ee25f7f1ac6957b7328d33be4c486000dae64457e97cd82c7/git-config.s1797573581.2286703.24984.sh' || return 1 2>/dev/null || exit 1; export FM_HOME='/var/tmp/nm-daemon-tmp/fm-lab.B8ZXpL'; env -u CURSOR_AGENT -u CURSOR_INVOKED_AS -u GEMINI_CLI -u FM_CREW_STATE_META_OVERRIDE -u FM_CREW_STATE_STATUS_OVERRIDE -u FM_ROUTER codex --model 'gpt-5' -c 'model_reasoning_effort="medium"' --dangerously-bypass-approvals-and-sandbox --disable hooks -c "notify=[\"bash\",\"-c\",\"touch '/var/tmp/nm-daemon-tmp/fm-lab.B8ZXpL/state/router-live-x1.turn-ended'\"]" "$('{run-worktree}/bin/fm-operational-input.sh' encode launch-brief < '/var/tmp/nm-daemon-tmp/fm-lab.B8ZXpL/data/router-live-x1/launch-brief.md')"
+'{run-worktree}/bin/fm-osc7501.sh' disarm --state '/var/tmp/nm-daemon-tmp/fm-lab.B8ZXpL/state' >/dev/null 2>/dev/null || true
+--- pre-launch export prefix ---
+export GOTMPDIR=/tmp/fm-router-live-x1/gotmp
+export COMPACT_ADVISER_DISABLE=1
+export FM_TASK_ID=router-live-x1
+--- executing emitted launch under /bin/sh with FM_ROUTER=1 ---
+launch_rc=0 output=
+--- worker probe ---
+FM_ROUTER=unset
+CLAUDE_CONFIG_DIR=unset
+PWD=/var/tmp/nm-daemon-tmp/fm-lab.B8ZXpL/wt
+worker_guard_write_exit=0
+worker_edit=written
+--- worker file from hook-allowed Write ---
+worker-edit.txt present
+--- same router hook still denies a router edit ---
+router_guard_exit=2 stderr={"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"},"systemMessage":"[router-no-task-work] the router dispatches and tracks and does no task work itself; Write write is blocked (bin/foo). Dispatch a worker with bin/fm-brief.sh and bin/fm-spawn.sh instead."}

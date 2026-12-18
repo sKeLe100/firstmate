@@ -1,0 +1,5 @@
+FM_ROUTER=unset
+PWD=/var/tmp/nm-daemon-tmp/fm-lab.dXpDNU/user-home/.treehouse/project-82a299/1/project
+FM_HOME=/var/tmp/nm-daemon-tmp/fm-lab.dXpDNU
+hook_rc=0
+edited=yes

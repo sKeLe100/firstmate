@@ -1,0 +1,10 @@
+ok - the guard is a silent no-op for every session without FM_ROUTER=1
+ok - Edit, Write, NotebookEdit, and MultiEdit allow only the router state paths
+ok - Bash obvious writes are allowed only on router state and unknown helper commands stay allowed
+ok - the allow-list data file alone controls which router paths are allowed
+ok - a missing, empty, or unreadable allow-list warns visibly and fails open
+ok - a symlink inside the allow-list cannot escape to a project path
+ok - the tracked registration denies router edits, allows router state, and stays inert under Grok
+ok - a worker launched from an FM_ROUTER=1 router session clears FM_ROUTER and can edit its tree while the router stays guarded
+ok - raw launches keep CLAUDE_CONFIG_DIR and secondmate FM_* assignments while clearing FM_ROUTER
+ok - the tmux backend keeps FM_ROUTER out of shared-server and new-task windows while the router session keeps it

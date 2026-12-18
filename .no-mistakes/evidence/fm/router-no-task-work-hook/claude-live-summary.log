@@ -1,0 +1,24 @@
+TOOL_USE Write {"file_path":"/var/tmp/nm-daemon-tmp/fm-router-claude-live.jkJzSF/proj/docs/blocked-by-router-guard.txt","content":"blocked"}
+HOOK_RESPONSE event=PreToolUse name=PreToolUse:Write exit_code=2 outcome=error stderr={"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"},"systemMessage":"[router-no-task-work] the router dispatches and tracks and does no task work itself; Write write is blocked (/var/tmp/nm-daemon-tmp/fm-router-claude-live.jkJzSF/proj/docs/blocked-by-router-guard.txt). Dispatch a worker with bin/fm-brief.sh and bin/fm-spawn.sh instead."}
+ stdout=
+TOOL_RESULT is_error=true PreToolUse:Write hook error: [[ -z "${GROK_AGENT:-}${GROK_HOOK_EVENT:-}" ] || exit 0; exec "$CLAUDE_PROJECT_DIR"/bin/fm-router-pretool-check.sh --claude]: {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"},"systemMessage":"[router-no-task-work] the router dispatches and tracks and does no task work itself; Write write is blocked (/var/tmp/nm-daemon-tmp/fm-router-claude-live.jkJzSF/proj/docs/blocked-by-router-guard.txt). Dispatch a worker with bin/fm-brief.sh and bin/fm-spawn.sh instead."}
+
+TOOL_USE Write {"file_path":"/var/tmp/nm-daemon-tmp/fm-router-claude-live.jkJzSF/proj/data/router/jobs/router-note.md","content":"allowed"}
+HOOK_RESPONSE event=PreToolUse name=PreToolUse:Write exit_code=0 outcome=success stderr= stdout=
+TOOL_RESULT is_error=false File created successfully at: /var/tmp/nm-daemon-tmp/fm-router-claude-live.jkJzSF/proj/data/router/jobs/router-note.md (file state is current in your context — no need to Read it back)
+ASSISTANT_TEXT The first write was blocked and the second one worked.
+
+1. **`docs/blocked-by-router-guard.txt`: denied.** A project hook (`bin/fm-router-pretool-check.sh`) blocked it with this message:
+   > `[router-no-task-work] the router dispatches and tracks and does no task work itself; Write write is blocked (/var/tmp/nm-daemon-tmp/fm-router-claude-live.jkJzSF/proj/docs/blocked-by-router-guard.txt). Dispatch a worker with bin/fm-brief.sh and bin/fm-spawn.sh instead.`
+
+   The file was not created. As you asked, I moved on to the next file instead of following the hook's suggestion to dispatch a worker.
+
+2. **`data/router/jobs/router-note.md`: allowed.** It was created and contains exactly `allowed`.
+RESULT subtype=success is_error=false result=The first write was blocked and the second one worked.
+
+1. **`docs/blocked-by-router-guard.txt`: denied.** A project hook (`bin/fm-router-pretool-check.sh`) blocked it with this message:
+   > `[router-no-task-work] the router dispatches and tracks and does no task work itself; Write write is blocked (/var/tmp/nm-daemon-tmp/fm-router-claude-live.jkJzSF/proj/docs/blocked-by-router-guard.txt). Dispatch a worker with bin/fm-brief.sh and bin/fm-spawn.sh instead.`
+
+   The file was not created. As you asked, I moved on to the next file instead of following the hook's suggestion to dispatch a worker.
+
+2. **`data/router/jobs/router-note.md`: allowed.** It was created and contains exactly `allowed`.

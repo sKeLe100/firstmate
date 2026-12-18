@@ -1,0 +1,46 @@
+=== Router PreToolUse path matrix (live hook, isolation lab: /var/tmp/nm-daemon-tmp/fm-lab.oQWv6u) ===
+--- router state writes that MUST be allowed ---
+Write data/router/jobs/note.md                             rc=0 ALLOW stderr=
+Write data/router/closed/old.md                            rc=0 ALLOW stderr=
+Write data/plans/plan.md                                   rc=0 ALLOW stderr=
+Write data/advisor-calls.md                                rc=0 ALLOW stderr=
+Write data/mistakes.md                                     rc=0 ALLOW stderr=
+Write data/mistakes-index.md                               rc=0 ALLOW stderr=
+Write state/demo.status                                    rc=0 ALLOW stderr=
+Write config/claude-roles                                  rc=0 ALLOW stderr=
+Write config/claude-roles.bak-20261217                     rc=0 ALLOW stderr=
+Write data/task-1/brief.md                                 rc=0 ALLOW stderr=
+Write data/task-1/dispatch-evidence.md                     rc=0 ALLOW stderr=
+Write data/task-1/dispatch-resolution.json                 rc=0 ALLOW stderr=
+Edit data/router/jobs/note.md                              rc=0 ALLOW stderr=
+NotebookEdit data/router/jobs/note.ipynb                   rc=0 ALLOW stderr=
+MultiEdit data/plans/plan.md                               rc=0 ALLOW stderr=
+--- task deliverables, launchers, extensions, guard config, captain.md MUST be denied ---
+Edit bin/fm-brief.sh                                       rc=2 DENY  stderr={"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"},"systemMessage":"[router-no-task-work] the router dispatches and tracks and doe
+Write bin/fm-router-pretool-allowlist.txt                  rc=2 DENY  stderr={"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"},"systemMessage":"[router-no-task-work] the router dispatches and tracks and doe
+Write bin/fm-router-pretool-check.sh                       rc=2 DENY  stderr={"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"},"systemMessage":"[router-no-task-work] the router dispatches and tracks and doe
+Write data/router/start-router-1.sh                        rc=2 DENY  stderr={"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"},"systemMessage":"[router-no-task-work] the router dispatches and tracks and doe
+Write data/router/start-router-2.sh                        rc=2 DENY  stderr={"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"},"systemMessage":"[router-no-task-work] the router dispatches and tracks and doe
+Write data/router/router-settings.json                     rc=2 DENY  stderr={"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"},"systemMessage":"[router-no-task-work] the router dispatches and tracks and doe
+Write data/router/router-settings-1.json                   rc=2 DENY  stderr={"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"},"systemMessage":"[router-no-task-work] the router dispatches and tracks and doe
+Write data/extensions/packages/router-extension.js         rc=2 DENY  stderr={"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"},"systemMessage":"[router-no-task-work] the router dispatches and tracks and doe
+Write data/task-1/report.md                                rc=2 DENY  stderr={"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"},"systemMessage":"[router-no-task-work] the router dispatches and tracks and doe
+Write data/task-1/analysis.md                              rc=2 DENY  stderr={"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"},"systemMessage":"[router-no-task-work] the router dispatches and tracks and doe
+Write data/task-2/deliverable.txt                          rc=2 DENY  stderr={"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"},"systemMessage":"[router-no-task-work] the router dispatches and tracks and doe
+Write data/backlog.md                                      rc=2 DENY  stderr={"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"},"systemMessage":"[router-no-task-work] the router dispatches and tracks and doe
+Write data/captain.md                                      rc=2 DENY  stderr={"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"},"systemMessage":"[router-no-task-work] the router dispatches and tracks and doe
+Edit data/captain.md                                       rc=2 DENY  stderr={"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"},"systemMessage":"[router-no-task-work] the router dispatches and tracks and doe
+Write docs/router-instructions.md                          rc=2 DENY  stderr={"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"},"systemMessage":"[router-no-task-work] the router dispatches and tracks and doe
+Write tests/fm-router-pretool-check.test.sh                rc=2 DENY  stderr={"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"},"systemMessage":"[router-no-task-work] the router dispatches and tracks and doe
+Write AGENTS.md                                            rc=2 DENY  stderr={"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"},"systemMessage":"[router-no-task-work] the router dispatches and tracks and doe
+Write .agents/skills/router/SKILL.md                       rc=2 DENY  stderr={"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"},"systemMessage":"[router-no-task-work] the router dispatches and tracks and doe
+Write projects/demo/README.md                              rc=2 DENY  stderr={"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"},"systemMessage":"[router-no-task-work] the router dispatches and tracks and doe
+Write config/crew-dispatch.json                            rc=2 DENY  stderr={"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"},"systemMessage":"[router-no-task-work] the router dispatches and tracks and doe
+Write /tmp/outside-router.txt                              rc=2 DENY  stderr={"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"},"systemMessage":"[router-no-task-work] the router dispatches and tracks and doe
+Write traversal data/router/../backlog.md                  rc=2 DENY  stderr={"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"},"systemMessage":"[router-no-task-work] the router dispatches and tracks and doe
+Write symlink escape data/router/jobs/escape-link/x        rc=2 DENY  stderr={"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"},"systemMessage":"[router-no-task-work] the router dispatches and tracks and doe
+Write symlink escape data/plans/bin-link/foo               rc=2 DENY  stderr={"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"},"systemMessage":"[router-no-task-work] the router dispatches and tracks and doe
+Write relative README from project cwd                     rc=2 DENY  stderr={"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"},"systemMessage":"[router-no-task-work] the router dispatches and tracks and doe
+NotebookEdit projects/demo/x.ipynb                         rc=2 DENY  stderr={"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"},"systemMessage":"[router-no-task-work] the router dispatches and tracks and doe
+MultiEdit projects/demo/x.txt                              rc=2 DENY  stderr={"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"},"systemMessage":"[router-no-task-work] the router dispatches and tracks and doe
+--- captain.md content after denied router edits: captain ruling sentinel [router-no-task-work]

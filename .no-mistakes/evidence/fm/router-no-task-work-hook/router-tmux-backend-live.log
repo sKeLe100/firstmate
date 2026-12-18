@@ -1,0 +1,24 @@
+=== Live tmux backend clear_router_env with real private tmux server (socket: /var/tmp/nm-daemon-tmp/fm-router-tmux-live.TQ8aMK/priv.sock) ===
+--- case 1: router outside tmux, backend must create server/session without FM_ROUTER ---
+rc=0
+ensure_session=firstmate router_still=1
+created_window=@1
+tmux global FM_ROUTER: unknown variable: FM_ROUTER
+tmux session FM_ROUTER: unknown variable: FM_ROUTER
+worker pane capture:
+sean_@SeansMiniPC:/var/tmp/nm-daemon-tmp/fm-router-tmux-live.TQ8aMK$ printf "PAN
+E_ENV_FM_ROUTER=%s\n" "${FM_ROUTER-unset}"
+PANE_ENV_FM_ROUTER=unset
+sean_@SeansMiniPC:/var/tmp/nm-daemon-tmp/fm-router-tmux-live.TQ8aMK$
+--- case 2: router inside pre-existing tmux session with poisoned server global env ---
+pre-backend global=FM_ROUTER=1 session=unknown variable: FM_ROUTER
+rc=0
+ensure_session=router-live expected=router-live router_still=1
+created_window=@1
+tmux global FM_ROUTER after backend: unknown variable: FM_ROUTER
+tmux session FM_ROUTER after backend: unknown variable: FM_ROUTER
+worker pane capture:
+sean_@SeansMiniPC:/var/tmp/nm-daemon-tmp/fm-router-tmux-live.TQ8aMK$ printf "PAN
+E_ENV_FM_ROUTER=%s\n" "${FM_ROUTER-unset}"
+PANE_ENV_FM_ROUTER=unset
+sean_@SeansMiniPC:/var/tmp/nm-daemon-tmp/fm-router-tmux-live.TQ8aMK$
