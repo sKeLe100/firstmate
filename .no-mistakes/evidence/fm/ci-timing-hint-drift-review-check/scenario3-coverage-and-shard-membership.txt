@@ -1,0 +1,8 @@
+== Scenario 3: coverage guard and portable-serial shard membership after the hint update ==
+$ bin/fm-test-run.sh --check-coverage
+FM_TEST_COVERAGE ok total=432 parallel=26 parallel_max_ms=791206 parallel_imbalance_ms=26780 parallel_unhinted=0 serial=390 serial_shards=20 serial_unhinted=51 serial_max_ms=1196801 serial_budget_ms=1200000 portable_serial_timeout_secs=2394 portable_serial_reserve_secs=420 herdr=16
+exit=0
+
+$ for k in 1..20: bin/fm-test-run.sh --list --lane portable-serial-${k}of20 | grep -x tests/fm-review-check.test.sh
+shard 19of20 contains tests/fm-review-check.test.sh
+total shard memberships for tests/fm-review-check.test.sh=1

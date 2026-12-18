@@ -1,0 +1,10 @@
+== Scenario 1: two consecutive green-run timing artifacts measure fm-review-check at 3616ms ==
+$ bin/fm-test-run.sh --check-hint-drift --hint-drift-history <tmp>/history.json run-a.json
+FM_TEST_HINT_DRIFT ok checked=2 confirmed=0 warned=0
+exit=0
+history after run 1: {"drift": {}}
+
+$ bin/fm-test-run.sh --check-hint-drift --hint-drift-history <tmp>/history.json run-b.json
+FM_TEST_HINT_DRIFT ok checked=1 confirmed=0 warned=0
+exit=0
+history after run 2: {"drift": {}}

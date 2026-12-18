@@ -1,0 +1,10 @@
+== Scenario 4: dated provenance record traces the refreshed hint to its CI source run and matches the runner ==
+--- docs/fm-test-portable-shards.md dated refresh line for fm-review-check ---
+93:The 2026-12-17 hint-drift refresh from PR 410 run 49895343620 (fm/router-context-slim, ubuntu-latest serial) raised `tests/fm-review-check.test.sh` from 2300 ms to its measured 3616 ms (repeated drift 1.57x).
+
+--- runner-enforced hint for fm-review-check (reported by --check-hint-drift on a deliberate drift) ---
+::warning::fm-test-run: hint drift: measured duration exceeded hint by more than 1.5x and by at least 250ms on this run only for 1 script(s); will refuse only if this recurs on the next run:
+  tests/fm-review-check.test.sh: hint=3616ms measured=5500ms ratio=1.52x
+
+--- cross-check: doc new ms == runner hint, doc source run present, old hint 2300 and ratio 1.57x recorded ---
+doc source run=49895343620 old=2300ms new=3616ms ratio=1.57x; runner hint=3616ms; match=yes

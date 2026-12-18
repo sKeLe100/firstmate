@@ -1,0 +1,14 @@
+== Scenario 2 (adversarial): renewed drift past 3616ms is warned once, refused on the second consecutive run ==
+$ bin/fm-test-run.sh --check-hint-drift --hint-drift-history <tmp>/history.json drift.json   # first run (5500ms)
+::warning::fm-test-run: hint drift: measured duration exceeded hint by more than 1.5x and by at least 250ms on this run only for 1 script(s); will refuse only if this recurs on the next run:
+  tests/fm-review-check.test.sh: hint=3616ms measured=5500ms ratio=1.52x
+FM_TEST_HINT_DRIFT ok checked=1 confirmed=0 warned=1
+exit=0
+history after run 1: {"drift": {"tests/fm-review-check.test.sh": 1.5210176991150441}}
+
+$ bin/fm-test-run.sh --check-hint-drift --hint-drift-history <tmp>/history.json drift.json   # second run (5500ms)
+fm-test-run: hint drift: measured duration exceeded hint by more than 1.5x and by at least 250ms on two consecutive runs for 1 script(s):
+  tests/fm-review-check.test.sh: hint=3616ms measured=5500ms ratio=1.52x
+fm-test-run: refresh the hints: docs/fm-test-portable-shards.md
+exit=1
+history after run 2: {"drift": {"tests/fm-review-check.test.sh": 1.5210176991150441}}
