@@ -185,4 +185,42 @@ WTN=$(wc -l < "$TMP/wtcalls" | tr -d '[:space:]')
 [ "$WTN" = 2 ] || fail "after EVENT_CAP_FAIL_MAX connect failures the event path must be disabled for the process (expected 2 wait_transition calls, got $WTN)"
 pass "event_wait_or_sleep: consecutive event-path failures disable the fast-path and revert to pure polling (fail-closed)"
 
+# --- clear-pending wake hold: watcher gate pauses scan and releases queued rows
+
+reset_state
+rm -f "$STATE_DIR/.wake-hold" "$STATE_DIR/.wake-held" "$STATE_DIR/.wake-hold-triage" \
+  "$STATE_DIR/.wake-queue" "$STATE_DIR/.watch-triage.log" 2>/dev/null || true
+printf 'at=%s pid=%s sid=sess-hold\n' "$(date +%s)" "$$" > "$STATE_DIR/.wake-hold"
+if fm_watch_hold_gate; then
+  pass "watch hold gate: an active live hold pauses the poll"
+else
+  fail "an active live hold must pause the watcher poll"
+fi
+[ -e "$STATE_DIR/.wake-held" ] || fail "an active hold must record state/.wake-held"
+[ ! -s "$WAKE_LOG" ] || fail "an active hold must not deliver a wake: $(cat "$WAKE_LOG")"
+printf '1\t1\tsignal\ttask.status\tsignal: task\n' > "$STATE_DIR/.wake-queue"
+rm -f "$STATE_DIR/.wake-hold"
+if fm_watch_hold_gate; then
+  fail "releasing the hold must not keep the watcher paused"
+fi
+grep -qx 'check: clear-pending hold released' "$WAKE_LOG" \
+  || fail "releasing a hold with queued rows must deliver the held wake: $(cat "$WAKE_LOG")"
+[ ! -e "$STATE_DIR/.wake-held" ] || fail "the held marker must be removed on release"
+: > "$WAKE_LOG"
+: > "$STATE_DIR/.wake-held"
+printf 'at=%s pid=99999999 sid=sess-hold\n' "$(date +%s)" > "$STATE_DIR/.wake-hold"
+if fm_watch_hold_gate; then
+  fail "a dead hold pid must not pause the watcher"
+fi
+grep -qx 'check: clear-pending hold released' "$WAKE_LOG" \
+  || fail "a dead-holder release with queued rows must still deliver the queued wake: $(cat "$WAKE_LOG")"
+rm -f "$STATE_DIR/.wake-held" "$STATE_DIR/.wake-queue"
+: > "$WAKE_LOG"
+printf 'at=%s pid=%s sid=sess-hold\n' "$(( $(date +%s) - 4000 ))" "$$" > "$STATE_DIR/.wake-hold"
+if fm_watch_hold_gate; then
+  fail "an expired hold marker must not pause the watcher"
+fi
+rm -f "$STATE_DIR/.wake-hold" "$STATE_DIR/.wake-held" "$STATE_DIR/.wake-hold-triage" 2>/dev/null || true
+pass "watch hold gate: active hold pauses and release delivers queued rows; dead/expired holds are ignored"
+
 echo "# fm-supervision-events.test.sh: all assertions passed"

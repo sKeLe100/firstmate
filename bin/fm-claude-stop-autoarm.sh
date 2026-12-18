@@ -303,6 +303,7 @@ autostow_fire() {
   local sid transcript out band marker followup tokens limit baseline
   [ -n "$PAYLOAD" ] || return 1
   command -v jq >/dev/null 2>&1 || return 1
+  fm_wake_hold_active "$STATE" && return 1
   [ -e "$CONFIG/auto-stow-off" ] && return 1
   if fm_root_is_secondmate_home "$FM_ROOT"; then
     [ -e "$CONFIG/auto-stow" ] || return 1
@@ -840,6 +841,15 @@ if [ "$ACTIONABLE" -eq 1 ]; then
   # Cheap early-out before composing the banner; the real commit decision is
   # the owned terminal write below.
   if ! fm_autoarm_still_owner "$STATE" "$MY_GEN"; then
+    [ -z "$OUT" ] || rm -f "$OUT" 2>/dev/null || true
+    exit 0
+  fi
+  # A clear-pending hold suppresses this wake; keep a watcher alive in hold
+  # mode so turn-end supervision stays healthy and deliver after release.
+  if fm_wake_hold_active "$STATE"; then
+    : > "$STATE/.wake-held" 2>/dev/null || true
+    start_handling_successor "$CLOSED_ARM_PID" || true
+    autoarm_record held
     [ -z "$OUT" ] || rm -f "$OUT" 2>/dev/null || true
     exit 0
   fi

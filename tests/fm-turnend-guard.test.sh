@@ -2665,6 +2665,22 @@ test_hook_no_afk_ignores_poll_derived_grace() {
   pass "fm-turnend-guard: with away mode off, the poll-derived grace never applies"
 }
 
+test_hook_clear_pending_hold_allows_unhealthy_stop() {
+  local dir out status claude_out claude_status
+  dir=$(make_primary_dir "$TMP_ROOT/hook-clear-hold")
+  : > "$dir/state/task.meta"
+  printf 'at=%s pid=%s sid=sess-hold\n' "$(date +%s)" "$$" > "$dir/state/.wake-hold"
+  out=$(run_hook "$dir" false); status=$?
+  expect_code 0 "$status" "a live clear-pending hold must let an otherwise blocking turn end"
+  [ -z "$out" ] || fail "a held turn end must be silent, got: $out"
+  claude_out=$(printf '{"stop_hook_active":false,"session_id":"sess-hold"}' | CLAUDECODE=1 FM_HOME="$dir" bash "$dir/bin/fm-turnend-guard.sh" --claude 2>&1); claude_status=$?
+  expect_code 0 "$claude_status" "a live clear-pending hold must let the Claude cooperative guard allow the stop"
+  printf 'at=%s pid=99999999 sid=sess-hold\n' "$(date +%s)" > "$dir/state/.wake-hold"
+  out=$(run_hook "$dir" false); status=$?
+  expect_code 2 "$status" "a dead hold pid must not suppress the turn-end block"
+  pass "fm-turnend-guard: a live clear-pending hold allows the idle stop; a dead holder does not"
+}
+
 test_predicate_healthy_no_inflight
 test_predicate_unhealthy_no_beacon
 test_predicate_unhealthy_stale_beacon
@@ -2760,3 +2776,4 @@ test_hook_away_daemon_allows_beacon_within_poll_derived_grace
 test_hook_away_daemon_blocks_dead_daemon_despite_poll_derived_grace
 test_hook_away_daemon_blocks_beacon_older_than_poll_derived_grace
 test_hook_no_afk_ignores_poll_derived_grace
+test_hook_clear_pending_hold_allows_unhealthy_stop

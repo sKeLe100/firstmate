@@ -356,4 +356,21 @@ run_stop "$clear_home" sess-clear "$ct"
 expect_silent "config/auto-clear never fires the follow-up"
 [ ! -e "$clear_home/state/.auto-stow-followup-sess-clear" ] || fail "config/auto-clear must not leave a follow-up marker"
 
+# 17. A clear-pending wake hold suppresses the auto-stow wake; a dead holder
+#     or expired hold marker is ignored so a stale marker cannot wedge stow.
+hold_home=$(make_home "$TMP_ROOT/wake-hold")
+ht="$TMP_ROOT/wake-hold.jsonl"
+write_transcript "$ht" 300000
+printf 'at=%s pid=%s sid=sess-hold\n' "$(date +%s)" "$$" > "$hold_home/state/.wake-hold"
+run_stop "$hold_home" sess-hold "$ht"
+expect_silent "clear-pending hold suppresses the auto-stow wake"
+[ "$(stow_markers "$hold_home")" -eq 0 ] || fail "clear-pending hold must not create an auto-stow marker"
+printf 'at=%s pid=%s sid=sess-hold\n' "$(date +%s)" "99999999" > "$hold_home/state/.wake-hold"
+run_stop "$hold_home" sess-hold "$ht"
+expect_wake "a dead hold pid is ignored and auto-stow wakes"
+rm -f "$hold_home/state/.auto-stow-sess-hold"
+printf 'at=%s pid=%s sid=sess-hold\n' "$(( $(date +%s) - 4000 ))" "$$" > "$hold_home/state/.wake-hold"
+run_stop "$hold_home" sess-hold "$ht"
+expect_wake "an expired hold marker is ignored and auto-stow wakes"
+
 pass "fm-claude-stop-autostow.test.sh"
