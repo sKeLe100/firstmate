@@ -69,11 +69,12 @@
 #
 # The list may include the account the orchestrator runs on
 # (config/claude-orchestrator-account). A home that declares it there opts in to
-# one worker beside the orchestrator: the launch guard above admits that root
-# only because the list declares it, and bin/fm-spawn.sh defers a second live
-# worker on it. Without the declaration the guard keeps refusing the reserved
-# account outright. That cap is harness-aware;
-# fm_worker_account_orchestrator_cap_check below owns when it applies and why.
+# a worker allowance beside the orchestrator: the launch guard above admits that
+# root only because the list declares it, and bin/fm-spawn.sh defers launches
+# past the allowance. Without the declaration the guard keeps refusing the
+# reserved account outright. The allowance defaults to one worker and is
+# harness-aware; fm_worker_account_orchestrator_cap_check below owns it, when
+# it applies, and why.
 
 # shellcheck source=bin/fm-timeout-lib.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/fm-timeout-lib.sh"
@@ -358,8 +359,9 @@ fm_worker_account_root() {
 # fm_worker_account_orchestrator_cap_check <state-dir> <config-dir> <root> <task-id>
 # The launch of <task-id> onto Claude config root <root> (empty selects
 # $HOME/.claude). While the primary orchestrator is Claude or its harness could
-# not be identified (`unknown`), that account admits at most one other live lane
-# (captain 2026-11-23: "Account 1 can handle 1 worker at a time alongside orch").
+# not be identified (`unknown`), that account admits one other live lane by default
+# (captain 2026-11-23: "Account 1 can handle 1 worker at a time alongside orch",
+# raised by the optional cap file described below).
 # An undetected harness (for example a manual launch from a plain terminal) is
 # treated like claude, because dropping the cap on unknown evidence would fail
 # open and silently oversubscribe the account. Under a positively detected
@@ -367,12 +369,17 @@ fm_worker_account_root() {
 # orchestrator, so it is not capped (captain 2026-12-04). Returns 0 when the root
 # is not that account, has room, or a non-Claude orchestrator is positively
 # detected; prints the deferral reason and returns 1 when it is held; returns 2
-# on a malformed config/claude-orchestrator-account.
+# on a malformed config/claude-orchestrator-account or
+# config/claude-orchestrator-worker-cap (or a cap path that is not a readable
+# regular file).
 # Counts this home's non-secondmate Claude records on the root, minus a recorded
 # PR handoff and the task's own record, advisory under concurrent launches.
+# The cap defaults to 1; an optional <config-dir>/claude-orchestrator-worker-cap
+# holding one positive integer (comment lines allowed) raises it for this home,
+# and a malformed value returns 2 rather than guessing.
 fm_worker_account_orchestrator_cap_check() {
   local state=$1 config=$2 root=${3:-${HOME:-}/.claude} id=$4
-  local cap=1 reserved count=0 holders='' meta account
+  local cap=1 reserved count=0 holders='' meta account cap_file
   reserved=$(fm_worker_account_orchestrator_root "$config") || return 2
   [ -n "$reserved" ] || return 0
   reserved=$(realpath -m -- "$reserved" 2>/dev/null || printf '%s\n' "$reserved")
@@ -382,6 +389,31 @@ fm_worker_account_orchestrator_cap_check() {
   claude | unknown) ;;
   *) return 0 ;;
   esac
+  cap_file="$config/claude-orchestrator-worker-cap"
+  if [ -e "$cap_file" ] || [ -L "$cap_file" ]; then
+    if [ ! -f "$cap_file" ] || [ ! -r "$cap_file" ]; then
+      printf 'error: %s must be a readable regular file\n' "$cap_file" >&2
+      return 2
+    fi
+    # Parse bytes directly so a NUL or control byte cannot smuggle a second
+    # value past a line tool, and bound the integer to bash's arithmetic range
+    # so an overflow can never reach the comparison below.
+    cap=$(perl -e '
+      open(my $fh, "<", $ARGV[0]) or exit 1;
+      my $body = do { local $/; <$fh> } // "";
+      $body =~ s/^[^\S\n]*#[^\n]*(?:\n|\z)//mg;
+      my @token = $body =~ /(\S+)/g;
+      exit 1 unless @token == 1;
+      my $value = $token[0];
+      exit 1 unless $value =~ /\A[1-9][0-9]*\z/;
+      exit 1 if length($value) > 19
+        || (length($value) == 19 && $value gt "9223372036854775807");
+      print $value;
+    ' -- "$cap_file") || {
+      printf 'error: %s must hold one positive integer\n' "$cap_file" >&2
+      return 2
+    }
+  fi
   for meta in "$state"/*.meta; do
     [ -f "$meta" ] && [ ! -L "$meta" ] || continue
     [ "$meta" != "$state/$id.meta" ] || continue
@@ -396,10 +428,12 @@ fm_worker_account_orchestrator_cap_check() {
     count=$((count + 1))
     holders="${holders:+$holders, }$(basename "$meta" .meta)"
   done
-  [ "$count" -ge "$cap" ] || return 0
-  printf 'deferred: Claude account %s is the orchestrator account and admits at most %s worker beside the orchestrator (%s already holds its place); task %s was not launched and its backlog item stays queued - dispatch it on another declared account or again once that worker finishes\n' \
-    "$root" "$cap" "$holders" "$id"
-  return 1
+  if [ "$count" -ge "$cap" ]; then
+    printf 'deferred: Claude account %s is the orchestrator account and admits at most %s worker beside the orchestrator (%s already holds its place); task %s was not launched and its backlog item stays queued - dispatch it on another declared account or again once that worker finishes\n' \
+      "$root" "$cap" "$holders" "$id"
+    return 1
+  fi
+  return 0
 }
 
 # fm_worker_account_orchestrator_declared <config-dir> <root>
@@ -426,10 +460,10 @@ fm_worker_account_orchestrator_declared() {
 # Opt-in launch guard: when the home has config/claude-orchestrator-account
 # (one absolute path), a Claude launch whose effective config root equals it is
 # refused unless config/claude-accounts declares that same account, in which
-# case the spawn-time cap of one worker beside the orchestrator governs it
-# (bin/fm-spawn.sh owns that gate). An absent file returns 0 and changes
-# nothing. Prints one error naming the file and returns 1 on an undeclared
-# match or a malformed file.
+# case the spawn-time worker cap on that account (one by default, raised by
+# config/claude-orchestrator-worker-cap) governs it (bin/fm-spawn.sh owns that
+# gate). An absent file returns 0 and changes nothing. Prints one error
+# naming the file and returns 1 on an undeclared match or a malformed file.
 fm_worker_account_orchestrator_guard() {
   local config=$1 effective=$2 root reserved
   root=$(fm_worker_account_orchestrator_root "$config") || return 1
@@ -438,7 +472,7 @@ fm_worker_account_orchestrator_guard() {
   effective=$(realpath -m -- "$effective" 2>/dev/null || printf '%s\n' "$effective")
   if [ "$reserved" = "$effective" ]; then
     fm_worker_account_orchestrator_declared "$config" "$effective" && return 0
-    echo "error: this Claude launch would run on $effective, the orchestrator account reserved by $config/claude-orchestrator-account; declare it in config/claude-accounts to run up to one worker beside the orchestrator, choose another account, or remove $config/claude-orchestrator-account" >&2
+    echo "error: this Claude launch would run on $effective, the orchestrator account reserved by $config/claude-orchestrator-account; declare it in config/claude-accounts to run up to one worker beside the orchestrator, which $config/claude-orchestrator-worker-cap can raise, choose another account, or remove $config/claude-orchestrator-account" >&2
     return 1
   fi
   return 0

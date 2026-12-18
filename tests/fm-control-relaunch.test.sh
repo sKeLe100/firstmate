@@ -3124,6 +3124,22 @@ test_account_list_relaunch_onto_orchestrator_account_obeys_the_cap() {
   assert_contains "$out" "$holder already holds its place" "the deferral should name the holder"
   cmp -s "$dir/meta-before" "$dir/home/state/$id.meta" || fail "a deferred move must leave the task record untouched"
   [ "$(meta_field "$dir" "$id" account)" = "$dir/second" ] || fail "a deferred move must keep the recorded account"
+  # A malformed worker-cap file must refuse the move before the running agent
+  # stops, and the fallback must name the cap file next to the account file.
+  printf 'two\n' > "$dir/home/config/claude-orchestrator-worker-cap"
+  printf 'claude' > "$dir/fake/command"
+  : > "$dir/fake/literal"
+  out=$(run_control "$dir" "$id" relaunch --account "$dir/first" --note "malformed cap"); rc=$?
+  [ "$rc" -ne 0 ] || fail "fm-control must refuse a relaunch under a malformed worker cap"$'\n'"$out"
+  assert_contains "$out" "must hold one positive integer" \
+    "the refusal should quote the cap file parse error"
+  assert_contains "$out" "claude-orchestrator-worker-cap is malformed" \
+    "the fallback should name the cap file, not just the account file"
+  [ "$(cat "$dir/fake/command")" = claude ] || fail "the malformed-cap refusal must happen before the running agent stops"
+  [ ! -s "$dir/fake/literal" ] || fail "the malformed-cap refusal must send no lifecycle input"
+  cmp -s "$dir/meta-before" "$dir/home/state/$id.meta" || fail "the malformed-cap refusal must leave the task record untouched"
+  rm -f "$dir/home/config/claude-orchestrator-worker-cap"
+
   # A task already recorded on the orchestrator account is admitted as the only lane.
   dir=$(new_case list-orch-same "$id")
   add_listed_task "$dir" "$id" "$dir/first"
@@ -3132,7 +3148,26 @@ test_account_list_relaunch_onto_orchestrator_account_obeys_the_cap() {
   out=$(run_spawn "$dir" "$id" --relaunch); rc=$?
   expect_code 0 "$rc" "a same-account relaunch must stay admitted"$'\n'"$out"
   assert_contains "$out" "account=$dir/first" "the relaunch should keep the orchestrator account"
-  pass "fm-spawn relaunch: moving onto the orchestrator account obeys the worker cap; staying on it is admitted"
+  # A same-account relaunch still obeys the current cap: it only excludes the
+  # task's own record, so another live lane on the account makes it defer.
+  printf 'zsh' > "$dir/fake/command"
+  {
+    echo "harness=claude"
+    echo "kind=ship"
+    echo "account=$dir/first"
+  } > "$dir/home/state/rl-orch-holder.meta"
+  out=$(run_spawn "$dir" "$id" --relaunch); rc=$?
+  expect_code 75 "$rc" "a same-account relaunch over the cap must defer"$'\n'"$out"
+  assert_contains "$out" "admits at most 1 worker beside the orchestrator" \
+    "the deferral should state the current cap"
+  assert_contains "$out" "rl-orch-holder already holds its place" \
+    "the deferral should name the other live lane on the account"
+  printf '2\n' > "$dir/home/config/claude-orchestrator-worker-cap"
+  printf 'zsh' > "$dir/fake/command"
+  out=$(run_spawn "$dir" "$id" --relaunch); rc=$?
+  expect_code 0 "$rc" "a same-account relaunch within a raised cap must launch"$'\n'"$out"
+  [ "$(meta_field "$dir" "$id" account)" = "$dir/first" ] || fail "the relaunch should keep the orchestrator account"
+  pass "fm-spawn relaunch: moving onto the orchestrator account obeys the worker cap; staying on it obeys the current cap"
 }
 
 test_herdr_move_session_relocates_a_proven_gone_endpoint() {

@@ -121,6 +121,19 @@ run_pane() {
     bash -c "$(cat "$CASE/launch.log")" || fail "the recorded launch failed in the synthetic pane"
 }
 
+# cap_check_rc <case-dir> <root> <task-id>: calls the orchestrator cap check
+# directly with its stderr merged into stdout and prints its exit status.
+cap_check_rc() {
+  local case_dir=$1 root=$2 id=$3
+  # shellcheck disable=SC2016 # $1..$4 must expand when bash -c evaluates the probe with its supplied arguments.
+  env FM_TEST_SEAM=1 FM_TEST_HARNESS=claude HOME="$HOME_DIR/user-home" \
+    bash -c '
+      . "$1/bin/fm-worker-account-lib.sh"
+      . "$1/bin/fm-backend.sh"
+      fm_worker_account_orchestrator_cap_check "$2/state" "$2/config" "$3" "$4"
+    ' _ "$ROOT" "$case_dir" "$root" "$id" 2>&1
+}
+
 # assert_refused_before_launch <id> <out> <needle>
 assert_refused_before_launch() {
   local id=$1 out=$2 needle=$3
@@ -498,6 +511,10 @@ test_orchestrator_account_launch_refusal() {
   out=$(spawn_ship "$id"); rc=$?
   expect_code 1 "$rc" "an unpinned launch on the orchestrator root must refuse"
   assert_refused_before_launch "$id" "$out" "config/claude-orchestrator-account"
+  # The hint must present the cap file as raising the allowance once the
+  # account is declared, not as an alternative to declaring it.
+  assert_contains "$out" "$HOME_DIR/config/claude-orchestrator-worker-cap can raise" \
+    "the refusal hint should say the cap file raises the declared account's allowance"
   rm -f "$HOME_DIR/config/claude-account"
   out=$(spawn_ship "$id-rawenv" --harness "FOO=1 CLAUDE_CONFIG_DIR=$CASE/ambient-claude claude --print raw"); rc=$?
   expect_code 1 "$rc" "a raw CLAUDE_CONFIG_DIR on the orchestrator root must refuse without a pin"
@@ -708,6 +725,79 @@ test_account_list_caps_the_orchestrator_account_at_one_worker() {
   pass "a declared account list caps the orchestrator account at one worker beside the orchestrator"
 }
 
+test_orchestrator_worker_cap_file_raises_or_refuses() {
+  local out rc id=acct-orch-capfile
+  new_case orchestrator-cap-file claude
+  signed_in_claude_root "$CASE/first"
+  signed_in_claude_root "$CASE/reserved"
+  declare_accounts "$CASE/first" "$CASE/reserved"
+  printf '%s\n' "$CASE/reserved" > "$HOME_DIR/config/claude-orchestrator-account"
+  printf '# one night\n2\n' > "$HOME_DIR/config/claude-orchestrator-worker-cap"
+  out=$(spawn_ship "$id-one" --account "$CASE/reserved"); rc=$?
+  expect_code 0 "$rc" "the first worker under a cap of 2 should launch: $out"
+  out=$(spawn_ship "$id-two" --account "$CASE/reserved"); rc=$?
+  expect_code 0 "$rc" "a second worker under a cap of 2 should launch: $out"
+  out=$(spawn_ship "$id-three" --account "$CASE/reserved"); rc=$?
+  expect_code 75 "$rc" "a third worker under a cap of 2 must defer"
+  assert_refused_before_launch "$id-three" "$out" "admits at most 2 worker beside the orchestrator"
+  printf 'two\n' > "$HOME_DIR/config/claude-orchestrator-worker-cap"
+  out=$(spawn_ship "$id-four" --account "$CASE/reserved"); rc=$?
+  [ "$rc" -ne 0 ] || fail "a malformed cap file must refuse the launch: $out"
+  assert_refused_before_launch "$id-four" "$out" "must hold one positive integer"
+  # Two numbers, however split, must refuse rather than concatenate into 23.
+  printf '2\n3\n' > "$HOME_DIR/config/claude-orchestrator-worker-cap"
+  out=$(spawn_ship "$id-five" --account "$CASE/reserved"); rc=$?
+  [ "$rc" -ne 0 ] || fail "a two-line cap file must refuse the launch: $out"
+  assert_refused_before_launch "$id-five" "$out" "must hold one positive integer"
+  printf '2 3\n' > "$HOME_DIR/config/claude-orchestrator-worker-cap"
+  out=$(spawn_ship "$id-six" --account "$CASE/reserved"); rc=$?
+  [ "$rc" -ne 0 ] || fail "a two-token cap file must refuse the launch: $out"
+  assert_refused_before_launch "$id-six" "$out" "must hold one positive integer"
+  # A cap integer beyond the signed 64-bit range must refuse, not overflow
+  # bash's [ and admit the launch.
+  printf '9223372036854775807\n' > "$HOME_DIR/config/claude-orchestrator-worker-cap"
+  out=$(cap_check_rc "$HOME_DIR" "$CASE/reserved" "$id-max"); rc=$?
+  expect_code 0 "$rc" "INT64_MAX must be accepted by the cap check: $out"
+  out=$(spawn_ship "$id-max" --account "$CASE/reserved"); rc=$?
+  expect_code 0 "$rc" "a cap of INT64_MAX must be accepted: $out"
+  for bad in 9223372036854775808 18446744073709551616 999999999999999999999999999999; do
+    printf '%s\n' "$bad" > "$HOME_DIR/config/claude-orchestrator-worker-cap"
+    out=$(cap_check_rc "$HOME_DIR" "$CASE/reserved" "$id-over"); rc=$?
+    expect_code 2 "$rc" "the cap check must refuse $bad with rc 2: $out"
+    out=$(spawn_ship "$id-over" --account "$CASE/reserved"); rc=$?
+    [ "$rc" -ne 0 ] || fail "a cap of $bad must refuse the launch: $out"
+    assert_refused_before_launch "$id-over" "$out" "must hold one positive integer"
+  done
+  # A cap path that is not a readable regular file must refuse rather than
+  # fall back to the default cap of 1.
+  rm -f "$HOME_DIR/config/claude-orchestrator-worker-cap"
+  mkdir -p "$HOME_DIR/config/claude-orchestrator-worker-cap"
+  out=$(cap_check_rc "$HOME_DIR" "$CASE/reserved" "$id-dir"); rc=$?
+  expect_code 2 "$rc" "a directory cap path must refuse with rc 2: $out"
+  out=$(spawn_ship "$id-dir" --account "$CASE/reserved"); rc=$?
+  [ "$rc" -ne 0 ] || fail "a directory cap path must refuse the launch: $out"
+  assert_refused_before_launch "$id-dir" "$out" "claude-orchestrator-worker-cap must be a readable regular file"
+  rmdir "$HOME_DIR/config/claude-orchestrator-worker-cap"
+  if [ "$(id -u)" != 0 ]; then
+    printf '2\n' > "$HOME_DIR/config/claude-orchestrator-worker-cap"
+    chmod 000 "$HOME_DIR/config/claude-orchestrator-worker-cap"
+    [ ! -r "$HOME_DIR/config/claude-orchestrator-worker-cap" ] \
+      || fail "the unreadable cap fixture must be unreadable"
+    out=$(cap_check_rc "$HOME_DIR" "$CASE/reserved" "$id-unreadable"); rc=$?
+    expect_code 2 "$rc" "an unreadable cap file must refuse with rc 2: $out"
+    out=$(spawn_ship "$id-unreadable" --account "$CASE/reserved"); rc=$?
+    [ "$rc" -ne 0 ] || fail "an unreadable cap file must refuse the launch: $out"
+    assert_refused_before_launch "$id-unreadable" "$out" "claude-orchestrator-worker-cap must be a readable regular file"
+    chmod 644 "$HOME_DIR/config/claude-orchestrator-worker-cap"
+  fi
+  # A malformed cap file must not block launches on accounts that are not the
+  # orchestrator account.
+  printf 'two\n' > "$HOME_DIR/config/claude-orchestrator-worker-cap"
+  out=$(spawn_ship "$id-other" --account "$CASE/first"); rc=$?
+  expect_code 0 "$rc" "a malformed cap file must not block a non-orchestrator account: $out"
+  pass "config/claude-orchestrator-worker-cap raises the orchestrator-account cap and a malformed value refuses"
+}
+
 test_non_claude_orchestrator_does_not_cap_the_account() {
   local out rc id=acct-list-agy
   new_case list-orchestrator-agy claude
@@ -772,6 +862,7 @@ test_account_list_launches_the_named_entry
 test_account_list_refusals
 test_account_list_secondmate_needs_its_own_pin
 test_account_list_caps_the_orchestrator_account_at_one_worker
+test_orchestrator_worker_cap_file_raises_or_refuses
 test_non_claude_orchestrator_does_not_cap_the_account
 test_unknown_orchestrator_still_applies_the_cap
 
