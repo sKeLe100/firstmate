@@ -1214,7 +1214,7 @@ tests/fm-remote-secondmate-trace-context.test.sh 225781
 tests/fm-remote-transport-lanes.test.sh 66089
 tests/fm-retry-pressure.test.sh 1596
 tests/fm-returning-session-check.test.sh 1377
-tests/fm-review-check.test.sh 2300
+tests/fm-review-check.test.sh 3616
 tests/fm-roundtable-coverage.test.sh 1168
 tests/fm-roundtable-factsheet.test.sh 988
 tests/fm-routing-ledger-metrics.test.sh 15993
