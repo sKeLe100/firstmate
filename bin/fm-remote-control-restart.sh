@@ -18,7 +18,8 @@
 # calls it today. It carries no session-specific names, paths, or accounts.
 #
 # Usage:
-#   fm-remote-control-restart.sh --detect (--name <name> | --name-glob <pattern>)
+#   fm-remote-control-restart.sh --detect (--name <name> | --name-glob <pattern> | --pane <pane-id>)
+#                                    [--pane <pane-id>]
 #       Print the PID of every Claude process (argv[0] is `claude`, a path
 #       ending in /claude or under a /claude/ directory, or `node` running a
 #       script path containing "claude") whose argv holds the token
@@ -28,9 +29,16 @@
 #       a path, prompt, or wrapper shell that merely mentions the name cannot
 #       match. This script's own process, its descendants, and any ancestor
 #       whose argv names this script never match.
+#       With --pane, a match must also belong to that pane: the process
+#       environment must carry HERDR_PANE_ID or TMUX_PANE exactly equal to
+#       <pane-id> (the backend's own pane value, for example `wGF:p2P` or
+#       `%3`), and --name/--name-glob may be omitted to match any name on that
+#       pane. A process whose environment cannot be read never matches, so an
+#       unprovable pane fails closed.
 #
-#   fm-remote-control-restart.sh --restart (--name <n> | --name-glob <p>)
+#   fm-remote-control-restart.sh --restart (--name <n> | --name-glob <p> | --pane <pane-id>)
 #                                (--launch <cmd> | --relaunch-same [--keep-env <VAR>]...)
+#                                [--pane <pane-id>] [--expect-pid <pid>]
 #                                [--log <path>]
 #       Stop the old session, then launch a fresh one detached so it survives
 #       the caller's exit. Exits 0 when the old session is gone and the new one
@@ -53,6 +61,15 @@
 #                          report authMethod claude.ai (Remote Control
 #                          requires a claude.ai login); otherwise the old
 #                          session is left running and the script exits 1.
+#                          When --pane is given, a pane variable the old
+#                          process carried (HERDR_PANE_ID or TMUX_PANE) is
+#                          copied to the replacement automatically.
+#         --expect-pid     require the matched session set to be exactly this
+#                          one PID before anything is stopped or launched; a
+#                          different set refuses and leaves every session
+#                          untouched. A retry after another caller already
+#                          replaced the old PID therefore does nothing instead
+#                          of replacing the fresh session again (idempotence).
 #       Steps:
 #         0. Restart lock: take a non-blocking lock shared by every restart this
 #            user runs (FM_RC_LOCK_FILE, default
@@ -122,6 +139,8 @@ FM_RC_KILL_TIMEOUT="${FM_RC_KILL_TIMEOUT:-15}"
 FM_RC_AUTH_TIMEOUT="${FM_RC_AUTH_TIMEOUT:-15}"
 FM_RC_SETTLE_TIMEOUT="${FM_RC_SETTLE_TIMEOUT:-3}"
 FM_RC_PROC_ROOT="${FM_RC_PROC_ROOT:-/proc}"
+FM_RC_OPT_PANE=""
+FM_RC_OPT_EXPECT_PID=""
 FM_RC_SCRIPT_NAME=$(basename "${BASH_SOURCE[0]}")
 FM_RC_SCRUB_ENV=(-u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT -u CLAUDE_CODE_SSE_PORT)
 
@@ -148,9 +167,11 @@ fm_rc_name_ok() {
   local value=$1 name=$2 glob=$3
   if [ -n "$name" ]; then
     [ "$value" = "$name" ]
-  else
+  elif [ -n "$glob" ]; then
     # shellcheck disable=SC2053 # deliberate glob match
     [[ "$value" == $glob ]]
+  else
+    [ -n "$value" ]
   fi
 }
 
@@ -256,17 +277,45 @@ fm_rc_is_self_or_descendant() {
   return 1
 }
 
-# fm_rc_find <name> [glob]: print matching PIDs, one per line; exit 1 if none.
-# Skips this script, its descendants, and an ancestor whose argv names this
-# script: a --launch that inlines the boot command puts
+# fm_rc_pane_matches <pid> <pane>: 0 when the process environment belongs to
+# <pane> (HERDR_PANE_ID or TMUX_PANE exactly equals it). An unreadable
+# environment never matches.
+fm_rc_pane_matches() {
+  local pid=$1 pane=$2 val
+  if val=$(fm_rc_proc_env "$pid" HERDR_PANE_ID) && [ "$val" = "$pane" ]; then
+    return 0
+  fi
+  if val=$(fm_rc_proc_env "$pid" TMUX_PANE) && [ "$val" = "$pane" ]; then
+    return 0
+  fi
+  return 1
+}
+
+# fm_rc_check_expected <pid...>: 0 when no --expect-pid was given or the matched
+# set is exactly that one PID; otherwise log a refusal and return 1.
+fm_rc_check_expected() {
+  local want=${FM_RC_OPT_EXPECT_PID:-}
+  [ -n "$want" ] || return 0
+  if [ "$#" -ne 1 ] || [ "${1:-}" != "$want" ]; then
+    fm_rc_log "refusing to restart: --expect-pid $want does not match the current session set (${*:-none}); nothing was stopped"
+    return 1
+  fi
+  return 0
+}
+
+# fm_rc_find <name> [glob] [pane]: print matching PIDs, one per line; exit 1 if
+# none. Skips this script, its descendants, and an ancestor whose argv names
+# this script: a --launch that inlines the boot command puts
 # `remote-control --name <name>` into those argvs. A matching ancestor that is
-# not such a caller shell is a real session and is printed.
+# not such a caller shell is a real session and is printed. With a pane, only
+# processes whose environment belongs to that pane match.
 fm_rc_find() {
-  local name=$1 glob=${2:-} i pid found=0
+  local name=$1 glob=${2:-} pane=${3:-$FM_RC_OPT_PANE} i pid found=0
   fm_rc_snapshot
   for i in "${!FM_RC_T_PID[@]}"; do
     pid=${FM_RC_T_PID[$i]}
     fm_rc_matches "${FM_RC_T_ARGS[$i]}" "$name" "$glob" || continue
+    [ -z "$pane" ] || fm_rc_pane_matches "$pid" "$pane" || continue
     fm_rc_is_self_or_descendant "$pid" && continue
     case " ${FM_RC_T_ARGS[$i]} " in
       *"$FM_RC_SCRIPT_NAME"*) fm_rc_is_ancestor "$pid" && continue ;;
@@ -536,6 +585,7 @@ _fm_rc_restart_launch() {
     return 1
   fi
   mapfile -t old < <(fm_rc_find "$name" "$glob" || true)
+  fm_rc_check_expected ${old[@]+"${old[@]}"} || return 1
   fm_rc_refuse_ancestors ${old[@]+"${old[@]}"} || return 1
   if ! fm_rc_log_ok "$logfile"; then
     fm_rc_log "refusing to restart: --log '$logfile' is not writable; old session left running"
@@ -577,6 +627,7 @@ _fm_rc_restart_same() {
     return 1
   fi
   pid=${old[0]}
+  fm_rc_check_expected "$pid" || return 1
   fm_rc_refuse_ancestors "$pid" || return 1
   if [ ! -r "$FM_RC_PROC_ROOT/$pid/cmdline" ]; then
     fm_rc_log "refusing to restart: cannot read $FM_RC_PROC_ROOT/$pid/cmdline"
@@ -607,6 +658,15 @@ _fm_rc_restart_same() {
   if [ ! -r "$FM_RC_PROC_ROOT/$pid/environ" ]; then
     fm_rc_log "refusing to restart: cannot read environment of pid=$pid"
     return 1
+  fi
+  # A pane-scoped restart keeps the pane identity variables the old process
+  # carried, so the replacement still belongs to that pane on later reads.
+  if [ -n "$FM_RC_OPT_PANE" ]; then
+    for var in HERDR_PANE_ID TMUX_PANE; do
+      if fm_rc_proc_env "$pid" "$var" >/dev/null 2>&1; then
+        case " ${keep[*]} " in *" $var "*) ;; *) keep+=("$var") ;; esac
+      fi
+    done
   fi
   # env(1) stops reading options at its first NAME=VALUE, so every -u must
   # precede every assignment.
@@ -657,6 +717,8 @@ if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
       --launch) need_value "$1" "$#"; launch=$2; shift 2 ;;
       --relaunch-same) same=1; shift ;;
       --keep-env) need_value "$1" "$#"; keep+=("$2"); shift 2 ;;
+      --pane) need_value "$1" "$#"; FM_RC_OPT_PANE=$2; shift 2 ;;
+      --expect-pid) need_value "$1" "$#"; FM_RC_OPT_EXPECT_PID=$2; shift 2 ;;
       --log) need_value "$1" "$#"; logfile=$2; shift 2 ;;
       --help|-h) fm_rc_usage; exit 0 ;;
       *) printf 'fm-remote-control-restart.sh: unknown argument: %s\n' "$1" >&2; exit 2 ;;
@@ -666,7 +728,14 @@ if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
   if [ -n "$name" ] && [ -n "$glob" ]; then
     fm_rc_log "--name and --name-glob are mutually exclusive"; exit 2
   fi
-  [ -n "$name$glob" ] || { fm_rc_log "--$mode requires --name or --name-glob"; exit 2; }
+  [ -n "$name$glob" ] || [ -n "$FM_RC_OPT_PANE" ] || { fm_rc_log "--$mode requires --name, --name-glob or --pane"; exit 2; }
+  case "$FM_RC_OPT_EXPECT_PID" in
+    '') ;;
+    *[!0-9]*|0) fm_rc_log "--expect-pid must be a positive integer"; exit 2 ;;
+  esac
+  if [ -n "$FM_RC_OPT_EXPECT_PID" ] && [ "$mode" != restart ]; then
+    fm_rc_log "--expect-pid applies only to --restart"; exit 2
+  fi
   case "$mode" in
     detect)
       fm_rc_find "$name" "$glob"
