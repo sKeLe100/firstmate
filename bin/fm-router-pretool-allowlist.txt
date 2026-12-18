@@ -1,0 +1,20 @@
+# Router-session no-task-work allow-list, read by
+# bin/fm-router-pretool-check.sh. One path pattern per line, relative to the
+# firstmate home; # starts a comment. Directory entries end in / and include
+# everything beneath them. Keep this file outside the allowed paths so the
+# router cannot edit its own allow-list.
+data/router/
+data/plans/
+data/advisor-calls.md
+data/mistakes.md
+data/mistakes-index.md
+state/
+# Config files the router was ordered to change in data/router/jobs/*.md.
+config/claude-roles
+config/claude-roles.bak-*
+config/claude-accounts
+config/claude-orchestrator-account
+config/supervision-engine-account
+config/supervision-host-off
+# Task directories for briefs and dispatch evidence written before a spawn.
+data/*/
