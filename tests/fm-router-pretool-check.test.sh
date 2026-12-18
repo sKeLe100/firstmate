@@ -378,6 +378,88 @@ $launch" 2>&1)
   pass "a worker launched from an FM_ROUTER=1 router session clears FM_ROUTER and can edit its tree while the router stays guarded"
 }
 
+test_raw_launch_assignments_survive_fm_router_unset() {
+  local case_dir home proj wt sm fakebin launchlog panelog probe claude_dir
+  local task_id out status launch prefix seen
+  case_dir="$TMP_ROOT/raw-launch-assignments"
+  home="$case_dir/home"
+  proj="$case_dir/project"
+  wt="$case_dir/wt"
+  sm="$case_dir/secondmate-home"
+  launchlog="$case_dir/launch.log"
+  panelog="$case_dir/pane.log"
+  probe="$case_dir/probe.out"
+  claude_dir="$case_dir/claude-work"
+  fakebin=$(fm_test_make_spawn_fakebin "$case_dir/fake")
+  fm_test_spawn_home "$home" claude
+  fm_git_worktree "$proj" "$wt" "wt-raw-assign"
+  mkdir -p "$claude_dir"
+  task_id="raw-config-x1"
+  fm_test_spawn_brief "$home" "$task_id"
+  : > "$launchlog"
+  : > "$panelog"
+
+  out=$(FM_ROUTER=1 FM_TEST_CLAUDE_CONFIG_DIR="$claude_dir" \
+    FM_FAKE_LAUNCH_LOG="$launchlog" FM_FAKE_PANE_LOG="$panelog" \
+    fm_test_run_spawn "$home" "$wt" "$fakebin" "$task_id" "$proj" \
+      "claude --print raw" --mode no-mistakes --yolo off)
+  status=$?
+  expect_code 0 "$status" "raw claude spawn with CLAUDE_CONFIG_DIR should succeed: $out"
+  cat > "$fakebin/claude" <<'SH'
+#!/usr/bin/env bash
+printf '%s|%s\n' "${FM_ROUTER-unset}" "${CLAUDE_CONFIG_DIR-unset}" > "$FM_TEST_PROBE_OUT"
+SH
+  chmod +x "$fakebin/claude"
+  launch=$(cat "$launchlog")
+  [ -n "$launch" ] || fail "raw claude spawn sent no launch command"
+  prefix=$(grep '^export ' "$panelog")
+  seen=$(env -i HOME="$home/user-home" PATH="$fakebin:$PATH" TERM=xterm \
+    TMUX=synthetic-pane FM_ROUTER=1 FM_TEST_PROBE_OUT="$probe" \
+    /bin/sh -c "$prefix
+$launch" 2>&1)
+  status=$?
+  expect_code 0 "$status" "raw claude launch failed to run: $seen"
+  assert_equals "unset|$claude_dir" "$(cat "$probe")" \
+    "raw claude worker must clear FM_ROUTER and keep its CLAUDE_CONFIG_DIR assignment"
+
+  task_id="raw-mate-x1"
+  fm_test_spawn_brief "$home" "$task_id"
+  mkdir -p "$sm/bin" "$sm/data"
+  printf '# Firstmate\n' > "$sm/AGENTS.md"
+  printf '%s\n' "$task_id" > "$sm/.fm-secondmate-home"
+  printf 'charter for %s\n' "$task_id" > "$sm/data/charter.md"
+  printf '%s\n' 'projects/' 'state/' 'data/' 'config/' '.no-mistakes/' > "$sm/.gitignore"
+  git -C "$sm" init -q -b main
+  : > "$launchlog"
+  : > "$panelog"
+  rm -f "$probe"
+  cat > "$fakebin/claude" <<'SH'
+#!/usr/bin/env bash
+printf '%s|%s|%s|%s|%s\n' "${FM_ROUTER-unset}" "${FM_ROOT_OVERRIDE-unset}" \
+  "${FM_STATE_OVERRIDE-unset}" "${FM_HOME-unset}" "${FM_SUPERVISION_MODEL-unset}" \
+  > "$FM_TEST_PROBE_OUT"
+SH
+  chmod +x "$fakebin/claude"
+
+  out=$(FM_ROUTER=1 FM_FAKE_LAUNCH_LOG="$launchlog" FM_FAKE_PANE_LOG="$panelog" \
+    fm_test_run_spawn "$home" "$wt" "$fakebin" "$task_id" "$sm" \
+      --secondmate "claude --print raw")
+  status=$?
+  expect_code 0 "$status" "raw secondmate claude spawn should succeed: $out"
+  launch=$(cat "$launchlog")
+  [ -n "$launch" ] || fail "raw secondmate spawn sent no launch command"
+  prefix=$(grep '^export ' "$panelog")
+  seen=$(env -i HOME="$home/user-home" PATH="$fakebin:$PATH" TERM=xterm \
+    TMUX=synthetic-pane FM_ROUTER=1 FM_TEST_PROBE_OUT="$probe" \
+    /bin/sh -c "$prefix
+$launch" 2>&1)
+  status=$?
+  expect_code 0 "$status" "raw secondmate launch failed to run: $seen"
+  assert_equals "unset|||$sm|autoarm" "$(cat "$probe")" \
+    "raw secondmate worker must clear FM_ROUTER and keep its FM_* assignments"
+  pass "raw launches keep CLAUDE_CONFIG_DIR and secondmate FM_* assignments while clearing FM_ROUTER"
+}
+
 make_router_env_tmux_stub() {
   local fakebin=$1
   cat > "$fakebin/tmux" <<'SH'
@@ -484,4 +566,5 @@ test_unreadable_or_empty_config_fails_open_visible
 test_symlink_escape_is_denied
 test_tracked_settings_registration
 test_worker_dispatch_clears_router_env_and_keeps_router_guard
+test_raw_launch_assignments_survive_fm_router_unset
 test_tmux_backend_clears_router_env_for_workers
