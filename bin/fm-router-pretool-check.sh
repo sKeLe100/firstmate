@@ -42,6 +42,10 @@
 # Kimi have their own hook surfaces and are not applicable because they never
 # start a router session here.
 #
+# Spawned workers do not inherit this scope: bin/fm-spawn.sh unsets FM_ROUTER at
+# every launch boundary, and the tmux backend scrubs it from the shared server
+# and session environments so a long-lived server cannot hand it to new panes.
+#
 # Usage:
 #   <PreToolUse JSON on stdin> | bin/fm-router-pretool-check.sh [--claude]
 #

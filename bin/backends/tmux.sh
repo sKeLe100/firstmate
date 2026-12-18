@@ -90,6 +90,10 @@ fm_backend_tmux_own_session() {
 # firstmate itself runs inside tmux, else ensure a dedicated detached
 # "firstmate" session exists. Mirrors fm-spawn.sh's container-ensure block;
 # prints the resolved session name.
+# Clear the router-only guard marker from both the tmux server's global
+# environment and the session environment; a long-lived server otherwise hands
+# the launcher's FM_ROUTER to later worker panes, which would subject them to
+# the router-session guard.
 fm_backend_tmux_clear_router_env() {  # <session>
   tmux set-environment -g -u FM_ROUTER 2>/dev/null || true
   tmux set-environment -t "$1" -u FM_ROUTER 2>/dev/null || true

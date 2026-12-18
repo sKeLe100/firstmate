@@ -8769,7 +8769,11 @@ fi
 # the constant doorbell line (bin/fm-task-inbox-lib.sh) can name
 # "$FM_TASK_INBOX" instead of a path that grows with the home's depth. Like the
 # kill switch below it is an export statement, so it survives a compound raw
-# launch and the launch-env-allowlist `env -i` wrapper.
+# launch and the launch-env-allowlist `env -i` wrapper. The same unconditional
+# statement-prefix boundary unsets FM_ROUTER so every worker launch, including
+# raw launch commands and secondmate launches, leaves the router-session guard
+# without displacing later command-prefix assignments such as CLAUDE_CONFIG_DIR
+# or secondmate FM_* overrides.
 LAUNCH="export FM_TASK_INBOX=$(shell_quote "$STATE_REAL/$ID.inbox"); unset FM_ROUTER; $LAUNCH"
 LAUNCH="export COMPACT_ADVISER_DISABLE=1; $LAUNCH"
 # When the live-harness gate has exported DISABLE_AUTOUPDATER into this spawn's
