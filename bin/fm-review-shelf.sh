@@ -27,8 +27,8 @@
 #     parked on review (bin/fm-park.sh);
 #   - its backend can prove a stop and launch a replacement;
 #   - the review loop reads review_loop=on and next=review;
-#   - bin/fm-crew-state.sh does not attribute an active or unresolved no-mistakes
-#     run to the lane;
+#   - bin/fm-crew-state.sh returns a state line that attributes no active or
+#     unresolved no-mistakes run to the lane;
 #   - the worker's current status-log report is done and passes bin/fm-dod-lib.sh's
 #     ready-signal acceptance (the pipeline handoff included);
 #   - the local copy exists and git status --porcelain succeeds and is empty, so
@@ -40,8 +40,9 @@
 # (so the copy is never handed out or pruned while the agent is stopped;
 # bin/fm-teardown.sh's treehouse return releases it), writes the carryover note
 # state/<id>.review-shelf.carryover (branch, head, loop status, the worker's last
-# status lines), takes the same inbox-delivery lock as bin/fm-send.sh and checks
-# the agent is still quiet, writes state/<id>.review-shelf marked pending=1,
+# status lines), takes the same inbox-delivery lock as bin/fm-send.sh, checks
+# the lane is still not parked on review, the agent is still quiet, and the copy
+# is still clean at the same head, writes state/<id>.review-shelf marked pending=1,
 # stops the agent with bin/fm-control.sh exit (endpoint, branch, task record,
 # brief, and copy all stay), rewrites the record without pending, and appends a
 # declared paused: line to the status log (reported upward in a secondmate
@@ -75,7 +76,7 @@
 #   - settles a pending record (dead agent: shelved; still alive after
 #     FM_REVIEW_SHELF_ACTION_SECS: the record is dropped and the lane is live)
 #     and a resuming marker left by a crashed resume (live agent: record
-#     dropped; dead agent: marker cleared for a retry);
+#     dropped; dead agent: marker cleared for a retry; unknown keeps it);
 #   - resumes it when a message is waiting in its steering inbox, because
 #     firstmate chose to steer it;
 #   - once the review loop's status differs from the status saved at shelving
