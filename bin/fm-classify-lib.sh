@@ -372,53 +372,127 @@ status_is_captain_held() {  # <status-line>
 # report, section 2e). The discriminator is stated once here:
 #   - `paused [key=session-limit]:` is ALWAYS self-clearing, whatever the band.
 #   - any other `paused:` line is self-clearing unless the worker's own
-#     session-context band (bin/fm-context-usage.sh run under its worktree, the
-#     one owner of that read) is warn or restart, in which case it needs action.
+#     session-context band (bin/fm-context-usage.sh for Claude,
+#     bin/fm-opencode-context-usage.sh for OpenCode, each run under its
+#     worktree and the one owner of that read) is warn or restart, in which
+#     case it needs action.
 # The band fallback is what carries old bare `paused:` lines already logged by
 # in-flight briefs: an unreadable or ok band keeps them self-clearing, so nothing
 # is retroactively misclassified, while an exhausted session is caught even when
-# its brief never knew the key. FM_CONTEXT_USAGE_BIN overrides the band reader
-# (tests); an empty or missing worktree reads as no band evidence.
-# The band read is bin/fm-context-usage.sh's contract (its header owns it);
+# its brief never knew the key. FM_CONTEXT_USAGE_BIN overrides the Claude band
+# reader and FM_OPENCODE_CONTEXT_USAGE_BIN the OpenCode one (tests); an empty or
+# missing worktree reads as no band evidence.
+# The band read is the chosen reader's contract (its header owns it);
 # <claude-store> is the target task's recorded account=, or nothing when it
 # recorded no pin.
+# A worktree's task meta names the harness, so the caller passes the task's
+# harness= and recorded OpenCode session file: an OpenCode worker reads its band
+# from bin/fm-opencode-context-usage.sh bound to that session file instead of
+# falling through to the Claude-only reader. An absent or non-opencode harness
+# keeps the Claude reader. A missing or unreadable OpenCode session file, or a
+# reader answer that could only match by worktree (the recorded id was empty or
+# unknown), reads as unknown: a reused worktree's prior tenant never binds this
+# task to its band.
 FM_CLASSIFY_SESSION_LIMIT_KEY=session-limit
-status_pause_context_band() {  # <worktree> [claude-store] -> ok|warn|restart|unknown
-  local wt=$1 store=${2:-${FM_CLAUDE_STORE:-}} out reader
-  reader=${FM_CONTEXT_USAGE_BIN:-$(dirname "${BASH_SOURCE[0]}")/fm-context-usage.sh}
+# Prints the chosen context reader's trusted raw line for the task, or nothing
+# when the worktree, reader, or OpenCode session binding is missing or
+# unreadable, or an OpenCode answer could only match by worktree.
+# Each reader call is bounded by FM_CLASSIFY_CONTEXT_TIMEOUT (default 2s) via
+# fm_run_timed; a timeout or hard failure reads as no line, so the band is
+# unknown. A short-lived per-process cache (FM_CLASSIFY_CONTEXT_CACHE_SECS,
+# default 2s, 0 disables) reuses the last bound read for the same inputs so one
+# supervision poll does not repeat the synchronous SQLite read.
+status_context_reader_line() {  # <worktree> [claude-store] [harness] [session-file]
+  status_context_reader_line_value "$@"
+  [ -z "$_FM_CLASSIFY_READER_LINE" ] || printf '%s\n' "$_FM_CLASSIFY_READER_LINE"
+}
+
+# Sets _FM_CLASSIFY_READER_LINE in the calling shell, so the short-lived cache
+# survives direct calls such as status_pause_needs_action's.
+status_context_reader_line_value() {  # <worktree> [claude-store] [harness] [session-file]
+  local wt=$1 store=${2:-${FM_CLAUDE_STORE:-}} harness=${3:-} session_file=${4:-} out reader timeout ttl key key_store
+  _FM_CLASSIFY_READER_LINE=
+  if [ "$harness" = opencode ]; then
+    reader=${FM_OPENCODE_CONTEXT_USAGE_BIN:-$(dirname "${BASH_SOURCE[0]}")/fm-opencode-context-usage.sh}
+  else
+    reader=${FM_CONTEXT_USAGE_BIN:-$(dirname "${BASH_SOURCE[0]}")/fm-context-usage.sh}
+  fi
   if [ -z "$wt" ] || [ ! -d "$wt" ] || [ ! -x "$reader" ]; then
-    printf 'unknown'
     return 0
   fi
-  out=$(FM_CLAUDE_STORE="${store:-auto}" FM_HOME="$wt" "$reader" 2>/dev/null </dev/null) || out=
-  case " $out " in
-    *" band=warn "*) printf 'warn' ;;
-    *" band=restart "*) printf 'restart' ;;
-    *" band=ok "*) printf 'ok' ;;
-    *) printf 'unknown' ;;
+  if [ "$harness" = opencode ]; then
+    if [ -z "$session_file" ] || [ ! -f "$session_file" ] || [ ! -r "$session_file" ]; then
+      return 0
+    fi
+  fi
+  ttl=${FM_CLASSIFY_CONTEXT_CACHE_SECS:-2}
+  case "$ttl" in ''|*[!0-9]*) ttl=2 ;; esac
+  key_store=
+  [ "$harness" = opencode ] || key_store=${store:-auto}
+  key="$wt"$'\n'"$key_store"$'\n'"$harness"$'\n'"$session_file"$'\n'"$reader"
+  if [ "$ttl" -gt 0 ] && [ "$key" = "$_FM_CLASSIFY_READER_CACHE_KEY" ] \
+    && [ "$SECONDS" -lt "$_FM_CLASSIFY_READER_CACHE_UNTIL" ]; then
+    _FM_CLASSIFY_READER_LINE=$_FM_CLASSIFY_READER_CACHE_LINE
+    return 0
+  fi
+  timeout=${FM_CLASSIFY_CONTEXT_TIMEOUT:-2}
+  case "$timeout" in ''|*[!0-9]*|0) timeout=2 ;; esac
+  if [ "$harness" = opencode ]; then
+    out=$(fm_run_timed "$timeout" env FM_HOME="$wt" "$reader" --worktree "$wt" --session-file "$session_file" 2>/dev/null </dev/null) || out=
+    case " $out " in
+      *" match=worktree "*) out= ;;
+    esac
+  else
+    out=$(fm_run_timed "$timeout" env FM_CLAUDE_STORE="${store:-auto}" FM_HOME="$wt" "$reader" 2>/dev/null </dev/null) || out=
+  fi
+  _FM_CLASSIFY_READER_LINE=$out
+  if [ "$ttl" -gt 0 ]; then
+    _FM_CLASSIFY_READER_CACHE_KEY=$key
+    _FM_CLASSIFY_READER_CACHE_LINE=$out
+    _FM_CLASSIFY_READER_CACHE_UNTIL=$((SECONDS + ttl))
+  fi
+  return 0
+}
+_FM_CLASSIFY_READER_CACHE_KEY=
+_FM_CLASSIFY_READER_CACHE_LINE=
+_FM_CLASSIFY_READER_CACHE_UNTIL=0
+
+# Sets _FM_CLASSIFY_PAUSE_BAND to ok|warn|restart|unknown in the calling shell.
+_fm_status_pause_context_band_set() {  # <worktree> [claude-store] [harness] [session-file]
+  status_context_reader_line_value "$@"
+  case " $_FM_CLASSIFY_READER_LINE " in
+    *" band=warn "*) _FM_CLASSIFY_PAUSE_BAND=warn ;;
+    *" band=restart "*) _FM_CLASSIFY_PAUSE_BAND=restart ;;
+    *" band=ok "*) _FM_CLASSIFY_PAUSE_BAND=ok ;;
+    *) _FM_CLASSIFY_PAUSE_BAND=unknown ;;
   esac
 }
+status_pause_context_band() {  # <worktree> [claude-store] [harness] [session-file] -> ok|warn|restart|unknown
+  _fm_status_pause_context_band_set "$@"
+  printf '%s' "$_FM_CLASSIFY_PAUSE_BAND"
+}
 # 0 when a `paused:` line is NOT a self-clearing wait and needs firstmate action.
-status_pause_needs_action() {  # <status-line> [worktree] [claude-store]
-  local line=$1 wt=${2:-} store=${3:-}
+status_pause_needs_action() {  # <status-line> [worktree] [claude-store] [harness] [session-file]
+  local line=$1 wt=${2:-} store=${3:-} harness=${4:-} session_file=${5:-}
   status_is_paused "$line" || return 1
   [ "$(_fm_decision_key "$line")" = "$FM_CLASSIFY_SESSION_LIMIT_KEY" ] && return 1
-  case "$(status_pause_context_band "$wt" "$store")" in
+  _fm_status_pause_context_band_set "$wt" "$store" "$harness" "$session_file"
+  case "$_FM_CLASSIFY_PAUSE_BAND" in
     warn|restart) return 0 ;;
     *) return 1 ;;
   esac
 }
 # 0 when a `paused:` line is a self-clearing declared wait.
-status_is_self_clearing_pause() {  # <status-line> [worktree] [claude-store]
-  status_is_paused "$1" && ! status_pause_needs_action "$1" "${2:-}" "${3:-}"
+status_is_self_clearing_pause() {  # <status-line> [worktree] [claude-store] [harness] [session-file]
+  status_is_paused "$1" && ! status_pause_needs_action "$1" "${2:-}" "${3:-}" "${4:-}" "${5:-}"
 }
 
 # With a worktree, a context-exhausted pause is excluded: only a self-clearing
 # wait or a captain hold earns the bounded long-cadence treatment.
-status_is_paused_or_captain_held() {  # <status-line> [worktree] [claude-store]
-  local line=$1 wt=${2:-} store=${3:-}
+status_is_paused_or_captain_held() {  # <status-line> [worktree] [claude-store] [harness] [session-file]
+  local line=$1 wt=${2:-} store=${3:-} harness=${4:-} session_file=${5:-}
   if status_is_paused "$line"; then
-    status_is_self_clearing_pause "$line" "$wt" "$store"
+    status_is_self_clearing_pause "$line" "$wt" "$store" "$harness" "$session_file"
   else
     status_is_captain_held "$line"
   fi

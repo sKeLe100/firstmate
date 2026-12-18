@@ -1959,6 +1959,14 @@ task_claude_store() {  # <task>
   fm_meta_get "$STATE/$1.meta" account
 }
 
+# The harness= a task was spawned on, empty when unknown. OpenCode workers read
+# their context band from the OpenCode reader rather than the Claude transcript
+# reader, so the idle-seed read routes on this.
+task_harness() {  # <task>
+  [ -n "$1" ] && [ -f "$STATE/$1.meta" ] || return 0
+  fm_meta_get "$STATE/$1.meta" harness
+}
+
 # Start a fresh quiet spell: seed the timer and drop any carried-over escalation
 # history and backoff pace. The spell starts at `now` unless a first-observation
 # seed (wedge_seed_first_observation) is pending for this window, in which case
@@ -1993,7 +2001,7 @@ wedge_start_timer() {  # <window-key>
 }
 # First poll of a window by this watcher process: remember the oldest cheap
 # durable idle evidence outside this process - the busy-lib Stop record's ts when
-# it reads idle, else the transcript age fm-context-usage.sh reports - for
+# it reads idle, else the age the worker's own context reader reports - for
 # wedge_start_timer to adopt. Returns 0 on the first observation (seeded or not)
 # and 1 on every later poll; without evidence nothing is remembered.
 wedge_seed_first_observation() {  # <window-key> <task>
@@ -2007,7 +2015,7 @@ wedge_seed_first_observation() {  # <window-key> <task>
 # Epoch second the task's pane was last observed to go idle, from durable
 # evidence outside this watcher process; empty when none is available.
 wedge_idle_since() {  # <task>
-  local task=$1 rec wt out age reader store
+  local task=$1 rec wt out age store harness
   # fm_busy_record_read validates gen, source trust, and shape; only a verdict
   # of idle lets the raw record's ts field seed the clock.
   rec=$(fm_busy_record_read "$STATE" "$task" 2>/dev/null) || rec=
@@ -2017,10 +2025,9 @@ wedge_idle_since() {  # <task>
       case "$out" in ''|*[!0-9]*) ;; *) printf '%s' "$out"; return 0 ;; esac ;;
   esac
   wt=$(task_worktree "$task")
-  reader=${FM_CONTEXT_USAGE_BIN:-$SCRIPT_DIR/fm-context-usage.sh}
-  [ -n "$wt" ] && [ -d "$wt" ] && [ -x "$reader" ] || return 0
+  harness=$(task_harness "$task")
   store=$(task_claude_store "$task")
-  out=$(FM_CLAUDE_STORE="${store:-auto}" FM_HOME="$wt" "$reader" 2>/dev/null </dev/null) || return 0
+  out=$(status_context_reader_line "$wt" "${store:-auto}" "$harness" "$STATE/$task.opencode-session") || return 0
   age=${out##* age_seconds=}; age=${age%% *}
   case "$age" in ''|*[!0-9]*) return 0 ;; esac
   printf '%s' $(( $(date +%s) - age ))
@@ -2852,7 +2859,7 @@ busy_turn_bound_check() {  # <window> <task> <hash> <since-file> <escalation-fil
     clear_write_tracking "$(window_key "$win")"
     return 0
   fi
-  if status_is_paused_or_captain_held "$(status_declared_wait_line "$statusf")" "$(task_worktree "$task")" "$(task_claude_store "$task")"; then
+  if status_is_paused_or_captain_held "$(status_declared_wait_line "$statusf")" "$(task_worktree "$task")" "$(task_claude_store "$task")" "$(task_harness "$task")" "$STATE/$task.opencode-session"; then
     if afk_present; then
       # Away mode is daemon-owned, so this bound hands off the PLAIN wake identity
       # and lets the daemon classify the declaration itself - the undecorated
@@ -3046,7 +3053,7 @@ pause_state_class() {  # <window> <task>
     age=$(status_pause_age "$last" "$(( now - mtime ))" "$now")
     status_pause_is_overdue "$last" "$age" "$now" && { printf 'paused'; return; }
   fi
-  if ! status_is_paused_or_captain_held "$last" "$(task_worktree "$task")" "$(task_claude_store "$task")"; then
+  if ! status_is_paused_or_captain_held "$last" "$(task_worktree "$task")" "$(task_claude_store "$task")" "$(task_harness "$task")" "$STATE/$task.opencode-session"; then
     rm -f "$recheck_file"
     crew_absorb_class "$task"
     return
@@ -3218,7 +3225,11 @@ EOF
       case "$key" in
         captain-hold-*) open_decision_hold_deferred "$until" "$now" && continue ;;
       esac
-      status_is_paused_or_captain_held "$(status_declared_wait_line "$f")" && continue
+      if [ "$(task_harness "$task")" = opencode ]; then
+        status_is_paused_or_captain_held "$(status_declared_wait_line "$f")" "$(task_worktree "$task")" '' opencode "$STATE/$task.opencode-session" && continue
+      else
+        status_is_paused_or_captain_held "$(status_declared_wait_line "$f")" && continue
+      fi
       task_captain_call_open "$task" && continue
       if [ -z "$due_opened" ] || [ "$opened" -lt "$due_opened" ]; then
         due_task=$task; due_key=$key; due_opened=$opened; due_delay=$delay
@@ -3333,7 +3344,7 @@ surface_nonterminal_stale() {  # <window> <hash> [dialog-name]
   last=$(status_declared_wait_line "$STATE/$task.status")
   if paused_wait_superseded "$win" "$task"; then return 0; fi
   STALE_WAIT_DECLARATION=
-  if status_is_paused "$last" && status_is_paused_or_captain_held "$last" "$(task_worktree "$task")" "$(task_claude_store "$task")"; then
+  if status_is_paused "$last" && status_is_paused_or_captain_held "$last" "$(task_worktree "$task")" "$(task_claude_store "$task")" "$(task_harness "$task")" "$STATE/$task.opencode-session"; then
     declared=0
     bounded=0
     STALE_WAIT_DECLARATION=$(stale_wait_declaration "$task")
@@ -5403,7 +5414,7 @@ EOF
     [ -z "$task" ] || inbox_steer_check "$w" "$task"
     key=$(window_key "$w")
     last=$(status_declared_wait_line "$STATE/$task.status")
-    if ! status_is_paused_or_captain_held "$last" "$(task_worktree "$task")" "$(task_claude_store "$task")" && [ -e "$STATE/.paused-$key" ]; then
+    if ! status_is_paused_or_captain_held "$last" "$(task_worktree "$task")" "$(task_claude_store "$task")" "$(task_harness "$task")" "$STATE/$task.opencode-session" && [ -e "$STATE/.paused-$key" ]; then
       clear_pause_tracking "$key"
     fi
     # An idle secondmate endpoint is healthy by design, so a mate is admitted to
@@ -5413,7 +5424,7 @@ EOF
     # in the backlog while the mate still says `working:` or `done:` is outside
     # this guard: reaching it would require backlog reads for windows this gate
     # deliberately skips, putting that read on the ordinary poll hot path.
-    if [ "$kind" = secondmate ] && ! status_is_paused_or_captain_held "$last" "$(task_worktree "$task")" "$(task_claude_store "$task")"; then
+    if [ "$kind" = secondmate ] && ! status_is_paused_or_captain_held "$last" "$(task_worktree "$task")" "$(task_claude_store "$task")" "$(task_harness "$task")" "$STATE/$task.opencode-session"; then
       continue
     fi
     watcher_capture "$(window_backend "$w")" "$w" 40 "$(window_label "$w")" || continue
@@ -5588,7 +5599,7 @@ EOF
             esac
           else
             task=$(window_to_task "$w" "$STATE")
-            if [ -e "$pf" ] || status_is_paused_or_captain_held "$(status_declared_wait_line "$STATE/$task.status")" "$(task_worktree "$task")" "$(task_claude_store "$task")"; then
+            if [ -e "$pf" ] || status_is_paused_or_captain_held "$(status_declared_wait_line "$STATE/$task.status")" "$(task_worktree "$task")" "$(task_claude_store "$task")" "$(task_harness "$task")" "$STATE/$task.opencode-session"; then
               case "$(pause_state_class "$w" "$task")" in
                 paused)  handle_paused_stale "$w" "$task" "$h" ;;
                 working) clear_pause_state "$key"
@@ -5622,7 +5633,7 @@ EOF
         # is cleared - but not in the same poll the declared-pause cadence just
         # recorded it, or the re-surface throttle it depends on would be erased and
         # the pause would re-surface every poll instead of once per long cadence.
-        if [ "$paused_bound" -ne 0 ] && [ -e "$pf" ] && { [ "$n" -ge 2 ] || ! status_is_paused_or_captain_held "$(status_declared_wait_line "$STATE/$(window_to_task "$w" "$STATE").status")" "$(task_worktree "$(window_to_task "$w" "$STATE")")" "$(task_claude_store "$(window_to_task "$w" "$STATE")")"; }; then
+        if [ "$paused_bound" -ne 0 ] && [ -e "$pf" ] && { [ "$n" -ge 2 ] || ! status_is_paused_or_captain_held "$(status_declared_wait_line "$STATE/$(window_to_task "$w" "$STATE").status")" "$(task_worktree "$(window_to_task "$w" "$STATE")")" "$(task_claude_store "$(window_to_task "$w" "$STATE")")" "$(task_harness "$(window_to_task "$w" "$STATE")")" "$STATE/$(window_to_task "$w" "$STATE").opencode-session"; }; then
           clear_pause_tracking "$key"
         fi
       fi
@@ -5640,7 +5651,7 @@ EOF
         clear_write_tracking "$key"
       fi
       task=$(window_to_task "$w" "$STATE")
-      if ! afk_present && status_is_paused_or_captain_held "$(status_declared_wait_line "$STATE/$task.status")" "$(task_worktree "$task")" "$(task_claude_store "$task")" && [ "$busy_now" -ne 0 ]; then
+      if ! afk_present && status_is_paused_or_captain_held "$(status_declared_wait_line "$STATE/$task.status")" "$(task_worktree "$task")" "$(task_claude_store "$task")" "$(task_harness "$task")" "$STATE/$task.opencode-session" && [ "$busy_now" -ne 0 ]; then
         case "$(pause_state_class "$w" "$task")" in
           paused) handle_paused_stale "$w" "$task" "$h" ;;
           # Inconclusive, but the declared wait itself still stands, so only the
