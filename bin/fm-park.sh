@@ -637,6 +637,9 @@ cmd_park() {
   inbox_lock=$(fm_task_inbox_delivery_lock_path "$STATE" "$id")
   fm_task_inbox_lock_acquire "$inbox_lock" || die "refusing to park $id: its inbox delivery lock could not be acquired"
   LOCKS_HELD="$LOCKS_HELD $inbox_lock"
+  if [ -e "$STATE/$id.review-shelf" ]; then
+    die "refusing to park $id: shelved for review (bin/fm-review-shelf.sh)"
+  fi
   # fm-send takes the same lock before writing, so no new instruction can
   # land between this inbox check and the stop.
   if ! why=$(agent_quiet "$id"); then

@@ -74,7 +74,7 @@ SH
   cat > "$fakebin/fm-review-loop.sh" <<SH
 #!/usr/bin/env bash
 [ "\${1:-}" = status ] || exit 2
-cat "$world/loop"
+if [ -f "$world/loop-\$2" ]; then cat "$world/loop-\$2"; else cat "$world/loop"; fi
 SH
   cat > "$fakebin/fm-capacity.sh" <<SH
 #!/usr/bin/env bash
@@ -466,22 +466,44 @@ test_teardown_clears_the_shelf_record_and_carryover() {
 }
 
 test_tick_does_not_offer_reviewers_for_resuming_lanes_or_steal_their_slot() {
-  local w out
+  local w out fix_loop
   w=$(make_world race)
   add_second_lane "$w"
   shelve_lane "$w"
   sleep 1
   run_shelf "$w" shelve lane2 >/dev/null 2>&1 || fail "race: shelving the second lane failed"
   rm -f "$w/control.log"
-  printf 'review_loop=on rounds=1 max=3 last=findings last_head=%s open=2 next=fix\n' "$(cat "$w/head")" > "$w/loop"
+  fix_loop="review_loop=on rounds=1 max=3 last=findings last_head=$(cat "$w/head") open=2 next=fix"
+  printf '%s\n' "$fix_loop" > "$w/loop-lane"
+  printf '%s\n' "$fix_loop" > "$w/loop-lane2"
   printf '1\n' > "$w/free"
   out=$(run_shelf "$w" tick)
   case "$out" in *"ready for a senior reviewer"*) fail "race: tick offered a reviewer while resuming a lane: $out" ;; esac
+  case "$out" in *"review recorded for lane2 (next step: fix); it relaunches when a slot frees"*) ;; *) fail "race: second lane past the slot cap reads '$out'" ;; esac
   wait_report "$w" race
+  grep -q '^waiting_slot=' "$w/state/lane2.review-shelf" \
+    || fail "race: the second lane was not left waiting for a slot: $(cat "$w/state/lane2.review-shelf")"
+  grep -q '^lane relaunch' "$w/control.log" || fail "race: the first lane was not relaunched: $(cat "$w/control.log")"
+  ! grep -q '^lane2 relaunch' "$w/control.log" || fail "race: the second lane relaunched past the slot cap: $(cat "$w/control.log")"
   out=$(run_shelf "$w" tick)
   case "$out" in *"relaunched lane: the review is recorded (next step: fix)"*) ;; *) fail "race: resume outcome missing: $out" ;; esac
-  head -1 "$w/control.log" | grep -q '^lane relaunch' || fail "race: the lane was not relaunched: $(cat "$w/control.log")"
   [ ! -e "$w/state/lane.review-shelf" ] || fail "race: the resumed lane kept its shelf record"
+
+  w=$(make_world raceslots)
+  add_second_lane "$w"
+  shelve_lane "$w"
+  sleep 1
+  run_shelf "$w" shelve lane2 >/dev/null 2>&1 || fail "raceslots: shelving the second lane failed"
+  rm -f "$w/control.log"
+  fix_loop="review_loop=on rounds=1 max=3 last=findings last_head=$(cat "$w/head") open=2 next=fix"
+  printf '%s\n' "$fix_loop" > "$w/loop-lane"
+  printf '%s\n' "$AT_REVIEW" > "$w/loop-lane2"
+  printf '1\n' > "$w/free"
+  out=$(run_shelf "$w" tick)
+  [ -z "$out" ] || fail "raceslots: a tick resuming one lane with one free slot printed '$out'"
+  wait_report "$w" raceslots
+  head -1 "$w/control.log" | grep -q '^lane relaunch' || fail "raceslots: the first lane was not relaunched: $(cat "$w/control.log")"
+  ! grep -q '^notified_at=' "$w/state/lane2.review-shelf" || fail "raceslots: the second lane was offered despite the slot being resumed"
 
   w=$(make_world waitingslot)
   shelve_lane "$w"
@@ -535,6 +557,20 @@ test_shelved_lane_steer_is_exempt_from_watch_escalation_and_cache_guard() {
     || fail "send: steering a shelved lane was refused: $(cat "$err")"
   [ -f "$w/state/lane.inbox/001.msg" ] || fail "send: the shelved-lane steer was not recorded"
   ! grep -q 'fm-control.sh' "$err" || fail "send: the shelved-lane steer advised a raw relaunch: $(cat "$err")"
+
+  w=$(make_world sendguard-noshelf)
+  rm -rf "$w/state/lane.inbox"
+  printf '60\n' > "$w/config/cache-ttl-seconds"
+  : > "$w/state/lane.turn-ended"
+  fm_touch_epoch "$(( $(date +%s) - 3600 ))" "$w/state/lane.meta" "$w/state/lane.status" "$w/state/lane.turn-ended"
+  err="$w/send.err"
+  if PATH="$w/fakebin:$PATH" FM_ROOT_OVERRIDE="$w" FM_HOME="$w" \
+    FM_STATE_OVERRIDE="$w/state" FM_CONFIG_OVERRIDE="$w/config" FM_DATA_OVERRIDE="$w/data" \
+    FM_SEND_SETTLE=0 "$ROOT/bin/fm-send.sh" lane "please resume from the shelf" >/dev/null 2>"$err"; then
+    fail "send: a stale steer to an unshelved lane was not refused"
+  fi
+  grep -q 'steer refused' "$err" || fail "send: the unshelved stale-steer refusal reads '$(cat "$err")'"
+  [ ! -e "$w/state/lane.inbox/001.msg" ] || fail "send: the refused stale steer was still recorded"
   pass "a shelved lane is exempt from watcher dead-pane escalation and routes a stale steer through the shelf resume path"
 }
 
@@ -617,6 +653,16 @@ test_shelve_refuses_an_active_no_mistakes_run_and_a_park_that_lands_while_shelvi
   printf 'state: failed · source: run-step · run failed\n' > "$w/crew-state"
   out=$(run_shelf "$w" check lane) && fail "m5: a lane with an unresolved no-mistakes run is eligible"
   case "$out" in *"no-mistakes run is active"*) ;; *) fail "m5: unresolved-run refusal reads '$out'" ;; esac
+
+  : > "$w/crew-state"
+  out=$(run_shelf "$w" check lane) && fail "m5: an unreadable crew state was treated as no active run"
+  case "$out" in *"crew state could not be read"*) ;; *) fail "m5: unreadable crew state refusal reads '$out'" ;; esac
+  run_shelf "$w" shelve lane >/dev/null 2>&1 && fail "m5: a lane with an unreadable crew state was shelved"
+  [ ! -e "$w/state/lane.review-shelf" ] && [ ! -e "$w/control.log" ] || fail "m5: an unreadable crew state left a record or stopped the agent"
+
+  printf 'error: timed out\n' > "$w/crew-state"
+  out=$(run_shelf "$w" check lane) && fail "m5: a malformed crew state was treated as no active run"
+  case "$out" in *"crew state could not be read"*) ;; *) fail "m5: malformed crew state refusal reads '$out'" ;; esac
 
   w=$(make_world park-race)
   printf 'lane\n' > "$w/park-during-lease"

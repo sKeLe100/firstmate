@@ -335,6 +335,8 @@ shelf_preflight() {  # <id>
   case "$crew" in
     'state: working · source: run-step'*|'state: parked · source: run-step'*|'state: failed · source: run-step'*|'state: unknown · source: run-step'*)
       echo "a no-mistakes run is active or unresolved for this lane"; return 1 ;;
+    'state: '*) ;;
+    *) echo "the lane's crew state could not be read"; return 1 ;;
   esac
   line=$(status_current_line "$STATE/$id.status" "${kind:-ship}")
   [ "$(status_line_verb "$line")" = "done" ] \
@@ -559,6 +561,18 @@ free_slots() {
   case "$n" in ''|unknown) echo 1 ;; *[!0-9]*) echo 0 ;; *) echo "$n" ;; esac
 }
 
+# Free slots left for this tick after lanes it has already started resuming.
+available_slots() {
+  local n resumed_count
+  n=$(free_slots)
+  if [ -n "$TICK_RESUMED_FILE" ] && [ -s "$TICK_RESUMED_FILE" ]; then
+    resumed_count=$(sort -u "$TICK_RESUMED_FILE" | wc -l | tr -d ' ')
+    case "$resumed_count" in ''|*[!0-9]*) resumed_count=0 ;; esac
+    n=$(( n - resumed_count ))
+  fi
+  printf '%s\n' "$n"
+}
+
 # A resuming marker left by a crashed resume: a live agent means the relaunch
 # succeeded and only the record removal was lost; a confirmed dead agent clears
 # the marker for a retry; unknown keeps the marker so a live worker is never
@@ -619,7 +633,7 @@ watch_shelved() {  # <id>
     next=$(loop_field "$loop" next)
     case "$next" in
       fix|devops)
-        if admitted; then
+        if [ "$(available_slots)" -gt 0 ] && admitted; then
           mark_resumed "$id"
           action_start "$id" resume --reason "the review is recorded (next step: $next)"
         elif [ -z "$(record_get "$id" waiting_slot)" ]; then
@@ -656,15 +670,10 @@ maybe_shelve() {  # <id>
 
 # Names the oldest unclaimed shelved lanes for firstmate to review.
 notify_ready() {
-  local n now at id ready_ids='' count=0 notified resumed_count
+  local n now at id ready_ids='' count=0 notified
   local -a picked=()
   admitted || return 0
-  n=$(free_slots)
-  if [ -n "$TICK_RESUMED_FILE" ] && [ -s "$TICK_RESUMED_FILE" ]; then
-    resumed_count=$(sort -u "$TICK_RESUMED_FILE" | wc -l | tr -d ' ')
-    case "$resumed_count" in ''|*[!0-9]*) resumed_count=0 ;; esac
-    n=$(( n - resumed_count ))
-  fi
+  n=$(available_slots)
   [ "$n" -gt 0 ] || return 0
   now=$(date +%s)
   while read -r at id; do
