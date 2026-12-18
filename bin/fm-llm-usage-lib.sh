@@ -25,15 +25,19 @@ fm_llm_usage_json_escape() {  # <string>
   s=${s//$'\n'/\\n}
   s=${s//$'\b'/\\b}
   s=${s//$'\f'/\\f}
-  for i in $(seq 1 31); do
-    case "$i" in
-      8|9|10|12|13) continue ;;
-    esac
-    printf -v c '%b' "\\$(printf '%03o' "$i")"
-    case "$s" in
-      *"$c"*) s=${s//"$c"/$(printf '\\u%04x' "$i")} ;;
-    esac
-  done
+  case "$s" in
+    *[[:cntrl:]]*)
+      for i in {1..31}; do
+        case "$i" in
+          8|9|10|12|13) continue ;;
+        esac
+        printf -v c '%b' "\\$(printf '%03o' "$i")"
+        case "$s" in
+          *"$c"*) s=${s//"$c"/$(printf '\\u%04x' "$i")} ;;
+        esac
+      done
+      ;;
+  esac
   printf '%s' "$s"
 }
 
