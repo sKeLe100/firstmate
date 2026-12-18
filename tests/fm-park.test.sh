@@ -448,6 +448,32 @@ test_park_serializes_final_check_with_inbox_delivery() {
   pass "park holds the inbox delivery lock across its final check and stop, refusing a newly delivered instruction without stopping the agent"
 }
 
+test_park_refuses_a_shelf_record_that_lands_after_the_final_check() {
+  local w lock pid rc=0 out
+  w=$(make_world park-shelf-lock "$GH_URL")
+  local FM_HOME="$w"
+  export FM_HOME
+  . "$ROOT/bin/fm-task-inbox-lib.sh"
+  gh_fixture "$w/gh.1.json"
+  lock=$(fm_task_inbox_delivery_lock_path "$w/state" lane)
+  fm_lock_acquire_wait "$lock" || fail "park-shelf-lock: could not hold the inbox delivery lock"
+  run_park "$w" park lane >"$w/park.out" 2>&1 &
+  pid=$!
+  for _ in $(seq 1 200); do
+    [ "$(cat "$w/gh.count" 2>/dev/null || echo 0)" -ge 2 ] && break
+    sleep 0.05
+  done
+  [ "$(cat "$w/gh.count" 2>/dev/null || echo 0)" -ge 2 ] || fail "park-shelf-lock: park did not pass its final gate check"
+  : > "$w/state/lane.review-shelf"
+  fm_lock_release "$lock"
+  wait "$pid" || rc=$?
+  out=$(cat "$w/park.out")
+  case "$rc:$out" in 1:*"shelved for review"*) ;; *) fail "park-shelf-lock: park did not refuse the shelf record: $rc $out" ;; esac
+  [ ! -e "$w/control.log" ] || fail "park-shelf-lock: park stopped the agent: $(cat "$w/control.log")"
+  [ ! -e "$w/state/lane.review-park" ] || fail "park-shelf-lock: park left a review-park record beside the shelf record"
+  pass "park re-checks for a review-shelf record after taking the inbox delivery lock, refusing without stopping the agent"
+}
+
 test_park_does_not_hold_metadata_lock_through_control_exit() {
   local w out
   w=$(make_world park-control-meta-lock "$GH_URL")
@@ -1211,6 +1237,7 @@ fm_test_run \
   test_park_refuses_when_head_moves_after_the_verdict \
   test_park_refuses_when_the_lane_is_steered_before_the_stop \
   test_park_serializes_final_check_with_inbox_delivery \
+  test_park_refuses_a_shelf_record_that_lands_after_the_final_check \
   test_park_does_not_hold_metadata_lock_through_control_exit \
   test_interrupted_park_reads_as_parking_and_the_tick_settles_it \
   test_hung_pending_check_ends_within_the_tick \

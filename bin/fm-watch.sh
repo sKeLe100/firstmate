@@ -661,6 +661,9 @@ inbox_steer_busy() {  # <window> <backend> <task> <tail40>
 # being healthy, while an unacknowledged instruction can still be a stuck steer.
 inbox_steer_check() {  # <window> <task>
   local w=$1 task=$2 action verb rec count tail40 reason='' ring_rc backend agent_state
+  # A lane shelved for review has no agent by design; the review-shelf tick
+  # relaunches it when the waiting instruction is seen.
+  [ ! -f "$STATE/$task.review-shelf" ] || return 0
   action=$(fm_task_inbox_due_action "$STATE" "$task") || return 0
   verb=${action%% *}
   [ "$verb" != quiet ] || return 0
@@ -2773,6 +2776,12 @@ handle_paused_stale() {  # <window> <task> <hash>
   # watches its PR and owns every wake for it.
   if [ -f "$STATE/$task.review-park" ]; then
     triage_log "absorbed stale (parked on review, watched by fm-park.sh tick): $win"
+    return 0
+  fi
+  # A lane shelved for review stopped its agent on purpose too;
+  # bin/fm-review-shelf.sh's tick owns every wake for it.
+  if [ -f "$STATE/$task.review-shelf" ]; then
+    triage_log "absorbed stale (shelved for review, watched by fm-review-shelf.sh tick): $win"
     return 0
   fi
   pause_age=$(status_pause_age "$last" "$age" "$now")
@@ -5034,6 +5043,16 @@ EOF
       "$SCRIPT_DIR/fm-park.sh" tick 2>/dev/null) || true
     if [ -n "$park_out" ]; then
       reason="check: park-on-review: $(printf '%s' "$park_out" | paste -sd ';' - | sed 's/;/; /g')"
+      touch "$STATE/.last-check"
+      wake "$reason"
+    fi
+    # Lanes shelved for review, the reviewer queue, and the outcomes of
+    # detached shelve and relaunch actions (bin/fm-review-shelf.sh owns all of
+    # them, bounds the whole tick, and records its wake before printing it).
+    shelf_out=$(FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" FM_CONFIG_OVERRIDE="$CONFIG" \
+      "$SCRIPT_DIR/fm-review-shelf.sh" tick 2>/dev/null) || true
+    if [ -n "$shelf_out" ]; then
+      reason="check: review-shelf: $(printf '%s' "$shelf_out" | paste -sd ';' - | sed 's/;/; /g')"
       touch "$STATE/.last-check"
       wake "$reason"
     fi
