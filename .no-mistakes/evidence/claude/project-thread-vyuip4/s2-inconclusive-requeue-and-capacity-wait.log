@@ -1,0 +1,17 @@
+=== inconclusive review recorded ===
+recorded uncounted inconclusive review for lane (rounds=0/3, open medium+=0), next=review
+review_loop=on rounds=0 max=3 last=inconclusive last_head=1777de8132faaf592830bc54764c88f56e05760e open=0 next=review
+tick: review for lane was not conclusive; it is back in the queue for a reviewer
+ready for a senior reviewer (oldest first): lane - dispatch each review through the ship-landing skill, then run fm-review-shelf.sh claim <lane> <review-task>
+queue after inconclusive: lane	shelved 2026-12-18T15:37Z	head 1777de8132fa	waiting for a reviewer
+=== queue asks for a senior reviewer once within window ===
+repeat tick: ''
+=== recorded review waits when capacity is full ===
+recorded round 1 for lane: findings (open medium+=1), next=fix
+full tick: review recorded for lane (next step: fix); it relaunches when a slot frees
+repeat full tick: ''
+=== capacity restored -> lane relaunches ===
+detached report: relaunched lane: the review is recorded (next step: fix)
+outcome tick: relaunched lane: the review is recorded (next step: fix)
+agent_state=alive
+=== PASS: inconclusive review queue + capacity wait/relaunch ===

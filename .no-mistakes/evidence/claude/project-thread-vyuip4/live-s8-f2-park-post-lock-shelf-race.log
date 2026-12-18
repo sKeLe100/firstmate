@@ -1,0 +1,18 @@
+
+=== clean gate precheck for the fixture PR ===
+gate rc=0 out=clean head=85df2a1d80473fb5890793c41a922c6c2d79e539
+
+=== preflight refuses an existing shelf record ===
+preflight-refusal park rc=1 out=fm-park: refusing to park lane: shelved for review (bin/fm-review-shelf.sh)
+
+=== shelf record lands after final forge re-check and before park's post-lock check ===
+race park rc=1 out=fm-park: refusing to park lane: shelved for review (bin/fm-review-shelf.sh)
+
+=== oracle: same lane parks and stops when no shelf record exists ===
+clean park rc=0 out=parked lane: PR https://github.com/example/repo/pull/7 clean at 85df2a1d8047; agent stopped
+park record:
+  pr=https://github.com/example/repo/pull/7
+  head=85df2a1d80473fb5890793c41a922c6c2d79e539
+  parked_at=1797619582
+  slot_leased=yes
+=== PASS: F2 park refuses a shelf record after taking the lock, and parks cleanly otherwise ===

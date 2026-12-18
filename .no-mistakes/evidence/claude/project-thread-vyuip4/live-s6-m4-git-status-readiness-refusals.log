@@ -1,0 +1,16 @@
+
+=== clean oracle check ===
+clean check rc=0 out=eligible
+
+=== dirty worktree is refused at check and shelve ===
+dirty check rc=3 out=refused: the local copy has uncommitted changes
+dirty shelve rc=3 out=fm-review-shelf: refusing to shelve lane: the local copy has uncommitted changes 3
+
+=== git status error at preflight is refused, not read as clean ===
+preflight-error check rc=3 out=refused: the local copy's git status could not be read
+preflight-error shelve rc=3 out=fm-review-shelf: refusing to shelve lane: the local copy's git status could not be read 3
+
+=== git status error after taking the lock is refused and cleaned up ===
+post-lock-error shelve rc=1 out=fm-review-shelf: refusing to shelve lane: the local copy's git status could not be read
+treehouse log: status --json --root /tmp/fm-live-s6.M8Jycy/root;lease 3 --lease-holder lane --root /tmp/fm-live-s6.M8Jycy/root;
+=== PASS: M4 git status errors and dirty copies refuse at both readiness sites ===

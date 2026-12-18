@@ -1,0 +1,70 @@
+=== initial lane ===
+head=02313079c2ae2c517c5cc572e1642bf0767bd286 status=done [at=1]: validated, ready for the review loop
+=== check ===
+eligible
+=== shelve ===
+shelved lane: fm/lane at 02313079c2ae waits for a reviewer; its slot is free
+=== agent stopped / pane shell only ===
+bash-5.3$ claude
+❯ /exit
+bash-5.3$
+bash-5.3$
+bash-5.3$
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+backend agent_state=dead
+=== queue / crew state / status ===
+lane	shelved 2026-12-18T15:36Z	head 02313079c2ae	waiting for a reviewer
+state: paused · source: review-shelf · shelved for review at 02313079c2ae since 2026-12-18T15:36Z; agent stopped, waiting for a reviewer, relaunches when the review is recorded
+paused [at=1797608222]: shelved for review: fm/lane at 02313079c2ae kept in its leased copy; agent stopped to free its slot, relaunches when the review is recorded
+=== claim reviewer ===
+claimed lane: reviewer rev
+=== record review (next=fix) ===
+recorded round 1 for lane: findings (open medium+=1), next=fix
+review_loop=on rounds=1 max=3 last=findings last_head=02313079c2ae2c517c5cc572e1642bf0767bd286 open=1 next=fix
+=== tick resumes lane ===
+detached report: relaunched lane: the review is recorded (next step: fix)
+tick2 output: relaunched lane: the review is recorded (next step: fix)
+backend agent_state after relaunch=alive
+bash-5.3$ claude
+❯ /exit
+bash-5.3$
+bash-5.3$
+bash-5.3$ cd -- '/tmp/fm-live-s1.R0PQN9/root/.treehouse/repo-1/3/repo'
+bash-5.3$ export GOTMPDIR=/tmp/fm-lane/gotmp
+bash-5.3$ export COMPACT_ADVISER_DISABLE=1
+bash-5.3$ export FM_TASK_ID=lane
+bash-5.3$ . '/tmp/fm-lane+64e036cff0b454d37bd27363893e35e37082bc6a99591df391bbf8
+653a638e46/launch.s1797608226.3159076.16441.sh'
+❯
+
+
+
+
+
+
+
+
+
+
+
+
+
+=== PASS: review-shelf lifecycle ===

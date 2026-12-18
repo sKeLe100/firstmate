@@ -1,0 +1,34 @@
+===== Case A: two recorded reviews, one free slot -> exactly one resumes =====
+capacity: free_lanes=1 reason=ok lanes=0 target=1 secondmates=0 load1=3.12 cores=16 mem_free_pct=92 disk_free_mb=14012
+recorded round 1 for lane: findings (open medium+=1), next=fix
+recorded round 1 for lane2: findings (open medium+=1), next=fix
+tick output: review recorded for lane2 (next step: fix); it relaunches when a slot frees
+reports: /tmp/fm-live-s3a.1SegB6/state/.review-shelf-report-lane-1797608435-3446076
+agent states after tick: lane=alive lane2=dead
+tick2 output: relaunched lane: the review is recorded (next step: fix)
+===== Case B: resume consumes the only slot; queued lane is not offered =====
+recorded round 1 for lane: findings (open medium+=1), next=fix
+tick output: 
+B state files: home-summary.json
+lane.busy-gen
+lane.busy-state
+lane.control-relaunch
+lane.control-relaunch.brief-prior
+lane.control-relaunch.meta-prior
+lane.control-relaunch.note
+lane.git-hooks
+lane.inbox
+lane.meta
+lane.review-loop
+lane.status
+lane2.meta
+lane2.review-shelf
+lane2.review-shelf.carryover
+lane2.status
+llm-usage-write-errors.log
+operational-inbox
+rev1.meta
+rev1.review-loop-used
+B report: relaunched lane: the review is recorded (next step: fix)
+next tick output: relaunched lane: the review is recorded (next step: fix)
+=== PASS: M1 same-tick capacity race ===

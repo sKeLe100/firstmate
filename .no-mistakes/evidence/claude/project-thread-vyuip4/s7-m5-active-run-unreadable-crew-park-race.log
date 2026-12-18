@@ -1,0 +1,15 @@
+===== Part A: active and unresolved no-mistakes runs refuse shelving =====
+crew-state while active: state: working · source: run-step · validating (running)
+active-run check rc=3 out=refused: a no-mistakes run is active or unresolved for this lane
+active-run shelve rc=3 out=fm-review-shelf: refusing to shelve lane: a no-mistakes run is active or unresolved for this lane 3
+crew-state while unresolved failed run: state: failed · source: run-step · run failed
+unresolved-run check rc=3 out=refused: a no-mistakes run is active or unresolved for this lane
+===== Part B: unreadable/timed-out crew state refuses auto-shelve; responsive state shelves =====
+tick with hung crew state rc=0 out=
+no shelf record, no stop, no detached action after hung crew-state read
+crew-state responsive: state: blocked · source: status-log · no-mistakes done for branch fm/lane carries no PR URL: the pipeline handoff's pull request is missing, so the task is not current-state done
+same lane auto-shelved once crew state became readable
+===== Part C: a park record landing during shelving after the lock is refused =====
+park-race shelve rc=1 out=fm-review-shelf: refusing to shelve lane: parked on review
+existing-park check rc=3 out=refused: parked on review
+=== PASS: M5 active run, unreadable crew state, and post-lock park race ===

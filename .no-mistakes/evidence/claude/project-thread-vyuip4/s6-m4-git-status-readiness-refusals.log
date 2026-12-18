@@ -1,0 +1,10 @@
+worktree=/tmp/fm-live-s6.EzaXBS/root/.treehouse/repo-1/3/repo git-dir=/tmp/fm-live-s6.EzaXBS/project/.git/worktrees/repo
+=== dirty worktree is refused ===
+check rc=3 out=refused: the local copy has uncommitted changes
+shelve rc=3 out=fm-review-shelf: refusing to shelve lane: the local copy has uncommitted changes 3
+=== git status error at preflight is refused, not read as clean ===
+check rc=3 out=refused: the local copy's git status could not be read
+shelve rc=3 out=fm-review-shelf: refusing to shelve lane: the local copy's git status could not be read 3
+=== git status error after taking the shelf lock is refused and cleaned up ===
+post-lock shelve rc=1 out=fm-review-shelf: refusing to shelve lane: the local copy's git status could not be read
+=== PASS: M4 git status error and dirty readiness refusals ===

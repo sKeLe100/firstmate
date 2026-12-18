@@ -1,0 +1,38 @@
+===== Part A: stale steer accepted for a shelved lane, resumed by the shelf tick =====
+fm-send rc=0 output: ●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the requested message WILL still be sent.
+●  repair a missing or failed watcher cycle with the Pi tool fm_watch_arm_pi, or restart Pi with -e {run-worktree}/.pi/extensions/fm-primary-turnend-guard.ts -e {run-worktree}/.pi/extensions/fm-primary-pi-watch.ts if the extensions are not loaded.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+fm-send: doorbell not typed because the agent in lab:fm-lane has exited; the steer is durably recorded at /tmp/fm-live-s4a.jrHrNV/state/lane.inbox/001.msg for recovery (stuck-crewmate-recovery), and the watcher will not re-ring a dead pane
+inbox record: schema=fm-task-inbox.v1
+at=2026-12-18T15:43:11Z
+body-terminator=1
+--
+please resume from the shelf
+--- shelf tick relaunches lane because instruction is waiting ---
+detached report: relaunched lane: firstmate sent it an instruction
+tick2 output: relaunched lane: firstmate sent it an instruction
+agent state after steer resume=alive
+===== Part A2: unshelved stale steer is still refused and not recorded =====
+fm-send rc=1 output: ●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the requested message WILL still be sent.
+●  repair a missing or failed watcher cycle with the Pi tool fm_watch_arm_pi, or restart Pi with -e {run-worktree}/.pi/extensions/fm-primary-turnend-guard.ts -e {run-worktree}/.pi/extensions/fm-primary-pi-watch.ts if the extensions are not loaded.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+error: steer refused for lane: its session has been idle 3601s (> 60s prompt-cache TTL), so resuming it now would burn a full context reload instead of hitting the warm cache. Relaunch it fresh instead:
+  {run-worktree}/bin/fm-control.sh lane relaunch --note '<why>'
+To steer the stale session anyway, re-run with --steer-stale.
+===== Part B: real watcher does not escalate inbox on shelved lane, does after shelf removed =====
+setup watch1 rc=0 out=signal: /tmp/fm-live-s4b.48ufrN/state/lane.status
+setup watch2 rc=0 out=check: rearm-resurface
+shelved watch rc=124 out=
+shelved lane inbox wake absorbed; no queue entry
+unshelved watch attempt 1 rc=0 out=check: rearm-resurface
+unshelved watch attempt 2 rc=0 out=stale: lab:fm-lane (unread firstmate instruction: stuck-busy after 2 consecutive busy-deferred due doorbells; /tmp/fm-live-s4b.48ufrN/state/lane.inbox/001.msg stays unhandled and no doorbell was typed; inspect the worker)
+unshelved lane surfaced: 1797608610	1	stale	lab:fm-lane	stale: lab:fm-lane (unread firstmate instruction: stuck-busy after 2 consecutive busy-deferred due doorbells; /tmp/fm-live-s4b.48ufrN/state/lane.inbox/001.msg stays unhandled and no doorbell was typed; inspect the worker)
+=== PASS: M2 stale steer + watcher exemption ===

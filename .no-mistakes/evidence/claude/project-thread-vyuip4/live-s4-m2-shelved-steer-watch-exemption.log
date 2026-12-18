@@ -1,0 +1,23 @@
+===== Part A: stale steer accepted for a shelved lane, resumed by the shelf tick =====
+fm-send rc=0
+inbox record: /tmp/fm-live-s4a.8pY4jJ/state/lane.inbox/001.msg
+schema=fm-task-inbox.v1
+at=2026-12-18T18:47:12Z
+body-terminator=1
+--
+please resume from the shelf
+tick1 output: []
+tick2 output: [relaunched lane: firstmate sent it an instruction]
+agent state after steer resume=alive
+Part A confirmed: shelved stale steer accepted and relaunched by shelf tick
+===== Part A2: unshelved stale steer is refused and not recorded =====
+fm-send rc=1
+error: steer refused for lane: its session has been idle 7200s (> 60s prompt-cache TTL), so resuming it now would burn a full context reload instead of hitting the warm cache. Relaunch it fresh instead:
+  {run-worktree}/bin/fm-control.sh lane relaunch --note '<why>'
+Part A2 confirmed: unshelved stale steer refused and not recorded
+===== Part B: real watcher inbox_steer_check exempts a shelved lane; raises stale after shelf removal =====
+shelved inbox_steer_check rc=0 output=
+shelved lane inbox wake queue: empty
+unshelved inbox_steer_check rc=0 output=stale: fm:fm-lane (unread firstmate instruction: /tmp/fm-live-s4b.wpVVtf/state/lane.inbox/001.msg is unhandled and the worker's agent has exited or its endpoint is missing, so the doorbell was not typed; recover the worker)
+unshelved lane wake queue: 1797619637	1	stale	fm:fm-lane	stale: fm:fm-lane (unread firstmate instruction: /tmp/fm-live-s4b.wpVVtf/state/lane.inbox/001.msg is unhandled and the worker's agent has exited or its endpoint is missing, so the doorbell was not typed; recover the worker)
+=== PASS: M2 shelved stale steer routing and watcher inbox exemption ===

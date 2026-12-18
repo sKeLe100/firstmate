@@ -1,0 +1,16 @@
+===== Case A: two recorded reviews, one free slot -> exactly one resumes =====
+capacity: capacity: free_lanes=1 reason=ok lanes=0 target=1 secondmates=0 load1=0.86 cores=16 mem_free_pct=93 disk_free_mb=14011
+recorded round 1 for lane: findings (open medium+=1), next=fix
+recorded round 1 for lane2: findings (open medium+=1), next=fix
+tick output: review recorded for lane2 (next step: fix); it relaunches when a slot frees
+detached reports: .review-shelf-report-lane-1797619252-23886 
+agent states after tick: lane=alive lane2=dead
+tick2 output: relaunched lane: the review is recorded (next step: fix)
+Case A confirmed: only lane resumed; lane2 stayed shelved with waiting_slot
+===== Case B: resume consumes the only slot; queued lane is not offered =====
+recorded round 1 for lane: findings (open medium+=1), next=fix
+tick output: []
+detached reports: .review-shelf-report-lane-1797619264-31449 
+tick2 output: relaunched lane: the review is recorded (next step: fix)
+Case B confirmed: lane2 was not offered a reviewer because lane's resume consumed the only free slot
+=== PASS: M1 same-tick capacity accounting and reviewer-offer subtraction ===

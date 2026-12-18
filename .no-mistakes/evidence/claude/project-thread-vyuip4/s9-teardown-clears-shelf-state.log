@@ -1,0 +1,15 @@
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the guarded operation WILL still run.
+●  repair a missing or failed watcher cycle with the Pi tool fm_watch_arm_pi, or restart Pi with -e {run-worktree}/.pi/extensions/fm-primary-turnend-guard.ts -e {run-worktree}/.pi/extensions/fm-primary-pi-watch.ts if the extensions are not loaded.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+teardown: reaping leaked worktree process(es) for lane: 4146976
+teardown: force-killing leaked worktree process(es) for lane: 4146976
+/tmp/fm-live-s9.bRQ8ag/project: already current
+teardown lane complete (window lab:fm-lane, worktree /tmp/fm-live-s9.bRQ8ag/root/.treehouse/repo-1/3/repo)
+advisory: if this task was a scout or fixed a problem, confirm data/mistakes.md records the finding and its current state
+Backlog: lane just finished (this home keeps no markdown backlog at /tmp/fm-live-s9.bRQ8ag/data/backlog.md). Update /tmp/fm-live-s9.bRQ8ag/data/backlog.md - move lane to Done, keep Done to the 10 most recent, then re-scan Queued and dispatch only work whose blockers are gone and date is due.
+shelf record, carryover, and metadata cleared by real fm-teardown
+=== PASS: teardown clears review-shelf state ===

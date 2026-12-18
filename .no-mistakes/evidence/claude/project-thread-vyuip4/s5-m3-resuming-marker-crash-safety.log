@@ -1,0 +1,14 @@
+===== Part A: live worker with leftover resuming=1 is settled, never relaunched again =====
+before tick: record has resuming=1 and agent state=alive
+tick output: ''
+agent state after settle=alive
+===== Part B: failed relaunch records resume_error, is not retried, manual resume recovers =====
+recorded round 1 for lane: findings (open medium+=1), next=fix
+detached report: relaunch-failed lane: the review is recorded (next step: fix): error: task lane has no instructions at /tmp/fm-live-s5b.i8xrRP/data/lane/brief.md; refusing to relaunch a worker with nothing to work from
+queue: lane	shelved 2026-12-18T15:44Z	head 12b2c366c9e4	waiting for a reviewer	relaunch failed; run fm-review-shelf.sh resume by hand
+retry tick output: relaunch-failed lane: the review is recorded (next step: fix): error: task lane has no instructions at /tmp/fm-live-s5b.i8xrRP/data/lane/brief.md; refusing to relaunch a worker with nothing to work from
+--- restore brief and recover by hand ---
+manual resume: relaunched lane: retry after restoring brief
+observed shelf record at replacement launch includes resuming=1
+agent state after manual resume=alive
+=== PASS: M3 resuming marker + failed relaunch handling ===

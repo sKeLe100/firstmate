@@ -1,0 +1,22 @@
+
+=== active and unresolved no-mistakes runs refuse shelving ===
+active-run check rc=3 out=refused: a no-mistakes run is active or unresolved for this lane
+active-run shelve rc=3 out=fm-review-shelf: refusing to shelve lane: a no-mistakes run is active or unresolved for this lane 3
+unresolved-run check rc=3 out=refused: a no-mistakes run is active or unresolved for this lane
+
+=== unreadable or malformed crew state refuses instead of reading as no active run ===
+empty crew-state check rc=3 out=refused: the lane's crew state could not be read
+empty crew-state shelve rc=3 out=fm-review-shelf: refusing to shelve lane: the lane's crew state could not be read 3
+malformed crew-state check rc=3 out=refused: the lane's crew state could not be read
+
+=== a park record refuses shelving before and after the lock ===
+existing-park check rc=3 out=refused: parked on review
+park-race shelve rc=1 out=fm-review-shelf: refusing to shelve lane: parked on review
+treehouse log: status --json --root /tmp/fm-live-s7.jAv34u/root;lease 3 --lease-holder lane --root /tmp/fm-live-s7.jAv34u/root;
+
+=== opt-in auto-shelve: hung/unreadable crew state does not shelve; responsive state does ===
+auto tick with unreadable crew state rc=0 out=[]
+auto tick with readable crew state rc=0 out=[]
+auto outcome tick: [shelved lane: fm/lane at dd5b8ad70689 waits for a reviewer; its slot is free
+ready for a senior reviewer (oldest first): lane - dispatch each review through the ship-landing skill, then run fm-review-shelf.sh claim <lane> <review-task>]
+=== PASS: M5 active run detection, unreadable crew refusal, and post-lock park race ===

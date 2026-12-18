@@ -1,0 +1,11 @@
+before teardown: shelf record and carryover present
+/tmp/fm-live-s9.z8jdxW/state/lane.review-shelf
+/tmp/fm-live-s9.z8jdxW/state/lane.review-shelf.carryover
+
+=== real fm-teardown cleans the shelf record and carryover ===
+teardown rc=0
+teardown lane complete (window firstmate:fm-lane, worktree /tmp/fm-live-s9.z8jdxW/root/.treehouse/repo-1/3/repo)
+advisory: if this task was a scout or fixed a problem, confirm data/mistakes.md records the finding and its current state
+Backlog: lane just finished (this home keeps no markdown backlog at /tmp/fm-live-s9.z8jdxW/data/backlog.md). Update /tmp/fm-live-s9.z8jdxW/data/backlog.md - move lane to Done, keep Done to the 10 most recent, then re-scan Queued and dispatch only work whose blockers are gone and date is due.
+after teardown: shelf record, carryover, and metadata removed
+=== PASS: teardown clears review-shelf state with the rest of the lane ===
