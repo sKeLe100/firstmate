@@ -72,7 +72,7 @@ test_branch_prompt_is_byte_stable_and_above_cache_floor() {
   # The 2026-11-20 away window: a yolo-on project's green pull request sat
   # 8h44m because the prompt made every merge wait for words that did not name it.
   case "$out_a" in
-    *"green at its live head merges as standing authority"*"the words decide only merges standing authority does not cover"*) ;;
+    *"\`yolo\` is necessary but not sufficient on its own"*"the words decide only merges standing authority does not cover"*) ;;
     *) fail "branch prompt lost the standing yolo-merge authority rule" ;;
   esac
   pass "branch prompt is byte-stable across homes, cwd, timezone, and time, above the cache floor"

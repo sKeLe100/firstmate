@@ -1174,7 +1174,7 @@ tests/fm-pr-check-security.test.sh 692514
 tests/fm-pr-reviewers.test.sh 690
 tests/fm-pr-state-live-e2e.test.sh 585
 tests/fm-pr-state.test.sh 1124
-tests/fm-precompact-checkpoint.test.sh 594
+tests/fm-precompact-checkpoint.test.sh 906
 tests/fm-primary-herdr.test.sh 6651
 tests/fm-primary-scope-lib.test.sh 562
 tests/fm-primary-watchdog.test.sh 31045
@@ -1214,7 +1214,7 @@ tests/fm-remote-secondmate-trace-context.test.sh 225781
 tests/fm-remote-transport-lanes.test.sh 66089
 tests/fm-retry-pressure.test.sh 1596
 tests/fm-returning-session-check.test.sh 1377
-tests/fm-review-check.test.sh 2300
+tests/fm-review-check.test.sh 3575
 tests/fm-roundtable-coverage.test.sh 1168
 tests/fm-roundtable-factsheet.test.sh 988
 tests/fm-routing-ledger-metrics.test.sh 15993
