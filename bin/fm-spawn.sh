@@ -3782,7 +3782,11 @@ if [ "$CLAUDE_REMOTE_CONTROL" = on ] && [ "$HARNESS" = claude ] && [ "$CODE_MODE
   case "$claude_rc_bound" in ''|*[!0-9]*|0*) claude_rc_bound=10 ;; esac
   if command -v claude >/dev/null 2>&1; then
     claude_rc_status=$(fm_run_timed "$claude_rc_bound" claude auth status 2>/dev/null < /dev/null) || claude_rc_status=''
-    claude_rc_auth_method=$(printf '%s' "$claude_rc_status" | grep -o 'authMethod=[^[:space:]]*' | cut -d= -f2)
+    # `claude auth status` prints JSON by default (verified on claude 2.1.346),
+    # with the method under the "authMethod" key. Read it the dependency-free
+    # way kiro_model_validate above does, tolerating whitespace around the colon.
+    claude_rc_auth_method=$(printf '%s' "$claude_rc_status" | grep -oE '"authMethod"[[:space:]]*:[[:space:]]*"[^"]+"' \
+      | sed 's/.*:[[:space:]]*"//;s/"$//' | head -1)
     if [ "$claude_rc_auth_method" != claude.ai ]; then
       echo "notice: config/claude-remote-control is on but 'claude auth status' does not report authMethod=claude.ai (got '${claude_rc_auth_method:-none}'); Remote Control registration may fail, launching normally" >&2
     fi
