@@ -696,6 +696,11 @@ _cli 2 "trailing --log with no value" --restart --name x --launch true --log
 _cli 2 "--name with --name-glob" --detect --name x --name-glob 'x*'
 _cli 2 "--launch with --relaunch-same" --restart --name x --launch true --relaunch-same
 _cli 2 "--keep-env without --relaunch-same" --restart --name x --launch true --keep-env FOO
+_cli 2 "--pane with no value" --detect --name x --pane
+_cli 2 "--expect-pid with no value" --restart --name x --launch true --expect-pid
+_cli 2 "non-numeric --expect-pid" --restart --name x --launch true --expect-pid abc
+_cli 2 "zero --expect-pid" --restart --name x --launch true --expect-pid 0
+_cli 2 "--expect-pid with --detect" --detect --name x --expect-pid 123
 _cli 1 "--detect with no live match" --detect --name fm-rc-test-no-such-session-$$
 
 # --- 15. real launch: scrubbed Claude markers and a detached session ---------
@@ -853,6 +858,187 @@ if [ "$rc" -eq 1 ] && [ -s "$MOCKO/signals" ] && grep -q 'no session is running 
 else
   fail "real-env: expected crash detection, rc=$rc out='$(cat "$OUTF")'"
 fi
+
+# --- 17. real processes: pane-scoped detect, restart, expect-pid idempotence ---
+# Reproduces the observed remote-control auto-clear sequence with real OS
+# processes and no Claude harness: a `/bin/bash` symlink named `claude` executes
+# a fake router script whose process argv is that Claude path followed by the
+# real router flags (`--model sonnet remote-control --name ... --spawn
+# session`). The script records its cwd/argv/env and keeps a direct child alive,
+# as the real router/bridge tree does. Nothing here types into a pane or needs
+# a composer: the status-screen pane is represented only by its pane identity
+# (HERDR_PANE_ID). Only processes this test starts are signalled or killed.
+RPROC_BIN="$TMPDIR_TEST/realbin"
+RPROC_OUT="$TMPDIR_TEST/realout"
+RPROC_WORK="$TMPDIR_TEST/realwork"
+RPROC_CONFIG="$TMPDIR_TEST/realclaude"
+RPROC_AUTH="$TMPDIR_TEST/realauth"
+RPROC_ROUTER="$TMPDIR_TEST/fake-router.sh"
+RPROC_LOG="$TMPDIR_TEST/real-rc.log"
+mkdir -p "$RPROC_BIN" "$RPROC_OUT" "$RPROC_WORK" "$RPROC_CONFIG" "$RPROC_AUTH"
+# A symlink to a binary preserves the caller's argv[0], so ps sees the real
+# Claude path as argv[0] (a #! script would show the interpreter instead).
+ln -s /bin/bash "$RPROC_BIN/claude"
+cat >"$RPROC_ROUTER" <<'ROUTERSCRIPT'
+out="${FM_RC_REAL_OUT:?}/proc.$$"
+{
+  printf 'pid=%s\n' "$$"
+  printf 'cwd=%s\n' "$(pwd)"
+  printf 'argv0=%s\n' "$0"
+  printf 'args=%s\n' "$*"
+  printf 'env_HERDR_PANE_ID=%s\n' "${HERDR_PANE_ID-unset}"
+  printf 'env_TMUX_PANE=%s\n' "${TMUX_PANE-unset}"
+  printf 'env_CLAUDE_CONFIG_DIR=%s\n' "${CLAUDE_CONFIG_DIR-unset}"
+  printf 'env_FM_ROUTER=%s\n' "${FM_ROUTER-unset}"
+  printf 'env_ANTHROPIC_MODEL=%s\n' "${ANTHROPIC_MODEL-unset}"
+} >"$out.tmp" && mv "$out.tmp" "$out"
+sleep 30 &
+child=$!
+printf '%s\n' "$child" >"$out.child"
+trap 'kill "$child" 2>/dev/null; exit 0' INT TERM
+wait "$child"
+ROUTERSCRIPT
+# The auth preflight invokes `<claude path> auth status` from the caller's cwd;
+# bash reads the file named `auth` there, so an auth-only script lives in a
+# private cwd the restart runs from.
+cat >"$RPROC_AUTH/auth" <<'AUTHSCRIPT'
+printf '{"loggedIn":true,"authMethod":"claude.ai"}\n'
+AUTHSCRIPT
+chmod +x "$RPROC_AUTH/auth"
+start_fake_router() {  # <pane> <name> <pidfile>: sets STARTED_PID
+  local pane=$1 name=$2 pidf=$3
+  (
+    cd "$RPROC_WORK" || exit 1
+    HERDR_PANE_ID="$pane" HERDR_ENV=1 FM_ROUTER=1 ANTHROPIC_MODEL=sonnet \
+      CLAUDE_CONFIG_DIR="$RPROC_CONFIG" FM_RC_REAL_OUT="$RPROC_OUT" \
+      exec "$RPROC_BIN/claude" "$RPROC_ROUTER" --model sonnet remote-control --name "$name" --spawn session
+  ) >"$TMPDIR_TEST/real-$name.log" 2>&1 &
+  STARTED_PID=$!
+  printf '%s\n' "$STARTED_PID" >"$pidf"
+  REAL_PIDS+=("$STARTED_PID")
+}
+_wait_proc_record() {  # <pid>
+  local pid=$1 i=0
+  while [ ! -s "$RPROC_OUT/proc.$pid" ] && [ "$i" -lt 100 ]; do sleep 0.05; i=$((i + 1)); done
+  [ -s "$RPROC_OUT/proc.$pid" ]
+}
+_wait_pid_gone() {  # <pid>
+  local pid=$1 i=0
+  while kill -0 "$pid" 2>/dev/null && [ "$i" -lt 80 ]; do sleep 0.05; i=$((i + 1)); done
+  ! kill -0 "$pid" 2>/dev/null
+}
+start_fake_router wTEST:p9 rc-test-router-acct2 "$TMPDIR_TEST/pid-old"
+old_real=$STARTED_PID
+start_fake_router wTEST:p8 rc-test-router-other "$TMPDIR_TEST/pid-other"
+other_real=$STARTED_PID
+_wait_proc_record "$old_real" || fail "real-process: old router never wrote its record"
+_wait_proc_record "$other_real" || fail "real-process: other router never wrote its record"
+old_child=$(cat "$RPROC_OUT/proc.$old_real.child" 2>/dev/null)
+other_child=$(cat "$RPROC_OUT/proc.$other_real.child" 2>/dev/null)
+
+if command -v timeout >/dev/null 2>&1; then
+  timeout 10 bash "$BIN" --detect --name-glob 'rc-test-router-*' >"$OUTF" 2>&1
+else
+  bash "$BIN" --detect --name-glob 'rc-test-router-*' >"$OUTF" 2>&1
+fi
+if grep -qx "$old_real" "$OUTF" && grep -qx "$other_real" "$OUTF"; then
+  pass "real-process: without --pane both real routers are detected"
+else
+  fail "real-process: unfiltered detect missed a router: '$(cat "$OUTF" | tr '\n' ' ')'"
+fi
+if command -v timeout >/dev/null 2>&1; then
+  timeout 10 bash "$BIN" --detect --name-glob 'rc-test-router-*' --pane wTEST:p9 >"$OUTF" 2>&1
+else
+  bash "$BIN" --detect --name-glob 'rc-test-router-*' --pane wTEST:p9 >"$OUTF" 2>&1
+fi
+rc=$?
+if [ "$rc" -eq 0 ] && [ "$(cat "$OUTF")" = "$old_real" ]; then
+  pass "real-process: --pane selects only the router in that pane"
+else
+  fail "real-process: --pane detect expected $old_real only, rc=$rc out='$(cat "$OUTF" | tr '\n' ' ')'"
+fi
+if command -v timeout >/dev/null 2>&1; then
+  timeout 10 bash "$BIN" --detect --pane wTEST:p9 >"$OUTF" 2>&1
+else
+  bash "$BIN" --detect --pane wTEST:p9 >"$OUTF" 2>&1
+fi
+rc=$?
+if [ "$rc" -eq 0 ] && [ "$(cat "$OUTF")" = "$old_real" ]; then
+  pass "real-process: --pane alone matches the remote-control session on that pane"
+else
+  fail "real-process: pane-only detect expected $old_real only, rc=$rc out='$(cat "$OUTF" | tr '\n' ' ')'"
+fi
+if command -v timeout >/dev/null 2>&1; then
+  timeout 10 bash "$BIN" --detect --name-glob 'rc-test-router-*' --pane wTEST:no-such >"$OUTF" 2>&1
+else
+  bash "$BIN" --detect --name-glob 'rc-test-router-*' --pane wTEST:no-such >"$OUTF" 2>&1
+fi
+rc=$?
+if [ "$rc" -eq 1 ] && [ ! -s "$OUTF" ]; then
+  pass "real-process: a pane no router belongs to detects nothing (fails closed)"
+else
+  fail "real-process: unexpected pane miss result, rc=$rc out='$(cat "$OUTF" | tr '\n' ' ')'"
+fi
+
+# Restart the target pane's router only, with real env(1), real /proc and the
+# real stop/launch/settle path. The waiter carries no pane env itself; the
+# replacement's pane identity must come from the old process via --pane.
+( cd "$RPROC_AUTH" && env -u HERDR_PANE_ID -u TMUX_PANE -u HERDR_ENV -u FM_ROUTER -u ANTHROPIC_MODEL \
+  FM_RC_SETTLE_TIMEOUT=1 FM_RC_EXIT_TIMEOUT=1 FM_RC_KILL_TIMEOUT=1 \
+  FM_RC_LOCK_FILE="$TMPDIR_TEST/real-rc.lock" PATH="$RPROC_BIN:$PATH" FM_RC_REAL_OUT="$RPROC_OUT" \
+  bash "$BIN" --restart --name-glob 'rc-test-router-*' --pane wTEST:p9 \
+    --expect-pid "$old_real" --relaunch-same \
+    --keep-env FM_ROUTER --keep-env ANTHROPIC_MODEL --log "$RPROC_LOG" ) >"$OUTF" 2>&1
+rc=$?
+new_real=$(grep -E '^[0-9]+$' "$OUTF" | tail -1)
+[ -n "$new_real" ] && REAL_PIDS+=("$new_real")
+if [ "$rc" -eq 0 ] && [ -n "$new_real" ] && [ "$new_real" != "$old_real" ] \
+  && _wait_pid_gone "$old_real" && _wait_pid_gone "$old_child" \
+  && kill -0 "$new_real" 2>/dev/null; then
+  pass "real-process: --pane --expect-pid --relaunch-same replaces the old tree with a fresh router"
+else
+  fail "real-process: restart failed, rc=$rc new='${new_real:-none}' out='$(cat "$OUTF")'"
+fi
+if _wait_proc_record "$new_real"; then
+  rec="$RPROC_OUT/proc.$new_real"
+  if grep -qx "cwd=$RPROC_WORK" "$rec" \
+    && grep -qx "env_HERDR_PANE_ID=wTEST:p9" "$rec" \
+    && grep -qx "env_FM_ROUTER=1" "$rec" \
+    && grep -qx "env_ANTHROPIC_MODEL=sonnet" "$rec" \
+    && grep -qx "env_CLAUDE_CONFIG_DIR=$RPROC_CONFIG" "$rec" \
+    && grep -q -- "args=--model sonnet remote-control --name rc-test-router-acct2 --spawn session" "$rec"; then
+    pass "real-process: replacement keeps argv, cwd, account and pane identity"
+  else
+    fail "real-process: replacement record wrong: '$(tr '\n' '|' <"$rec")'"
+  fi
+else
+  fail "real-process: replacement never wrote its record"
+fi
+if kill -0 "$other_real" 2>/dev/null && kill -0 "$other_child" 2>/dev/null; then
+  pass "real-process: the router in another pane is untouched"
+else
+  fail "real-process: another pane's router was killed"
+fi
+# A duplicate waiter for the same old receipt retries with the same old PID:
+# the fresh router matches the pane but not --expect-pid, so nothing is killed
+# or launched again (idempotent, fail-closed).
+before_records=$(find "$RPROC_OUT" -maxdepth 1 -name 'proc.*' ! -name '*.child' | wc -l | tr -d ' ')
+( cd "$RPROC_AUTH" && env FM_RC_SETTLE_TIMEOUT=1 FM_RC_EXIT_TIMEOUT=1 FM_RC_KILL_TIMEOUT=1 \
+  FM_RC_LOCK_FILE="$TMPDIR_TEST/real-rc.lock" PATH="$RPROC_BIN:$PATH" FM_RC_REAL_OUT="$RPROC_OUT" \
+  bash "$BIN" --restart --name-glob 'rc-test-router-*' --pane wTEST:p9 \
+    --expect-pid "$old_real" --relaunch-same --log "$RPROC_LOG" ) >"$OUTF" 2>&1
+rc=$?
+after_records=$(find "$RPROC_OUT" -maxdepth 1 -name 'proc.*' ! -name '*.child' | wc -l | tr -d ' ')
+if [ "$rc" -eq 1 ] && kill -0 "$new_real" 2>/dev/null && [ "$before_records" = "$after_records" ] \
+  && grep -q -- "--expect-pid $old_real" "$OUTF"; then
+  pass "real-process: a stale same-receipt retry refuses and leaves the fresh router running"
+else
+  fail "real-process: expected stale-retry refusal, rc=$rc out='$(cat "$OUTF")'"
+fi
+_kill_real
+for p in "$old_child" "$other_child" "$(cat "$RPROC_OUT/proc.$new_real.child" 2>/dev/null)"; do
+  [ -n "$p" ] && kill "$p" 2>/dev/null || true
+done
 
 if [ "$FAILED" -ne 0 ]; then
   echo "not ok - fm-remote-control-restart: one or more checks failed" >&2
