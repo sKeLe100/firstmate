@@ -216,6 +216,12 @@ OWNER_LOCK="$STATE/.claude-autoarm.lock"
 FAILURE_NOTICE="$STATE/.claude-autoarm-failure-notified"
 FAILURE_ALARM="$STATE/.claude-autoarm-failure-alarmed"
 SESSION_ID=$(printf '%s' "$PAYLOAD" | jq -r '.session_id // "unknown"' 2>/dev/null || printf 'unknown')
+# A clear is pending, so this session must reach idle; the watcher and Stop
+# auto-arm hold wakes until the clear/restart releases the hold.
+if fm_wake_hold_active "$STATE"; then
+  [ "$AGY_MODE" -eq 1 ] && printf '{}\n'
+  exit 0
+fi
 budget_reset() {
   [ "$CLAUDE_MODE" -eq 1 ] || return 0
   fm_lock_try_acquire "$BUDGET_LOCK" || return 0

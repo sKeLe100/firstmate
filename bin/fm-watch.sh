@@ -4283,6 +4283,31 @@ event_wait_or_sleep() {
   esac
 }
 
+# fm_watch_hold_gate: 0 while an active clear-pending hold suspends this poll.
+# The watcher stays alive and its beacon fresh, but does not scan signals,
+# checks, or the queue, so every wake stays durable and unseen work remains for
+# the next scan after release. On the first released poll with queued rows it
+# delivers the held wake; otherwise the caller continues its normal scan.
+fm_watch_hold_gate() {
+  if fm_wake_hold_active "$STATE"; then
+    : > "$STATE/.wake-held" 2>/dev/null || true
+    if [ ! -e "$STATE/.wake-hold-triage" ]; then
+      triage_log "held wake scan while clear pending"
+      : > "$STATE/.wake-hold-triage" 2>/dev/null || true
+    fi
+    return 0
+  fi
+  rm -f "$STATE/.wake-hold-triage" 2>/dev/null || true
+  if [ -e "$STATE/.wake-held" ]; then
+    rm -f "$STATE/.wake-held" 2>/dev/null || true
+    triage_log "clear-pending hold released"
+    if [ -s "$FM_WAKE_QUEUE" ]; then
+      wake "check: clear-pending hold released"
+    fi
+  fi
+  return 1
+}
+
 # --- Main entry: the runtime below runs only when this file is executed as a
 # script. When sourced (unit tests loading the functions above), return here
 # before acquiring the singleton lock or entering the blocking loop.
@@ -4713,6 +4738,12 @@ while :; do
   # Liveness beacon for fm-guard.sh: a fresh mtime here means a watcher is
   # alive. Supervision scripts warn when this goes stale with tasks in flight.
   touch "$STATE/.last-watcher-beat"
+
+  # Hold wake delivery while a clear is pending (state/.wake-hold).
+  if fm_watch_hold_gate; then
+    sleep "$POLL"
+    continue
+  fi
 
   # Opt-in fleet activity ledger (docs/fleet-ledger.md): pick up newly appended
   # status lines before this cycle can exit on a wake. Off costs one file test.

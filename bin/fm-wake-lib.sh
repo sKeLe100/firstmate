@@ -1506,6 +1506,41 @@ fm_rearm_resurface_decide() {
   fi
 }
 
+# Clear-pending wake hold (docs/configuration.md "Session context thresholds"):
+# a primary driver waiting to clear or restart its session writes
+# state/.wake-hold as one line `at=<epoch> pid=<pid> sid=<id>`. While that
+# process is alive and the marker is within FM_WAKE_HOLD_MAX_SECS (default
+# 1800), watcher wake delivery, Claude Stop auto-stow/watcher wakes, and the
+# turn-end guard's block/follow-up decisions hold so the session can reach idle.
+# Queued rows and unseen status changes stay durable and resume on release.
+fm_wake_hold_active() {  # <state> [now]
+  local state=$1 now=${2:-} f line at pid sid max age
+  f="$state/.wake-hold"
+  [ -f "$f" ] && [ ! -L "$f" ] || return 1
+  line=$(sed -n '1p' "$f" 2>/dev/null) || return 1
+  at=$(printf '%s\n' "$line" | tr ' ' '\n' | sed -n 's/^at=//p' | head -n 1)
+  pid=$(printf '%s\n' "$line" | tr ' ' '\n' | sed -n 's/^pid=//p' | head -n 1)
+  sid=$(printf '%s\n' "$line" | tr ' ' '\n' | sed -n 's/^sid=//p' | head -n 1)
+  case "$at" in ''|*[!0-9]*) return 1 ;; esac
+  case "$pid" in ''|*[!0-9]*) return 1 ;; esac
+  [ -n "$sid" ] || return 1
+  max=${FM_WAKE_HOLD_MAX_SECS:-1800}
+  case "$max" in ''|*[!0-9]*|0) max=1800 ;; esac
+  [ -n "$now" ] || now=$(date +%s)
+  case "$now" in ''|*[!0-9]*) now=$(date +%s) ;; esac
+  age=$((now - at))
+  [ "$age" -ge -5 ] || return 1
+  # pid=0 is the arming placeholder written by the Stop hook before its waiter
+  # publishes its own PID; it covers only the short hand-off window.
+  if [ "$pid" = 0 ]; then
+    [ "$age" -lt 60 ] || return 1
+    return 0
+  fi
+  kill -0 "$pid" 2>/dev/null || return 1
+  [ "$age" -lt "$max" ] || return 1
+  return 0
+}
+
 fm_recovery_marker_handover_restore() {  # <marker> <snapshot-token> <snapshot-seq>
   fm_recovery_transition "$1" handover-restore "$2" "$3"
 }
