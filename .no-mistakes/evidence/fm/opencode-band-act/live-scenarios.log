@@ -1,0 +1,70 @@
+
+=== S1: reader, crew-state and away-daemon classify OpenCode pause bands ===
+opencode reader (restart): context_tokens=259999 window=200000 percent=130.0 warn_tokens=150000 restart_tokens=250000 band=restart harness=opencode session=sid_restart age_seconds=10 match=session
+PASS: real OpenCode reader reports restart at 260k/250k
+PASS: real OpenCode reader matched the recorded session id
+crew-state oc-restart: state: blocked · source: status-log · context exhausted, relaunch to continue
+PASS: crew-state reports OpenCode restart pause as blocked
+crew-state oc-warn: state: blocked · source: status-log · context exhausted, relaunch to continue
+PASS: crew-state reports OpenCode warn pause as blocked
+crew-state oc-ok: state: paused · source: status-log · context exhausted, relaunch to continue
+PASS: crew-state leaves OpenCode ok pause self-clearing
+crew-state oc-limit: state: paused · source: status-log · claude session usage limit, resets 14:00
+PASS: session-limit pause stays self-clearing even at OpenCode restart band
+crew-state claude-task: state: blocked · source: status-log · context exhausted, relaunch to continue
+PASS: Claude worker still reads Claude transcript and blocks at restart band
+classify band no-harness: restart
+PASS: harness-less worker still reads Claude transcript at restart band
+crew-state oc-custom-warn (warn=100): state: blocked · source: status-log · context exhausted, relaunch to continue
+PASS: custom warn threshold drives OpenCode classification
+crew-state oc-custom-ok (warn=100): state: paused · source: status-log · context exhausted, relaunch to continue
+PASS: below custom warn threshold stays paused
+daemon classify_stale oc-ok: pause|paused (awaiting external), rechecked on a long cadence: paused: context exhausted, relaunch to continue
+PASS: away daemon keeps OpenCode ok pause on pause cadence
+daemon classify_stale oc-restart: self|transient stale (fm:fm-oc-restart): paused: context exhausted, relaunch to continue
+PASS: away daemon does not self-clear OpenCode restart pause as a wait
+
+=== S2: OpenCode reused-worktree fail-safe against a prior tenant ===
+crew-state missing session file: state: paused · source: status-log · context exhausted, relaunch to continue
+PASS: missing session file does not inherit prior tenant restart band
+crew-state empty session file: state: paused · source: status-log · context exhausted, relaunch to continue
+PASS: empty session file does not inherit prior tenant restart band
+crew-state unwritten session id: state: paused · source: status-log · context exhausted, relaunch to continue
+PASS: unwritten session id whose reader matches by worktree is rejected
+direct reader for unwritten id: context_tokens=259999 window=200000 percent=130.0 warn_tokens=150000 restart_tokens=250000 band=restart harness=opencode session=sid_prior age_seconds=42 match=worktree
+PASS: reader fallback really only matched the reused worktree
+
+=== S3: watcher idle seed routes OpenCode to bound reader and fails safe ===
+wedge_idle_since oc-wedge: 1797613159 (expected ~1797613161)
+PASS: watcher idle seed reads real OpenCode SQLite session age
+PASS: watcher did not call the Claude reader for the OpenCode task
+PASS: watcher fails safe (no seed) for oc-wedge-missing
+PASS: watcher fails safe (no seed) for oc-wedge-empty
+PASS: watcher fails safe (no seed) for oc-wedge-unwritten
+
+=== S4: overdue open-decision reminder tick band routing and no dead fork ===
+reminder tick oc-restart: wakes=1 reason=check: open decision overdue: oc-restart key=api age=200s
+PASS: OpenCode restart band reminder reason names task
+reminder tick oc-ok: wakes=0 reason=
+reminder tick claude: wakes=0 reason=
+reminder tick no-harness: wakes=0 reason=
+reminder tick dead-fork check: reason=check: open decision overdue: oc-fork key=api age=200s marker_exists=no
+PASS: OpenCode reminder still queued its reminder
+
+=== S5: bounded read timeout and short-lived per-poll cache ===
+crew-state under locked DB (timeout=1s, busy=10s): state: paused · source: status-log · context exhausted, relaunch to continue (elapsed=1154ms)
+PASS: locked SQLite read fails safe as paused/unknown
+PASS: locked SQLite read returned within the short classifier timeout
+cached classifier calls: result=AB reader_invocations=1
+PASS: short-lived cache reuses one bounded OpenCode read within a poll
+cache key separation: result=AB total_reader_invocations=3
+PASS: cache key includes worktree/session binding so distinct tasks re-read
+
+=== S6: real watcher loop queues OpenCode reminder without pane close ===
+check: open decision overdue: oc-watch key=api age=1797612285s
+PASS: real watcher printed OpenCode reminder wake
+PASS: real watcher queued exactly one OpenCode overdue reminder
+PASS: real watcher issued no pane close or send-keys action
+tmux invocations recorded: 0
+
+=== ALL LIVE SCENARIOS PASSED ===

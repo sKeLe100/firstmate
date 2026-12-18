@@ -1,0 +1,3 @@
+ok - paused waits, verified transfers, and backlog captain holds are exempt
+ok - only OpenCode workers read the context band on the reminder tick; other harnesses keep the band-free exemption
+ok - the actual watcher wakes and exits on an overdue key without any recorded pane

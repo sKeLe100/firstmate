@@ -1,0 +1,13 @@
+ok - pc02_lane_task classifies by harness=opencode plus pc02-llamaswap/* model
+ok - a covered absorb is refused unless its endpoint stays within the extent the verdict judged
+ok - a pc02 lane idle 300s does not escalate despite the 240s default threshold
+ok - a loop step newer than the quiet spell restarts the timer without escalation
+ok - a pc02 lane past the floor with no fresh loop step still escalates
+ok - non-pc02 lanes keep the default escalation threshold
+ok - a fresh step from a different opencode session does not absorb the wedge
+ok - no session binding means no loop-step absorb
+ok - a loop-step absorb clears write tracking like every other timer reset
+ok - the liveness read reaches this task's step line under a busy shared log
+ok - the idle-seed read routes OpenCode tasks to the OpenCode reader
+ok - the OpenCode idle-seed read handles its fallback inputs without inventing evidence
+# all fm-watch-pc02-cadence tests passed
