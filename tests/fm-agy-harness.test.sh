@@ -24,8 +24,9 @@
 #      cleanup when the brief cannot be confirmed to run in the worktree.
 #   5. agy is a crewmate/scout adapter only: a secondmate launch is refused,
 #      and nothing is armed as busy wiring because no writer could clear it.
-#   6. The busy signature is the pinned `esc to cancel` status row alone; the
-#      free-floating `Generating...` word must never read busy on its own.
+#   6. The busy signature is a pinned status row - agy 1.2.0's `esc to cancel`
+#      or agy 1.5.26's braille-spinner `Working...`/`Running command...` row -
+#      and a free-floating word such as `Generating...` must never read busy.
 #   7. Herdr's registry already tracks agy, and exit detection proves the
 #      agent at process level before trusting any registration (the shared
 #      post-#4115 contract in bin/backends/herdr.sh): a registered status plus
@@ -162,6 +163,16 @@ test_agy_control_mechanics_are_the_verified_ones() {
 test_agy_busy_tail_needs_the_pinned_status_row() {
   printf 'working\nesc to cancel\n' | fm_busy_agy_tail_busy \
     || fail "the esc-to-cancel status row must read busy"
+  # agy 1.5.26's pinned row, captured live on 2026-12-08 while a Bash tool turn
+  # was running: a braille spinner plus `Working...` or `Running command... Ns`.
+  printf '● Bash(sleep 25; echo FINISHED) (ctrl+o to expand)\n⡿  Running command... 7s\n' \
+    | fm_busy_agy_tail_busy \
+    || fail "agy 1.5.26's Running command row must read busy"
+  printf '● Bash(sleep 20; echo FINISHED) (ctrl+o to expand)\n⣾  Working...\n' \
+    | fm_busy_agy_tail_busy \
+    || fail "agy 1.5.26's Working row must read busy"
+  printf 'Running command... 7s\nWorking...\n' | fm_busy_agy_tail_busy \
+    && fail "the 1.5.26 phrases without their pinned spinner must not read busy" || true
   printf 'working\n  Generating...\n' | fm_busy_agy_tail_busy \
     && fail "the free-floating Generating word alone must not read busy" || true
   printf 'Generating report...\ndone\n? for shortcuts\n>\n' | fm_busy_agy_tail_busy \
@@ -172,7 +183,7 @@ test_agy_busy_tail_needs_the_pinned_status_row() {
     && fail "the delivery guard must not acknowledge on echoed Generating output" || true
   FM_BUSY_AGY_REGEX='idle' bash -c '. "$0/bin/fm-busy-lib.sh"; printf "idle\n" | fm_busy_agy_tail_busy' "$ROOT" \
     && fail "an environment override must not change the agy busy signature" || true
-  pass "fm-busy-lib: only the pinned esc-to-cancel row carries the agy busy verdict"
+  pass "fm-busy-lib: only the pinned agy status rows carry the agy busy verdict"
 }
 
 test_agy_busy_signatures_are_harness_scoped() {
@@ -860,13 +871,19 @@ test_agy_pre_trusted_path_that_never_turns_busy_fails_the_spawn() {
 }
 
 test_agy_missing_binary_refuses_before_pane_creation() {
-  local id rec out rc
+  local id rec out rc saved_base_path
   id="agy-missing-z5-$$"
   rec=$(make_agy_spawn_case missing "$id")
   read_agy_spawn_record "$rec"
   rm "$FAKEBIN_DIR/agy"
+  # Exclude the directory the runner resolves node from: on a host that keeps a
+  # real agy beside node, the fake removal alone would let the spawn find the
+  # operator's binary and prove nothing about the missing-executable refusal.
+  saved_base_path=$BASE_PATH
+  BASE_PATH=/usr/bin:/bin:/usr/sbin:/sbin
   rc=0
   out=$(run_agy_spawn "$CASE_DIR" "$HOME_DIR" "$PROJ_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$id") || rc=$?
+  BASE_PATH=$saved_base_path
   [ "$rc" -ne 0 ] || fail "a missing agy executable should refuse the spawn"
   assert_contains "$out" "agy executable not found on PATH" "missing agy diagnostic lacked its concrete reason"
   [ -s "$CASE_DIR/launch.log" ] && fail "a missing agy executable created a launch command" || true

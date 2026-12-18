@@ -1354,8 +1354,10 @@ else
     ;;
   *) settle=0.3 ;;
   esac
-  # Per-harness submit-confirm budget. agy's bare `>` composer verdict is
-  # `unknown`, so a landed submit is acknowledged only by the idle-to-busy
+  # Per-harness submit-confirm budget. A landed submit leaves agy working with
+  # its composer blank between the rules, and the identity-gated
+  # separated-shape rule keeps a working agy strictly `unknown` (never `empty`
+  # mid-turn), so that submit is acknowledged only by the idle-to-busy
   # transition poll, and agy renders its verified busy footer well after the
   # shared budget expires: ~1.5s after Enter for a short steer, ~4-5s for a
   # realistic longer brief (live-measured, agy 1.2.1), against the shared

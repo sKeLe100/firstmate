@@ -3408,12 +3408,12 @@ fm_backend_herdr_visible_capture_ansi() {  # <target>
 # These functions are the ONLY herdr-specific composer knowledge left: the
 # ANSI viewport capture (`--source visible`, which needs no line count and so
 # no small-N workaround), the native `agent get` identity probe, and the
-# capability descriptor. Every shape - the bordered
-# box, the bare agent-glyph row, opencode's left-bar, and pi's
-# identity-gated separated pair (which this adapter pioneered) - now lives in
-# the shared owner (bin/fm-composer-lib.sh, fm_composer_classify_screen), so
-# a new harness shape is taught there once and every backend learns it in the
-# same commit. The muse `⟩` glyph this adapter's local bare-prompt pattern
+# capability descriptor. Every shape - the bordered box, the bare
+# agent-glyph row, opencode's left-bar, and the identity-gated separated
+# pair (which this adapter pioneered) - now lives in the shared owner
+# (bin/fm-composer-lib.sh, fm_composer_classify_screen), so a new harness
+# shape is taught there once and every backend learns it in the same
+# commit. The muse `⟩` glyph this adapter's local bare-prompt pattern
 # silently omitted is exactly the drift class that consolidation removes.
 
 fm_backend_herdr_agent_identity_raw() {  # <session> <pane> -> <agent>\t<status>
@@ -3424,8 +3424,8 @@ fm_backend_herdr_agent_identity_raw() {  # <session> <pane> -> <agent>\t<status>
 }
 
 # fm_backend_herdr_composer_identity: the native agent identity/state probe
-# backing the shared classifier's separated (pi) shape - the genuine herdr
-# primitive no other backend has natively.
+# backing the shared classifier's separated (pi, polytoken, agy) shape - the
+# genuine herdr primitive no other backend has natively.
 fm_backend_herdr_composer_identity() {  # <target> -> "<agent>\t<status>"
   fm_backend_herdr_parse_target "$1" || return 1
   fm_backend_herdr_agent_identity_raw "$FM_BACKEND_HERDR_SESSION" "$FM_BACKEND_HERDR_PANE"
@@ -3436,7 +3436,7 @@ fm_backend_herdr_composer_identity() {  # <target> -> "<agent>\t<status>"
 # shared classifier strip ghost/placeholder text); when it fails on an older
 # herdr, the plain capture degrades the descriptor to styled=0 rather than
 # letting ghost text be misread as typed input. Identity is fetched lazily,
-# only when the classifier reports the verdict depends on it (a pi separator
+# only when the classifier reports the verdict depends on it (a separated
 # pair below every other candidate), preserving this adapter's original
 # consult-only-when-needed behavior.
 # The capture is the FULL VISIBLE VIEWPORT, never a bounded tail: an overlay

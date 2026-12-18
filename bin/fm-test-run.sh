@@ -145,8 +145,9 @@
 #                   --changed applies 1500s automatically, above the current
 #                   slowest CI hint with margin, except
 #                   tests/fm-captain-hold-lifecycle.test.sh, which keeps its
-#                   own 2606s base; exceeding a bound becomes a bounded failure,
-#                   not proof of a hang. --max-wall-ms is checked
+#                   own 2606s base and tests/fm-watch-triage-waits.test.sh its
+#                   own 2394s base; exceeding a bound becomes a bounded
+#                   failure, not proof of a hang. --max-wall-ms is checked
 #                   after the run and so cannot catch a hang on its own.
 #                   External interruption cleanup is outside this runner's
 #                   guarantee; configured per-script bounds remain authoritative.
@@ -167,7 +168,7 @@
 #   FM_TEST_END <iso8601> <script> exit=<code> duration_ms=<n> gate_skip=<true|false>
 #
 # Once per automatic --changed/scripts run, before scheduling (stdout):
-#   FM_TEST_HOST_LOAD load5=<n> cpus=<n> jobs=<n> per_script_timeout_secs=<n> watch_triage_timeout_secs=<n> captain_hold_timeout_secs=<n>
+#   FM_TEST_HOST_LOAD load5=<n> cpus=<n> jobs=<n> per_script_timeout_secs=<n> watch_triage_timeout_secs=<n> watch_triage_waits_timeout_secs=<n> captain_hold_timeout_secs=<n>
 #     Lets a later reader tell a load kill from a genuine hang.
 #   FM_TEST_ENV_RECORD v=1 ... FM_TEST_ENV_RECORD_END
 #     One bounded snapshot from the actual test shell before execution;
@@ -315,6 +316,15 @@ CHANGED_DEFAULT_TIMEOUT_SECS=1500
 # the 1500s base.
 CHANGED_WATCH_TRIAGE_TIMEOUT_SECS=1500
 WATCH_TRIAGE_PER_SCRIPT_TIMEOUT_SECS=
+# Base for tests/fm-watch-triage-waits.test.sh on the same automatic --changed
+# path. It is the largest split member and the slowest script in the suite:
+# its hint is 1196801 ms, while a healthy hosted partition measured 1163201 ms
+# for it and the next loaded partition was killed at the 1500s default
+# (test.log, 2026-12-08). The base is the portable-serial derivation for that
+# script - 2x its hint, 2393602 ms rounded up - so the bound stays a hang guard
+# rather than a speed control.
+CHANGED_WATCH_TRIAGE_WAITS_TIMEOUT_SECS=2394
+WATCH_TRIAGE_WAITS_PER_SCRIPT_TIMEOUT_SECS=
 # A wider base for tests/fm-captain-hold-lifecycle.test.sh only. The folded
 # suite's hint-table entry is 856856 ms (the three split-suite hints summed).
 # 1500s was too thin for it: the file before the split measured 296s standalone
@@ -3605,6 +3615,7 @@ if { [ "$MODE" = changed ] || [ "$MODE" = scripts ] ||
   if [ "$MODE" = changed ] && [ "${#SCRIPTS[@]}" -gt 0 ] && [ "$PER_SCRIPT_TIMEOUT_SECS" -eq 0 ]; then
     PER_SCRIPT_TIMEOUT_SECS=$(load_scaled_timeout_secs "$CHANGED_DEFAULT_TIMEOUT_SECS" "$HOST_LOAD5" "$HOST_CPUS")
     WATCH_TRIAGE_PER_SCRIPT_TIMEOUT_SECS=$(load_scaled_timeout_secs "$CHANGED_WATCH_TRIAGE_TIMEOUT_SECS" "$HOST_LOAD5" "$HOST_CPUS")
+    WATCH_TRIAGE_WAITS_PER_SCRIPT_TIMEOUT_SECS=$(load_scaled_timeout_secs "$CHANGED_WATCH_TRIAGE_WAITS_TIMEOUT_SECS" "$HOST_LOAD5" "$HOST_CPUS")
     CAPTAIN_HOLD_PER_SCRIPT_TIMEOUT_SECS=$(load_scaled_timeout_secs "$CHANGED_CAPTAIN_HOLD_TIMEOUT_SECS" "$HOST_LOAD5" "$HOST_CPUS")
   fi
   auto_admissible=0
@@ -3618,9 +3629,10 @@ if { [ "$MODE" = changed ] || [ "$MODE" = scripts ] ||
     JOBS=$(load_scaled_jobs "$JOBS" "$HOST_LOAD5" "$HOST_CPUS")
     [ "$JOBS" -eq 1 ] || AUTO_CONCURRENCY=1
   fi
-  printf 'FM_TEST_HOST_LOAD load5=%s cpus=%s jobs=%s per_script_timeout_secs=%s watch_triage_timeout_secs=%s captain_hold_timeout_secs=%s\n' \
+  printf 'FM_TEST_HOST_LOAD load5=%s cpus=%s jobs=%s per_script_timeout_secs=%s watch_triage_timeout_secs=%s watch_triage_waits_timeout_secs=%s captain_hold_timeout_secs=%s\n' \
     "$HOST_LOAD5" "$HOST_CPUS" "$JOBS" "$PER_SCRIPT_TIMEOUT_SECS" \
     "${WATCH_TRIAGE_PER_SCRIPT_TIMEOUT_SECS:-$PER_SCRIPT_TIMEOUT_SECS}" \
+    "${WATCH_TRIAGE_WAITS_PER_SCRIPT_TIMEOUT_SECS:-$PER_SCRIPT_TIMEOUT_SECS}" \
     "${CAPTAIN_HOLD_PER_SCRIPT_TIMEOUT_SECS:-$PER_SCRIPT_TIMEOUT_SECS}"
 fi
 if [ "$JOBS" -gt 1 ] || [ "$MODE" = changed ] || [ "$MODE" = scripts ]; then
@@ -3902,6 +3914,8 @@ run_script_bounded() {  # <script> <out> <stream> <id>
   : "$id"
   if [ -n "$WATCH_TRIAGE_PER_SCRIPT_TIMEOUT_SECS" ] && [ "$(basename "$script")" = fm-watch-triage.test.sh ]; then
     bound=$WATCH_TRIAGE_PER_SCRIPT_TIMEOUT_SECS
+  elif [ -n "$WATCH_TRIAGE_WAITS_PER_SCRIPT_TIMEOUT_SECS" ] && [ "$(basename "$script")" = fm-watch-triage-waits.test.sh ]; then
+    bound=$WATCH_TRIAGE_WAITS_PER_SCRIPT_TIMEOUT_SECS
   elif [ -n "$CAPTAIN_HOLD_PER_SCRIPT_TIMEOUT_SECS" ] && [ "$(basename "$script")" = fm-captain-hold-lifecycle.test.sh ]; then
     bound=$CAPTAIN_HOLD_PER_SCRIPT_TIMEOUT_SECS
   fi

@@ -3245,6 +3245,15 @@ test_changed_watch_triage_gets_its_own_scaled_timeout() {
   assert_changed_script_gets_own_scaled_timeout fm-watch-triage watch_triage 1500
 }
 
+# The waits split is the suite's slowest script: its 1196801 ms hint times the
+# portable-serial derivation (2x) rounds up to the runner's 2394s base. The
+# 1500s default killed a loaded partition at the bound on 2026-12-08, and the
+# sibling watch-triage classifier script must keep that narrower default.
+test_changed_watch_triage_waits_gets_its_own_scaled_timeout() {
+  assert_changed_script_gets_own_scaled_timeout fm-watch-triage-waits watch_triage_waits 2394 \
+    fm-watch-triage
+}
+
 # The folded fm-captain-hold-lifecycle cases keep the wider base the runner
 # comment derives: its 856856 ms hint times the recorded 900/296 local blow-up,
 # rounded up to 2606s. The other captain-hold suite is not covered by that
@@ -3631,6 +3640,7 @@ test_automatic_eight_jobs_preserves_isolation_phases
 test_host_load_marker_and_scheduler_throttle
 test_changed_default_timeout_scales_with_host_load
 test_changed_watch_triage_gets_its_own_scaled_timeout
+test_changed_watch_triage_waits_gets_its_own_scaled_timeout
 test_changed_captain_hold_gets_its_own_scaled_timeout
 test_token_free_retry_recovers_load_sensitive_failure
 test_token_free_retry_covers_exit_124_regardless_of_name

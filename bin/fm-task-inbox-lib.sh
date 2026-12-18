@@ -426,11 +426,18 @@ fm_task_inbox_ring() {  # <backend> <target> <record-path> [expected-label]
 }
 
 # Whether the composer's content, ignoring line wrapping, is exactly <line>.
+# The composer's own prompt glyph is furniture, not typed text: agy draws `>`
+# ahead of the text in its separated composer row, and the extractor neither
+# knows nor may discard a separated owner's leading glyph (pi and polytoken
+# draw none, and their typed text must survive the read unchanged).
 fm_task_inbox_composer_holds() {  # <backend> <target> <line> [expected-label]
-  local cap held
+  local cap held glyph
   fm_backend_source "$1" || return 1
   cap=$(fm_backend_capture "$1" "$2" "$FM_COMPOSER_CAPTURE_LINES" "${4:-}" 2>/dev/null) || return 1
   held=$(fm_composer_extract_selected_content styled=0 "$cap") || return 1
+  if fm_composer_leading_prompt_glyph_var glyph "$held"; then
+    held=${held#*"$glyph"}
+  fi
   [ -n "$held" ] && [ "$(printf '%s' "$held" | tr -d '[:space:]')" = "$(printf '%s' "$3" | tr -d '[:space:]')" ]
 }
 

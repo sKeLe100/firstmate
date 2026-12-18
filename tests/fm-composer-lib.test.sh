@@ -1763,6 +1763,18 @@ test_selected_content_is_composer_scoped_and_wrap_normalized() {
   out=$(fm_composer_extract_selected_content "$CAPS_STYLED_NOID" "$screen")
   [ "$out" = 'wrapped user content ❯ preserves its leading glyph' ] \
     || fail "box extraction should strip only its actual prompt-row glyph, got '$out'"
+  screen=$'────────────────────────\n$ make deploy\n────────────────────────\n? for shortcuts'
+  out=$(fm_composer_extract_selected_content "$CAPS_PLAIN" "$screen")
+  [ "$out" = '$ make deploy' ] \
+    || fail "separated extraction must return typed glyph-leading text unchanged, got '$out'"
+  screen=$'────────────────────────\n> quoted markdown\n────────────────────────\n? for shortcuts'
+  out=$(fm_composer_extract_selected_content "$CAPS_PLAIN" "$screen")
+  [ "$out" = '> quoted markdown' ] \
+    || fail "separated extraction must not discard a typed '>' , got '$out'"
+  screen=$'────────────────────────\nhello captain\n> quoted markdown\n────────────────────────\n? for shortcuts'
+  out=$(fm_composer_extract_selected_content "$CAPS_PLAIN" "$screen")
+  [ "$out" = 'hello captain > quoted markdown' ] \
+    || fail "separated extraction must join the wrapped rows verbatim, got '$out'"
   pass "fm_composer_extract_selected_content: scopes user content and excludes furniture"
 }
 
@@ -2210,3 +2222,126 @@ test_quoted_opencode_retry_banner_is_not_a_dialog
 test_kiro_near_gray_ghost_is_stripped_and_real_text_survives
 test_kiro_palette_gray_ghost_is_stripped_and_chromatic_indexes_survive
 test_composer_widening_is_kiro_only
+
+test_agy_separated_composer_empty_and_pending() {
+  local rule idle_screen placeholder_screen typed_screen dim_draft_screen reworded_screen verdict
+  local trust_dialog_screen unclosed_rule_screen blank_pair_screen zero_row_screen
+  local bare_gt_screen overlap_draft_screen overlap_arrow_screen
+  rule='────────────────────────────────────────────────────────────────────────────────'
+  # docs/verification/agy.md records the idle composer as a bare unstyled `>`
+  # between two full-width rules with the `? for shortcuts` status row below.
+  idle_screen=$(printf '%s\n' \
+    "$rule" \
+    '>' \
+    "$rule" \
+    '? for shortcuts                                                         Gemini 3.8 Flash · low')
+  verdict=$(fm_composer_classify_screen $'styled=1\nidentity=1' "$idle_screen" '' $'agy\tidle')
+  [ "$verdict" = empty ] || fail "the recorded agy idle \`>\` row should be empty, got '$verdict'"
+  verdict=$(fm_composer_classify_screen $'styled=1\ncursor=1\nidentity=1' "$idle_screen" 1 $'agy\tidle')
+  [ "$verdict" = empty ] || fail "the recorded agy idle \`>\` row with the cursor in it should be empty, got '$verdict'"
+  verdict=$(fm_composer_classify_screen $'styled=0\nidentity=1' "$idle_screen" '' $'agy\tidle')
+  [ "$verdict" = empty ] || fail "the recorded agy idle \`>\` row must survive the plain-capture fallback, got '$verdict'"
+  verdict=$(fm_composer_classify_screen $'styled=1\nidentity=1' "$idle_screen" '' $'agy\tworking')
+  [ "$verdict" = unknown ] || fail "agy working on an empty composer should be unknown, got '$verdict'"
+  verdict=$(fm_composer_classify_screen $'styled=1\nidentity=1' "$idle_screen" '' $'agy\tblocked')
+  [ "$verdict" = unknown ] || fail "agy blocked on an empty-looking composer should be unknown, got '$verdict'"
+  verdict=$(fm_composer_classify_screen $'styled=1\nidentity=1' "$idle_screen" '' 'probe-absent')
+  [ "$verdict" = unknown ] || fail "an identity-less agy pair must stay unknown, got '$verdict'"
+
+  # agy 1.5.25 renders its placeholder as a bright blue `>` followed by a dim
+  # run; the named literal is the only placeholder wording that may prove empty.
+  placeholder_screen=$(printf '%s\n' \
+    '      ▄▀▀▄        Antigravity CLI 1.5.25' \
+    "$rule" \
+    $'\033[94m>\033[39m \033[90mAuto mode: edits & safe commands auto-approved (shift+tab to cycle)\033[39m' \
+    "$rule" \
+    ' 🤖 Gemini 4 Hydrogen (Medium)         💾 •••••••••••• 0/1.0M (0.0%)')
+  verdict=$(fm_composer_classify_screen $'styled=1\nidentity=1' "$placeholder_screen" '' $'agy\tidle')
+  [ "$verdict" = empty ] || fail "agy's named idle placeholder should be empty, got '$verdict'"
+
+  typed_screen=$(printf '%s\n' \
+    "$rule" \
+    $'\033[94m>\033[39m hello' \
+    "$rule" \
+    '? for shortcuts                                                         Gemini 3.8 Flash · low')
+  verdict=$(fm_composer_classify_screen $'styled=1\nidentity=1' "$typed_screen" '' $'agy\tidle')
+  [ "$verdict" = pending ] || fail "agy typed composer should be pending, got '$verdict'"
+
+  # A draft drawn in the placeholder's own dim colour is typed text, not the
+  # placeholder. `empty` is the one verdict that authorizes typing.
+  dim_draft_screen=$(printf '%s\n' \
+    "$rule" \
+    $'\033[94m>\033[39m \033[90mhello\033[39m' \
+    "$rule" \
+    '? for shortcuts                                                         Gemini 3.8 Flash · low')
+  verdict=$(fm_composer_classify_screen $'styled=1\nidentity=1' "$dim_draft_screen" '' $'agy\tidle')
+  [ "$verdict" = pending ] || fail "a dim-rendered agy draft must stay pending, got '$verdict'"
+
+  # A future agy release rewording its placeholder refuses rather than
+  # authorizing a write into a composer that may hold a draft.
+  reworded_screen=$(printf '%s\n' \
+    "$rule" \
+    $'\033[94m>\033[39m \033[90mPlan mode: no edits (shift+tab to cycle)\033[39m' \
+    "$rule" \
+    '? for shortcuts                                                         Gemini 3.8 Flash · low')
+  verdict=$(fm_composer_classify_screen $'styled=1\nidentity=1' "$reworded_screen" '' $'agy\tidle')
+  [ "$verdict" = pending ] || fail "an unrecognized agy placeholder must refuse, got '$verdict'"
+
+  # Negative: folder-trust dialog must never classify as an empty composer.
+  trust_dialog_screen=$(printf '%s\n' \
+    'Do you trust the files in this folder?' \
+    '  /tmp/worktree' \
+    '> 1. Trust folder' \
+    '  2. Do not trust' \
+    'Enter to confirm · Esc to cancel')
+  verdict=$(fm_composer_classify_screen $'styled=1\nidentity=1' "$trust_dialog_screen" '' $'agy\tidle')
+  [ "$verdict" = unknown ] || fail "agy trust dialog must stay unknown, got '$verdict'"
+
+  # Negative: mid-redraw panes (unclosed rule, blank-only pair, adjacent zero-row
+  # rules) lack a positive `>` / placeholder proof and must stay unknown.
+  unclosed_rule_screen=$(printf '%s\n' "$rule" '>')
+  verdict=$(fm_composer_classify_screen $'styled=1\nidentity=1' "$unclosed_rule_screen" '' $'agy\tidle')
+  [ "$verdict" = unknown ] || fail "single unclosed rule above \`>\` must stay unknown, got '$verdict'"
+
+  blank_pair_screen=$(printf '%s\n' "$rule" '' "$rule")
+  verdict=$(fm_composer_classify_screen $'styled=1\nidentity=1' "$blank_pair_screen" '' $'agy\tidle')
+  [ "$verdict" = unknown ] || fail "blank-only separator pair under agy idle must stay unknown, got '$verdict'"
+  verdict=$(fm_composer_classify_screen $'styled=1\ncursor=1\nidentity=1' "$blank_pair_screen" 1 $'agy\tidle')
+  [ "$verdict" = unknown ] || fail "blank-only separator pair with cursor inside under agy idle must stay unknown, got '$verdict'"
+
+  zero_row_screen=$(printf '%s\n' "$rule" "$rule")
+  verdict=$(fm_composer_classify_screen $'styled=1\nidentity=1' "$zero_row_screen" '' $'agy\tidle')
+  [ "$verdict" = unknown ] || fail "adjacent zero-row separator pair under agy idle must stay unknown, got '$verdict'"
+
+  # Negative: bare `>` without enclosing separator rules stays unknown even under agy idle.
+  bare_gt_screen=$(printf '%s\n' '>')
+  verdict=$(fm_composer_classify_screen $'styled=1\nidentity=1' "$bare_gt_screen" '' $'agy\tidle')
+  [ "$verdict" = unknown ] || fail "bare \`>\` without rules under agy idle must stay unknown, got '$verdict'"
+  verdict=$(fm_composer_classify_screen $'styled=1\ncursor=1\nidentity=1' "$bare_gt_screen" 0 $'agy\tidle')
+  [ "$verdict" = unknown ] || fail "bare \`>\` without rules and cursor on it under agy idle must stay unknown, got '$verdict'"
+
+  # Negative: a bare agent glyph (e.g. pasted `❯` or `→`) inside an agy or
+  # polytoken separated pair must classify through the separated-pair verdict,
+  # never as a bare empty composer.
+  overlap_draft_screen=$(printf '%s\n' "$rule" '> draft line' '❯' "$rule")
+  verdict=$(fm_composer_classify_screen $'styled=1\nidentity=1' "$overlap_draft_screen" '' $'agy\tidle')
+  [ "$verdict" = pending ] || fail "agy multi-line draft with bare \`❯\` inside pair must be pending, got '$verdict'"
+  verdict=$(fm_composer_classify_screen $'styled=1\ncursor=1\nidentity=1' "$overlap_draft_screen" 2 $'agy\tidle')
+  [ "$verdict" = pending ] || fail "agy multi-line draft with cursor on bare \`❯\` inside pair must be pending, got '$verdict'"
+  verdict=$(fm_composer_classify_screen $'styled=1\nidentity=1' "$overlap_draft_screen" '' $'agy\tworking')
+  [ "$verdict" = pending ] || fail "agy working with bare \`❯\` inside pair must be pending, got '$verdict'"
+  verdict=$(fm_composer_classify_screen $'styled=1\nidentity=1' "$overlap_draft_screen" '' $'agy\tblocked')
+  [ "$verdict" = pending ] || fail "agy blocked with bare \`❯\` inside pair must be pending, got '$verdict'"
+  verdict=$(fm_composer_classify_screen $'styled=1\nidentity=1' "$overlap_draft_screen" '' $'polytoken\tidle')
+  [ "$verdict" = pending ] || fail "polytoken multi-line draft with bare \`❯\` inside pair must be pending, got '$verdict'"
+
+  overlap_arrow_screen=$(printf '%s\n' "$rule" '→' "$rule")
+  verdict=$(fm_composer_classify_screen $'styled=1\nidentity=1' "$overlap_arrow_screen" '' $'agy\tidle')
+  [ "$verdict" = pending ] || fail "agy separated pair containing bare \`→\` must be pending, got '$verdict'"
+  verdict=$(fm_composer_classify_screen $'styled=1\nidentity=1' "$overlap_arrow_screen" '' $'agy\tworking')
+  [ "$verdict" = pending ] || fail "agy working separated pair containing bare \`→\` must be pending, got '$verdict'"
+
+  pass "agy separated composer classifies the recorded idle row empty and rejects non-empty, mid-redraw, dialog, and overlap panes"
+}
+
+test_agy_separated_composer_empty_and_pending

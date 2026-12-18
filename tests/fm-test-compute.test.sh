@@ -44,6 +44,10 @@ case "$*" in
   '--list --lane portable-parallel-9') echo tests/derived.test.sh ;;
   '--list --lane real-herdr-gated') echo tests/fm-herdr-sample.test.sh ;;
   '--list --lane '*) : ;;
+  '--check-coverage')
+    [ "${COVERAGE_BOUND_RC:-0}" = 0 ] || exit "$COVERAGE_BOUND_RC"
+    printf 'FM_TEST_COVERAGE ok total=2 portable_serial_timeout_secs=%s portable_serial_reserve_secs=420\n' "${DERIVED_RUNNER_TIMEOUT_SECS:-1500}"
+    ;;
   *) if [ -n "${REMOTE_TRACE:-}" ]; then printf 'remote=%s\n' "${FM_PC02_OFFLOAD_REMOTE:-unset}" >> "$REMOTE_TRACE"; fi; printf 'ran:'; printf ' <%s>' "$@"; echo; exit "${SUITE_RC:-0}" ;;
 esac
 RUN
@@ -706,6 +710,18 @@ import json,sys
 r=json.load(open(sys.argv[1])); assert r['exit']==7 and r['scripts']==['tests/sample.test.sh']
 PY
 pass 'worker captures actual test exit and exact script evidence'
+# The per-script hang tripwire comes from the runner's own derivation, never a
+# number pinned here: the suite's slowest script must run under the lane bound
+# the hint table derives, and an unreadable derivation must fail closed rather
+# than silently shrinking the bound back to a health-check-sized number.
+SUITE_RC=0 DERIVED_RUNNER_TIMEOUT_SECS=1980 "$router" worker portable-parallel-1 "$TMP_ROOT/worker-derived" "$TMP_ROOT/payload.json" > "$TMP_ROOT/worker-derived.log" 2>&1 \
+  || fail 'worker refused a derivable per-script hang tripwire'
+assert_contains "$(cat "$TMP_ROOT/worker-derived.log")" '<--per-script-timeout-secs> <1980>' 'worker did not run its partition under the runner-derived hang tripwire'
+if COVERAGE_BOUND_RC=9 "$router" worker portable-parallel-1 "$TMP_ROOT/worker-underivable" "$TMP_ROOT/payload.json" > "$TMP_ROOT/worker-underivable.log" 2>&1; then
+  fail 'worker ran a partition without a derivable per-script hang tripwire'
+fi
+assert_contains "$(cat "$TMP_ROOT/worker-underivable.log")" 'could not derive the per-script hang tripwire' 'worker did not name its missing hang tripwire'
+pass 'hosted worker derives its per-script hang tripwire and fails closed without one'
 # A hosted or other self-hosted worker keeps the one-heavy-run admission of
 # fm-test-run.sh; only the exact fm-pc02 runner label claims a PC02 slot.
 slot_env=(env -u FM_PC02_OFFLOAD_REMOTE -u RUNNER_ENVIRONMENT -u FM_TEST_COMPUTE_RUNNER_LABEL)
