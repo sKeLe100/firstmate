@@ -4,15 +4,15 @@
 # (bin/fm-router-pretool-check.sh and bin/fm-router-pretool-allowlist.txt).
 set -u
 
-# shellcheck source=tests/lib.sh
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+# shellcheck source=tests/fixtures.sh
+. "$(dirname "${BASH_SOURCE[0]}")/fixtures.sh"
 
 TMP_ROOT=$(fm_test_tmproot fm-router-pretool-check)
 HOME_DIR="$TMP_ROOT/home"
-mkdir -p "$HOME_DIR/bin" "$HOME_DIR/data/router/jobs" "$HOME_DIR/data/plans" \
-  "$HOME_DIR/data/task-1" "$HOME_DIR/state" "$HOME_DIR/config" \
-  "$HOME_DIR/projects/demo" "$HOME_DIR/docs" "$HOME_DIR/tests" \
-  "$HOME_DIR/.agents/skills/router"
+mkdir -p "$HOME_DIR/bin" "$HOME_DIR/data/router/jobs" "$HOME_DIR/data/router/closed" \
+  "$HOME_DIR/data/plans" "$HOME_DIR/data/task-1" "$HOME_DIR/data/extensions/packages" \
+  "$HOME_DIR/state" "$HOME_DIR/config" "$HOME_DIR/projects/demo" "$HOME_DIR/docs" \
+  "$HOME_DIR/tests" "$HOME_DIR/.agents/skills/router"
 cp "$ROOT/bin/fm-router-pretool-check.sh" "$ROOT/bin/fm-router-pretool-allowlist.txt" "$HOME_DIR/bin/"
 chmod +x "$HOME_DIR/bin/fm-router-pretool-check.sh"
 CHECK="$HOME_DIR/bin/fm-router-pretool-check.sh"
@@ -109,7 +109,8 @@ test_edit_write_and_notebook_paths() {
     data/advisor-calls.md data/mistakes.md data/mistakes-index.md state/demo.status \
     config/claude-roles config/claude-roles.bak-20261217 config/claude-accounts \
     config/claude-orchestrator-account config/supervision-engine-account \
-    config/supervision-host-off data/task-1/brief.md; do
+    config/supervision-host-off data/task-1/brief.md \
+    data/task-1/dispatch-evidence.md data/task-1/dispatch-resolution.json; do
     expect_allow "router-state path" Write "$path"
   done
   for tool in Edit Write NotebookEdit MultiEdit; do
@@ -118,7 +119,11 @@ test_edit_write_and_notebook_paths() {
 
   for path in bin/fm-brief.sh .agents/skills/router/SKILL.md docs/router-instructions.md \
     AGENTS.md projects/demo/README.md tests/fm-router-pretool-check.test.sh \
-    /tmp/outside-router.txt data/backlog.md config/crew-dispatch.json; do
+    /tmp/outside-router.txt data/backlog.md config/crew-dispatch.json \
+    data/router/start-router-1.sh data/router/start-router-2.sh \
+    data/router/router-settings.json data/router/router-settings-1.json \
+    data/extensions/packages/router-extension.js data/task-1/report.md \
+    data/task-1/analysis.md data/task-2/deliverable.txt; do
     expect_deny "blocked path" Edit "$path"
   done
   for tool in Write NotebookEdit MultiEdit; do
@@ -141,8 +146,8 @@ test_bash_writers() {
     'cp bin/fm-brief.sh data/plans/copy.md'
     'mv data/router/jobs/a.md data/router/jobs/b.md'
     'rm -f data/router/jobs/b.md'
-    'touch data/task-1/evidence.txt'
-    'mkdir -p data/task-1/sub'
+    'touch data/router/jobs/evidence.txt'
+    'mkdir -p data/router/jobs/sub'
     'chmod +x data/plans/check.sh'
     'echo hi 2>/dev/null > data/router/jobs/note.md'
     'bin/fm-tasks-axi.sh add foo'
@@ -155,6 +160,8 @@ test_bash_writers() {
     'cd data/router && echo hi > jobs/c.md'
     'echo hi # > bin/not-a-write'
     'echo hi > data/task-1/brief.md'
+    'echo hi > data/task-1/dispatch-evidence.md'
+    "printf '{}' > data/task-1/dispatch-resolution.json"
   )
   for cmd in "${ALLOWED_BASH[@]}"; do
     expect_allow "allowed Bash write" Bash "$cmd"
@@ -166,6 +173,12 @@ test_bash_writers() {
     $'cat > projects/demo/file <<\'EOF\'\nhi\nEOF'
     'echo hi | tee data/backlog.md'
     'echo hi > data/backlog.md'
+    'echo hi > data/router/start-router-1.sh'
+    'echo hi > data/router/router-settings.json'
+    'echo hi > data/extensions/packages/router-extension.js'
+    'touch data/task-1/evidence.txt'
+    'mkdir -p data/task-1/sub'
+    'echo hi > data/task-1/report.md'
     "sed -i 's/a/b/' bin/fm-brief.sh"
     'cp data/router/jobs/a.md bin/foo'
     'mv projects/demo/a data/router/jobs/a'
@@ -256,19 +269,211 @@ test_symlink_escape_is_denied() {
 }
 
 test_tracked_settings_registration() {
-  local matches
-  matches=$(jq -r '
+  local command home payload rc=0
+  command=$(jq -r '
     [.hooks.PreToolUse[]
       | select(.matcher == ".*")
       | .hooks[]
       | select(.command | contains("fm-router-pretool-check.sh"))
-      | select(.command | contains("--claude"))
-      | select(.command | contains("${GROK_AGENT:-}${GROK_HOOK_EVENT:-}"))]
-    | length' "$ROOT/.claude/settings.json") \
+      | .command]
+    | if length == 1 then .[0] else empty end' "$ROOT/.claude/settings.json") \
     || fail "tracked .claude/settings.json could not be read"
-  [ "$matches" -eq 1 ] || fail "expected one tracked Claude router guard registration, saw $matches"
+  [ -n "$command" ] || fail "expected one tracked Claude router guard registration"
   [ -r "$ROOT/bin/fm-router-pretool-allowlist.txt" ] || fail "tracked router allow-list data file is missing"
-  pass "the router guard is registered once as the tracked Claude PreToolUse hook with its allow-list file"
+
+  home="$TMP_ROOT/registered-home"
+  stage_home "$home" >/dev/null
+  mkdir -p "$home/data/router/jobs"
+
+  payload=$(payload_for Write bin/foo "$home")
+  rc=0
+  printf '%s' "$payload" | env -u FM_HOME -u GROK_AGENT -u GROK_HOOK_EVENT \
+    FM_ROUTER=1 CLAUDE_PROJECT_DIR="$home" sh -c "$command" >"$OUT" 2>"$ERR" || rc=$?
+  [ "$rc" -eq 2 ] || fail "registered command must deny Write bin/foo with exit 2, got $rc: $(cat "$ERR")"
+  [ ! -s "$OUT" ] || fail "registered command deny wrote stdout: $(cat "$OUT")"
+  jq -e '.hookSpecificOutput.hookEventName == "PreToolUse"
+    and .hookSpecificOutput.permissionDecision == "deny"
+    and (.systemMessage | contains("[router-no-task-work]"))' "$ERR" >/dev/null 2>&1 \
+    || fail "registered command omit the Claude deny JSON: $(cat "$ERR")"
+
+  payload=$(payload_for Write data/router/jobs/x.md "$home")
+  rc=0
+  printf '%s' "$payload" | env -u FM_HOME -u GROK_AGENT -u GROK_HOOK_EVENT \
+    FM_ROUTER=1 CLAUDE_PROJECT_DIR="$home" sh -c "$command" >"$OUT" 2>"$ERR" || rc=$?
+  [ "$rc" -eq 0 ] || fail "registered command must allow Write data/router/jobs/x.md, got $rc: $(cat "$ERR")"
+  [ ! -s "$OUT" ] || fail "registered command allow wrote stdout: $(cat "$OUT")"
+  [ ! -s "$ERR" ] || fail "registered command allow wrote stderr: $(cat "$ERR")"
+
+  payload=$(payload_for Write bin/foo "$home")
+  rc=0
+  printf '%s' "$payload" | env -u FM_HOME -u GROK_HOOK_EVENT \
+    FM_ROUTER=1 GROK_AGENT=1 CLAUDE_PROJECT_DIR="$home" sh -c "$command" >"$OUT" 2>"$ERR" || rc=$?
+  [ "$rc" -eq 0 ] || fail "registered command must be inert under GROK_AGENT, got $rc: $(cat "$ERR")"
+  [ ! -s "$OUT" ] || fail "registered command under GROK_AGENT wrote stdout: $(cat "$OUT")"
+  [ ! -s "$ERR" ] || fail "registered command under GROK_AGENT wrote stderr: $(cat "$ERR")"
+  pass "the tracked registration denies router edits, allows router state, and stays inert under Grok"
+}
+
+test_worker_dispatch_clears_router_env_and_keeps_router_guard() {
+  local case_dir home proj wt fakebin launchlog panelog task_id out status launch prefix
+  local worker_probe seen
+  case_dir="$TMP_ROOT/worker-router-leak"
+  home="$case_dir/home"
+  proj="$case_dir/project"
+  wt="$case_dir/wt"
+  launchlog="$case_dir/launch.log"
+  panelog="$case_dir/panel.log"
+  worker_probe="$case_dir/worker-probe"
+  fakebin=$(fm_test_make_spawn_fakebin "$case_dir/fake")
+  fm_test_spawn_home "$home" codex
+  fm_git_worktree "$proj" "$wt" "wt-router-leak"
+  task_id="router-leak-x1"
+  fm_test_spawn_brief "$home" "$task_id"
+  : > "$launchlog"
+  : > "$panelog"
+
+  out=$(FM_ROUTER=1 FM_FAKE_LAUNCH_LOG="$launchlog" FM_FAKE_PANE_LOG="$panelog" \
+    fm_test_run_spawn "$home" "$wt" "$fakebin" "$task_id" "$proj" \
+      --mode no-mistakes --yolo off --model gpt-5 --effort medium)
+  status=$?
+  expect_code 0 "$status" "spawn from an FM_ROUTER=1 environment should succeed: $out"
+  launch=$(cat "$launchlog")
+  [ -n "$launch" ] || fail "spawn sent no launch command"
+
+  mkdir -p "$wt/bin"
+  cp "$ROOT/bin/fm-router-pretool-check.sh" "$ROOT/bin/fm-router-pretool-allowlist.txt" "$wt/bin/"
+  chmod +x "$wt/bin/fm-router-pretool-check.sh"
+  cat > "$fakebin/codex" <<'SH'
+#!/usr/bin/env bash
+set -u
+printf '%s\n' "${FM_ROUTER-unset}" > "$FM_TEST_WORKER_PROBE"
+payload=$(jq -cn --arg p "$PWD/bin/worker-edit.txt" --arg cwd "$PWD" \
+  '{tool_name:"Write",tool_input:{file_path:$p},cwd:$cwd}')
+rc=0
+printf '%s' "$payload" | env -u FM_HOME CLAUDE_PROJECT_DIR="$PWD" \
+  "$PWD/bin/fm-router-pretool-check.sh" --claude >/dev/null 2>&1 || rc=$?
+printf '%s\n' "$rc" >> "$FM_TEST_WORKER_PROBE"
+if [ "$rc" -eq 0 ]; then
+  : > "$PWD/bin/worker-edit.txt"
+  printf 'edited\n' >> "$FM_TEST_WORKER_PROBE"
+fi
+SH
+  chmod +x "$fakebin/codex"
+
+  prefix=$(grep '^export ' "$panelog")
+  seen=$(cd "$wt" && env -i HOME="$home/user-home" PATH="$fakebin:$PATH" TERM=xterm \
+    TMUX=synthetic-pane FM_ROUTER=1 FM_TEST_WORKER_PROBE="$worker_probe" \
+    /bin/sh -c "$prefix
+$launch" 2>&1)
+  status=$?
+  expect_code 0 "$status" "the emitted launch should run as the pane would: $seen"
+  [ "$(sed -n '1p' "$worker_probe")" = unset ] \
+    || fail "worker inherited FM_ROUTER=$(sed -n '1p' "$worker_probe")"
+  [ "$(sed -n '2p' "$worker_probe")" = 0 ] \
+    || fail "worker edit in its own tree was denied (hook exit $(sed -n '2p' "$worker_probe"))"
+  grep -qx edited "$worker_probe" || fail "worker did not complete its tree edit"
+  [ -f "$wt/bin/worker-edit.txt" ] || fail "worker edit did not land in its own tree"
+
+  expect_deny "router session stays guarded" Write bin/foo
+  pass "a worker launched from an FM_ROUTER=1 router session clears FM_ROUTER and can edit its tree while the router stays guarded"
+}
+
+make_router_env_tmux_stub() {
+  local fakebin=$1
+  cat > "$fakebin/tmux" <<'SH'
+#!/usr/bin/env bash
+set -u
+D=${FM_FAKE_TMUX_STATE:?}
+cmd=${1:-}
+shift || true
+case "$cmd" in
+  has-session)
+    ses=firstmate
+    while [ "$#" -gt 0 ]; do
+      case "$1" in -t) ses=$2; shift 2 ;; *) shift ;; esac
+    done
+    [ -f "$D/session.$ses.present" ]
+    ;;
+  new-session)
+    ses=firstmate
+    while [ "$#" -gt 0 ]; do
+      case "$1" in -s) ses=$2; shift 2 ;; *) shift ;; esac
+    done
+    if [ ! -f "$D/server.router" ]; then
+      printf '%s\n' "${FM_ROUTER-unset}" > "$D/server.router"
+    fi
+    cp "$D/server.router" "$D/session.$ses.router"
+    : > "$D/session.$ses.present"
+    ;;
+  set-environment)
+    global=0
+    ses=firstmate
+    unsetvar=0
+    name=
+    while [ "$#" -gt 0 ]; do
+      case "$1" in
+        -g) global=1; shift ;;
+        -u) unsetvar=1; shift ;;
+        -t) ses=$2; shift 2 ;;
+        *) name=$1; shift ;;
+      esac
+    done
+    if [ "$name" = FM_ROUTER ] && [ "$unsetvar" = 1 ]; then
+      if [ "$global" = 1 ]; then
+        printf 'unset\n' > "$D/server.router"
+      else
+        printf 'unset\n' > "$D/session.$ses.router"
+      fi
+    fi
+    ;;
+  list-windows) : ;;
+  new-window)
+    ses=firstmate
+    while [ "$#" -gt 0 ]; do
+      case "$1" in -t) ses=${2%:}; shift 2 ;; *) shift ;; esac
+    done
+    printf 'server=%s session=%s\n' \
+      "$(cat "$D/server.router" 2>/dev/null || printf unset)" \
+      "$(cat "$D/session.$ses.router" 2>/dev/null || printf unset)" > "$D/window.router"
+    printf '@1\n'
+    ;;
+  set-window-option) : ;;
+esac
+exit 0
+SH
+  chmod +x "$fakebin/tmux"
+}
+
+run_tmux_router_case() {
+  local name=$1 preseed=$2 case_dir state fakebin
+  case_dir="$TMP_ROOT/tmux-router-$name"
+  state="$case_dir/state"
+  mkdir -p "$case_dir/home/config" "$state"
+  fakebin=$(fm_fakebin "$case_dir/fake")
+  make_router_env_tmux_stub "$fakebin"
+  if [ "$preseed" = yes ]; then
+    printf '1\n' > "$state/server.router"
+    printf '1\n' > "$state/session.firstmate.router"
+    : > "$state/session.firstmate.present"
+  fi
+  env -u TMUX -u TMUX_PANE FM_ROUTER=1 FM_FAKE_TMUX_STATE="$state" \
+    FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$case_dir/home" \
+    FM_CONFIG_OVERRIDE="$case_dir/home/config" PATH="$fakebin:$PATH" \
+    bash -c '
+      . "$1/bin/fm-backend.sh"
+      fm_backend_source tmux || exit 20
+      [ "$(fm_backend_tmux_container_ensure)" = firstmate ] || exit 21
+      fm_backend_tmux_create_task firstmate fm-worker "$2" >/dev/null || exit 22
+      [ "$FM_ROUTER" = 1 ] || exit 23
+    ' _ "$ROOT" "$case_dir" || fail "tmux backend scenario '$name' failed"
+  [ "$(cat "$state/window.router")" = "server=unset session=unset" ] \
+    || fail "tmux backend scenario '$name' leaked FM_ROUTER into the worker window: $(cat "$state/window.router")"
+}
+
+test_tmux_backend_clears_router_env_for_workers() {
+  run_tmux_router_case fresh no
+  run_tmux_router_case existing yes
+  pass "the tmux backend keeps FM_ROUTER out of shared-server and new-task windows while the router session keeps it"
 }
 
 test_noop_without_router_env
@@ -278,3 +483,5 @@ test_allowlist_file_controls_behavior
 test_unreadable_or_empty_config_fails_open_visible
 test_symlink_escape_is_denied
 test_tracked_settings_registration
+test_worker_dispatch_clears_router_env_and_keeps_router_guard
+test_tmux_backend_clears_router_env_for_workers

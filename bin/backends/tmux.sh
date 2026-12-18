@@ -90,13 +90,21 @@ fm_backend_tmux_own_session() {
 # firstmate itself runs inside tmux, else ensure a dedicated detached
 # "firstmate" session exists. Mirrors fm-spawn.sh's container-ensure block;
 # prints the resolved session name.
+fm_backend_tmux_clear_router_env() {  # <session>
+  tmux set-environment -g -u FM_ROUTER 2>/dev/null || true
+  tmux set-environment -t "$1" -u FM_ROUTER 2>/dev/null || true
+}
+
 fm_backend_tmux_container_ensure() {
+  local ses
   if [ -n "${TMUX:-}" ]; then
-    fm_backend_tmux_own_session
+    ses=$(fm_backend_tmux_own_session)
   else
-    tmux has-session -t firstmate 2>/dev/null || tmux new-session -d -s firstmate
-    printf 'firstmate'
+    ses=firstmate
+    tmux has-session -t "$ses" 2>/dev/null || env -u FM_ROUTER tmux new-session -d -s "$ses"
   fi
+  fm_backend_tmux_clear_router_env "$ses"
+  printf '%s\n' "$ses"
 }
 
 # fm_backend_tmux_create_task: create the task's window in <proj-abs>,
@@ -116,6 +124,7 @@ fm_backend_tmux_container_ensure() {
 # lost, so worktree discovery cannot fall back to the active client's window.
 fm_backend_tmux_create_task() {  # <session> <window-name> <proj-abs> -> prints window id
   local ses=$1 wname=$2 proj_abs=$3 wid
+  fm_backend_tmux_clear_router_env "$ses"
   if tmux list-windows -t "$ses" -F '#{window_name}' | grep -qx "$wname"; then
     echo "error: window $ses:$wname already exists" >&2
     return 1

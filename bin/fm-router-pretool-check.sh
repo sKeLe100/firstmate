@@ -21,10 +21,15 @@
 #
 # The allow-list lives in bin/fm-router-pretool-allowlist.txt beside this
 # script, one path pattern per line relative to the firstmate home, so it can
-# be changed without editing code.  If that config is missing, unreadable,
-# empty, or contains no valid entries, the guard fails open with a visible
-# warning on stderr and exit 0: a broken config must never lock the router out
-# of its own state.
+# be changed without editing code.  It covers only the router's own state
+# (data/router/jobs/, data/router/closed/, data/plans/, data/advisor-calls.md,
+# data/mistakes.md, data/mistakes-index.md, state/, and the ordered config/
+# files) plus the pre-spawn task inputs data/*/brief.md,
+# data/*/dispatch-evidence.md, and data/*/dispatch-resolution.json.  Launchers
+# and settings under data/router/, data/extensions/, and per-task deliverables
+# are excluded.  If that config is missing, unreadable, empty, or contains no
+# valid entries, the guard fails open with a visible warning on stderr and
+# exit 0: a broken config must never lock the router out of its own state.
 #
 # Scope: the router session, identified by FM_ROUTER=1, not a worktree/repo
 # shape; the router runs in the firstmate home.  A router session started by a
@@ -53,8 +58,9 @@ Usage: fm-router-pretool-check.sh [--claude]
 
 Reads a Claude PreToolUse-style JSON payload on stdin.
 With FM_ROUTER=1, denies file edits/writes outside the router allow-list in
-bin/fm-router-pretool-allowlist.txt (relative to the firstmate home), and
-denies obvious Bash file-writing forms whose target is outside that list.
+bin/fm-router-pretool-allowlist.txt (relative to the firstmate home), which
+covers the router's own state and pre-spawn task inputs, and denies obvious
+Bash file-writing forms whose target is outside that list.
 Without FM_ROUTER=1 it is a silent no-op.
 Exits 0 to allow and 2 to deny, naming the [router-no-task-work] rule and
 telling the router to dispatch a worker.  A missing or unreadable allow-list
