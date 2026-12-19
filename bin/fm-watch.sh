@@ -633,6 +633,7 @@ inbox_steer_escalate_unavailable() {  # <window> <task> <record>
   fi
   fm_wake_append stale "$w" "$reason" || exit 1
   if ! fm_task_inbox_record_escalated "$STATE" "$task" "$rec"; then
+    world_gone_exit_check
     echo "error: stale wake was queued for $task but its inbox escalation marker could not be written" >&2
     exit 1
   fi
@@ -745,6 +746,7 @@ inbox_steer_check() {  # <window> <task>
       fi
       fm_wake_append stale "$w" "$reason" || exit 1
       if ! fm_task_inbox_record_escalated "$STATE" "$task" "$rec"; then
+        world_gone_exit_check
         echo "error: stale wake was queued for $task but its inbox escalation marker could not be written" >&2
         exit 1
       fi
@@ -4436,8 +4438,50 @@ pr_poll_publish_release() {
   PR_POLL_PUBLISH_LOCK=
 }
 
+# Home-gone exit: a deleted home, state directory, or code root means this
+# watcher's world is gone (a torn-down temporary home or a discarded
+# disposable checkout). Exit with a logged reason rather than writing state
+# into nothing, or into a live home from a checkout that no longer exists.
+# A detached helper this watcher started (home-summary refresh, reconcile)
+# can recreate a deleted state directory before the next poll, so a lock
+# with no holder at all is read as the same teardown when the state directory
+# is no longer the one this watcher holds open. A lock with no holder in the
+# same directory was released by a successor - one still relinking the lock
+# it reclaimed from this watcher, or one that already delivered its wake and
+# exited before this poll - so it is the self-eviction below.
+# Scoped to this process alone: no other watcher is signalled.
+# The loop head and mid-cycle failure checks call world_gone_exit_check, and
+# the EXIT cleanup reports the same teardown when any other failure exit leaves
+# the watcher's world gone.
+world_gone_report() {
+  if [ "$WATCH_HOME_EXISTED" -eq 1 ] && [ ! -d "$FM_HOME" ]; then
+    echo "watcher: exiting - home no longer exists: $FM_HOME" >&2
+  elif [ ! -d "$STATE" ]; then
+    echo "watcher: exiting - state directory no longer exists: $STATE" >&2
+  elif [ ! -e "$WATCH_LOCK/pid" ] \
+    && { [ -z "$WATCH_STATE_DEVINO" ] \
+      || { STATE_DEVINO_NOW=$(stat_devino "$STATE") \
+        && [ -n "$STATE_DEVINO_NOW" ] && [ "$STATE_DEVINO_NOW" != "$WATCH_STATE_DEVINO" ]; }; }; then
+    echo "watcher: exiting - state directory was torn down (singleton lock removed): $STATE" >&2
+  elif [ ! -d "$SCRIPT_DIR" ]; then
+    echo "watcher: exiting - code root no longer exists: $SCRIPT_DIR" >&2
+  else
+    return 1
+  fi
+  return 0
+}
+
+world_gone_exit_check() {
+  world_gone_report || return 0
+  WATCHER_WORLD_GONE_REPORTED=1
+  exit 1
+}
+
 watcher_cleanup() {
   local cleanup_status=0 owns_lock=0 transition=release-lock staged lock
+  if [ "${WATCHER_WORLD_GONE_REPORTED:-0}" -ne 1 ] && world_gone_report; then
+    WATCHER_WORLD_GONE_REPORTED=1
+  fi
   # Join any interrupted owner creation/publication before the release sweep:
   # a child must not publish a lock or staging directory after we removed ours.
   fm_lock_wait_pending_mutation
@@ -4615,40 +4659,6 @@ rerecord_device_shifted_pr_poll() {  # <id>
   return 0
 }
 
-# Home-gone exit: a deleted home, state directory, or code root means this
-# watcher's world is gone (a torn-down temporary home or a discarded
-# disposable checkout). Exit with a logged reason rather than writing state
-# into nothing, or into a live home from a checkout that no longer exists.
-# A detached helper this watcher started (home-summary refresh, reconcile)
-# can recreate a deleted state directory before the next poll, so a lock
-# with no holder at all is read as the same teardown when the state directory
-# is no longer the one this watcher holds open. A lock with no holder in the
-# same directory was released by a successor - one still relinking the lock
-# it reclaimed from this watcher, or one that already delivered its wake and
-# exited before this poll - so it is the self-eviction below.
-# Scoped to this process alone: no other watcher is signalled.
-# The loop head calls this each poll; mid-cycle recovery consumption also
-# calls it, so a world removed while a cycle is in flight is reported as the
-# teardown it is instead of a generic consumption failure.
-world_gone_exit_check() {
-  if [ "$WATCH_HOME_EXISTED" -eq 1 ] && [ ! -d "$FM_HOME" ]; then
-    echo "watcher: exiting - home no longer exists: $FM_HOME" >&2
-    exit 1
-  elif [ ! -d "$STATE" ]; then
-    echo "watcher: exiting - state directory no longer exists: $STATE" >&2
-    exit 1
-  elif [ ! -e "$WATCH_LOCK/pid" ] \
-    && { [ -z "$WATCH_STATE_DEVINO" ] \
-      || { STATE_DEVINO_NOW=$(stat_devino "$STATE") \
-        && [ -n "$STATE_DEVINO_NOW" ] && [ "$STATE_DEVINO_NOW" != "$WATCH_STATE_DEVINO" ]; }; }; then
-    echo "watcher: exiting - state directory was torn down (singleton lock removed): $STATE" >&2
-    exit 1
-  elif [ ! -d "$SCRIPT_DIR" ]; then
-    echo "watcher: exiting - code root no longer exists: $SCRIPT_DIR" >&2
-    exit 1
-  fi
-}
-
 resurface_after_downtime() {
   # Handling successors already have a predecessor-delivered wake on the way.
   # Re-announcing from this cycle is what turned a lost handshake into an
@@ -4763,6 +4773,7 @@ while :; do
   fm_pending_reply_tick "$STATE" || true
 
   open_decision_reminder_tick || {
+    world_gone_exit_check
     echo 'watcher: open-decision reminder check failed' >&2
     exit 1
   }
@@ -4774,6 +4785,7 @@ while :; do
   # wake exits the cycle like every other wake, so its marker is stamped before
   # any relaunch and the restarted watcher will not re-probe early.
   secondmate_liveness_tick || {
+    world_gone_exit_check
     echo "watcher: secondmate liveness check failed" >&2
     exit 1
   }
@@ -4782,6 +4794,7 @@ while :; do
   # Observe the foreign queue before the rest of this cycle so an aged row wakes
   # the parent without consuming or rewriting the receiving home's record.
   secondmate_wake_stall_tick || {
+    world_gone_exit_check
     echo "watcher: secondmate wake-loop observation failed" >&2
     exit 1
   }
