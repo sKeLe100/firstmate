@@ -1201,6 +1201,7 @@ unit_supervision_host_other_harnesses_run_no_away_daemon() {
   [ "$rc" -ne 0 ] || fail "agy: away daemon must be refused because the Stop-hook park owns away supervision"
   printf '%s' "$out" | grep -F "Stop-hook park (bin/fm-turnend-guard-agy.sh) owns away supervision" >/dev/null \
     || fail "agy: refusal must name Stop-hook park: $out"
+  daemon_allowed agy quiet >/dev/null || fail "agy: quiet mode must still launch the daemon"
   : > "$st/config/supervision-host-off"
   for harness in claude cursor opencode omp grok codex; do
     daemon_allowed "$harness" >/dev/null || fail "$harness: a home opted out by config/supervision-host-off must keep the away daemon"
@@ -1214,8 +1215,13 @@ unit_supervision_host_other_harnesses_run_no_away_daemon() {
       || fail "$harness: the refusal must name the host: $out"
     daemon_allowed "$harness" quiet >/dev/null || fail "$harness: quiet mode must still launch the daemon on an opted-in home"
   done
+  out=$(daemon_allowed agy); rc=$?
+  [ "$rc" -ne 0 ] || fail "agy: away daemon must be refused even on an opted-in home"
+  printf '%s' "$out" | grep -F "Stop-hook park (bin/fm-turnend-guard-agy.sh) owns away supervision" >/dev/null \
+    || fail "agy: refusal on an opted-in home must name Stop-hook park: $out"
+  daemon_allowed agy quiet >/dev/null || fail "agy: quiet mode must still launch the daemon on an opted-in home"
   daemon_allowed kimi >/dev/null || fail "kimi has no arm owner to run the host, so it must keep the away daemon"
-  pass "supervision host: away mode on an opted-in cursor, opencode, omp, grok, or codex home launches no daemon; agy uses Stop-hook park"
+  pass "supervision host: away mode on an opted-in cursor, opencode, omp, grok, or codex home launches no daemon; agy away uses Stop-hook park and quiet still runs the daemon"
 
   enter_with() {  # <harness> <config line, off for the opt-out, or ->
     rm -f "$st/state/.afk-contract" "$st/config/supervision-host" "$st/config/supervision-host-off"

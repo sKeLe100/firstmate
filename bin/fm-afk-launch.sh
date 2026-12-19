@@ -17,14 +17,18 @@
 # harness.
 # On Pi and pi-signed the entry ENDS there: the away daemon is no longer launched
 # on Pi, the ordinary supervision session keeps running in both postures, and
-# `start` refuses on those harnesses. The same holds for away mode (not quiet
-# mode) on a claude, cursor, opencode, omp, grok, codex, or agy primary whose home
-# runs the supervision host (fm_supervision_host_enabled: only with
-# config/supervision-host and no config/supervision-host-off), where the host
-# runs the away session; `enter` there adds one line when the host has no
-# engine, because every away wake then reaches main. Every other harness still
-# runs the daemon for now, so `start` and `start-native` require the record
-# `enter` wrote before they launch the daemon.
+# `start` refuses on those harnesses. On agy the away daemon is no longer
+# launched either: the Stop-hook park (bin/fm-turnend-guard-agy.sh) owns away
+# supervision under the record, so `start` and `start-native` refuse in away
+# mode regardless of the supervision host; quiet mode follows QUIET MODE below.
+# The same holds for away mode (not quiet mode) on a claude, cursor, opencode,
+# omp, grok, or codex primary whose home runs the supervision host
+# (fm_supervision_host_enabled: only with config/supervision-host and no
+# config/supervision-host-off), where the host runs the away session; `enter`
+# there adds one line when the host has no engine, because every away wake then
+# reaches main. Every other harness still runs the daemon for now, so `start`
+# and `start-native` require the record `enter` wrote before they launch the
+# daemon.
 # QUIET MODE on a home that runs the supervision host needs nothing
 # where the attended host runs (docs/supervision-host.md "Quiet mode"): its
 # primary is attended-ready (fm_supervision_host_attended_ready: engine, tools,
@@ -317,13 +321,15 @@ fm_afk_launch_quiet_check() {
   printf 'Quiet mode needs nothing on this home: the ordinary supervision session already handles the wakes it can while the captain is present, never opens a turn here for a routine outcome, and hands this conversation only what needs it; no daemon and no away record are used.\n'
 }
 
-# The away daemon is no longer launched on Pi, nor for away mode on a primary
-# whose home runs the supervision host (fm_supervision_host_enabled,
-# docs/supervision-host.md): the posture record is the whole entry there and
-# the ordinary supervision session runs in both postures. Quiet mode runs the
-# daemon on that home only where a quiet `enter` found the attended host
-# unready (the header's QUIET MODE), so a quiet entry or a refresh of a running
-# quiet daemon is allowed.
+# The away daemon is no longer launched on Pi, nor in away mode on agy (the
+# Stop-hook park, bin/fm-turnend-guard-agy.sh, owns away supervision there),
+# nor for away mode on a primary whose home runs the supervision host
+# (fm_supervision_host_enabled, docs/supervision-host.md): the posture record
+# is the whole entry in away mode and the ordinary supervision session runs
+# instead. Quiet mode is not refused on agy, and on a host home runs the daemon
+# only where a quiet `enter` found the attended host unready (the header's
+# QUIET MODE), so a quiet entry or a refresh of a running quiet daemon is
+# allowed.
 fm_afk_launch_daemon_allowed() {
   local harness mode
   harness=$(fm_afk_launch_primary_harness)
@@ -331,16 +337,17 @@ fm_afk_launch_daemon_allowed() {
     pi|pi-signed)
       fm_afk_launch_log "the away daemon is no longer launched on $harness; the away-posture record is the posture there (run bin/fm-afk-launch.sh enter and stop)"
       return 1 ;;
-    agy)
-      fm_afk_launch_log "the away daemon is not launched on agy; the Stop-hook park (bin/fm-turnend-guard-agy.sh) owns away supervision with state/.afk-contract (run bin/fm-afk-launch.sh enter and stop)"
-      return 1 ;;
   esac
-  fm_afk_launch_host_primary "$harness" || return 0
-  fm_supervision_host_enabled "${FM_CONFIG_OVERRIDE:-$FM_HOME/config}" "$harness" || return 0
   mode=$(fm_afk_launch_requested_mode)
   if [ -z "$mode" ] && [ -f "$FM_AFK_LAUNCH_STATE/.afk" ]; then
     mode=$(head -n 1 "$FM_AFK_LAUNCH_STATE/.afk" 2>/dev/null || true)
   fi
+  if [ "$harness" = agy ] && [ "$mode" != quiet ]; then
+    fm_afk_launch_log "the away daemon is not launched on agy in away mode; the Stop-hook park (bin/fm-turnend-guard-agy.sh) owns away supervision with state/.afk-contract (run bin/fm-afk-launch.sh enter and stop)"
+    return 1
+  fi
+  fm_afk_launch_host_primary "$harness" || return 0
+  fm_supervision_host_enabled "${FM_CONFIG_OVERRIDE:-$FM_HOME/config}" "$harness" || return 0
   [ "$mode" != quiet ] || return 0
   fm_afk_launch_log "the away daemon is not launched on this $harness home, which runs the supervision host (docs/supervision-host.md); the away-posture record is the posture here (run bin/fm-afk-launch.sh enter and stop)"
   return 1
