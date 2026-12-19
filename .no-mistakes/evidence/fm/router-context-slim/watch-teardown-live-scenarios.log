@@ -1,0 +1,38 @@
+PASS: open-decision midcycle: mid-cycle state removal reported typed teardown reason
+--- open-decision midcycle watcher output ---
+mktemp: failed to create file via template ‘/var/tmp/nm-mirror-tmp/fm-live-scenarios.hdkp7j/open-decision-midcycle/state/.open-decision-reminders.XXXXXX’: No such file or directory
+watcher: exiting - state directory no longer exists: /var/tmp/nm-mirror-tmp/fm-live-scenarios.hdkp7j/open-decision-midcycle/state
+watcher: FAILED - watcher cycle exited 1 without an actionable reason
+PASS: liveness midcycle: mid-cycle state removal reported typed teardown reason
+--- liveness midcycle watcher output ---
+touch: cannot touch '/var/tmp/nm-mirror-tmp/fm-live-scenarios.hdkp7j/liveness-midcycle/state/.secondmate-liveness-tick': No such file or directory
+watcher: exiting - state directory no longer exists: /var/tmp/nm-mirror-tmp/fm-live-scenarios.hdkp7j/liveness-midcycle/state
+watcher: FAILED - watcher cycle exited 1 without an actionable reason
+PASS: wake-stall midcycle: mid-cycle state removal reported typed teardown reason
+--- wake-stall midcycle watcher output ---
+mktemp: failed to create file via template ‘/var/tmp/nm-mirror-tmp/fm-live-scenarios.hdkp7j/wake-stall-midcycle/state/.secondmate-wake-progress.XXXXXX’: No such file or directory
+watcher: exiting - state directory no longer exists: /var/tmp/nm-mirror-tmp/fm-live-scenarios.hdkp7j/wake-stall-midcycle/state
+watcher: FAILED - watcher cycle exited 1 without an actionable reason
+PASS: resurface-ordinary-midcycle: mid-cycle state removal reported typed teardown reason
+--- resurface-ordinary-midcycle watcher output ---
+touch: cannot touch '/var/tmp/nm-mirror-tmp/fm-live-scenarios.hdkp7j/resurface-ordinary-midcycle/state/.last-watcher-beat': No such file or directory
+touch: cannot touch '/var/tmp/nm-mirror-tmp/fm-live-scenarios.hdkp7j/resurface-ordinary-midcycle/state/.last-worker-memory-guard': No such file or directory
+watcher: exiting - state directory no longer exists: /var/tmp/nm-mirror-tmp/fm-live-scenarios.hdkp7j/resurface-ordinary-midcycle/state
+watcher: FAILED - arm ground removed: /var/tmp/nm-mirror-tmp/fm-live-scenarios.hdkp7j/resurface-ordinary-midcycle/state no longer exists
+PASS: resurface-successor-midcycle: mid-cycle state removal reported typed teardown reason
+--- resurface-successor-midcycle watcher output ---
+touch: cannot touch '/var/tmp/nm-mirror-tmp/fm-live-scenarios.hdkp7j/resurface-successor-midcycle/state/.last-watcher-beat': No such file or directory
+touch: cannot touch '/var/tmp/nm-mirror-tmp/fm-live-scenarios.hdkp7j/resurface-successor-midcycle/state/.last-worker-memory-guard': No such file or directory
+watcher: exiting - state directory no longer exists: /var/tmp/nm-mirror-tmp/fm-live-scenarios.hdkp7j/resurface-successor-midcycle/state
+watcher: FAILED - watcher cycle exited 1 without an actionable reason
+PASS: nonteardown: real failure kept its generic diagnostic and did not claim teardown
+--- nonteardown generic failure watcher output ---
+watcher: invalid open-decision reminder settings
+watcher: open-decision reminder check failed
+PASS: sourced inbox: inbox_steer_escalate_unavailable resolves teardown helper and emits intended diagnostic
+--- sourced inbox escalate_unavailable output ---
+error: stale wake was queued for t1 but its inbox escalation marker could not be written
+PASS: sourced inbox: inbox_steer_check escalation path resolves teardown helper and emits intended diagnostic
+--- sourced inbox inbox_steer_check output ---
+error: stale wake was queued for t1 but its inbox escalation marker could not be written
+FAILURES=0

@@ -1,0 +1,4 @@
+1..2
+ok - watch-arm: a watcher exits when its state directory is removed
+ok - watch-arm: a mid-cycle state-directory removal reports the teardown reason
+FM_TEST_COMPLETE
