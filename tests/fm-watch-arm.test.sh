@@ -1644,6 +1644,7 @@ test_watcher_mid_cycle_state_removal_reports_teardown() {
   trigger="$dir/trigger-removal"
   mkdir -p "$home/data"
   real_touch=$(command -v touch)
+  # shellcheck disable=SC2016 # the fake harness's script expands in its own shell
   printf '#!/usr/bin/env bash\nif [ "${1:-}" = "%s/.last-watcher-beat" ] && [ -e "%s" ] && [ -d "%s" ]; then\n  mv "%s" "%s"\nfi\nexec "%s" "$@"\n' \
     "$state" "$trigger" "$state" "$state" "$removed" "$real_touch" > "$fakebin/touch"
   chmod +x "$fakebin/touch"
