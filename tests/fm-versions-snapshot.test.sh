@@ -463,6 +463,17 @@ test_toolkit_checks_report_launchability() {
   assert_contains "$env_out" 'launchable' 'emulator under FM_TOOLKIT_ANDROID_ROOTS receives ANDROID_AVD_HOME/ANDROID_SDK_ROOT from environment.json'
   assert_contains "$env_out" 'AVDs: env_avd_ok' 'sibling environment.json AVD is listed'
 
+  local nojq="$TMP_ROOT/toolkit/nojq" tool tool_path
+  mkdir -p "$nojq"
+  for tool in bash sleep mktemp tr cat rm date awk grep head env paste sed cut readlink; do
+    tool_path=$(command -v "$tool") || { fail "test host lacks $tool"; return 1; }
+    ln -sf "$tool_path" "$nojq/$tool"
+  done
+  env_out=$(FM_FAKE_EXPECT_SDK="$env_sdk" FM_FAKE_EXPECT_AVD="$env_avd" \
+    FM_TOOLKIT_ANDROID_ROOTS="$env_root" PATH="$nojq" "$nojq/bash" -c ". '$ROOT/bin/fm-toolkit-health-lib.sh'; fm_toolkit_emulator_check")
+  assert_contains "$env_out" 'launchable' 'environment.json is parsed without jq on a jq-less host'
+  assert_contains "$env_out" 'AVDs: env_avd_ok' 'a jq-less host still reads the declared SDK and AVD paths'
+
   rm -f "$fb/chrome-devtools-axi"
   run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "collector run failed with no toolkit"; return 1; }
   assert_equals '0' "$(jq '[.services[] | select(.kind=="toolkit")] | length' "$(snapshot "$home")")" \
