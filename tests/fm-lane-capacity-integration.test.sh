@@ -93,6 +93,9 @@ make_case() {
   home="$case_dir/home"
   mkdir -p "$case_dir/v" "$home/state" "$home/config" "$home/data" "$home/projects"
   fakebin=$(fm_fakebin "$case_dir")
+  mkdir -p "$case_dir/fastbin"
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$case_dir/fastbin/sleep"
+  chmod +x "$case_dir/fastbin/sleep"
   : > "$case_dir/calls.log"
   cat > "$fakebin/tmux" <<'SH'
 printf '%s\n' "$*" >> "$FM_FAKE_CALL_LOG"
@@ -257,7 +260,7 @@ new_worktree() {  # <case-dir> <name>
 spawn_ship() {  # <case-dir> <id> [pane-path]
   local case_dir=$1 id=$2 pane=${3:-}
   [ -n "$pane" ] || pane=$(new_worktree "$case_dir" "$id")
-  probe_env "$case_dir" env FM_ROOT_OVERRIDE='' FM_HOME="$case_dir/home" \
+  PATH="$case_dir/fastbin:$PATH" probe_env "$case_dir" env FM_ROOT_OVERRIDE='' FM_HOME="$case_dir/home" \
     FM_STATE_OVERRIDE='' FM_DATA_OVERRIDE='' FM_PROJECTS_OVERRIDE='' FM_CONFIG_OVERRIDE='' \
     FM_SPAWN_NO_GUARD=1 TMUX="fake,1,0" FM_BACKEND=tmux \
     FM_FAKE_PANE_PATH="$pane" FM_FAKE_CALL_LOG="$case_dir/calls.log" \

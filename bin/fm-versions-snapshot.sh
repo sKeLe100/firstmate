@@ -65,7 +65,9 @@ interval() {
 # status_words <generated_epoch> -> "<age>, fresh|stale" or "absent"
 status_words() {
   local epoch=$1 now age lim
-  if [ -z "$epoch" ] || [ "$epoch" = 0 ]; then printf 'never collected'; return 0; fi
+  case "$epoch" in
+    ''|0|*[!0-9]*) printf 'never collected'; return 0 ;;
+  esac
   now=$(now_epoch)
   age=$((now - epoch))
   [ "$age" -ge 0 ] || age=0
@@ -89,7 +91,7 @@ emit_summary() {
   fi
   epoch=$(jq -r '.generated_epoch // 0' "$SNAPSHOT")
   age_word=$(status_words "$epoch")
-  behind=$(jq '[.tools[],.runtimes[],.services[]? | select(.behind=="patch" or .behind=="minor" or .behind=="major")] | length' "$SNAPSHOT")
+  behind=$(jq '[.tools[]?,.runtimes[]?,.services[]? | select(.behind=="patch" or .behind=="minor" or .behind=="major")] | length' "$SNAPSHOT")
   major=$(jq '[.dependency_findings[] | select(.kind=="major")] | length' "$SNAPSHOT")
   dep_sec=$(jq '[.dependency_findings[] | select(.kind=="security")] | length' "$SNAPSHOT")
   projects=$(jq '[.projects[] | select((.merged_unreleased // 0) > 0)] | length' "$SNAPSHOT")
@@ -141,8 +143,8 @@ emit_section() {
       ;;
     projects)
       printf 'Projects\n'
-      table '.projects[] | [.machine,.name,(.current_release // "-"),(.merged_unreleased|tostring),((.last_worked // "") | if . == "" then "-" else . end),((.last_worked_author // "") | if . == "" then "-" else . end),(.last_merged_pr_url // "-")] | @tsv' \
-        'MACHINE|PROJECT|RELEASE|UNRELEASED|LAST WORKED|WORKER|LAST MERGED PR'
+      table '.projects[] | [.machine,.name,(.current_release // "-"),(.merged_unreleased|tostring),((.last_worked // "") | if . == "" then "-" else . end),((.last_worked_author // "") | if . == "" then "-" else . end),(.last_merged_pr_url // "-"),(.reason // "-")] | @tsv' \
+        'MACHINE|PROJECT|RELEASE|UNRELEASED|LAST WORKED|WORKER|LAST MERGED PR|REASON'
       ;;
     dependencies)
       printf 'Project dependencies\n'

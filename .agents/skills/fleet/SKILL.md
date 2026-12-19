@@ -48,8 +48,8 @@ Read the columns as follows:
   A non-empty `reason` (for example `no update source configured`, `not installed (not on PATH)`, or a failed lookup) means the version or comparison was not readable, not that it is current.
 - `security` is `unknown` on every tools, runtimes, and services row: the collector measures no advisories for them, and the summary line says `security unmeasured` instead of reporting a zero.
   Dependency findings carry their audit severity instead, such as `high`, `critical`, or `vulnerable`; a Node project's `security` of 0 means no high or critical advisory, while `pip-audit` counts every vulnerable package.
-- Projects show the current release/tag, merged-but-unreleased commit count, the last worked date and the author of that change (the commit author, or the merged PR's author when the PR is later), and the last merged PR URL.
-  An empty release with reason `no release tag` is a project that does not tag releases, not a failed read.
+- Projects show the current release/tag, merged-but-unreleased commit count, the last worked date and the author of that change (the commit author, or the merged PR's author when the PR is later), the last merged PR URL, and a `reason` when one applies.
+  An empty release with reason `no release tag` is a project that does not tag releases, not a failed read, and PC02 project rows carry `merged PR not read on PC02` because the remote batch reads git facts only.
 - Dependencies give one outdated/total count per project and ecosystem plus named rows only for security issues and major-version gaps; only Node and Python projects are audited, and a project without one of those manifests has no dependency row.
 - PC02 rows arrive from the same collector's remote read; a `PC02` entry in `unavailable` names why, and its absence is never a zero.
 - Convert read times to US Eastern when speaking to the captain, and never present a stale table as current.

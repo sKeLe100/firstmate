@@ -2,9 +2,11 @@
 # fm-versions-collect.sh - daily background collector for the fleet versions view.
 #
 # What it answers: how far behind is every tool, runtime, hosted service, and
-# project dependency this home's projects rely on, and what did every project
-# last change, release, and merge. It REPORTS only: it never installs, updates,
-# upgrades, restarts, or edits a project, tool, service, or config.
+# project dependency this home's projects rely on, whether the worker toolkit
+# can launch, and what did every project last change, release, and merge. It
+# never installs, updates, upgrades, restarts, or edits a project, tool,
+# service, or config; with the update queue enabled it also files backlog work
+# items and captain holds.
 #
 # It writes ONE machine-readable snapshot, state/versions-snapshot.json, with a
 # stable schema, a read time on every row, and a reason on anything it could not
@@ -41,6 +43,10 @@
 # bound, so `start` detaches it with nohup in its own process group and the shim
 # returns immediately. A lock file makes concurrent starts single-flight.
 #
+# Update queue. When config "queue_updates" is true (FM_VERSIONS_QUEUE=1/0
+# overrides), `run` calls bin/fm-versions-queue.sh file after writing the
+# snapshot and prints its condensed result to standard error.
+#
 # Sources, reused rather than reimplemented:
 #   tools      config/watched-tools.json (same schema as fm-tool-update-check;
 #              docs/configuration.md's "Watched tool updates" owns it). Installed
@@ -54,30 +60,36 @@
 #              python3, pip3, git, docker, wsl, ubuntu, windows, and nvidia
 #              driver probes.
 #   services   config/versions-snapshot.json "services", plus built-in tailscale,
-#              forgejo, and forgejo-runner probes.
+#              forgejo, and forgejo-runner probes, plus kind=toolkit launch
+#              checks (browser bridge, Android emulator) from
+#              bin/fm-toolkit-health-lib.sh on PC01 and PC02.
 #   projects   data/projects.md, each clone's git tags and log, and gh's latest
 #              merged PR per GitHub project.
 #   deps       each project's native tooling: npm outdated/audit for Node,
 #              pip list --outdated / pip-audit for Python. A project with no
 #              Node or Python manifest gets no dependency row.
-#   PC02       one bounded ssh batch reading runtimes, services, project git
-#              facts, and project dependency audits. Host comes from config
+#   PC02       one bounded ssh batch reading runtimes, services, toolkit
+#              launch checks, project git facts, and project dependency
+#              audits. Host comes from config
 #              "pc02_host" or FM_VERSIONS_PC02_HOST; absent is reported as not
 #              configured, never guessed.
 #
 # Configuration is optional local JSON at config/versions-snapshot.json:
 #   {
 #     "pc02_host": "pc02",
-#     "pc02_projects_root": "/mnt/e/Projects",
+#     "pc02_projects_root": "/path/to/projects",
 #     "projects_dir": "/home/user/firstmate/projects",
 #     "interval_seconds": 86400,
+#     "queue_updates": false,
 #     "runtimes": [ <entry> ],
 #     "services": [ <entry> ]
 #   }
 # <entry> is: {"name","command","version_args":[...],"published":{"source":
 # "npm"|"github"|"codeberg"|"forgejo"|"nodejs","package"|"repo"},"version_url","url",
-# "state_command"}.
+# "state_command","update_class"}.
 # An entry may also carry "announce_pattern"/"announce_args" like watched-tools.
+# The update queue and "queue_updates"/"update_class" semantics are owned by
+# docs/configuration.md's "Fleet versions" section.
 # Missing or malformed config never stops the sweep: the collector falls back to
 # the built-ins and records the reason in unavailable[].
 #
@@ -99,7 +111,11 @@
 #   FM_VERSIONS_MAX_PROJECTS    PC01 dependency-audit project cap (default 25)
 #   FM_VERSIONS_GH              gh executable override (empty disables PR reads)
 #   FM_VERSIONS_SSH             ssh executable override
+#   FM_VERSIONS_QUEUE_BIN       queue command override (default bin/fm-versions-queue.sh)
 #   FM_RESOURCE_FORGEJO_INI     Forgejo app.ini read for the service URL
+# Bounded probes use bin/fm-timeout-lib.sh, whose header owns the timeout
+# mechanism and FM_TIMEOUT_MECHANISM_OVERRIDE; toolkit check seams (FM_TOOLKIT_*)
+# are in bin/fm-toolkit-health-lib.sh's header.
 set -u
 export LC_ALL=C
 export GIT_TERMINAL_PROMPT=0
@@ -119,6 +135,7 @@ LOCKDIR="$STATE/.versions-snapshot.lock.d"
 CHECK_ID=versions
 CHECK_SHIM="$STATE/$CHECK_ID.check.sh"
 CHECK_TRUST="$STATE/$CHECK_ID.check-trust"
+QUEUE_BIN=${FM_VERSIONS_QUEUE_BIN:-$SCRIPT_DIR/fm-versions-queue.sh}
 REGISTER_BIN="$SCRIPT_DIR/fm-check-register.sh"
 GH_BIN=${FM_VERSIONS_GH-gh}
 SSH_BIN=${FM_VERSIONS_SSH-ssh}
@@ -136,6 +153,8 @@ FIELD_SEP=$(printf '\037')
 . "$SCRIPT_DIR/fm-pr-lib.sh"
 # shellcheck source=bin/fm-forgejo-lib.sh
 . "$SCRIPT_DIR/fm-forgejo-lib.sh"
+# shellcheck source=bin/fm-toolkit-health-lib.sh
+. "$SCRIPT_DIR/fm-toolkit-health-lib.sh"
 
 usage() {
   sed -n '2,/^set -u$/p' "$0" | sed '$d; s/^# \{0,1\}//'
@@ -541,6 +560,8 @@ probe_entry() {
       reason=
     elif [ "$announce_status" -eq 124 ]; then
       reason="$path did not answer within ${PROBE_SECS}s"
+    elif [ "$announce_status" -gt 0 ]; then
+      [ -n "$reason" ] || reason="$path exited $announce_status; update check not read"
     elif [ "$announce_match" -eq 2 ]; then
       [ -n "$reason" ] || reason="announcement pattern is not a valid regex: $announce"
     elif [ "$announce_match" -eq 0 ]; then
@@ -679,14 +700,15 @@ collect_builtin_runtimes() {
   local name command_name args_joined published published_id version_url url state_command
   while IFS=$FIELD_SEP read -r name command_name args_joined published published_id version_url url state_command; do
     [ -n "$name" ] || continue
+    budget_left || { unavailable_row PC01 runtimes 'time budget ran out before every runtime was checked'; break; }
     probe_entry "$RUNTIMES" PC01 runtime "$name" "$command_name" "$args_joined" \
       "$published" "$published_id" "$version_url" '' '' "$url" "$state_command"
   done < <(builtin_entries runtime)
 }
 
-# Running containers are the hosted apps the captain names (HolyArrs,
-# Groundwork web, dashboards, and the like). The image tag is the installed
-# version; a registry digest comparison is deliberately not invented here.
+# Running containers are the host's deployed Docker services and web apps.
+# The image tag is the installed version; a registry digest comparison is
+# deliberately not invented here.
 collect_docker_containers() {
   command -v docker >/dev/null 2>&1 || return 0
   local out status
@@ -710,6 +732,7 @@ collect_builtin_services() {
   local ver latest reason source state
   while IFS=$FIELD_SEP read -r name command_name args_joined published published_id version_url url state_command; do
     [ -n "$name" ] || continue
+    budget_left || { unavailable_row PC01 services 'time budget ran out before every service was checked'; break; }
     [ "$name" = forgejo ] && [ -z "$url" ] && url=$(forgejo_discovered_url)
     # Forgejo's binary is often absent from PATH even while the service runs,
     # but its own API reports the running version. Prefer that native report.
@@ -729,6 +752,28 @@ collect_builtin_services() {
     probe_entry "$SERVICES" PC01 service "$name" "$command_name" "$args_joined" \
       "$published" "$published_id" "$version_url" '' '' "$url" "$state_command"
   done < <(builtin_entries service)
+}
+
+# toolkit_row <machine> <name> <installed> <state> <detail>: one launchability
+# record from bin/fm-toolkit-health-lib.sh as a services[] row of kind toolkit.
+toolkit_row() {
+  local inst=$3 detail=$5
+  [ "$inst" = - ] && inst=
+  [ "$detail" = - ] && detail=
+  tool_row "$SERVICES" "$1" toolkit "$2" "$inst" '' unknown launch-check "$detail" '' "$4"
+}
+
+collect_toolkit() {
+  local tag name inst state detail
+  budget_left || { unavailable_row PC01 toolkit 'sweep budget ran out before the toolkit checks'; return 0; }
+  FM_TOOLKIT_DEADLINE=$DEADLINE
+  while IFS=$'\t' read -r tag name inst state detail; do
+    case "$tag" in
+      K) toolkit_row PC01 "$name" "$inst" "$state" "$detail" ;;
+      U) unavailable_row PC01 "$name" "$inst" ;;
+    esac
+  done < <(fm_toolkit_checks 2>/dev/null)
+  unset FM_TOOLKIT_DEADLINE
 }
 
 collect_config_entries() {  # <section> <stream> <kind>
@@ -899,10 +944,23 @@ dep_finding() {  # <machine> <project> <ecosystem> <name> <installed> <latest> <
     '{machine:$machine,project:$project,ecosystem:$ecosystem,name:$name,installed:$installed,latest:$latest,kind:$kind,severity:$severity,read_utc:$read}' >> "$DEP_FINDINGS"
 }
 
-is_major_gap() {  # <current> <latest>
-  local current=$1 latest=$2
+is_major_gap() {  # <current> <latest>; semver 0.x treats minor bumps as major
+  local current=$1 latest=$2 c_maj l_maj c_rest l_rest c_min l_min
   [ -n "$current" ] && [ -n "$latest" ] || return 1
-  [ "${current%%.*}" != "${latest%%.*}" ]
+  c_maj=${current%%.*}
+  l_maj=${latest%%.*}
+  if [ "$c_maj" != "$l_maj" ]; then
+    return 0
+  fi
+  if [ "$c_maj" = 0 ]; then
+    c_rest=${current#*.}
+    l_rest=${latest#*.}
+    [ "$c_rest" != "$current" ] && [ "$l_rest" != "$latest" ] || return 1
+    c_min=${c_rest%%.*}
+    l_min=${l_rest%%.*}
+    [ "$c_min" != "$l_min" ] && return 0
+  fi
+  return 1
 }
 
 audit_node_deps() {  # <machine> <project> <dir>
@@ -1064,28 +1122,32 @@ collect_dependencies() {
 # --- PC02 ------------------------------------------------------------------
 
 remote_script() {
+  local root=${1:-}
+  printf 'set -u\nexport LC_ALL=C\nroot=%q\n' "$root"
+  # The toolkit checks ship as the same functions PC01 runs.
+  declare -f fm_external_timeout_path fm_timeout_mechanism \
+    fm_timeout_stdin_is_redirected fm_timeout_background fm_bash_timeout_child \
+    fm_run_bash_timeout fm_run_external_timeout fm_timeout_wait fm_run_timed \
+    fm_toolkit_bounded fm_toolkit_one_line fm_toolkit_record \
+    fm_toolkit_unavailable fm_toolkit_deadline_hit \
+    fm_toolkit_wsl_to_win fm_toolkit_env_json \
+    fm_toolkit_browser_check fm_toolkit_find_emulators fm_toolkit_emulator_one \
+    fm_toolkit_emulator_check fm_toolkit_checks
   cat <<'REMOTE'
-set -u
-export LC_ALL=C
 # This batch is delivered on stdin (`bash -s`), so every probe must read its
 # own stdin from /dev/null. A Windows probe such as `wsl.exe --version` (or
 # `cmd.exe /c ver`) otherwise consumes the rest of the script, and every row
 # after it - services, projects, and dependency audits - silently disappears.
 probe() {  # <bound> <command...>; combined output, NUL-free, for version reads
   local bound=$1; shift
-  if command -v timeout >/dev/null 2>&1; then
-    timeout "$bound" "$@" 2>&1 </dev/null
-  else
-    "$@" 2>&1 </dev/null
-  fi | tr -d '\000'
+  fm_run_timed "$bound" "$@" 2>&1 </dev/null | tr -d '\000'
 }
-probe_json() {  # <bound> <command...>; stdout only, so stderr cannot corrupt JSON
+# probe_json <bound> <command...>: stdout only, with the command's own exit
+# status, so stderr cannot corrupt JSON and a failed state read (systemctl,
+# docker ps) becomes an unavailable row instead of parsed as data.
+probe_json() {
   local bound=$1; shift
-  if command -v timeout >/dev/null 2>&1; then
-    timeout "$bound" "$@" 2>/dev/null </dev/null
-  else
-    "$@" 2>/dev/null </dev/null
-  fi
+  fm_run_timed "$bound" "$@" 2>/dev/null </dev/null
 }
 have_json() { command -v jq >/dev/null 2>&1; }
 # real_path <command>: first PATH copy outside WSL's Windows-interop dirs, so a
@@ -1116,6 +1178,8 @@ ver() {  # <name> <command> <args...>
   [ -n "$v" ] || { printf 'R\t%s\t-\tdid not report a version\n' "$name"; return; }
   printf 'R\t%s\t%s\t-\n' "$name" "$v"
 }
+batch_start=$(date +%s)
+batch_deadline=$(( batch_start + 285 ))
 ver node node --version
 ver npm npm --version
 ver python3 python3 --version
@@ -1136,8 +1200,18 @@ p=$(real_path tailscale 2>/dev/null) && {
   printf 'S\ttailscale\t%s\t%s\n' "$v" "$s"
 }
 for unit in forgejo forgejo-runner; do
-  state=$(probe 6 systemctl --user is-active "$unit" 2>/dev/null | head -1)
-  [ -n "$state" ] || continue
+  # is-active exits non-zero for any state but active, so the exit status
+  # alone cannot tell a stopped unit from a failed read. A real answer is one
+  # of systemd's state words on stdout; anything else is an unread unit.
+  state=$(probe_json 6 systemctl --user is-active "$unit" | tr -d '\r' | head -1)
+  case "$state" in
+    active|inactive|failed|activating|deactivating|reloading|refreshing|maintenance) ;;
+    '')
+      command -v systemctl >/dev/null 2>&1 \
+        && printf 'U\tservice:%s\tsystemctl --user is-active %s gave no state\n' "$unit" "$unit"
+      continue ;;
+    *) printf 'U\tservice:%s\tsystemctl --user is-active %s gave an unrecognized answer\n' "$unit" "$unit"; continue ;;
+  esac
   unit_bin=$(real_path "$unit" 2>/dev/null) || unit_bin=
   v=-
   if [ -n "$unit_bin" ]; then
@@ -1148,11 +1222,16 @@ for unit in forgejo forgejo-runner; do
 done
 docker_bin=$(real_path docker 2>/dev/null) || docker_bin=
 if [ -n "$docker_bin" ]; then
-  probe 8 "$docker_bin" ps --format '{{.Names}}|{{.Image}}' 2>/dev/null | while IFS='|' read -r cname image; do
-    [ -n "$cname" ] && printf 'S\tdocker:%s\t%s\trunning\n' "$cname" "${image:--}"
-  done
+  containers=$(probe_json 8 "$docker_bin" ps --format '{{.Names}}|{{.Image}}')
+  rc=$?
+  if [ "$rc" -ne 0 ]; then
+    printf 'U\tdocker\tdocker ps failed (status %s); running containers not read\n' "$rc"
+  else
+    printf '%s\n' "$containers" | tr -d '\r' | while IFS='|' read -r cname image; do
+      [ -n "$cname" ] && printf 'S\tdocker:%s\t%s\trunning\n' "$cname" "${image:--}"
+    done
+  fi
 fi
-
 # dep_scan <dir> <name>: one D row plus an F row per major gap and security
 # issue for one project, using that project's own npm/pip tooling.
 dep_scan() {
@@ -1175,9 +1254,9 @@ dep_scan() {
         else
           outdated=$(printf '%s' "$out" | jq 'length' 2>/dev/null)
           case "$outdated" in ''|*[!0-9]*) outdated=0 ;; esac
-          major=$(printf '%s' "$out" | jq '[to_entries[] | select((.value.current // "") != "" and (.value.latest // "") != "" and ((.value.current | split(".")[0]) != (.value.latest | split(".")[0])))] | length' 2>/dev/null)
+          major=$(printf '%s' "$out" | jq 'def is_maj($c; $l): ($c != "" and $l != "") and (($c | split(".")) as $cs | ($l | split(".")) as $ls | ($cs[0] != $ls[0]) or ($cs[0] == "0" and ($cs[1] // "") != "" and ($ls[1] // "") != "" and $cs[1] != $ls[1])); [to_entries[] | select(is_maj(.value.current // ""; .value.latest // ""))] | length' 2>/dev/null)
           case "$major" in ''|*[!0-9]*) major=0 ;; esac
-          printf '%s' "$out" | jq -r --arg n "$name" 'to_entries[] | select((.value.current // "") != "" and (.value.latest // "") != "" and ((.value.current | split(".")[0]) != (.value.latest | split(".")[0]))) | "F\t\($n)\tnode\t\(.key)\t\(.value.current)\t\(.value.latest)\tmajor\t-"'
+          printf '%s' "$out" | jq -r --arg n "$name" 'def is_maj($c; $l): ($c != "" and $l != "") and (($c | split(".")) as $cs | ($l | split(".")) as $ls | ($cs[0] != $ls[0]) or ($cs[0] == "0" and ($cs[1] // "") != "" and ($ls[1] // "") != "" and $cs[1] != $ls[1])); to_entries[] | select(is_maj(.value.current // ""; .value.latest // "")) | "F\t\($n)\tnode\t\(.key)\t\(.value.current)\t\(.value.latest)\tmajor\t-"'
           audit=$( ( cd "$dir" && probe_json 25 "$npm_bin" audit --json ) ) || true
           if printf '%s' "$audit" | jq -e '.vulnerabilities | type == "object"' >/dev/null 2>&1; then
             security=$(printf '%s' "$audit" | jq '[.vulnerabilities | to_entries[] | select(.value.severity == "high" or .value.severity == "critical")] | length' 2>/dev/null)
@@ -1214,9 +1293,9 @@ dep_scan() {
   if [ -n "$out" ] && printf '%s' "$out" | jq -e 'type == "array"' >/dev/null 2>&1; then
     outdated=$(printf '%s' "$out" | jq 'length' 2>/dev/null)
     case "$outdated" in ''|*[!0-9]*) outdated=0 ;; esac
-    major=$(printf '%s' "$out" | jq '[.[] | select((.version // "") != "" and (.latest_version // "") != "" and ((.version | split(".")[0]) != (.latest_version | split(".")[0])))] | length' 2>/dev/null)
+    major=$(printf '%s' "$out" | jq 'def is_maj($c; $l): ($c != "" and $l != "") and (($c | split(".")) as $cs | ($l | split(".")) as $ls | ($cs[0] != $ls[0]) or ($cs[0] == "0" and ($cs[1] // "") != "" and ($ls[1] // "") != "" and $cs[1] != $ls[1])); [.[] | select(is_maj(.version // ""; .latest_version // ""))] | length' 2>/dev/null)
     case "$major" in ''|*[!0-9]*) major=0 ;; esac
-    printf '%s' "$out" | jq -r --arg n "$name" '.[] | select((.version // "") != "" and (.latest_version // "") != "" and ((.version | split(".")[0]) != (.latest_version | split(".")[0]))) | "F\t\($n)\tpython\t\(.name)\t\(.version)\t\(.latest_version)\tmajor\t-"'
+    printf '%s' "$out" | jq -r --arg n "$name" 'def is_maj($c; $l): ($c != "" and $l != "") and (($c | split(".")) as $cs | ($l | split(".")) as $ls | ($cs[0] != $ls[0]) or ($cs[0] == "0" and ($cs[1] // "") != "" and ($ls[1] // "") != "" and $cs[1] != $ls[1])); .[] | select(is_maj(.version // ""; .latest_version // "")) | "F\t\($n)\tpython\t\(.name)\t\(.version)\t\(.latest_version)\tmajor\t-"'
   else
     reason='pip list --outdated returned no JSON'
   fi
@@ -1237,10 +1316,14 @@ dep_scan() {
   printf 'D\t%s\tpython\t%s\t%s\t%s\t%s\t%s\n' "$name" "$outdated" "$total" "$major" "$security" "${reason:--}"
 }
 
-root=${1:-}
-[ -n "$root" ] || exit 0
-[ -d "$root" ] || { printf 'U\tprojects\t%s not found\n' "$root"; exit 0; }
-dep_end=$(( $(date +%s) + 180 ))
+root=${1:-${root:-}}
+if [ -z "$root" ] || [ ! -d "$root" ]; then
+  [ -z "$root" ] || printf 'U\tprojects\t%s not found\n' "$root"
+  FM_TOOLKIT_DEADLINE=$batch_deadline fm_toolkit_checks
+  exit 0
+fi
+dep_end=$(( batch_start + 180 ))
+[ "$dep_end" -le $(( batch_deadline - 30 )) ] || dep_end=$(( batch_deadline - 30 ))
 deps=0 capped=0
 find "$root" -maxdepth 3 -type d -name .git 2>/dev/null | while IFS= read -r g; do
   d=${g%/.git}
@@ -1268,6 +1351,7 @@ find "$root" -maxdepth 3 -type d -name .git 2>/dev/null | while IFS= read -r g; 
     fi
   fi
 done
+FM_TOOLKIT_DEADLINE=$batch_deadline fm_toolkit_checks
 REMOTE
 }
 
@@ -1276,11 +1360,11 @@ run_pc02_remote() {  # <host> <root>
   [ -n "$SSH_BIN" ] && command -v "$SSH_BIN" >/dev/null 2>&1 || return 1
   runner=$TMP/pc02.runner.$$.sh
   stdin_file=$TMP/pc02.stdin.$$
-  remote_script > "$stdin_file" || return 1
+  remote_script "$root" > "$stdin_file" || return 1
   {
     printf '#!/usr/bin/env bash\nexec %q' "$SSH_BIN"
     printf ' %q' -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=5 -o ServerAliveCountMax=2
-    printf ' -- %q bash -s -- %q <%q\n' "$host" "$root" "$stdin_file"
+    printf ' -- %q bash -s <%q\n' "$host" "$stdin_file"
   } > "$runner"
   chmod 0700 "$runner"
   fm_run_timed 300 bash "$runner"
@@ -1306,7 +1390,10 @@ collect_pc02() {
     -*|*[!A-Za-z0-9._-]*) unavailable_row PC02 pc02 "unsafe PC02 host name: $host"; return 0 ;;
   esac
   root=$(cfg '.pc02_projects_root')
-  [ -n "$root" ] || root=${FM_VERSIONS_PC02_PROJECTS_ROOT:-/mnt/e/Projects}
+  [ -n "$root" ] || root=${FM_VERSIONS_PC02_PROJECTS_ROOT:-}
+  if [ -z "$root" ]; then
+    unavailable_row PC02 projects 'no PC02 projects root configured; PC02 project and dependency rows not collected (set pc02_projects_root in config/versions-snapshot.json)'
+  fi
   out=$(run_pc02_remote "$host" "$root" 2>/dev/null; r=$?; printf .; exit "$r")
   rc=$?
   out=${out%.}
@@ -1374,6 +1461,9 @@ collect_pc02() {
         last=$(iso_utc "$last")
         reason=
         [ -n "$release" ] || reason='no release tag'
+        # The PC02 batch reads git facts only; the merged-PR columns stay empty
+        # by design, so say so rather than leave a blank that reads as "none".
+        reason=${reason:+$reason; }'merged PR not read on PC02'
         jq -cn --arg machine PC02 --arg name "$(clean "$a")" --arg release "$(clean "$release")" \
           --arg unreleased "$(num_or "$c" 0)" --arg last "$(clean "$last")" \
           --arg author "$(clean "$e")" --arg reason "$reason" --arg read "$READ_ISO" \
@@ -1390,9 +1480,37 @@ collect_pc02() {
         reason=$g; [ "$reason" = - ] && reason=
         dep_finding PC02 "$a" "$b" "$c" "$inst" "$latest" "$f" "$reason"
         ;;
+      K) toolkit_row PC02 "$a" "$b" "$c" "$d" ;;
       U) unavailable_row PC02 "$a" "$b" ;;
     esac
   done <<< "$out"
+}
+
+# --- update queue ----------------------------------------------------------
+
+queue_enabled() {
+  case "${FM_VERSIONS_QUEUE:-}" in
+    1) return 0 ;;
+    0) return 1 ;;
+  esac
+  [ "$(cfg '.queue_updates')" = true ]
+}
+
+# queue_summary: run fm-versions-queue.sh file and condense its result lines.
+queue_summary() {
+  local out rc queued held failed
+  out=$(env FM_HOME="$FM_HOME" FM_VERSIONS_HOME="$FM_HOME" FM_VERSIONS_STATE_DIR="$STATE" FM_VERSIONS_CONFIG="$CONFIG" \
+    "$QUEUE_BIN" file 2>&1)
+  rc=$?
+  queued=$(printf '%s\n' "$out" | grep -c '^queued ')
+  held=$(printf '%s\n' "$out" | grep -c '^held ')
+  failed=$(printf '%s\n' "$out" | grep -c '^failed \|^fm-versions-queue: ')
+  if [ "$rc" -ne 0 ] && [ "$failed" -eq 0 ]; then
+    failed=1
+  fi
+  [ $((queued + held + failed)) -gt 0 ] || return 0
+  printf 'update queue: %s queued, %s held for the captain%s' "$queued" "$held" \
+    "$([ "$failed" -eq 0 ] || printf ', %s failed (run bin/fm-versions-queue.sh plan)' "$failed")"
 }
 
 # --- assemble --------------------------------------------------------------
@@ -1438,9 +1556,11 @@ action_run() {  # <print-json>
   collect_config_entries services "$SERVICES" service
   collect_projects
   collect_dependencies
+  collect_toolkit
   collect_pc02
   mkdir -p "$STATE" 2>/dev/null || true
   write_snapshot || { printf 'fm-versions-collect: could not write snapshot %s\n' "$SNAPSHOT" >&2; return 1; }
+  if queue_enabled; then queue_summary >&2; fi
   if [ "$print_json" = 1 ]; then cat "$SNAPSHOT"; fi
   return 0
 }
@@ -1454,8 +1574,23 @@ snapshot_epoch() {
 # no flock. The detached child inherits the lock directory and its cleanup
 # removes it, so the parent can return immediately. A dead owner's pid is
 # reclaimed on the next start.
+lock_dir_recent() {
+  local mtime now
+  mtime=$(stat -c %Y "$LOCKDIR" 2>/dev/null || stat -f %m "$LOCKDIR" 2>/dev/null) || return 1
+  case "$mtime" in ''|*[!0-9]*) return 1 ;; esac
+  now=$(real_epoch)
+  [ $((now - mtime)) -lt 5 ]
+}
+write_lock_pid() {
+  local pid=$1 tmp="$LOCKDIR/.pid.$$"
+  printf '%s\n' "$pid" > "$tmp" 2>/dev/null && mv -f -- "$tmp" "$LOCKDIR/pid" 2>/dev/null
+}
 lock_owner_alive() {
   local pid
+  if [ ! -e "$LOCKDIR/pid" ]; then
+    lock_dir_recent && return 0
+    return 1
+  fi
   pid=$(head -n 1 "$LOCKDIR/pid" 2>/dev/null) || pid=
   case "$pid" in ''|*[!0-9]*) return 1 ;; esac
   kill -0 "$pid" 2>/dev/null
@@ -1463,13 +1598,13 @@ lock_owner_alive() {
 take_run_lock() {
   mkdir -p "$STATE" 2>/dev/null || return 1
   if mkdir "$LOCKDIR" 2>/dev/null; then
-    printf '%s\n' "$$" > "$LOCKDIR/pid" 2>/dev/null
+    write_lock_pid "$$"
     return 0
   fi
   lock_owner_alive && return 2
-  rm -rf -- "$LOCKDIR" 2>/dev/null
+  rm -rf -- "$LOCKDIR" 2>/dev/null || return 3
   if mkdir "$LOCKDIR" 2>/dev/null; then
-    printf '%s\n' "$$" > "$LOCKDIR/pid" 2>/dev/null
+    write_lock_pid "$$"
     return 0
   fi
   lock_owner_alive && return 2
@@ -1510,7 +1645,7 @@ action_start() {  # <force> <quiet>
   fi
   # The child owns the lock now; its cleanup removes it. The parent must not,
   # and it records the child's pid so a future start can reclaim a dead owner.
-  printf '%s\n' "$pid" > "$LOCKDIR/pid" 2>/dev/null
+  write_lock_pid "$pid"
   [ "$quiet" = 1 ] || printf '%s\n' "$pid"
   return 0
 }

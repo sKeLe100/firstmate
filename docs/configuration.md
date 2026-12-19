@@ -3272,8 +3272,8 @@ Arm the check once per home with `bin/fm-tool-update-check.sh arm`.
 
 ## Fleet versions (config/versions-snapshot.json and state/versions-snapshot.json)
 
-`bin/fm-versions-collect.sh` writes one daily machine-readable inventory of how far behind the fleet's tools, runtimes, hosted services, projects, and project dependencies are, and what each project last changed, released, and merged.
-It reports only: it never installs, updates, restarts, or edits anything.
+`bin/fm-versions-collect.sh` writes one daily machine-readable inventory of how far behind the fleet's tools, runtimes, hosted services, projects, and project dependencies are, whether the worker toolkit launches, and what each project last changed, released, and merged.
+It never installs, updates, restarts, or edits a project, tool, service, or config; with `queue_updates` enabled it also files backlog work items and captain holds as described below.
 `bin/fm-versions-snapshot.sh` renders the cached snapshot for `/fleet`; `--summary` is the one-line `/fleet` header, the default is the full report, `--section` names one section, and `--json` prints the raw snapshot.
 `bin/fm-versions-collect.sh`'s header owns the probe mechanics and fixture seams; this section owns the two schemas.
 
@@ -3286,14 +3286,19 @@ It reports only: it never installs, updates, restarts, or edits anything.
 - Hosted services: built-in probes for Tailscale, Forgejo (its own `/api/v1/version` when the service URL is reachable), and the Forgejo runner, plus any configured entries on PC01.
   Their latest versions come from the GitHub, Codeberg, or code.forgejo.org release feed, and their running state from `tailscale status --json` or `systemctl`.
   Running Docker containers are separate `docker:<container>` service rows with the image tag as `installed`, so a container never replaces the same-named service probe.
+- Toolkit launch checks: `bin/fm-toolkit-health-lib.sh` proves the worker toolkit can start, not only that it is installed, on PC01 and in the PC02 batch.
+  `browser-tool` opens `about:blank` through `chrome-devtools-axi` in a private session with the host's own `CHROME_DEVTOOLS_AXI_*` environment, then stops it; its `state` is `launches` or `broken`, and a broken row on a host with no stable Chrome names that cause first.
+  Each Android emulator binary found on `PATH` or under the usual SDK roots (including a Windows SDK under `/mnt/<drive>`) is an `android-emulator:<sdk>` row whose `state` is `launchable` when it reports a version, finds a usable accelerator, and lists an AVD, else `broken` with the failing step; no emulator is booted.
+  A host without chrome-devtools-axi gets no browser row, a host with no emulator binary under those roots gets no emulator row, and a toolkit check the sweep or PC02 batch deadline skips is recorded in `unavailable[]` with source `toolkit` instead of as a broken row.
 - Projects: each `data/projects.md` clone's `git describe` tag, commits since that tag, last change and author, and `gh`'s latest merged PR.
 - Dependencies: each project's own tooling; `npm outdated`/`npm audit` for Node and `pip list --outdated`/`pip-audit` for a Python virtualenv, with `pip-audit` pointed at that virtualenv's interpreter (`PIPAPI_PYTHON_LOCATION`) rather than the environment pip-audit was installed into.
   `npm audit` counts only `high` and `critical` advisories, so a Node project's `security` of `0` means no high or critical finding, while `pip-audit` counts every vulnerable package.
   Gradle and other ecosystems are not probed, so a project with no Node or Python manifest has no dependency row rather than an invented audit.
   A project with both a Node manifest and a Python manifest gets one `dependencies[]` row per ecosystem, so neither audit suppresses the other.
-- PC02: one bounded ssh batch reading its runtimes, services, project git facts, and per-project Node and Python dependency audits (outdated counts, major gaps, and security findings) when a host is configured.
+- PC02: one bounded ssh batch reading its runtimes, services, toolkit launch checks, project git facts, and per-project Node and Python dependency audits (outdated counts, major gaps, and security findings) when a host is configured.
   Its dependency audits stop at a project cap or the batch's own time bound and name that in `unavailable[]`.
   A batch that hits its own bound still reports the rows received before it and names the timeout in `unavailable[]`, and a record cut off mid-line is dropped rather than reported half-read.
+  A `systemctl` or `docker ps` read that fails is named in `unavailable[]` rather than parsed into a service row, and PC02 project rows carry the reason `merged PR not read on PC02` because the batch reads git facts only.
 
 **Schedule**
 
@@ -3303,21 +3308,29 @@ It reports only: it never installs, updates, restarts, or edits anything.
 - A lock makes concurrent starts single-flight and reclaims a dead owner, and `disarm` removes the shim, its trust binding, and the snapshot record to stop the schedule.
 - Nothing here is a Windows scheduled task, and `/fleet` never collects synchronously.
 
+**Update queue**
+
+`bin/fm-versions-queue.sh plan` prints, and `file` files, the update work the snapshot implies: patch and minor CLI updates and project security fixes become queued backlog items, while runtime, service, OS, driver, and every major update becomes a captain hold.
+It queues work only and installs nothing; its header owns the classification, the id scheme, and the deduplication against open items.
+`"queue_updates": true` in `config/versions-snapshot.json` makes every collection run `file` and print its condensed result to standard error; absent or false leaves filing manual unless `FM_VERSIONS_QUEUE` overrides it.
+
 **`config/versions-snapshot.json` (optional, local, gitignored)**
 
 ```json
 {
   "pc02_host": "pc02",
-  "pc02_projects_root": "/mnt/e/Projects",
+  "pc02_projects_root": "/path/to/projects",
   "projects_dir": "<home>/projects",
   "interval_seconds": 86400,
+  "queue_updates": false,
   "runtimes": [
     {
       "name": "<label>",
       "command": "<bare executable on PATH>",
       "version_args": ["<optional args, default --version>"],
       "published": {"source": "npm", "package": "<package>"},
-      "version_url": "<optional https URL whose body leads with the version>"
+      "version_url": "<optional https URL whose body leads with the version>",
+      "update_class": "cli"
     }
   ],
   "services": [
@@ -3337,8 +3350,11 @@ It reports only: it never installs, updates, restarts, or edits anything.
   `nodejs` selects the newest stable `x.y.z` entry from the Node dist index, so a prerelease at the top of that file is never reported as latest.
   The entry may also carry `announce_pattern`/`announce_args` like a watched tool.
 - `projects_dir` names the project clone root (default `<home>/projects`) and `interval_seconds` is the daily gate; both fall back to the built-in defaults.
+- `update_class: "cli"` on a `runtimes` or `services` entry marks it as a CLI or AI tool, so the update queue files its patch and minor updates as work items instead of captain holds; without it such an entry is treated as a runtime or service.
+  A `tools` entry in `config/versions-snapshot.json` or `config/watched-tools.json` may likewise declare `"update_class": "hold"` (or any value other than `"cli"`) to route its patch and minor updates to captain holds instead of queued work items.
 - `pc02_host` is an ssh alias already in `~/.ssh/config`; when it is absent, PC02 is reported as not configured, never guessed from the secondmate records.
-- `pc02_projects_root` defaults to `/mnt/e/Projects`.
+- `pc02_projects_root` names the project root directory on PC02; when neither it nor `FM_VERSIONS_PC02_PROJECTS_ROOT` provides a root, PC02 projects are reported as not configured rather than guessed.
+  The former `/mnt/e/Projects` default was removed, so an install that relied on it must set its real path in local `config/versions-snapshot.json` to keep collecting PC02 project and dependency rows; the `unavailable[]` row names the missing key.
 - A malformed config never stops the sweep: the collector records the reason in `unavailable[]` and falls back to the built-in probes.
 - `FM_VERSIONS_PC02_HOST` (an explicitly empty value skips PC02), `FM_VERSIONS_PROJECTS_DIR`, `FM_VERSIONS_INTERVAL`, `FM_VERSIONS_STATE_DIR`, `FM_VERSIONS_NOW`, and the probe/budget bounds override their config or defaults for a run; the collector header owns the full list.
 - See [`docs/examples/versions-snapshot.json`](examples/versions-snapshot.json) for a starting point to copy into local `config/versions-snapshot.json`.
@@ -3347,7 +3363,7 @@ It reports only: it never installs, updates, restarts, or edits anything.
 
 Every section is a flat array; every row carries `read_utc`, and every row that could not be read carries a `reason`.
 
-- `tools[]`, `runtimes[]`, `services[]`: `machine, kind, name, installed, latest, behind, security, source, url, state, reason, read_utc`.
+- `tools[]`, `runtimes[]`, `services[]`: `machine, kind, name, installed, latest, behind, security, source, url, state, reason, read_utc`; a toolkit launch check is a `services[]` row with `kind` `toolkit` and `source` `launch-check`.
   `behind` is `current|patch|minor|major|ahead|unknown`, compared numerically part by part from `installed` to `latest`, so versions that differ only in trailing zero parts (WSL's `2.6.1.0` against `2.6.1`) count as `current`; `state` is `-` unless a service reports one.
   `security` is `unknown` on every tools, runtimes, and services row: the collector reads no advisories for them, so the summary says `security unmeasured` rather than claiming a measured zero.
   A Docker container row is named `docker:<container>` so it keeps its own row beside the service probe of the same name.

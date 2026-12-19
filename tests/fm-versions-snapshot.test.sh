@@ -176,6 +176,11 @@ run_fixture() {
     "FM_VERSIONS_DEP_SECS=10"
     "FM_VERSIONS_BUDGET_SECS=${FIXTURE_BUDGET-60}"
     "FM_VERSIONS_MAX_PROJECTS=${FIXTURE_MAX_PROJECTS-5}"
+    "FM_VERSIONS_QUEUE=${FIXTURE_QUEUE-0}"
+    "FM_TOOLKIT_EMULATOR=${FIXTURE_EMULATOR-}"
+    "FM_TOOLKIT_STABLE_CHROME=${FIXTURE_STABLE_CHROME-/nonexistent/chrome}"
+    "FM_TOOLKIT_BROWSER_SECS=10"
+    "FM_TOOLKIT_EMULATOR_SECS=5"
   )
   [ "${FIXTURE_PC02_HOST+set}" = set ] && vars+=("FM_VERSIONS_PC02_HOST=$FIXTURE_PC02_HOST")
   env -u FM_VERSIONS_PC02_HOST "${vars[@]}" "$@"
@@ -258,9 +263,16 @@ test_reader_summary_and_sections() {
   assert_contains "$out" 'proj' 'projects section name'
   assert_contains "$out" 'v1.0.0' 'projects section release'
   assert_contains "$out" 'worker1' 'projects worker is the author behind last worked'
+  assert_contains "$out" 'REASON' 'projects table has a reason column'
+  assert_contains "$out" 'project is not cloned locally' 'projects table renders the per-row reason cell'
   out=$(run_fixture "$home" "$TMP_ROOT/shape/bin" "$READER" --section dependencies)
   assert_contains "$out" 'left-pad' 'dependency finding name'
   assert_contains "$out" 'major' 'dependency finding kind'
+  local bad_epoch_dir="$TMP_ROOT/shape/bad-epoch"
+  mkdir -p "$bad_epoch_dir"
+  jq '.generated_epoch = "not-a-number"' "$(snapshot "$home")" > "$bad_epoch_dir/versions-snapshot.json"
+  out=$(FM_VERSIONS_STATE_DIR="$bad_epoch_dir" FM_VERSIONS_NOW="$NOW" "$READER" --summary)
+  assert_contains "$out" 'never collected' 'a non-numeric generated_epoch is handled safely without arithmetic error'
   pass "reader renders summary and named sections"
 }
 
@@ -332,9 +344,183 @@ EOF
 
 test_daily_gate_skips_a_current_snapshot() {
   local home="$TMP_ROOT/shape/home" out
+  out=$(run_fixture "$home" "$TMP_ROOT/shape/bin" "$COLLECT" start --quiet)
+  assert_equals '' "$out" 'start --quiet is silent while the snapshot is current'
   out=$(run_fixture "$home" "$TMP_ROOT/shape/bin" "$COLLECT" start)
   assert_equals '' "$out" 'silent gate'
   pass "start is silent while the snapshot is within its interval"
+}
+
+# fake_axi <fb> <ok|broken|timeout>: a chrome-devtools-axi stand-in that logs
+# every call with its session, so a test can prove the check stops what it opened.
+fake_axi() {
+  local fb=$1 mode=$2
+  cat > "$fb/chrome-devtools-axi" <<EOF
+#!/usr/bin/env bash
+printf '%s %s\n' "\${CHROME_DEVTOOLS_AXI_SESSION:-none}" "\$*" >> "$fb/axi.log"
+case "\$1" in
+  --version) printf '0.1.46\n' ;;
+  stop) printf 'status: stopped\n' ;;
+  open)
+    if [ "$mode" = ok ]; then printf 'page:\n  url: "about:blank"\n'
+    elif [ "$mode" = timeout ]; then exit 124
+    else printf 'error: Bridge is running but the attached CDP target appears to have gone away\ncode: BRIDGE_NOT_READY\n'; exit 1; fi ;;
+esac
+EOF
+  chmod +x "$fb/chrome-devtools-axi"
+}
+
+# fake_emulator <path> <ok|nolib|noaccel|noavd|envavd>
+fake_emulator() {
+  local path=$1 mode=$2
+  mkdir -p "$(dirname "$path")"
+  cat > "$path" <<EOF
+#!/usr/bin/env bash
+case "\$1" in
+  -version)
+    [ "$mode" != nolib ] || { printf 'qemu-system-x86_64: error while loading shared libraries: libpulse.so.0\n'; exit 127; }
+    printf 'Android emulator version 37.1.11.0 (build_id 1)\r\n' ;;
+  -accel-check)
+    [ "$mode" != noaccel ] || { printf 'accel:\n1\nKVM is not available.\naccel\n'; exit 1; }
+    printf 'accel:\n0\nWHPX is installed and usable.\naccel\n' ;;
+  -list-avds)
+    if [ "$mode" = noavd ]; then exit 0
+    elif [ "$mode" = envavd ]; then
+      if [ "\${ANDROID_AVD_HOME:-}" = "\${FM_FAKE_EXPECT_AVD:-}" ] && [ "\${ANDROID_SDK_ROOT:-}" = "\${FM_FAKE_EXPECT_SDK:-}" ]; then
+        printf 'env_avd_ok\r\n'
+      fi
+    else printf 'pixel_fixture\r\n'; fi ;;
+esac
+EOF
+  chmod +x "$path"
+}
+
+test_toolkit_checks_report_launchability() {
+  local home="$TMP_ROOT/toolkit/home" fb="$TMP_ROOT/toolkit/bin" sdk="$TMP_ROOT/toolkit/sdk" snap row session
+  setup_world "$home" "$fb"
+  fake_axi "$fb" ok
+  fake_emulator "$sdk/emulator/emulator" ok
+  FIXTURE_EMULATOR="$sdk/emulator/emulator" run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
+    || { fail "collector run failed with toolkit checks"; return 1; }
+  snap=$(snapshot "$home")
+  row=$(jq -c '.services[] | select(.machine=="PC01" and .name=="browser-tool")' "$snap")
+  assert_contains "$row" '"kind":"toolkit"' 'the browser check is a toolkit row'
+  assert_contains "$row" '"state":"launches"' 'a browser that opens a page launches'
+  assert_contains "$row" '"installed":"0.1.46"' 'the browser row names the bridge version'
+  session=$(awk '$2 == "open" { print $1; exit }' "$fb/axi.log")
+  assert_contains "$session" 'fm-toolkit-health-' 'the check opens a private session'
+  assert_equals '1' "$(awk -v s="$session" '$1 == s && $2 == "stop"' "$fb/axi.log" | wc -l | tr -d ' ')" \
+    'the check stops the session it opened'
+  row=$(jq -c --arg n "android-emulator:$sdk" '.services[] | select(.machine=="PC01" and .name==$n)' "$snap")
+  assert_contains "$row" '"state":"launchable"' 'an emulator with an accelerator and an AVD is launchable'
+  assert_contains "$row" '"installed":"37.1.11.0"' 'the emulator row names its version'
+  assert_contains "$row" 'AVDs: pixel_fixture; emulator is not on PATH' 'an off-PATH emulator is named and its AVDs listed'
+
+  fake_axi "$fb" broken
+  fake_emulator "$sdk/emulator/emulator" nolib
+  mkdir -p "$TMP_ROOT/toolkit/pc02root"
+  FIXTURE_EMULATOR="$sdk/emulator/emulator" FIXTURE_SKIP_REMOTE=0 FIXTURE_PC02_HOST=pc02 \
+    FIXTURE_PC02_ROOT="$TMP_ROOT/toolkit/pc02root" run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
+    || { fail "collector run failed with broken toolkit checks"; return 1; }
+  snap=$(snapshot "$home")
+  row=$(jq -c '.services[] | select(.machine=="PC01" and .name=="browser-tool")' "$snap")
+  assert_contains "$row" '"state":"broken"' 'a browser that cannot open a page is broken'
+  assert_contains "$row" 'no stable Chrome at /nonexistent/chrome and CHROME_DEVTOOLS_AXI_EXECUTABLE_PATH is unset' \
+    'a broken browser names the missing stable Chrome first'
+  assert_contains "$row" 'error: Bridge is running but the attached CDP target' 'a broken browser keeps the bridge error'
+  row=$(jq -c --arg n "android-emulator:$sdk" '.services[] | select(.machine=="PC01" and .name==$n)' "$snap")
+  assert_contains "$row" '"state":"broken"' 'an emulator that cannot start is broken'
+  assert_contains "$row" 'libpulse.so.0' 'a broken emulator names the loader error'
+  assert_equals 'broken' "$(jq -r '.services[] | select(.machine=="PC02" and .name=="browser-tool") | .state' "$snap")" \
+    'PC02 runs the same browser check in its batch'
+  assert_equals 'broken' "$(jq -r --arg n "android-emulator:$sdk" '.services[] | select(.machine=="PC02" and .name==$n) | .state' "$snap")" \
+    'PC02 runs the same emulator check in its batch'
+  assert_equals '0' "$(jq '[.unavailable[] | select(.machine=="PC02" and .source=="pc02")] | length' "$snap")" \
+    'a PC02 batch with an existing projects root completes after toolkit checks'
+
+  fake_emulator "$sdk/emulator/emulator" noavd
+  FIXTURE_EMULATOR="$sdk/emulator/emulator" run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
+    || { fail "collector run failed with no AVD"; return 1; }
+  assert_contains "$(jq -r --arg n "android-emulator:$sdk" '.services[] | select(.machine=="PC01" and .name==$n) | .reason' "$(snapshot "$home")")" \
+    'no AVD listed' 'an emulator with no AVD is named broken'
+
+  fake_emulator "$sdk/emulator/emulator" noaccel
+  fake_axi "$fb" timeout
+  FIXTURE_EMULATOR="$sdk/emulator/emulator" run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
+    || { fail "collector run failed with noaccel and browser timeout"; return 1; }
+  snap=$(snapshot "$home")
+  assert_contains "$(jq -r --arg n "android-emulator:$sdk" '.services[] | select(.machine=="PC01" and .name==$n) | .reason' "$snap")" \
+    'no usable hardware accelerator' 'a failed -accel-check is named broken'
+  assert_contains "$(jq -r '.services[] | select(.machine=="PC01" and .name=="browser-tool") | .reason' "$snap")" \
+    'open did not finish within' 'a timed-out browser check names the timeout'
+
+  # FM_TOOLKIT_ANDROID_ROOTS (including a space) + sibling environment.json / avd.
+  local env_root="$TMP_ROOT/toolkit/Android Root"
+  local env_sdk="$env_root/Declared Sdk" env_avd="$env_root/Declared Avd"
+  mkdir -p "$env_root/Sdk/emulator" "$env_root/avd" "$env_sdk" "$env_avd"
+  printf '{"ANDROID_SDK_ROOT": "%s", "ANDROID_AVD_HOME": "%s"}\n' "$env_sdk" "$env_avd" > "$env_root/environment.json"
+  fake_emulator "$env_root/Sdk/emulator/emulator" envavd
+  local env_out
+  env_out=$(FM_FAKE_EXPECT_SDK="$env_sdk" FM_FAKE_EXPECT_AVD="$env_avd" \
+    FM_TOOLKIT_ANDROID_ROOTS="$env_root" bash -c ". '$ROOT/bin/fm-toolkit-health-lib.sh'; fm_toolkit_emulator_check")
+  assert_contains "$env_out" 'launchable' 'emulator under FM_TOOLKIT_ANDROID_ROOTS receives ANDROID_AVD_HOME/ANDROID_SDK_ROOT from environment.json'
+  assert_contains "$env_out" 'AVDs: env_avd_ok' 'sibling environment.json AVD is listed'
+
+  local nojq="$TMP_ROOT/toolkit/nojq" tool tool_path
+  mkdir -p "$nojq"
+  for tool in bash sleep mktemp tr cat rm date awk grep head env paste sed cut readlink; do
+    tool_path=$(command -v "$tool") || { fail "test host lacks $tool"; return 1; }
+    ln -sf "$tool_path" "$nojq/$tool"
+  done
+  env_out=$(FM_FAKE_EXPECT_SDK="$env_sdk" FM_FAKE_EXPECT_AVD="$env_avd" \
+    FM_TOOLKIT_ANDROID_ROOTS="$env_root" PATH="$nojq" "$nojq/bash" -c ". '$ROOT/bin/fm-toolkit-health-lib.sh'; fm_toolkit_emulator_check")
+  assert_contains "$env_out" 'launchable' 'environment.json is parsed without jq on a jq-less host'
+  assert_contains "$env_out" 'AVDs: env_avd_ok' 'a jq-less host still reads the declared SDK and AVD paths'
+
+  rm -f "$fb/chrome-devtools-axi"
+  run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "collector run failed with no toolkit"; return 1; }
+  assert_equals '0' "$(jq '[.services[] | select(.kind=="toolkit")] | length' "$(snapshot "$home")")" \
+    'a host without the toolkit gets no toolkit row'
+  pass "toolkit checks report whether the browser and emulator can launch, on PC01 and PC02"
+}
+
+test_queue_updates_runs_the_update_queue() {
+  local home="$TMP_ROOT/queueupdates/home" fb="$TMP_ROOT/queueupdates/bin" out snap
+  setup_world "$home" "$fb"
+  fake_axi "$fb" ok
+  run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "snapshot collection failed"; return 1; }
+  printf '{"queue_updates": true}\n' > "$home/config/versions-snapshot.json"
+  cat > "$fb/fake-tasks" <<'EOF'
+#!/usr/bin/env bash
+case "$1" in
+  list) printf 'count: 0 of 0 total\ntasks[0]{id,state,kind,repo,title}:\n' ;;
+  add) printf '%s\n' "$2" >> "${0%/*}/tasks.log" ;;
+esac
+EOF
+  cat > "$fb/fake-hold" <<'EOF'
+#!/usr/bin/env bash
+printf 'hold %s\n' "$2" >> "${0%/*}/tasks.log"
+EOF
+  chmod +x "$fb/fake-tasks" "$fb/fake-hold"
+  out=$(FIXTURE_QUEUE='' FM_VERSIONS_QUEUE_TASKS="$fb/fake-tasks" FM_VERSIONS_QUEUE_HOLD="$fb/fake-hold" \
+    run_fixture "$home" "$fb" "$COLLECT" run 2>&1) \
+    || { fail "queueing collection failed: $out"; return 1; }
+  assert_contains "$out" 'update queue: ' 'queue_updates reports the queue result'
+  assert_contains "$out" 'held for the captain' 'queue_updates reports the captain holds'
+  assert_contains "$(cat "$fb/tasks.log")" 'vs-proj-node.f' 'the repo-scoped security dependency item was filed'
+  assert_contains "$(cat "$fb/tasks.log")" 'hold vh-pc01-node.v9-9-9' 'the runtime update became a captain hold'
+
+  cat > "$fb/failing-queue" <<'EOF'
+#!/usr/bin/env bash
+exit 1
+EOF
+  chmod +x "$fb/failing-queue"
+  out=$(FIXTURE_QUEUE='' FM_VERSIONS_QUEUE_BIN="$fb/failing-queue" \
+    run_fixture "$home" "$fb" "$COLLECT" run 2>&1) \
+    || { fail "failing queue collection failed: $out"; return 1; }
+  assert_contains "$out" '1 failed (run bin/fm-versions-queue.sh plan)' \
+    'a silent non-zero queue exit is surfaced as a failure'
+  pass "queue_updates files the plan and reports the queue result without alerts"
 }
 
 test_malformed_config_falls_back() {
@@ -488,6 +674,12 @@ EOF
   assert_equals '2026-12-02T00:00:00Z' \
     "$(jq -r '.projects[] | select(.machine=="PC02" and .name=="shipped") | .last_worked' "$snap")" \
     'a remote commit recorded with an offset is stored in UTC'
+  assert_equals 'merged PR not read on PC02' \
+    "$(jq -r '.projects[] | select(.machine=="PC02" and .name=="shipped") | .reason' "$snap")" \
+    'a tagged PC02 project says why its merged-PR columns are empty'
+  assert_equals 'no release tag; merged PR not read on PC02' \
+    "$(jq -r '.projects[] | select(.machine=="PC02" and .name=="pybound") | .reason' "$snap")" \
+    'an untagged PC02 project keeps both reasons'
 
   row=$(jq -c '.dependencies[] | select(.machine=="PC02" and .project=="shipped")' "$snap")
   assert_contains "$row" '"outdated":1' 'PC02 outdated count'
@@ -637,6 +829,123 @@ EOF
   pass "an unreachable or unsafe PC02 is named, never guessed"
 }
 
+test_pc02_failed_state_reads_are_unavailable_not_services() {
+  local home="$TMP_ROOT/pc02state/home" fb="$TMP_ROOT/pc02state/bin" root="$TMP_ROOT/pc02state/remote" snap
+  setup_world "$home" "$fb"
+  mkdir -p "$root"
+  cat > "$fb/systemctl" <<'EOF'
+#!/usr/bin/env bash
+printf 'Failed to connect to bus: No medium found\n' >&2
+exit 1
+EOF
+  cat > "$fb/docker" <<'EOF'
+#!/usr/bin/env bash
+case "$1" in
+  ps) printf 'Cannot connect to the Docker daemon at unix:///var/run/docker.sock\n' >&2; exit 1 ;;
+  --version) printf 'Docker version 27.0.0, build abc\n' ;;
+esac
+EOF
+  chmod +x "$fb/systemctl" "$fb/docker"
+  FIXTURE_SKIP_REMOTE=0 FIXTURE_PC02_HOST=pc02 FIXTURE_PC02_ROOT="$root" \
+    run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
+    || { fail "collector run failed with failing PC02 state reads"; return 1; }
+  snap=$(snapshot "$home")
+  assert_equals '0' "$(jq '[.services[] | select(.machine=="PC02")] | length' "$snap")" \
+    'a failed systemctl or docker ps read fabricates no PC02 service row'
+  assert_equals '1' "$(jq '[.unavailable[] | select(.machine=="PC02" and .source=="service:forgejo")] | length' "$snap")" \
+    'a failed forgejo state read is an unavailable row'
+  assert_equals '1' "$(jq '[.unavailable[] | select(.machine=="PC02" and .source=="docker" and (.reason|contains("docker ps failed (status 1)")))] | length' "$snap")" \
+    'a failed docker ps is an unavailable row with its status'
+
+  cat > "$fb/systemctl" <<'EOF'
+#!/usr/bin/env bash
+printf 'inactive\n'
+exit 3
+EOF
+  FIXTURE_SKIP_REMOTE=0 FIXTURE_PC02_HOST=pc02 FIXTURE_PC02_ROOT="$root" \
+    run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
+    || { fail "collector run failed with a stopped PC02 unit"; return 1; }
+  snap=$(snapshot "$home")
+  assert_equals 'inactive' "$(jq -r '.services[] | select(.machine=="PC02" and .name=="forgejo") | .state' "$snap")" \
+    'a stopped unit still reports its state despite the non-zero exit'
+  pass "failed PC02 state reads become unavailable rows, not fabricated services"
+}
+
+test_toolkit_probes_respect_the_deadline() {
+  local start end rc out d="$TMP_ROOT/toolkitdeadline"
+  start=$(date +%s)
+  FM_TOOLKIT_DEADLINE=$((start - 1)) bash -c ". '$ROOT/bin/fm-toolkit-health-lib.sh'; fm_toolkit_bounded 10 sleep 5" >/dev/null
+  rc=$?
+  end=$(date +%s)
+  assert_equals '125' "$rc" 'a probe past the toolkit deadline reports deadline exhaustion'
+  [ $((end - start)) -lt 4 ] || fail "a probe ran past the toolkit deadline"
+
+  local nt="$d/notimeout" tool tool_path
+  mkdir -p "$nt"
+  for tool in bash sleep mktemp tr cat rm date; do
+    tool_path=$(command -v "$tool") || { fail "test host lacks $tool"; return 1; }
+    ln -sf "$tool_path" "$nt/$tool"
+  done
+  start=$(date +%s)
+  rc=0
+  PATH="$nt" "$nt/bash" -c ". '$ROOT/bin/fm-toolkit-health-lib.sh'; fm_toolkit_bounded 1 sleep 5" >/dev/null 2>&1 || rc=$?
+  end=$(date +%s)
+  assert_equals '124' "$rc" 'a toolkit probe without timeout or gtimeout is still bounded'
+  [ $((end - start)) -lt 4 ] || fail "a toolkit probe ran unbounded without a timeout binary"
+
+  mkdir -p "$d"
+  fake_axi "$d" ok
+  fake_emulator "$d/sdk/emulator/emulator" ok
+  out=$(PATH="$d:$PATH" FM_TOOLKIT_EMULATOR="$d/sdk/emulator/emulator" \
+    FM_TOOLKIT_DEADLINE=$(( $(date +%s) - 1 )) \
+    bash -c ". '$ROOT/bin/fm-toolkit-health-lib.sh'; fm_toolkit_checks")
+  assert_contains "$out" $'U\ttoolkit\t' 'a check with no time left emits an unavailable toolkit record'
+  assert_not_contains "$out" $'K\t' 'a check with no time left emits no toolkit record'
+  assert_not_contains "$out" 'broken' 'a check with no time left is never called broken'
+  pass "toolkit probes are bounded by the collector deadline without false broken rows"
+}
+
+test_pc02_exhausted_deadline_reports_unavailable_toolkit() {
+  local home="$TMP_ROOT/pc02toolkitdeadline/home" fb="$TMP_ROOT/pc02toolkitdeadline/bin"
+  local root="$TMP_ROOT/pc02toolkitdeadline/remote" clock="$TMP_ROOT/pc02toolkitdeadline/clock" snap
+  setup_world "$home" "$fb"
+  fake_axi "$fb" ok
+  mkdir -p "$root" "$clock"
+  cat > "$clock/date" <<EOF
+#!/usr/bin/env bash
+n=0
+[ -f "$clock/count" ] && n=\$(cat "$clock/count")
+n=\$((n + 1))
+printf '%s' "\$n" > "$clock/count"
+[ "\$n" -le 1 ] && { printf '0\n'; exit 0; }
+printf '1000\n'
+EOF
+  chmod +x "$clock/date"
+  cat > "$fb/ssh" <<EOF
+#!/usr/bin/env bash
+while [ "\$#" -gt 0 ]; do
+  case "\$1" in
+    -o) shift 2 ;;
+    --) shift; break ;;
+    *) shift ;;
+  esac
+done
+[ "\$#" -gt 0 ] || exit 255
+shift
+PATH="$clock:\$PATH" exec "\$@"
+EOF
+  chmod +x "$fb/ssh"
+  FIXTURE_SKIP_REMOTE=0 FIXTURE_PC02_HOST=pc02 FIXTURE_PC02_ROOT="$root" \
+    run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
+    || { fail "collector run failed with an exhausted PC02 batch deadline"; return 1; }
+  snap=$(snapshot "$home")
+  assert_equals '1' "$(jq '[.unavailable[] | select(.machine=="PC02" and .source=="toolkit")] | length' "$snap")" \
+    'an exhausted PC02 batch deadline reports the toolkit check unavailable'
+  assert_equals '0' "$(jq '[.services[] | select(.machine=="PC02" and .kind=="toolkit")] | length' "$snap")" \
+    'an exhausted PC02 batch deadline records no broken toolkit row'
+  pass "an exhausted PC02 batch deadline reports the toolkit unavailable, never broken"
+}
+
 test_pc02_dependency_cap_and_budget_are_named_once() {
   local home="$TMP_ROOT/pc02deps/home" fb="$TMP_ROOT/pc02deps/bin" root="$TMP_ROOT/pc02deps/remote"
   local budget_root="$TMP_ROOT/pc02deps/remote-budget" clock="$TMP_ROOT/pc02deps/clock" snap i
@@ -719,6 +1028,13 @@ EOF
     'FM_VERSIONS_PC02_HOST outranks pc02_host'
   assert_equals '0' "$(jq '[.unavailable[] | select(.machine=="PC02")] | length' "$snap")" \
     'the config host is not read once the override is set'
+
+  FIXTURE_SKIP_REMOTE=0 FIXTURE_PC02_HOST=pc02 FIXTURE_PC02_ROOT='' run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
+    || { fail "collector run failed without a PC02 projects root"; return 1; }
+  snap=$(snapshot "$home")
+  assert_contains "$(jq -r '.unavailable[] | select(.machine=="PC02" and .source=="projects") | .reason' "$snap")" \
+    'PC02 project and dependency rows not collected (set pc02_projects_root in config/versions-snapshot.json)' \
+    'an install without pc02_projects_root names the missing PC02 project and dependency rows'
   pass "the PC02 host seam outranks config and an empty value skips"
 }
 
@@ -757,11 +1073,11 @@ EOF
   out=$(run_fixture "$home" "$fb" "$COLLECT" start)
   case "$out" in ''|*[!0-9]*) fail "config interval_seconds did not allow a collection: $out"; pid= ;; *) pid=$out ;; esac
   i=0
-  while [ "$(jq -r '.generated_epoch // 0' "$snap" 2>/dev/null)" != "$NOW" ] && [ "$i" -lt 100 ]; do
+  while [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && [ "$i" -lt 600 ]; do
     sleep 0.1; i=$((i + 1))
   done
   assert_equals "$NOW" "$(jq -r '.generated_epoch // 0' "$snap")" 'config interval_seconds gated the collection'
-  [ "$i" -lt 100 ] || [ -z "$pid" ] || kill "$pid" 2>/dev/null || true
+  [ "$i" -lt 600 ] || [ -z "$pid" ] || kill "$pid" 2>/dev/null || true
 
   run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 || { fail "collector run failed"; return 1; }
   snap=$(snapshot "$home")
@@ -800,7 +1116,7 @@ test_start_is_single_flight_and_reclaims_a_dead_owner() {
   case "$out" in ''|*[!0-9]*) fail "a dead owner was not reclaimed: $out"; pid= ;; *) pid=$out ;; esac
   assert_not_equals "$dead" "$out" 'the dead owner is replaced'
   i=0
-  while [ -d "$lock" ] && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
+  while { [ -d "$lock" ] || { [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; }; } && [ "$i" -lt 600 ]; do sleep 0.1; i=$((i + 1)); done
   assert_present "$home/state/versions-snapshot.json" 'the reclaimed start collected a snapshot'
   [ ! -d "$lock" ] || [ -z "$pid" ] || kill "$pid" 2>/dev/null || true
   pass "start is single-flight and reclaims a dead owner"
@@ -1020,6 +1336,26 @@ EOF
   row=$(jq -c '.tools[] | select(.name=="brokenver")' "$snap")
   assert_contains "$row" '"installed":""' 'a failed version probe installs nothing'
   assert_contains "$row" 'exited 3' 'a failed version probe names its exit status'
+
+  cat > "$fb/failcheck" <<'EOF'
+#!/usr/bin/env bash
+case "$1" in
+  check) printf 'network unreachable\n' >&2; exit 2 ;;
+  *) printf 'failcheck 1.0.0\n' ;;
+esac
+EOF
+  chmod +x "$fb/failcheck"
+  cat > "$home/config/watched-tools.json" <<'EOF'
+{"tools":[
+  {"name":"failcheck","command":"failcheck","version_args":["--version"],"announce_pattern":"update available: v[0-9.]+","announce_args":["check"]}
+]}
+EOF
+  run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
+    || { fail "collector run failed on failing announce probe"; return 1; }
+  snap=$(snapshot "$home")
+  row=$(jq -c '.tools[] | select(.name=="failcheck")' "$snap")
+  assert_contains "$row" '"behind":"unknown"' 'a failed announce probe is never reported current'
+  assert_contains "$row" 'exited 2; update check not read' 'a failed announce probe names its exit status'
   assert_contains "$row" '"behind":"unknown"' 'a failed version probe is not compared'
   pass "probe exit statuses follow the watched-tools contract"
 }
@@ -1308,6 +1644,42 @@ EOF
   pass "merged-PR diagnostics append to a project's existing reason"
 }
 
+test_pc02_root_with_spaces_and_zero_x_major_gaps() {
+  local home="$TMP_ROOT/space0x/home" fb="$TMP_ROOT/space0x/bin" root="$TMP_ROOT/space0x/My Projects" snap
+  setup_world "$home" "$fb"
+  mkdir -p "$root/zerox"
+  printf '{"name":"zerox","dependencies":{"alpha":"0.3.1","beta":"0.3.1"}}\n' > "$root/zerox/package.json"
+  printf '{"lockfileVersion":3}\n' > "$root/zerox/package-lock.json"
+  git -C "$root/zerox" init -q
+  printf 'x\n' > "$root/zerox/x.txt"
+  git -C "$root/zerox" add x.txt
+  $GIT_AUTHOR -C "$root/zerox" commit -q -m init
+  cat > "$fb/npm" <<'EOF'
+#!/usr/bin/env bash
+case "$1" in
+  --version) printf '11.0.0\n' ;;
+  outdated) printf '%s\n' '{"alpha":{"current":"0.3.1","wanted":"0.3.1","latest":"0.4.0"},"beta":{"current":"0.3.1","wanted":"0.3.2","latest":"0.3.2"}}' ;;
+  audit) printf '%s\n' '{"vulnerabilities":{}}' ;;
+esac
+EOF
+  chmod +x "$fb/npm"
+  FIXTURE_SKIP_REMOTE=0 FIXTURE_PC02_HOST=pc02 FIXTURE_PC02_ROOT="$root" \
+    run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
+    || { fail "collector run failed on space root and 0.x deps"; return 1; }
+  snap=$(snapshot "$home")
+  assert_equals '1' "$(jq '[.projects[] | select(.machine=="PC02" and .name=="zerox")] | length' "$snap")" \
+    'PC02 projects root with spaces is read cleanly'
+  assert_equals '1' "$(jq '[.dependency_findings[] | select(.machine=="PC01" and .project=="proj" and .name=="alpha" and .kind=="major")] | length' "$snap")" \
+    '0.3.1 -> 0.4.0 is counted as a major gap on PC01'
+  assert_equals '0' "$(jq '[.dependency_findings[] | select(.machine=="PC01" and .project=="proj" and .name=="beta" and .kind=="major")] | length' "$snap")" \
+    '0.3.1 -> 0.3.2 is not counted as a major gap on PC01'
+  assert_equals '1' "$(jq '[.dependency_findings[] | select(.machine=="PC02" and .project=="zerox" and .name=="alpha" and .kind=="major")] | length' "$snap")" \
+    '0.3.1 -> 0.4.0 is counted as a major gap on PC02'
+  assert_equals '0' "$(jq '[.dependency_findings[] | select(.machine=="PC02" and .project=="zerox" and .name=="beta" and .kind=="major")] | length' "$snap")" \
+    '0.3.1 -> 0.3.2 is not counted as a major gap on PC02'
+  pass "PC02 root with spaces works and 0.x minor bumps are treated as major gaps"
+}
+
 fm_test_run test_fixture_snapshot_shape test_reader_summary_and_sections \
   test_polyglot_project_audits_both_ecosystems \
   test_unknown_section_is_a_usage_error test_absent_snapshot_is_stated \
@@ -1323,6 +1695,11 @@ fm_test_run test_fixture_snapshot_shape test_reader_summary_and_sections \
   test_pc02_stdin_hungry_probe_keeps_the_batch \
   test_pc01_stdin_hungry_probe_keeps_runtime_rows \
   test_pc02_failures_are_named \
+  test_pc02_failed_state_reads_are_unavailable_not_services \
+  test_toolkit_checks_report_launchability \
+  test_queue_updates_runs_the_update_queue \
+  test_toolkit_probes_respect_the_deadline \
+  test_pc02_exhausted_deadline_reports_unavailable_toolkit \
   test_pc02_dependency_cap_and_budget_are_named_once \
   test_pc02_timeout_keeps_the_partial_output \
   test_pc02_timeout_keeps_a_complete_last_row \
@@ -1339,4 +1716,5 @@ fm_test_run test_fixture_snapshot_shape test_reader_summary_and_sections \
   test_config_projects_dir_and_interval_gate \
   test_start_is_single_flight_and_reclaims_a_dead_owner \
   test_start_lock_failure_refuses_with_a_diagnostic \
-  test_disarm_removes_the_snapshot_record
+  test_disarm_removes_the_snapshot_record \
+  test_pc02_root_with_spaces_and_zero_x_major_gaps

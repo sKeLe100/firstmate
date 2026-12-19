@@ -1,6 +1,6 @@
 {
   "pc02_host": "pc02",
-  "pc02_projects_root": "/mnt/e/Projects",
+  "pc02_projects_root": "/path/to/projects",
   "projects_dir": "/home/<operator>/firstmate/projects",
   "interval_seconds": 86400,
   "runtimes": [
