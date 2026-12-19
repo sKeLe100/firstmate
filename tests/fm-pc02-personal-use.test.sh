@@ -78,9 +78,25 @@ export FM_TEST_SANDBOX="$SANDBOX"
 cat > "$fakebin/ssh" <<'SH'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$FM_TEST_SSH_LOG"
+no_stdin=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -n) no_stdin=1; shift ;;
+    -o) shift 2 ;;
+    -*) shift ;;
+    *) break ;;
+  esac
+done
 shift
 cmd=${1//\/mnt\/c\//$FM_TEST_SANDBOX\/mnt\/c\/}
-eval "$cmd"
+if [ "$no_stdin" = 1 ]; then
+  eval "$cmd" </dev/null
+else
+  eval "$cmd"
+  rc=$?
+  cat >/dev/null
+  exit "$rc"
+fi
 SH
 chmod +x "$fakebin/ssh"
 
@@ -335,6 +351,21 @@ test_install_toggle_deploys_path_unit_service_and_dropins() {
   pass "install-toggle deploys path unit, service env, and a drop-in per runner for the relative flag"
 }
 
+test_status_ssh_uses_dash_n_and_preserves_caller_stdin() {
+  local out rem status=0
+  reset_fixture
+  rm -f "$HOME/$FLAG_REL"
+  {
+    out=$(run_status "") || status=$?
+    rem=$(cat)
+  } <<< "caller-prompt-payload"
+  expect_code 0 "$status" "remote status must exit 0: $out"
+  assert_equals off "$out" "remote status must print off"
+  assert_contains "$(cat "$FM_TEST_SSH_LOG")" "-n pc02 " "remote status ssh must pass -n so ssh never consumes caller stdin"
+  assert_equals "caller-prompt-payload" "$rem" "caller stdin must survive status call intact"
+  pass "remote status passes ssh -n and preserves caller stdin"
+}
+
 test_on_stops_every_active_runner
 test_off_starts_every_runner_including_a_third
 test_already_active_runner_is_left_alone
@@ -347,5 +378,6 @@ test_status_local_off_reads_flag_without_ssh
 test_status_mismatched_hostname_uses_ssh
 test_status_unset_hostname_uses_ssh
 test_install_toggle_deploys_path_unit_service_and_dropins
+test_status_ssh_uses_dash_n_and_preserves_caller_stdin
 
 echo "# all fm-pc02-personal-use tests passed"

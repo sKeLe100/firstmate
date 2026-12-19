@@ -85,12 +85,12 @@ case "$ACTION" in
   on)
     cmd="touch \"\$HOME/$PERSONAL_USE_FLAG\" && echo on"
     # shellcheck disable=SC2029 # deliberate client-side expansion: cmd is already %q-quoted for the remote shell's re-parse.
-    ssh "$HOST" "bash -lc $(printf '%q' "$cmd")" || exit 1
+    ssh -n "$HOST" "bash -lc $(printf '%q' "$cmd")" || exit 1
     ;;
   off)
     cmd="rm -f \"\$HOME/$PERSONAL_USE_FLAG\" && echo off"
     # shellcheck disable=SC2029 # deliberate client-side expansion: cmd is already %q-quoted for the remote shell's re-parse.
-    ssh "$HOST" "bash -lc $(printf '%q' "$cmd")" || exit 1
+    ssh -n "$HOST" "bash -lc $(printf '%q' "$cmd")" || exit 1
     ;;
   status)
     if is_local_host; then
@@ -98,7 +98,7 @@ case "$ACTION" in
     else
       cmd="[ -f \"\$HOME/$PERSONAL_USE_FLAG\" ] && echo on || echo off"
       # shellcheck disable=SC2029 # deliberate client-side expansion: cmd is already %q-quoted for the remote shell's re-parse.
-      ssh "$HOST" "bash -lc $(printf '%q' "$cmd")" || exit 1
+      ssh -n "$HOST" "bash -lc $(printf '%q' "$cmd")" || exit 1
     fi
     ;;
   install-toggle)
@@ -132,7 +132,7 @@ REMOTE
 )
     # 1. Install the Windows desktop toggle.
     # shellcheck disable=SC2029 # deliberate client-side expansion: remote_install is already %q-quoted for the remote shell's re-parse.
-    ssh "$HOST" "bash -lc $(printf '%q' "$remote_install")" || exit 1
+    ssh -n "$HOST" "bash -lc $(printf '%q' "$remote_install")" || exit 1
 
     # 2. Stream the runner-gate helper over stdin, so the remote shell never
     # re-parses its contents.
@@ -191,7 +191,7 @@ systemctl --user restart fm-pc02-personal-use-runners.path
 REMOTE
 )
     # shellcheck disable=SC2029 # deliberate client-side expansion: remote_units is already %q-quoted for the remote shell's re-parse.
-    ssh "$HOST" "bash -lc $(printf '%q' "$remote_units")" || exit 1
+    ssh -n "$HOST" "bash -lc $(printf '%q' "$remote_units")" || exit 1
     echo "fm-pc02-personal-use.sh: installed the Desktop toggle and runner gate on $HOST" >&2
     ;;
 esac
