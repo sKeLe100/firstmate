@@ -16,7 +16,8 @@
 # `2ndmate-<id>`), adopted (fm_backend_paseo_workspace_ensure owns the order)
 # or created once; Paseo registers or reuses the project by path. When the
 # folder is one of this home's own clones, cleanup archives that workspace
-# once its last task tab closes and deletes its project, under a lock shared
+# once its last task tab closes and no agent provably belongs to it, then
+# deletes its project, under a lock shared
 # with spawn (fm_backend_paseo_retire_workspace). The daemon (127.0.0.1:6767 by
 # default, `paseo status`) is the shared container.
 #
@@ -74,7 +75,8 @@
 #      `project delete` removes it (verified live on 0.9.2). Task tabs go into
 #      the workspace Firstmate itself runs in when it can be identified, so
 #      nothing new appears; otherwise the per-project shared workspace is
-#      retired once its last task tab closes (fm_backend_paseo_retire_workspace).
+#      retired once its last task tab closes and no agent provably belongs
+#      to it (fm_backend_paseo_retire_workspace).
 #
 # Requires: paseo (CLI, bundled inside Paseo.app - not guaranteed to be on
 # PATH; see fm_backend_paseo_bin), jq (JSON parsing). Bootstrap detects these
