@@ -1163,7 +1163,7 @@ tests/fm-pi-branch-extension.test.sh 139896
 tests/fm-pi-branch-live-e2e.test.sh 810
 tests/fm-pi-branch-responsiveness-live-e2e.test.sh 13639
 tests/fm-pi-codex-native.test.sh 335
-tests/fm-pi-primary-live-e2e.test.sh 375
+tests/fm-pi-primary-live-e2e.test.sh 683
 tests/fm-pi-seeded-home-trust-live-e2e.test.sh 2624
 tests/fm-pi-watch-extension.test.sh 79345
 tests/fm-pi-windows-shell-invocation.test.sh 5121
