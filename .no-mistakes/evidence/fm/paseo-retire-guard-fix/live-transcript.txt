@@ -1,0 +1,164 @@
+Paseo workspace-retirement guard live validation
+date: 2026-12-19T07:02:17Z
+host: Linux 6.18.33.2-microsoft-standard-WSL2 x86_64
+worktree: {run-worktree}
+head: 4d6188515f1d733b863465da1146e3079ecc5fe4
+paseo on PATH: <absent>
+paseo bundle: <absent: macOS-only app, host is Linux>
+surface: real bin/fm-backend.sh dispatch -> bin/backends/paseo.sh -> local stateful Paseo CLI emulator
+target: tttttttt-1111-2222-3333-444444444444:wks_ff
+
+--- fixture: retire_agents_elsewhere ---
+expect: retired
+initial: {"workspaces":[{"workspaceId":"wks_ff","name":"firstmate","cwd":"/var/tmp/nm-daemon-tmp/fm-paseo-live.QJQJXA/home/projects/demo"},{"workspaceId":"wks_other","name":"firstmate","cwd":"/tmp/other-project"}],"archived":[],"terminals":[{"id":"tttttttt-1111-2222-3333-444444444444","workspaceId":"wks_ff","name":"fm-home-task"}],"agents":[{"id":"a1","workspaceId":"wks_other","cwd":"/tmp/unrelated"}],"projects":[{"projectId":"prj_demo","name":"demo","path":"/var/tmp/nm-daemon-tmp/fm-paseo-live.QJQJXA/home/projects/demo"}]}
+invoke: fm_backend_kill paseo tttttttt-1111-2222-3333-444444444444:wks_ff
+product-exit: 0
+paseo-calls:
+  terminal kill tttttttt-1111-2222-3333-444444444444
+  kill tttttttt-1111-2222-3333-444444444444
+  workspace ls --json
+  terminal ls --all --json
+  ls --json
+  workspace archive wks_ff
+  archive wks_ff
+  project ls --json
+  project delete prj_demo
+  delete prj_demo
+final: {"workspaces":[{"workspaceId":"wks_other","name":"firstmate","cwd":"/tmp/other-project"}],"archived":[{"workspaceId":"wks_ff","name":"firstmate","cwd":"/var/tmp/nm-daemon-tmp/fm-paseo-live.QJQJXA/home/projects/demo"}],"terminals":[],"agents":[{"id":"a1","workspaceId":"wks_other","cwd":"/tmp/unrelated"}],"projects":[]}
+assert: workspace archived and project deleted -> PASS
+
+RESULT retire_when_every_agent_provably_belongs_elsewhere_local_emulator PASS agent workspaceId=wks_other, cwd=/tmp/unrelated; workspace archived and project deleted
+--- fixture: hold_agent_other_cwd ---
+expect: held
+initial: {"workspaces":[{"workspaceId":"wks_ff","name":"firstmate","cwd":"/var/tmp/nm-daemon-tmp/fm-paseo-live.BH7ECU/home/projects/demo"},{"workspaceId":"wks_other","name":"firstmate","cwd":"/tmp/other-project"}],"archived":[],"terminals":[{"id":"tttttttt-1111-2222-3333-444444444444","workspaceId":"wks_ff","name":"fm-home-task"}],"agents":[{"id":"a1","workspaceId":"wks_ff","cwd":"/var/tmp/nm-daemon-tmp/fm-paseo-live.BH7ECU/home/projects/demo/nested"}],"projects":[{"projectId":"prj_demo","name":"demo","path":"/var/tmp/nm-daemon-tmp/fm-paseo-live.BH7ECU/home/projects/demo"}]}
+invoke: fm_backend_kill paseo tttttttt-1111-2222-3333-444444444444:wks_ff
+product-exit: 0
+paseo-calls:
+  terminal kill tttttttt-1111-2222-3333-444444444444
+  kill tttttttt-1111-2222-3333-444444444444
+  workspace ls --json
+  terminal ls --all --json
+  ls --json
+final: {"workspaces":[{"workspaceId":"wks_ff","name":"firstmate","cwd":"/var/tmp/nm-daemon-tmp/fm-paseo-live.BH7ECU/home/projects/demo"},{"workspaceId":"wks_other","name":"firstmate","cwd":"/tmp/other-project"}],"archived":[],"terminals":[],"agents":[{"id":"a1","workspaceId":"wks_ff","cwd":"/var/tmp/nm-daemon-tmp/fm-paseo-live.BH7ECU/home/projects/demo/nested"}],"projects":[{"projectId":"prj_demo","name":"demo","path":"/var/tmp/nm-daemon-tmp/fm-paseo-live.BH7ECU/home/projects/demo"}]}
+assert: workspace and project held back -> PASS
+
+RESULT hold_when_agent_belongs_to_workspace_despite_different_cwd_local_emulator PASS agent workspaceId=wks_ff, cwd=workspace/nested; workspace and project retained
+--- fixture: hold_agent_unproven ---
+expect: held
+initial: {"workspaces":[{"workspaceId":"wks_ff","name":"firstmate","cwd":"/var/tmp/nm-daemon-tmp/fm-paseo-live.8du8zo/home/projects/demo"}],"archived":[],"terminals":[{"id":"tttttttt-1111-2222-3333-444444444444","workspaceId":"wks_ff","name":"fm-home-task"}],"agents":[{"id":"a1","cwd":"/tmp/unrelated"},{"id":"a2","workspaceId":"","cwd":"/tmp/unrelated2"}],"projects":[{"projectId":"prj_demo","name":"demo","path":"/var/tmp/nm-daemon-tmp/fm-paseo-live.8du8zo/home/projects/demo"}]}
+invoke: fm_backend_kill paseo tttttttt-1111-2222-3333-444444444444:wks_ff
+product-exit: 0
+paseo-calls:
+  terminal kill tttttttt-1111-2222-3333-444444444444
+  kill tttttttt-1111-2222-3333-444444444444
+  workspace ls --json
+  terminal ls --all --json
+  ls --json
+final: {"workspaces":[{"workspaceId":"wks_ff","name":"firstmate","cwd":"/var/tmp/nm-daemon-tmp/fm-paseo-live.8du8zo/home/projects/demo"}],"archived":[],"terminals":[],"agents":[{"id":"a1","cwd":"/tmp/unrelated"},{"id":"a2","workspaceId":"","cwd":"/tmp/unrelated2"}],"projects":[{"projectId":"prj_demo","name":"demo","path":"/var/tmp/nm-daemon-tmp/fm-paseo-live.8du8zo/home/projects/demo"}]}
+assert: workspace and project held back -> PASS
+
+RESULT hold_when_agent_workspace_association_missing_or_empty_local_emulator PASS agents missing workspaceId and with empty workspaceId; workspace and project retained
+--- fixture: hold_agent_workspace_folder ---
+expect: held
+initial: {"workspaces":[{"workspaceId":"wks_ff","name":"firstmate","cwd":"/var/tmp/nm-daemon-tmp/fm-paseo-live.rT8gHR/home/projects/demo"},{"workspaceId":"wks_other","name":"firstmate","cwd":"/tmp/other-project"}],"archived":[],"terminals":[{"id":"tttttttt-1111-2222-3333-444444444444","workspaceId":"wks_ff","name":"fm-home-task"}],"agents":[{"id":"a1","workspaceId":"wks_other","cwd":"/var/tmp/nm-daemon-tmp/fm-paseo-live.rT8gHR/home/projects/demo"},{"id":"a2","workspaceId":"wks_other","cwd":"~/projects/demo"}],"projects":[{"projectId":"prj_demo","name":"demo","path":"/var/tmp/nm-daemon-tmp/fm-paseo-live.rT8gHR/home/projects/demo"}]}
+invoke: fm_backend_kill paseo tttttttt-1111-2222-3333-444444444444:wks_ff
+product-exit: 0
+paseo-calls:
+  terminal kill tttttttt-1111-2222-3333-444444444444
+  kill tttttttt-1111-2222-3333-444444444444
+  workspace ls --json
+  terminal ls --all --json
+  ls --json
+final: {"workspaces":[{"workspaceId":"wks_ff","name":"firstmate","cwd":"/var/tmp/nm-daemon-tmp/fm-paseo-live.rT8gHR/home/projects/demo"},{"workspaceId":"wks_other","name":"firstmate","cwd":"/tmp/other-project"}],"archived":[],"terminals":[],"agents":[{"id":"a1","workspaceId":"wks_other","cwd":"/var/tmp/nm-daemon-tmp/fm-paseo-live.rT8gHR/home/projects/demo"},{"id":"a2","workspaceId":"wks_other","cwd":"~/projects/demo"}],"projects":[{"projectId":"prj_demo","name":"demo","path":"/var/tmp/nm-daemon-tmp/fm-paseo-live.rT8gHR/home/projects/demo"}]}
+assert: workspace and project held back -> PASS
+
+RESULT hold_when_agent_cwd_matches_workspace_folder_literal_and_tilde_local_emulator PASS agents in @DEMO@ and ~/projects/demo; workspace and project retained
+--- fixture: retire_empty ---
+expect: retired
+initial: {"workspaces":[{"workspaceId":"wks_ff","name":"firstmate","cwd":"/var/tmp/nm-daemon-tmp/fm-paseo-live.tiquRL/home/projects/demo"}],"archived":[],"terminals":[{"id":"tttttttt-1111-2222-3333-444444444444","workspaceId":"wks_ff","name":"fm-home-task"}],"agents":[],"projects":[{"projectId":"prj_demo","name":"demo","path":"/var/tmp/nm-daemon-tmp/fm-paseo-live.tiquRL/home/projects/demo"}]}
+invoke: fm_backend_kill paseo tttttttt-1111-2222-3333-444444444444:wks_ff
+product-exit: 0
+paseo-calls:
+  terminal kill tttttttt-1111-2222-3333-444444444444
+  kill tttttttt-1111-2222-3333-444444444444
+  workspace ls --json
+  terminal ls --all --json
+  ls --json
+  workspace archive wks_ff
+  archive wks_ff
+  project ls --json
+  project delete prj_demo
+  delete prj_demo
+final: {"workspaces":[],"archived":[{"workspaceId":"wks_ff","name":"firstmate","cwd":"/var/tmp/nm-daemon-tmp/fm-paseo-live.tiquRL/home/projects/demo"}],"terminals":[],"agents":[],"projects":[]}
+assert: workspace archived and project deleted -> PASS
+
+RESULT retire_empty_workspace_after_last_tab_closes_local_emulator PASS no agents, last task tab killed; workspace archived and project deleted
+--- fixture: hold_sibling ---
+expect: held-sibling
+initial: {"workspaces":[{"workspaceId":"wks_ff","name":"firstmate","cwd":"/var/tmp/nm-daemon-tmp/fm-paseo-live.btfNyX/home/projects/demo"}],"archived":[],"terminals":[{"id":"tttttttt-1111-2222-3333-444444444444","workspaceId":"wks_ff","name":"fm-home-task"},{"id":"sibling-tab","workspaceId":"wks_ff","name":"fm-home-sibling"}],"agents":[],"projects":[{"projectId":"prj_demo","name":"demo","path":"/var/tmp/nm-daemon-tmp/fm-paseo-live.btfNyX/home/projects/demo"}]}
+invoke: fm_backend_kill paseo tttttttt-1111-2222-3333-444444444444:wks_ff
+product-exit: 0
+paseo-calls:
+  terminal kill tttttttt-1111-2222-3333-444444444444
+  kill tttttttt-1111-2222-3333-444444444444
+  workspace ls --json
+  terminal ls --all --json
+final: {"workspaces":[{"workspaceId":"wks_ff","name":"firstmate","cwd":"/var/tmp/nm-daemon-tmp/fm-paseo-live.btfNyX/home/projects/demo"}],"archived":[],"terminals":[{"id":"sibling-tab","workspaceId":"wks_ff","name":"fm-home-sibling"}],"agents":[],"projects":[{"projectId":"prj_demo","name":"demo","path":"/var/tmp/nm-daemon-tmp/fm-paseo-live.btfNyX/home/projects/demo"}]}
+assert: workspace held back and sibling tab preserved -> PASS
+
+RESULT hold_when_sibling_tab_remains_in_workspace_local_emulator PASS sibling tab alive; workspace and project retained
+--- fixture: hold_unreadable_agents ---
+expect: held
+initial: {"workspaces":[{"workspaceId":"wks_ff","name":"firstmate","cwd":"/var/tmp/nm-daemon-tmp/fm-paseo-live.EZD3gd/home/projects/demo"}],"archived":[],"terminals":[{"id":"tttttttt-1111-2222-3333-444444444444","workspaceId":"wks_ff","name":"fm-home-task"}],"agents":[],"projects":[{"projectId":"prj_demo","name":"demo","path":"/var/tmp/nm-daemon-tmp/fm-paseo-live.EZD3gd/home/projects/demo"}],"failAgents":true}
+invoke: fm_backend_kill paseo tttttttt-1111-2222-3333-444444444444:wks_ff
+product-exit: 0
+paseo-calls:
+  terminal kill tttttttt-1111-2222-3333-444444444444
+  kill tttttttt-1111-2222-3333-444444444444
+  workspace ls --json
+  terminal ls --all --json
+  ls --json
+final: {"workspaces":[{"workspaceId":"wks_ff","name":"firstmate","cwd":"/var/tmp/nm-daemon-tmp/fm-paseo-live.EZD3gd/home/projects/demo"}],"archived":[],"terminals":[],"agents":[],"projects":[{"projectId":"prj_demo","name":"demo","path":"/var/tmp/nm-daemon-tmp/fm-paseo-live.EZD3gd/home/projects/demo"}],"failAgents":true}
+assert: workspace and project held back -> PASS
+
+RESULT hold_when_agent_inventory_unreadable_local_emulator PASS emulated paseo ls --json failure; workspace and project retained
+--- fixture: safety_human_title ---
+expect: held
+initial: {"workspaces":[{"workspaceId":"wks_ff","name":"Evidence Room","cwd":"/var/tmp/nm-daemon-tmp/fm-paseo-live.s47Ke4/home/projects/demo"}],"archived":[],"terminals":[{"id":"tttttttt-1111-2222-3333-444444444444","workspaceId":"wks_ff","name":"fm-home-task"}],"agents":[],"projects":[{"projectId":"prj_demo","name":"demo","path":"/var/tmp/nm-daemon-tmp/fm-paseo-live.s47Ke4/home/projects/demo"}]}
+invoke: fm_backend_kill paseo tttttttt-1111-2222-3333-444444444444:wks_ff
+product-exit: 0
+paseo-calls:
+  terminal kill tttttttt-1111-2222-3333-444444444444
+  kill tttttttt-1111-2222-3333-444444444444
+  workspace ls --json
+final: {"workspaces":[{"workspaceId":"wks_ff","name":"Evidence Room","cwd":"/var/tmp/nm-daemon-tmp/fm-paseo-live.s47Ke4/home/projects/demo"}],"archived":[],"terminals":[],"agents":[],"projects":[{"projectId":"prj_demo","name":"demo","path":"/var/tmp/nm-daemon-tmp/fm-paseo-live.s47Ke4/home/projects/demo"}]}
+assert: workspace and project held back -> PASS
+
+--- fixture: safety_own_workspace ---
+expect: held (env PASEO_WORKSPACE_ID=wks_ff)
+initial: {"workspaces":[{"workspaceId":"wks_ff","name":"firstmate","cwd":"/var/tmp/nm-daemon-tmp/fm-paseo-live.vFhuSI/home/projects/demo"}],"archived":[],"terminals":[{"id":"tttttttt-1111-2222-3333-444444444444","workspaceId":"wks_ff","name":"fm-home-task"}],"agents":[],"projects":[{"projectId":"prj_demo","name":"demo","path":"/var/tmp/nm-daemon-tmp/fm-paseo-live.vFhuSI/home/projects/demo"}]}
+invoke: fm_backend_kill paseo tttttttt-1111-2222-3333-444444444444:wks_ff
+product-exit: 0
+paseo-calls:
+  terminal kill tttttttt-1111-2222-3333-444444444444
+  kill tttttttt-1111-2222-3333-444444444444
+  workspace ls --json
+final: {"workspaces":[{"workspaceId":"wks_ff","name":"firstmate","cwd":"/var/tmp/nm-daemon-tmp/fm-paseo-live.vFhuSI/home/projects/demo"}],"archived":[],"terminals":[],"agents":[],"projects":[{"projectId":"prj_demo","name":"demo","path":"/var/tmp/nm-daemon-tmp/fm-paseo-live.vFhuSI/home/projects/demo"}]}
+assert: workspace and project held back -> PASS
+
+--- fixture: safety_outside_home ---
+expect: held
+initial: {"workspaces":[{"workspaceId":"wks_ff","name":"firstmate","cwd":"/var/tmp/nm-daemon-tmp/fm-paseo-live.icUmcS/outside-project"}],"archived":[],"terminals":[{"id":"tttttttt-1111-2222-3333-444444444444","workspaceId":"wks_ff","name":"fm-home-task"}],"agents":[],"projects":[{"projectId":"prj_demo","name":"demo","path":"/var/tmp/nm-daemon-tmp/fm-paseo-live.icUmcS/outside-project"}]}
+invoke: fm_backend_kill paseo tttttttt-1111-2222-3333-444444444444:wks_ff
+product-exit: 0
+paseo-calls:
+  terminal kill tttttttt-1111-2222-3333-444444444444
+  kill tttttttt-1111-2222-3333-444444444444
+  workspace ls --json
+final: {"workspaces":[{"workspaceId":"wks_ff","name":"firstmate","cwd":"/var/tmp/nm-daemon-tmp/fm-paseo-live.icUmcS/outside-project"}],"archived":[],"terminals":[],"agents":[],"projects":[{"projectId":"prj_demo","name":"demo","path":"/var/tmp/nm-daemon-tmp/fm-paseo-live.icUmcS/outside-project"}]}
+assert: workspace and project held back -> PASS
+
+RESULT preserve_human_title_own_workspace_and_outside_home_guards_local_emulator PASS human title, own workspace, and outside-home clone all retained
+=== SUMMARY ===
+scenarios passed: 8
+scenarios failed: 0

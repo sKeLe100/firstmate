@@ -1,0 +1,35 @@
+Baseline (pre-fix 78ee5e79) adapter reproduction of the F1 guard failure
+host: Linux 6.18.33.2-microsoft-standard-WSL2 x86_64; real Paseo absent (macOS-only); local stateful CLI emulator used
+
+--- baseline fixture: hold_agent_other_cwd ---
+product-exit: 0
+paseo-calls:
+  terminal kill tttttttt-1111-2222-3333-444444444444
+  kill tttttttt-1111-2222-3333-444444444444
+  workspace ls --json
+  terminal ls --all --json
+  ls --json
+  workspace archive wks_ff
+  archive wks_ff
+  project ls --json
+  project delete prj_demo
+  delete prj_demo
+final: {"workspaces":[{"workspaceId":"wks_other","name":"firstmate","cwd":"/tmp/other-project"}],"archived":[{"workspaceId":"wks_ff","name":"firstmate","cwd":"/var/tmp/nm-daemon-tmp/fm-paseo-baselab.dG412S/home/projects/demo"}],"terminals":[],"agents":[{"id":"a1","workspaceId":"wks_ff","cwd":"/var/tmp/nm-daemon-tmp/fm-paseo-baselab.dG412S/home/projects/demo/nested"}],"projects":[]}
+baseline outcome: BUG REPRODUCED (workspace archived and project deleted despite agent ownership)
+
+--- baseline fixture: hold_agent_unproven ---
+product-exit: 0
+paseo-calls:
+  terminal kill tttttttt-1111-2222-3333-444444444444
+  kill tttttttt-1111-2222-3333-444444444444
+  workspace ls --json
+  terminal ls --all --json
+  ls --json
+  workspace archive wks_ff
+  archive wks_ff
+  project ls --json
+  project delete prj_demo
+  delete prj_demo
+final: {"workspaces":[],"archived":[{"workspaceId":"wks_ff","name":"firstmate","cwd":"/var/tmp/nm-daemon-tmp/fm-paseo-baselab.0LuXnQ/home/projects/demo"}],"terminals":[],"agents":[{"id":"a1","cwd":"/tmp/unrelated"},{"id":"a2","workspaceId":"","cwd":"/tmp/unrelated2"}],"projects":[]}
+baseline outcome: BUG REPRODUCED (workspace archived and project deleted despite agent ownership)
+
