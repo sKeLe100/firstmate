@@ -52,6 +52,9 @@
 #     /clear during a park retires that conversation identically.
 #   - Record a unique claim in state/.agy-park-owner before parking and yield
 #     cleanly with {} if a newer Stop hook superseded this park while waiting.
+#   - In away mode agy creates no state/.afk daemon flag, so this park keeps
+#     owning away supervision under state/.afk-contract; quiet mode's
+#     state/.afk flag stands the park down and lets the Stop pass.
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -215,7 +218,8 @@ retire_superseded_conversation() {
 
 retire_superseded_conversation
 
-# Away mode owns the watcher and its own triage; never park and never wake.
+# Quiet mode's daemon flag owns the watcher and its own triage; never park and
+# never wake. Away mode on agy creates no such flag and stays parked above.
 [ -e "$STATE/.afk" ] && allow_stop
 
 # The ceiling bounds hook-driven turns. Reaching it while supervision is still
@@ -313,8 +317,8 @@ while [ "$attempt" -lt "$ARM_ATTEMPTS" ]; do
   ARM_PID=$!
   while kill -0 "$ARM_PID" 2>/dev/null; do
     # Stand down when a newer Stop claimed the baton, the session lock moved,
-    # or away mode started and its daemon now owns the watcher; a conversation
-    # /clear retired is retired here exactly as at a Stop.
+    # or quiet mode's daemon flag appeared and now owns the watcher; a
+    # conversation /clear retired is retired here exactly as at a Stop.
     retire_superseded_conversation
     if ! park_still_ours || ! fm_session_lock_owned_by_self "$STATE" || [ -e "$STATE/.afk" ]; then
       allow_stop

@@ -32,6 +32,7 @@ Today it runs beside a Claude, Cursor, OpenCode, omp, Grok, Codex, or Antigravit
 - Away (an away record exists), the host hands each close to the engine.
   Main stays parked unless the host hands the wake back, which it also does for a stale wake on a worker that already drew three identical captain verdicts with no change in its state (`FM_SUPERVISION_HOST_LADDER_LIMIT`, `bin/fm-branch-outcome.sh repeats`); a routine verdict or any status change starts the count over.
 - `/afk` launches no away daemon on a home of those harnesses that runs the host, because the host is the away session there.
+  On Antigravity (`agy`) it also launches no away daemon without the host: the Stop-hook park owns away supervision ([turnend-guard.md](turnend-guard.md#antigravity-park)).
 - `/quiet` enters nothing where the attended host runs, and elsewhere launches the daemon; see [Quiet mode](#quiet-mode).
   While the daemon's flag `state/.afk` exists, the host stands aside exactly as the plain arm does.
 - Pi keeps its in-process branch whatever the file says, and no Pi engine is built.

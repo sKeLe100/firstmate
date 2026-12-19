@@ -178,6 +178,7 @@ It keys the once-per-episode dedup on that condition rather than the beacon mtim
 While `state/.afk` exists the daemon (`bin/fm-supervise-daemon.sh`) owns supervision and runs the watcher one-shot, in either away or quiet mode.
 The watcher exits on every wake and the daemon starts its replacement.
 A turn boundary therefore regularly lands in a hand-off where no watcher process holds the lock and nothing is wrong.
+Antigravity's away mode creates no such flag and keeps using its [Stop-hook park](#antigravity-park) instead.
 
 The turn-end guard therefore accepts `fm_afk_daemon_owns_supervision` from `bin/fm-wake-lib.sh` as proof of supervision on that path.
 The proof requires both of these:
@@ -563,6 +564,7 @@ Baton invalidation and the `preCompact` surface remain deferred.
 Antigravity CLI evaluates project-local `.agents/hooks.json` (Stop event) at the end of every agent turn.
 Like Cursor, Antigravity does not expose an asynchronous background rewake channel on Stop.
 `bin/fm-turnend-guard-agy.sh` parks the Stop hook on a tracked child, following the [Cursor park](#cursor-park): `bin/fm-watch-arm.sh`, or `bin/fm-supervision-host.sh park` with `FM_SUPERVISION_HOST_PRIMARY=agy` on a home that runs the supervision host.
+On an `agy` home, away mode creates no `state/.afk` flag because `bin/fm-afk-launch.sh start` refuses the away daemon, so the park keeps owning away supervision under `state/.afk-contract` and wakes the session synchronously without pane injection; quiet mode's daemon flag `state/.afk` stands the park down and lets the turn end.
 It polls the child every `FM_AGY_PARK_POLL` seconds (default 2) and waits on it under the 28800s hook timeout, so an idle watcher cycle forces no model turn and consumes no `executionNum`; the optional `FM_AGY_PARK_TIMEOUT` bounds the total wait across every attempt:
 
 - An actionable close (a watcher reason line, or a `supervision-host:` line in host mode) resets `state/.turnend-blocks` and returns `{"decision":"continue","reason":"<wake>"}` on stdout, immediately starting a follow-up supervision turn.
