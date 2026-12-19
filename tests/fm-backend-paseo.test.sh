@@ -886,13 +886,15 @@ test_kill_retires_workspace_when_tab_already_gone() {
 
 test_kill_retire_holds_back() {
   local dir ws case_name
-  for case_name in sibling-tab human-title agent-in-folder own-workspace; do
+  for case_name in sibling-tab human-title agent-in-folder agent-elsewhere agent-unproven own-workspace; do
     dir="$TMP_ROOT/retire-hold-$case_name"
     ws=$(jq -n --arg cwd "$dir/home/projects/demo" --arg name "$([ "$case_name" = human-title ] && echo 'Evidence Room' || echo firstmate)" \
       '[{workspaceId:"wks_ff",name:$name,cwd:$cwd}]')
     case "$case_name" in
     sibling-tab) paseo_retire_case "$dir" "$ws" '[{"id":"sib","workspaceId":"wks_ff","name":"fm-x"}]' '[]' ;;
     agent-in-folder) paseo_retire_case "$dir" "$ws" '[]' "$(jq -n --arg cwd "$dir/home/projects/demo" '[{id:"a1",cwd:$cwd}]')" ;;
+    agent-elsewhere) paseo_retire_case "$dir" "$ws" '[]' "$(jq -n --arg cwd "$dir/home/projects/demo/subdir" '[{id:"a1",workspaceId:"wks_ff",cwd:$cwd}]')" ;;
+    agent-unproven) paseo_retire_case "$dir" "$ws" '[]' '[{"id":"a1","cwd":"/tmp/unrelated"}]' ;;
     own-workspace) paseo_retire_case "$dir" "$ws" '[]' '[]' wks_ff ;;
     *) paseo_retire_case "$dir" "$ws" '[]' '[]' ;;
     esac
@@ -905,7 +907,19 @@ test_kill_retire_holds_back() {
   case "$(cat "$dir/log")" in
   *$'\x1f''archive'* | *$'\x1f''project'*) fail "kill must never archive a workspace or touch a project outside this home's own clones" ;;
   esac
-  pass "fm_backend_paseo_kill: keeps the workspace while a tab, agent, other title, or firstmate itself uses it, and never retires anything outside this home's clones"
+  pass "fm_backend_paseo_kill: keeps the workspace while a tab, an agent that belongs to it (even from another cwd), an agent whose workspace association is unreadable, another title, or firstmate itself uses it, and never retires anything outside this home's clones"
+}
+
+test_kill_retires_when_every_agent_provably_belongs_elsewhere() {
+  local dir ws
+  dir="$TMP_ROOT/retire-agents-elsewhere"
+  ws=$(jq -n --arg cwd "$dir/home/projects/demo" '[{workspaceId:"wks_ff",name:"firstmate",cwd:$cwd}]')
+  paseo_retire_case "$dir" "$ws" '[]' '[{"id":"a1","workspaceId":"wks_other","cwd":"/tmp/unrelated"}]'
+  assert_contains "$(cat "$dir/log")" $'\x1f''workspace'$'\x1f''archive'$'\x1f''wks_ff' \
+    "kill should archive the workspace once every listed agent provably belongs to a different one"
+  assert_contains "$(cat "$dir/log")" $'\x1f''project'$'\x1f''delete'$'\x1f''prj_demo' \
+    "kill should delete the project once every listed agent provably belongs elsewhere"
+  pass "fm_backend_paseo_kill: retires the workspace when the agent inventory proves every agent belongs to a different workspace"
 }
 
 # paseo_hold_workspace_lock: hold <home>'s paseo workspace lock from another
@@ -1093,6 +1107,7 @@ test_kill_keeps_workspace_when_inventory_unreadable
 test_kill_retires_empty_firstmate_workspace_and_project
 test_kill_retires_workspace_when_tab_already_gone
 test_kill_retire_holds_back
+test_kill_retires_when_every_agent_provably_belongs_elsewhere
 test_workspace_lock_serializes_spawn_and_retire
 test_kill_is_best_effort_when_terminal_kill_fails
 test_list_live_filters_by_name_prefix
