@@ -1,0 +1,27 @@
+=== Scenario 2: agy away with contract, Stop-hook guard parks on real watcher and delivers wake; no state/.afk ===
+--- enter away on agy (writes contract, no daemon) ---
+Away posture recorded at 2026-12-19T07:23:17Z: hold-for-return only. No phone channel is configured; anything that needs you waits for your return. Your away instructions are recorded verbatim; the away session will carry them out where it can, and anything it is unsure of, or that needs you, waits for your return. Destructive, irreversible, and security-sensitive actions are never pre-authorizable, whatever the words say. Expected return: not given. Spend cap: 4 concurrent workers.
+Away posture (recorded):
+  entered: 2026-12-19T07:23:17Z
+  expected return: not given
+  spend cap: 4 concurrent workers
+  reach: hold-for-return only. No phone channel is configured; anything that needs you waits for your return.
+  your words (verbatim):
+    watch the fleet
+enter_rc=0
+  contract_mode=away
+  afk_flag_exists=no
+--- in-flight task + terminal status; run real agy Stop-hook guard ---
+guard_rc=0
+guard_output={"decision":"continue","reason":"firstmate watcher wake - one supervision event needs a handling turn now.\nsignal: /tmp/fm-lab.wEvmMi/state/task1.status\n\nRun bin/fm-wake-drain.sh first, handle the wake, then run its exact WAKE_ACK_REQUIRED --ack-through command. Until that post-handling acknowledgement, interruption leaves the wake durable for idempotent re-handling. This Stop hook owns watcher continuity: when the handling turn ends, the next needed cycle parks automatically - do NOT run bin/fm-watch-arm.sh after an ordinary wake."}
+decision=continue
+reason_has_signal=1
+reason_has_drain=1
+  contract_exists=yes
+  contract_mode=away
+  afk_flag_exists=no
+  daemon_terminal_exists=no
+  park_owner_claimed=yes
+  watcher_cycle_log=present
+  watcher_lock_remaining=no
+  live_watcher_processes=0

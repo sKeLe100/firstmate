@@ -1,0 +1,53 @@
+=== Scenario 4: non-agy harness behavior unchanged (claude plain away, claude host away/quiet) ===
+--- claude plain home: enter away + start-native ---
+Away posture recorded at 2026-12-19T07:23:56Z: hold-for-return only. No phone channel is configured; anything that needs you waits for your return. Your away instructions are recorded verbatim; the away session will carry them out where it can, and anything it is unsure of, or that needs you, waits for your return. Destructive, irreversible, and security-sensitive actions are never pre-authorizable, whatever the words say. Expected return: not given. Spend cap: 4 concurrent workers.
+Away posture (recorded):
+  entered: 2026-12-19T07:23:56Z
+  expected return: not given
+  spend cap: 4 concurrent workers
+  reach: hold-for-return only. No phone channel is configured; anything that needs you waits for your return.
+  your words (verbatim):
+    claude away
+claude_enter_rc=0
+claude_start_native_rc=0
+  contract_mode=away
+  afk_flag=away
+  daemon_terminal=none|-|native
+fm-afk-launch: away-posture record archived at /tmp/fm-lab.BEMeh4/state/afk-contracts/1797665036.afk-contract
+fm-afk-launch: away mode stopped; no daemon terminal was running, .afk cleared, and the posture record archived
+claude_stop_rc=0
+  contract_exists_after_stop=no
+--- claude supervision-host home: away enter + start-native must refuse ---
+Away posture recorded at 2026-12-19T07:23:57Z: hold-for-return only. No phone channel is configured; anything that needs you waits for your return. Your away instructions are recorded verbatim; the away session will carry them out where it can, and anything it is unsure of, or that needs you, waits for your return. Destructive, irreversible, and security-sensitive actions are never pre-authorizable, whatever the words say. Expected return: not given. Spend cap: 4 concurrent workers.
+Away posture (recorded):
+  entered: 2026-12-19T07:23:57Z
+  expected return: not given
+  spend cap: 4 concurrent workers
+  reach: hold-for-return only. No phone channel is configured; anything that needs you waits for your return.
+  your words (verbatim):
+    claude host away
+host_enter_rc=0
+fm-afk-launch: the away daemon is not launched on this claude home, which runs the supervision host (docs/supervision-host.md); the away-posture record is the posture here (run bin/fm-afk-launch.sh enter and stop)
+host_away_start_native_rc=1
+  contract_mode=away
+  afk_flag=absent
+  daemon_terminal=
+fm-afk-launch: away-posture record archived at /tmp/fm-lab.BEMeh4/state/afk-contracts/1797665037.afk-contract
+fm-afk-launch: away mode stopped; no daemon terminal was running, .afk cleared, and the posture record archived
+host_stop_rc=0
+--- claude supervision-host home: quiet enter + start-native must succeed ---
+Quiet mode recorded at 2026-12-19T07:23:58Z: you are present, so nothing waits for your return: every action you ask for, a local landing or a merge included, proceeds now under ordinary attended authority, and quiet mode changes only which updates reach this conversation. Only an explicit /quiet off ends it.
+Quiet mode (recorded):
+  entered: 2026-12-19T07:23:58Z
+  holds: none - you are present, so nothing waits for your return: every action you ask for, a local landing or a merge included, proceeds now under ordinary attended authority, and quiet mode changes only which updates reach this conversation.
+  your words (verbatim):
+    claude host quiet
+host_quiet_enter_rc=0
+host_quiet_start_native_rc=0
+  contract_mode=quiet
+  afk_flag=quiet
+  daemon_terminal=none|-|native
+fm-afk-launch: away-posture record archived at /tmp/fm-lab.BEMeh4/state/afk-contracts/1797665038.afk-contract
+fm-afk-launch: away mode stopped; no daemon terminal was running, .afk cleared, and the posture record archived
+host_quiet_stop_rc=0
+  contract_exists_after_stop=no

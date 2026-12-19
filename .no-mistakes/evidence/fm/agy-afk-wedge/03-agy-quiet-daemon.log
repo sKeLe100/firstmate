@@ -1,0 +1,27 @@
+=== Scenario 3: agy /quiet still records quiet and launches the pane-injecting daemon; stop cleans up ===
+--- quiet enter (FM_AFK_MODE=quiet) ---
+Quiet mode recorded at 2026-12-19T07:23:36Z: you are present, so nothing waits for your return: every action you ask for, a local landing or a merge included, proceeds now under ordinary attended authority, and quiet mode changes only which updates reach this conversation. Only an explicit /quiet off ends it.
+Quiet mode (recorded):
+  entered: 2026-12-19T07:23:36Z
+  holds: none - you are present, so nothing waits for your return: every action you ask for, a local landing or a merge included, proceeds now under ordinary attended authority, and quiet mode changes only which updates reach this conversation.
+  your words (verbatim):
+    quiet watch
+quiet_enter_rc=0
+  contract_mode=quiet
+  afk_flag_before_start=no
+--- quiet start with FM_AFK_MODE unset (record owns mode) ---
+fm-afk-launch: daemon launched in detached tmux session 'fm-afk-daemon-1053498268-2852985-31086-1797665017', supervising %0
+quiet_start_rc=0
+  afk_flag_first_line=quiet
+  daemon_terminal=tmux	fm-afk-daemon-1053498268-2852985-31086-1797665017	
+  tmux_sessions=captain,fm-afk-daemon-1053498268-2852985-31086-1797665017,
+  contract_mode_after_start=quiet
+--- stop ---
+fm-afk-launch: away-posture record archived at /tmp/fm-lab.ivNfA2/state/afk-contracts/1797665016.afk-contract
+fm-afk-launch: away mode stopped; daemon terminal torn down, .afk cleared, and the posture record archived
+stop_rc=0
+  afk_flag_exists_after_stop=no
+  daemon_terminal_exists_after_stop=no
+  contract_exists_after_stop=no
+  tmux_sessions_after_stop=captain,
+  archived_contracts=1797665016.afk-contract,

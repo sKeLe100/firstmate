@@ -1,0 +1,49 @@
+=== Scenario 5 (adversarial): pre-existing state/.afk on agy away cannot arm the daemon (wedge guard) ===
+Away posture recorded at 2026-12-19T07:24:18Z: hold-for-return only. No phone channel is configured; anything that needs you waits for your return. Your away instructions are recorded verbatim; the away session will carry them out where it can, and anything it is unsure of, or that needs you, waits for your return. Destructive, irreversible, and security-sensitive actions are never pre-authorizable, whatever the words say. Expected return: not given. Spend cap: 4 concurrent workers.
+Away posture (recorded):
+  entered: 2026-12-19T07:24:18Z
+  expected return: not given
+  spend cap: 4 concurrent workers
+  reach: hold-for-return only. No phone channel is configured; anything that needs you waits for your return.
+  your words (verbatim):
+    wedge guard
+enter_rc=0
+--- pre-existing state/.afk (away) present, run start ---
+  afk_flag_first_line=away
+  contract_mode=away
+  launch_entry_ran=no
+  daemon_terminal_exists=no
+  tmux_sessions=captain,
+fm-afk-launch: the away daemon is not launched on agy in away mode; the Stop-hook park (bin/fm-turnend-guard-agy.sh) owns away supervision with state/.afk-contract (run bin/fm-afk-launch.sh enter and stop)
+start_with_stale_away_flag_rc=1
+  afk_flag_first_line=away
+  contract_mode=away
+  launch_entry_ran=no
+  daemon_terminal_exists=no
+  tmux_sessions=captain,
+--- stale state/.afk says quiet but contract is away; run start with FM_AFK_MODE unset ---
+  afk_flag_first_line=quiet
+  contract_mode=away
+  launch_entry_ran=no
+  daemon_terminal_exists=no
+  tmux_sessions=captain,
+fm-afk-launch: the away daemon is not launched on agy in away mode; the Stop-hook park (bin/fm-turnend-guard-agy.sh) owns away supervision with state/.afk-contract (run bin/fm-afk-launch.sh enter and stop)
+start_with_stale_quiet_flag_rc=1
+  afk_flag_first_line=quiet
+  contract_mode=away
+  launch_entry_ran=no
+  daemon_terminal_exists=no
+  tmux_sessions=captain,
+--- restore pre-existing away flag; run start-native ---
+fm-afk-launch: the away daemon is not launched on agy in away mode; the Stop-hook park (bin/fm-turnend-guard-agy.sh) owns away supervision with state/.afk-contract (run bin/fm-afk-launch.sh enter and stop)
+start_native_with_stale_away_flag_rc=1
+  afk_flag_first_line=away
+  contract_mode=away
+  launch_entry_ran=no
+  daemon_terminal_exists=no
+  tmux_sessions=captain,
+--- cleanup pre-existing flag and stop ---
+fm-afk-launch: away-posture record archived at /tmp/fm-lab.XWXjJt/state/afk-contracts/1797665058.afk-contract
+fm-afk-launch: away mode stopped; no daemon terminal was running, .afk cleared, and the posture record archived
+stop_rc=0
+  contract_exists_after_stop=no

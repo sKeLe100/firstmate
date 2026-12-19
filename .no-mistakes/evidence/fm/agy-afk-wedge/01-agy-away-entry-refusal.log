@@ -1,0 +1,73 @@
+=== Scenario 1: agy /afk away entry refuses daemon; contract governs; stop archives ===
+--- plain agy home: enter ---
+Away posture recorded at 2026-12-19T07:22:30Z: hold-for-return only. No phone channel is configured; anything that needs you waits for your return. Your away instructions are recorded verbatim; the away session will carry them out where it can, and anything it is unsure of, or that needs you, waits for your return. Destructive, irreversible, and security-sensitive actions are never pre-authorizable, whatever the words say. Expected return: not given. Spend cap: 4 concurrent workers.
+Away posture (recorded):
+  entered: 2026-12-19T07:22:30Z
+  expected return: not given
+  spend cap: 4 concurrent workers
+  reach: hold-for-return only. No phone channel is configured; anything that needs you waits for your return.
+  your words (verbatim):
+    watch the fleet
+enter_rc=0
+contract_words=watch the fleet
+  contract_exists=yes
+  contract_mode=away
+  afk_flag_exists=no
+  daemon_terminal_exists=no
+  tmux_sessions=captain,
+--- plain agy home: start (daemon launch attempted) ---
+fm-afk-launch: the away daemon is not launched on agy in away mode; the Stop-hook park (bin/fm-turnend-guard-agy.sh) owns away supervision with state/.afk-contract (run bin/fm-afk-launch.sh enter and stop)
+start_rc=1
+  contract_exists=yes
+  contract_mode=away
+  afk_flag_exists=no
+  daemon_terminal_exists=no
+  tmux_sessions=captain,
+--- plain agy home: start-native ---
+fm-afk-launch: the away daemon is not launched on agy in away mode; the Stop-hook park (bin/fm-turnend-guard-agy.sh) owns away supervision with state/.afk-contract (run bin/fm-afk-launch.sh enter and stop)
+start_native_rc=1
+  contract_exists=yes
+  contract_mode=away
+  afk_flag_exists=no
+  daemon_terminal_exists=no
+  tmux_sessions=captain,
+--- plain agy home: stop (return path with no daemon) ---
+fm-afk-launch: away-posture record archived at /tmp/fm-lab.jZlfDy/state/afk-contracts/1797664950.afk-contract
+fm-afk-launch: away mode stopped; no daemon terminal was running, .afk cleared, and the posture record archived
+stop_rc=0
+  contract_exists_after_stop=no
+  archived_contracts=1797664950.afk-contract,
+--- supervision-host agy home (config/supervision-host=claude): enter, start, start-native ---
+Away posture recorded at 2026-12-19T07:22:31Z: hold-for-return only. No phone channel is configured; anything that needs you waits for your return. Your away instructions are recorded verbatim; the away session will carry them out where it can, and anything it is unsure of, or that needs you, waits for your return. Destructive, irreversible, and security-sensitive actions are never pre-authorizable, whatever the words say. Expected return: not given. Spend cap: 4 concurrent workers.
+Away posture (recorded):
+  entered: 2026-12-19T07:22:31Z
+  expected return: not given
+  spend cap: 4 concurrent workers
+  reach: hold-for-return only. No phone channel is configured; anything that needs you waits for your return.
+  your words (verbatim):
+    watch the fleet while host is opted in
+host_enter_rc=0
+  contract_exists=yes
+  contract_mode=away
+  afk_flag_exists=no
+  daemon_terminal_exists=no
+  tmux_sessions=captain,
+fm-afk-launch: the away daemon is not launched on agy in away mode; the Stop-hook park (bin/fm-turnend-guard-agy.sh) owns away supervision with state/.afk-contract (run bin/fm-afk-launch.sh enter and stop)
+host_start_rc=1
+  contract_exists=yes
+  contract_mode=away
+  afk_flag_exists=no
+  daemon_terminal_exists=no
+  tmux_sessions=captain,
+fm-afk-launch: the away daemon is not launched on agy in away mode; the Stop-hook park (bin/fm-turnend-guard-agy.sh) owns away supervision with state/.afk-contract (run bin/fm-afk-launch.sh enter and stop)
+host_start_native_rc=1
+  contract_exists=yes
+  contract_mode=away
+  afk_flag_exists=no
+  daemon_terminal_exists=no
+  tmux_sessions=captain,
+--- supervision-host agy home: stop ---
+fm-afk-launch: away-posture record archived at /tmp/fm-lab.jZlfDy/state/afk-contracts/1797664951.afk-contract
+fm-afk-launch: away mode stopped; no daemon terminal was running, .afk cleared, and the posture record archived
+host_stop_rc=0
+  contract_exists_after_stop=no
