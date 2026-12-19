@@ -12,9 +12,10 @@
 # Each check prints one tab-separated record, an empty field written as "-":
 #   K <name> <installed-version> <state> <detail>
 # state is `launches` or `broken` for the browser, `launchable` or `broken`
-# for each emulator binary found (named android-emulator:<sdk dir>). A host
-# with no Android SDK at all prints no emulator record, because a missing
-# optional toolkit is not a broken one. A check skipped because
+# for each emulator binary found (named android-emulator:<sdk dir>, or for
+# the binary path outside an SDK root). A host with no emulator binary under
+# those roots prints no emulator record, because a missing optional toolkit
+# is not a broken one. A check skipped because
 # FM_TOOLKIT_DEADLINE left no time prints instead:
 #   U toolkit <detail>
 #
@@ -315,12 +316,16 @@ fm_toolkit_emulator_check() {
   while IFS= read -r emu; do
     [ -n "$emu" ] || continue
     fm_toolkit_emulator_one "$emu"
-    [ "${FM_TOOLKIT_UNAVAILABLE:-0}" = 1 ] && break
+    if [ "${FM_TOOLKIT_UNAVAILABLE:-0}" = 1 ]; then break; fi
   done < <(fm_toolkit_find_emulators)
+  return 0
 }
 
 fm_toolkit_checks() {
   FM_TOOLKIT_UNAVAILABLE=0
   fm_toolkit_browser_check
-  [ "${FM_TOOLKIT_UNAVAILABLE:-0}" = 1 ] || fm_toolkit_emulator_check
+  if [ "${FM_TOOLKIT_UNAVAILABLE:-0}" != 1 ]; then
+    fm_toolkit_emulator_check
+  fi
+  return 0
 }

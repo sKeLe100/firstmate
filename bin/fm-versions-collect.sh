@@ -2,9 +2,11 @@
 # fm-versions-collect.sh - daily background collector for the fleet versions view.
 #
 # What it answers: how far behind is every tool, runtime, hosted service, and
-# project dependency this home's projects rely on, and what did every project
-# last change, release, and merge. It REPORTS only: it never installs, updates,
-# upgrades, restarts, or edits a project, tool, service, or config.
+# project dependency this home's projects rely on, whether the worker toolkit
+# can launch, and what did every project last change, release, and merge. It
+# never installs, updates, upgrades, restarts, or edits a project, tool,
+# service, or config; with the update queue enabled it also files backlog work
+# items and captain holds.
 #
 # It writes ONE machine-readable snapshot, state/versions-snapshot.json, with a
 # stable schema, a read time on every row, and a reason on anything it could not
@@ -78,13 +80,16 @@
 #     "pc02_projects_root": "/path/to/projects",
 #     "projects_dir": "/home/user/firstmate/projects",
 #     "interval_seconds": 86400,
+#     "queue_updates": false,
 #     "runtimes": [ <entry> ],
 #     "services": [ <entry> ]
 #   }
 # <entry> is: {"name","command","version_args":[...],"published":{"source":
 # "npm"|"github"|"codeberg"|"forgejo"|"nodejs","package"|"repo"},"version_url","url",
-# "state_command"}.
+# "state_command","update_class"}.
 # An entry may also carry "announce_pattern"/"announce_args" like watched-tools.
+# The update queue and "queue_updates"/"update_class" semantics are owned by
+# docs/configuration.md's "Fleet versions" section.
 # Missing or malformed config never stops the sweep: the collector falls back to
 # the built-ins and records the reason in unavailable[].
 #
@@ -108,6 +113,9 @@
 #   FM_VERSIONS_SSH             ssh executable override
 #   FM_VERSIONS_QUEUE_BIN       queue command override (default bin/fm-versions-queue.sh)
 #   FM_RESOURCE_FORGEJO_INI     Forgejo app.ini read for the service URL
+# Bounded probes use bin/fm-timeout-lib.sh, whose header owns the timeout
+# mechanism and FM_TIMEOUT_MECHANISM_OVERRIDE; toolkit check seams (FM_TOOLKIT_*)
+# are in bin/fm-toolkit-health-lib.sh's header.
 set -u
 export LC_ALL=C
 export GIT_TERMINAL_PROMPT=0

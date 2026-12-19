@@ -34,8 +34,10 @@
 # <prefix>-<machine>-<subject> plus .v<latest> (for example
 # vu-pc01-gh.v2-107-0). Repo-scoped dependency ids use <prefix>-<project>-<eco>
 # plus .f<8-hex> (a deterministic fingerprint of the sorted findings). Stems
-# are lowercase [a-z0-9-] up to 48 chars, full ids up to 64 chars; the dot
-# cannot occur in a stem, so gh never matches gh-axi. An update is skipped
+# are lowercase [a-z0-9-] up to 48 chars, full ids up to 64 chars; a cut stem
+# or target suffix carries a short hash of the full value so distinct long
+# names or versions never collapse to one id, including on a -r recurrence.
+# The dot cannot occur in a stem, so gh never matches gh-axi. An update is skipped
 # while any open backlog item (state != done) has that exact stem or that stem
 # followed by a dot, so a newer upstream release does not stack a second item
 # beside one still open. For captain holds (vh-, vm-), an exact-id done item
@@ -48,7 +50,8 @@
 #
 # config/versions-snapshot.json "queue_updates": true makes
 # `fm-versions-collect.sh run` call `file` after every collection and print the
-# condensed result to standard error; absent or false keeps filing manual.
+# condensed result to standard error; absent or false keeps filing manual
+# unless FM_VERSIONS_QUEUE=1/0 overrides it.
 # docs/configuration.md's "Fleet versions" section owns that key and the
 # update_class entry field.
 #
@@ -58,7 +61,7 @@
 # (hold command, default bin/fm-captain-hold.sh).
 #
 # Exit 0 when every planned update was filed or skipped, 1 when the snapshot is
-# missing or any filing failed, 2 on a usage error.
+# missing, the backlog cannot be read, or any filing failed, 2 on a usage error.
 set -u
 export LC_ALL=C
 

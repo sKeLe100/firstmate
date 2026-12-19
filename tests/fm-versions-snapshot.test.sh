@@ -418,8 +418,9 @@ test_toolkit_checks_report_launchability() {
 
   fake_axi "$fb" broken
   fake_emulator "$sdk/emulator/emulator" nolib
+  mkdir -p "$TMP_ROOT/toolkit/pc02root"
   FIXTURE_EMULATOR="$sdk/emulator/emulator" FIXTURE_SKIP_REMOTE=0 FIXTURE_PC02_HOST=pc02 \
-    FIXTURE_PC02_ROOT="$TMP_ROOT/toolkit/none" run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
+    FIXTURE_PC02_ROOT="$TMP_ROOT/toolkit/pc02root" run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
     || { fail "collector run failed with broken toolkit checks"; return 1; }
   snap=$(snapshot "$home")
   row=$(jq -c '.services[] | select(.machine=="PC01" and .name=="browser-tool")' "$snap")
@@ -434,6 +435,8 @@ test_toolkit_checks_report_launchability() {
     'PC02 runs the same browser check in its batch'
   assert_equals 'broken' "$(jq -r --arg n "android-emulator:$sdk" '.services[] | select(.machine=="PC02" and .name==$n) | .state' "$snap")" \
     'PC02 runs the same emulator check in its batch'
+  assert_equals '0' "$(jq '[.unavailable[] | select(.machine=="PC02" and .source=="pc02")] | length' "$snap")" \
+    'a PC02 batch with an existing projects root completes after toolkit checks'
 
   fake_emulator "$sdk/emulator/emulator" noavd
   FIXTURE_EMULATOR="$sdk/emulator/emulator" run_fixture "$home" "$fb" "$COLLECT" run >/dev/null 2>&1 \
