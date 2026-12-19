@@ -1,0 +1,21 @@
+=== S4: real collector + PC02 batch + reader (F1-F3, toolkit on PC02) ===
+collector exit: 0
+--- PC02 unavailable state reads (no fabricated service rows) ---
+{"machine":"PC02","source":"service:forgejo","reason":"systemctl --user is-active forgejo gave no state","read_utc":"2026-11-19T21:20:00Z"}
+{"machine":"PC02","source":"service:forgejo-runner","reason":"systemctl --user is-active forgejo-runner gave no state","read_utc":"2026-11-19T21:20:00Z"}
+{"machine":"PC02","source":"docker","reason":"docker ps failed (status 1); running containers not read","read_utc":"2026-11-19T21:20:00Z"}
+--- PC02 service rows by kind (toolkit only; no fabricated service rows) ---
+[{"name":"android-emulator:/var/tmp/nm-mirror-tmp/fm-live-s4.a3toC2/sdk","kind":"toolkit","state":"launchable"},{"name":"browser-tool","kind":"toolkit","state":"launches"}]
+--- PC02 project row reason and UTC last_worked ---
+{"name":"shipped","current_release":"v2.0.0","merged_unreleased":1,"last_worked":"2026-12-02T17:00:00Z","reason":"merged PR not read on PC02"}
+--- PC01 project rows ---
+{"name":"missingproj","last_merged_pr_url":"","last_worked":"","reason":"project is not cloned locally"}
+{"name":"proj","last_merged_pr_url":"https://github.com/o/r/pull/1","last_worked":"2026-01-02T00:00:00Z","reason":""}
+--- reader --section projects (REASON column) ---
+Projects
+MACHINE  PROJECT      RELEASE  UNRELEASED  LAST WORKED           WORKER   LAST MERGED PR                 REASON
+PC01     missingproj  -        0           -                     -        -                              project is not cloned locally
+PC01     proj         v1.0.0   0           2026-01-02T00:00:00Z  worker1  https://github.com/o/r/pull/1  -
+PC02     shipped      v2.0.0   1           2026-12-02T17:00:00Z  Test     -                              merged PR not read on PC02
+--- reader --summary ---
+Versions: 0 behind (security unmeasured) | 1 projects with unreleased merges | deps: 0 major, 0 security | 3 unreadable | 0s ago, fresh

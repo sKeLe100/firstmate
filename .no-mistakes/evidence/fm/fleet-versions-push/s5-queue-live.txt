@@ -1,0 +1,97 @@
+=== S5a: plan classifies safe-updates vs captain holds and writes nothing ===
+would-item vu-pc01-gh.v2-107-0: Update gh on PC01: 2.104.0 -> 2.107.0 (minor)
+would-item vu-pc01-gh-axi.v0-1-53: Update gh-axi on PC01: 0.1.50 -> 0.1.53 (patch)
+would-hold vh-pc01-held-tool.v1-1-0: Captain decision: update held-tool on PC01 1.0.0 -> 1.1.0 (minor)
+would-hold vh-pc01-claude.v3-0-0: Captain decision: update claude on PC01 2.0.0 -> 3.0.0 (major)
+would-hold vh-pc01-node.v26-15-0: Captain decision: update node on PC01 26.14.0 -> 26.15.0 (minor)
+would-item vu-pc01-pi.v1-9-1: Update pi on PC01: 1.8.0 -> 1.9.1 (minor)
+would-hold vh-pc02-node.v26-15-0: Captain decision: update node on PC02 26.14.0 -> 26.15.0 (minor)
+would-hold vh-pc01-forgejo.v9-0-2: Captain decision: update forgejo on PC01 9.0.1 -> 9.0.2 (patch)
+would-item vs-shop-node.f6876c73b: Security dependency fixes: shop node (2 vulnerable)
+would-hold vm-shop-node.fbff7c93d: Captain decision: 2 major dependency update(s) in shop node
+backlog unchanged after plan: yes
+extracted ids: vs_id=vs-shop-node.f6876c73b vm_id=vm-shop-node.fbff7c93d
+
+=== S5b: file queues work and creates real captain holds through this home backlog ===
+queued vu-pc01-gh.v2-107-0: Update gh on PC01: 2.104.0 -> 2.107.0 (minor)
+queued vu-pc01-gh-axi.v0-1-53: Update gh-axi on PC01: 0.1.50 -> 0.1.53 (patch)
+held vh-pc01-held-tool.v1-1-0: Captain decision: update held-tool on PC01 1.0.0 -> 1.1.0 (minor)
+held vh-pc01-claude.v3-0-0: Captain decision: update claude on PC01 2.0.0 -> 3.0.0 (major)
+held vh-pc01-node.v26-15-0: Captain decision: update node on PC01 26.14.0 -> 26.15.0 (minor)
+queued vu-pc01-pi.v1-9-1: Update pi on PC01: 1.8.0 -> 1.9.1 (minor)
+held vh-pc02-node.v26-15-0: Captain decision: update node on PC02 26.14.0 -> 26.15.0 (minor)
+held vh-pc01-forgejo.v9-0-2: Captain decision: update forgejo on PC01 9.0.1 -> 9.0.2 (patch)
+queued vs-shop-node.f6876c73b: Security dependency fixes: shop node (2 vulnerable)
+held vm-shop-node.fbff7c93d: Captain decision: 2 major dependency update(s) in shop node
+--- real tasks-axi list ---
+count: 10
+tasks[10]{id,state,kind,repo,title}:
+  vu-pc01-gh.v2-107-0,queued,task,firstmate,"Update gh on PC01: 2.104.0 -> 2.107.0 (minor)"
+  vu-pc01-gh-axi.v0-1-53,queued,task,firstmate,"Update gh-axi on PC01: 0.1.50 -> 0.1.53 (patch)"
+  vh-pc01-held-tool.v1-1-0,queued,captain,firstmate,"Captain decision: update held-tool on PC01 1.0.0 -> 1.1.0 (minor)"
+  vh-pc01-claude.v3-0-0,queued,captain,firstmate,"Captain decision: update claude on PC01 2.0.0 -> 3.0.0 (major)"
+  vh-pc01-node.v26-15-0,queued,captain,firstmate,"Captain decision: update node on PC01 26.14.0 -> 26.15.0 (minor)"
+  vu-pc01-pi.v1-9-1,queued,task,firstmate,"Update pi on PC01: 1.8.0 -> 1.9.1 (minor)"
+  vh-pc02-node.v26-15-0,queued,captain,firstmate,"Captain decision: update node on PC02 26.14.0 -> 26.15.0 (minor)"
+  vh-pc01-forgejo.v9-0-2,queued,captain,firstmate,"Captain decision: update forgejo on PC01 9.0.1 -> 9.0.2 (patch)"
+  vs-shop-node.f6876c73b,queued,task,shop,"Security dependency fixes: shop node (2 vulnerable)"
+  vm-shop-node.fbff7c93d,queued,captain,shop,"Captain decision: 2 major dependency update(s) in shop node"
+help[2]:
+  - Run `tasks-axi show <id>` for full notes on a task
+  - Run `tasks-axi ready` to see unblocked queued work
+--- backlog file (queued/hold headers and key evidence) ---
+- [ ] vu-pc01-gh.v2-107-0 - Update gh on PC01: 2.104.0 -> 2.107.0 (minor) (repo: firstmate) (kind: task) (priority: 2) (since 2026-12-19)
+- [ ] vu-pc01-gh-axi.v0-1-53 - Update gh-axi on PC01: 0.1.50 -> 0.1.53 (patch) (repo: firstmate) (kind: task) (priority: 2) (since 2026-12-19)
+- [ ] vh-pc01-held-tool.v1-1-0 - Captain decision: update held-tool on PC01 1.0.0 -> 1.1.0 (minor) (repo: firstmate) (kind: captain) (since 2026-12-19) (hold: fm-hold-v1:RmlsZWQgYnkgYmluL2ZtLXZlcnNpb25zLXF1ZXVlLnNoIGZyb20gdGhlIHZlcnNpb25zIHNuYXBzaG90OiBQQzAxIGhlbGQtdG9vbCAxLjAuMCAtPiAxLjEuMCAobWlub3IpLiBLaW5kIHRvb2wsIHNvdXJjZSBucG0u) (hold-kind: captain)
+- [ ] vh-pc01-claude.v3-0-0 - Captain decision: update claude on PC01 2.0.0 -> 3.0.0 (major) (repo: firstmate) (kind: captain) (since 2026-12-19) (hold: fm-hold-v1:RmlsZWQgYnkgYmluL2ZtLXZlcnNpb25zLXF1ZXVlLnNoIGZyb20gdGhlIHZlcnNpb25zIHNuYXBzaG90OiBQQzAxIGNsYXVkZSAyLjAuMCAtPiAzLjAuMCAobWFqb3IpLiBLaW5kIHRvb2wsIHNvdXJjZSBucG0u) (hold-kind: captain)
+- [ ] vh-pc01-node.v26-15-0 - Captain decision: update node on PC01 26.14.0 -> 26.15.0 (minor) (repo: firstmate) (kind: captain) (since 2026-12-19) (hold: fm-hold-v1:RmlsZWQgYnkgYmluL2ZtLXZlcnNpb25zLXF1ZXVlLnNoIGZyb20gdGhlIHZlcnNpb25zIHNuYXBzaG90OiBQQzAxIG5vZGUgMjYuMTQuMCAtPiAyNi4xNS4wIChtaW5vcikuIEtpbmQgcnVudGltZSwgc291cmNlIC0u) (hold-kind: captain)
+- [ ] vu-pc01-pi.v1-9-1 - Update pi on PC01: 1.8.0 -> 1.9.1 (minor) (repo: firstmate) (kind: task) (priority: 2) (since 2026-12-19)
+- [ ] vh-pc02-node.v26-15-0 - Captain decision: update node on PC02 26.14.0 -> 26.15.0 (minor) (repo: firstmate) (kind: captain) (since 2026-12-19) (hold: fm-hold-v1:RmlsZWQgYnkgYmluL2ZtLXZlcnNpb25zLXF1ZXVlLnNoIGZyb20gdGhlIHZlcnNpb25zIHNuYXBzaG90OiBQQzAyIG5vZGUgMjYuMTQuMCAtPiAyNi4xNS4wIChtaW5vcikuIEtpbmQgcnVudGltZSwgc291cmNlIC0u) (hold-kind: captain)
+- [ ] vh-pc01-forgejo.v9-0-2 - Captain decision: update forgejo on PC01 9.0.1 -> 9.0.2 (patch) (repo: firstmate) (kind: captain) (since 2026-12-19) (hold: fm-hold-v1:RmlsZWQgYnkgYmluL2ZtLXZlcnNpb25zLXF1ZXVlLnNoIGZyb20gdGhlIHZlcnNpb25zIHNuYXBzaG90OiBQQzAxIGZvcmdlam8gOS4wLjEgLT4gOS4wLjIgKHBhdGNoKS4gS2luZCBzZXJ2aWNlLCBzb3VyY2UgLS4=) (hold-kind: captain)
+- [ ] vs-shop-node.f6876c73b - Security dependency fixes: shop node (2 vulnerable) (repo: shop) (kind: task) (priority: 2) (since 2026-12-19)
+- [ ] vm-shop-node.fbff7c93d - Captain decision: 2 major dependency update(s) in shop node (repo: shop) (kind: captain) (since 2026-12-19) (hold: fm-hold-v1:RmlsZWQgYnkgYmluL2ZtLXZlcnNpb25zLXF1ZXVlLnNoIGZyb20gdGhlIHZlcnNpb25zIHNuYXBzaG90OiBtYWpvciBnYXBzIGluIHNob3AgKG5vZGU7IG1hY2hpbmVzOiBQQzAxLCBQQzAyKTogbmV4dCAxNC4wLjAgLT4gMTUuMC4wLCByZWFjdCAxOC4wLjAgLT4gMTkuMC4wLg==) (hold-kind: captain)
+
+=== S5c: second file run skips every open item and hold (no duplicates) ===
+skip vu-pc01-gh.v2-107-0: open item vu-pc01-gh.v2-107-0
+skip vu-pc01-gh-axi.v0-1-53: open item vu-pc01-gh-axi.v0-1-53
+skip vh-pc01-held-tool.v1-1-0: open item vh-pc01-held-tool.v1-1-0
+skip vh-pc01-claude.v3-0-0: open item vh-pc01-claude.v3-0-0
+skip vh-pc01-node.v26-15-0: open item vh-pc01-node.v26-15-0
+skip vu-pc01-pi.v1-9-1: open item vu-pc01-pi.v1-9-1
+skip vh-pc02-node.v26-15-0: open item vh-pc02-node.v26-15-0
+skip vh-pc01-forgejo.v9-0-2: open item vh-pc01-forgejo.v9-0-2
+skip vs-shop-node.f6876c73b: open item vs-shop-node.f6876c73b
+skip vm-shop-node.fbff7c93d: open item vm-shop-node.fbff7c93d
+backlog unchanged on second run: yes
+
+=== S5d: answered holds stay decided; closed work items recur under -r2 ===
+queued vu-pc01-gh.v2-107-0-r2: Update gh on PC01: 2.104.0 -> 2.107.0 (minor)
+queued vu-pc01-gh-axi.v0-1-53-r2: Update gh-axi on PC01: 0.1.50 -> 0.1.53 (patch)
+skip vh-pc01-held-tool.v1-1-0: already decided (done)
+skip vh-pc01-claude.v3-0-0: already decided (done)
+skip vh-pc01-node.v26-15-0: already decided (done)
+queued vu-pc01-pi.v1-9-1-r2: Update pi on PC01: 1.8.0 -> 1.9.1 (minor)
+skip vh-pc02-node.v26-15-0: already decided (done)
+skip vh-pc01-forgejo.v9-0-2: already decided (done)
+queued vs-shop-node.f6876c73b-r2: Security dependency fixes: shop node (2 vulnerable)
+skip vm-shop-node.fbff7c93d: already decided (done)
+--- real tasks-axi list after answer/done sweep ---
+count: 14
+tasks[14]{id,state,kind,repo,title}:
+  vu-pc01-gh.v2-107-0-r2,queued,task,firstmate,"Update gh on PC01: 2.104.0 -> 2.107.0 (minor)"
+  vu-pc01-gh-axi.v0-1-53-r2,queued,task,firstmate,"Update gh-axi on PC01: 0.1.50 -> 0.1.53 (patch)"
+  vu-pc01-pi.v1-9-1-r2,queued,task,firstmate,"Update pi on PC01: 1.8.0 -> 1.9.1 (minor)"
+  vs-shop-node.f6876c73b-r2,queued,task,shop,"Security dependency fixes: shop node (2 vulnerable)"
+  vs-shop-node.f6876c73b,done,task,shop,"Security dependency fixes: shop node (2 vulnerable)"
+  vu-pc01-pi.v1-9-1,done,task,firstmate,"Update pi on PC01: 1.8.0 -> 1.9.1 (minor)"
+  vu-pc01-gh-axi.v0-1-53,done,task,firstmate,"Update gh-axi on PC01: 0.1.50 -> 0.1.53 (patch)"
+  vu-pc01-gh.v2-107-0,done,task,firstmate,"Update gh on PC01: 2.104.0 -> 2.107.0 (minor)"
+  vm-shop-node.fbff7c93d,done,captain,shop,"Captain decision: 2 major dependency update(s) in shop node"
+  vh-pc01-forgejo.v9-0-2,done,captain,firstmate,"Captain decision: update forgejo on PC01 9.0.1 -> 9.0.2 (patch)"
+  vh-pc02-node.v26-15-0,done,captain,firstmate,"Captain decision: update node on PC02 26.14.0 -> 26.15.0 (minor)"
+  vh-pc01-claude.v3-0-0,done,captain,firstmate,"Captain decision: update claude on PC01 2.0.0 -> 3.0.0 (major)"
+  vh-pc01-held-tool.v1-1-0,done,captain,firstmate,"Captain decision: update held-tool on PC01 1.0.0 -> 1.1.0 (minor)"
+  vh-pc01-node.v26-15-0,done,captain,firstmate,"Captain decision: update node on PC01 26.14.0 -> 26.15.0 (minor)"
+help[2]:
+  - Run `tasks-axi show <id>` for full notes on a task
+  - Run `tasks-axi ready` to see unblocked queued work

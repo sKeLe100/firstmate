@@ -1,0 +1,23 @@
+=== S6a: truncated stems and targets stay distinct; open/answered does not collide ===
+would-item vu-pc01-very-long-watched-tool-name-exc-e144824d.v2-0-0: Update very-long-watched-tool-name-exceeding-forty-eight-characters-one on PC01: 1.0.0 -> 2.0.0 (minor)
+would-item vu-pc01-very-long-watched-tool-name-exc-07c2fcfc.v2-0-0: Update very-long-watched-tool-name-exceeding-forty-eight-characters-two on PC01: 1.0.0 -> 2.0.0 (minor)
+distinct ids: 2; distinct stems: 2
+id=vu-pc01-very-long-watched-tool-name-exc-07c2fcfc.v2-0-0 id_len=55 stem_len=48
+id=vu-pc01-very-long-watched-tool-name-exc-e144824d.v2-0-0 id_len=55 stem_len=48
+--- plan with first long-subject item open ---
+would-item vu-pc01-very-long-watched-tool-name-exc-e144824d.v2-0-0: Update very-long-watched-tool-name-exceeding-forty-eight-characters-one on PC01: 1.0.0 -> 2.0.0 (minor)
+skip vu-pc01-very-long-watched-tool-name-exc-07c2fcfc.v2-0-0: open item vu-pc01-very-long-watched-tool-name-exc-07c2fcfc.v2-0-0
+open id1 skipped: 1 ; sibling still planned: 1
+long target ids differ: yes idA=vh-pc01-very-long-watched-tool-name-exc-8ab67781.v1-2-3-2617082a idB=vh-pc01-very-long-watched-tool-name-exc-8ab67781.v1-2-3-355e7232
+--- plan for new long target after first target answered done ---
+would-hold vh-pc01-very-long-watched-tool-name-exc-8ab67781.v1-2-3-355e7232: Captain decision: update very-long-watched-tool-name-exceeding-forty-eight-characters-one on PC01 1.0.0 -> 1.2.3-build.20261215.extra.long.version (major)
+new target still held (not suppressed): 1
+
+=== S6b: answered hold stays skipped after Done retention archives it ===
+queued vu-pc01-gh.v2-107-0: Update gh on PC01: 2.104.0 -> 2.107.0 (minor)
+held vh-pc01-node.v26-15-0: Captain decision: update node on PC01 26.14.0 -> 26.15.0 (minor)
+answered hold in done-archive.md: 1
+answered hold no longer live done: 0
+skip vu-pc01-gh.v2-107-0: open item vu-pc01-gh.v2-107-0
+skip vh-pc01-node.v26-15-0: already decided (done)
+archived answered hold skipped: 1

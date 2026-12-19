@@ -1,0 +1,14 @@
+timeout on no-timeout PATH: absent
+gtimeout on no-timeout PATH: absent
+perl on no-timeout PATH: absent
+fm_timeout_mechanism: bash
+
+=== S3a: hung browser open is bounded without timeout/gtimeout/perl ===
+elapsed: 1s (browser bound 1s)
+K	browser-tool	0.1.46	broken	no stable Chrome at /opt/google/chrome/chrome and CHROME_DEVTOOLS_AXI_EXECUTABLE_PATH is unset; open about:blank failed (status 124): open did not finish within 1s
+
+=== S3b: hung bounded command returns 124 on no-timeout PATH ===
+fm_toolkit_bounded status=124 elapsed=1s (expected 124 within ~1s)
+
+=== S3c: past FM_TOOLKIT_DEADLINE emits only U toolkit, never broken/launchable ===
+U	toolkit	toolkit check budget ran out before the browser check

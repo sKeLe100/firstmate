@@ -1,0 +1,5 @@
+Projects
+MACHINE  PROJECT      RELEASE  UNRELEASED  LAST WORKED           WORKER   LAST MERGED PR                 REASON
+PC01     missingproj  -        0           -                     -        -                              project is not cloned locally
+PC01     proj         v1.0.0   0           2026-01-02T00:00:00Z  worker1  https://github.com/o/r/pull/1  -
+PC02     shipped      v2.0.0   1           2026-12-02T17:00:00Z  Test     -                              merged PR not read on PC02

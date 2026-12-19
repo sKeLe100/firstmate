@@ -1,0 +1,99 @@
+FM_TEST_ENV_RECORD v=1
+shell=bash version=5.3.9(1)-release flags=ehuB argv0=fm-test-run.sh pid=662472 ppid=662471
+runner_login_shell=no
+path_entries=~/.pi/agent/bin:~/.local/bin:~/.local/gnu-coreutils/bin:~/.npm-global/bin:~/bin:~/.local/bin:~/.local/gnu-coreutils/bin:~/.npm-global/bin:~/go/bin:~/.npm-global/bin:~/.local/bin:~/bin:~/.local/bin:~/.npm-global/bin:~/.npm-global/bin:~/.local/bin:~/go/bin:~/.cargo/bin:~/bin:/usr/local/bin:
+shell_options=braceexpand,errexit,hashall,interactive-comments,nounset
+os=Linux kernel=6.18.58.1-microsoft-standard-WSL2 machine=x86_64
+process_model=pid=662472 ppid=662471 pgid=662471 sid=662471 subreaper=not-exposed-by-procfs
+tmpdir_fs=ext4
+ulimit=real-time non-blocking time  (microseconds, -R) unlimited
+ulimit=core file size              (blocks, -c) 0
+ulimit=data seg size               (kbytes, -d) unlimited
+ulimit=scheduling priority                 (-e) 0
+ulimit=file size                   (blocks, -f) unlimited
+ulimit=pending signals                     (-i) 112225
+ulimit=max locked memory           (kbytes, -l) 65536
+ulimit=max memory size             (kbytes, -m) unlimited
+ulimit=open files                          (-n) 1048576
+ulimit=pipe size                (512 bytes, -p) 8
+ulimit=POSIX message queues         (bytes, -q) 819200
+ulimit=real-time priority                  (-r) 0
+ulimit=stack size                  (kbytes, -s) 8192
+ulimit=cpu time                   (seconds, -t) unlimited
+ulimit=max user processes                  (-u) 112225
+ulimit=virtual memory              (kbytes, -v) unlimited
+ulimit=file locks                          (-x) unlimited
+tool=bash path=/usr/bin/bash version=GNU bash, version 5.3.9(1)-release (x86_64-pc-linux-gnu)
+tool=node path=~/.local/bin/node version=v26.14.0
+tool=pi path=~/.npm-global/bin/pi version=1.6.0
+tool=tasks-axi path=~/.local/bin/tasks-axi version=0.2.6
+tool=timeout path=~/.local/gnu-coreutils/bin/timeout version=timeout (GNU coreutils) 9.7
+tool=git path=/usr/bin/git version=git version 2.53.0
+tool=herdr path=~/.local/bin/herdr version=herdr 0.9.5
+tool=tmux path=/usr/bin/tmux version=tmux 3.6
+tool=rsync path=/usr/bin/rsync version=rsync  version 3.5.2  protocol version 33
+tool=no-mistakes path=~/.local/bin/no-mistakes version=no-mistakes version v1.106.1 (5732d1e) 2026-10-31T05:16:02Z
+chrome_startup=ok path=~/.cache/ms-playwright/chromium_headless_shell-1228/chrome-headless-shell-linux64/chrome-headless-shell
+FM_TEST_ENV_RECORD_END
+FM_TEST_HOST_LOAD load5=0.56 cpus=16 jobs=1 per_script_timeout_secs=0 watch_triage_timeout_secs=0 captain_hold_timeout_secs=0
+FM_TEST_BEGIN 2026-12-19T08:15:40Z tests/fm-versions-snapshot.test.sh family=unclassified expected_gate_skip=none
+1..44
+ok - fixture sweep writes the documented shape
+ok - reader renders summary and named sections
+ok - a polyglot project is audited for both Node and Python
+ok - an unknown --section is a usage error, not an empty table
+ok - an absent snapshot is stated, not rendered as zero
+ok - an empty section renders no fabricated dash row
+ok - a stale snapshot is labelled stale
+ok - the reader labels freshness with the collector's interval seams
+ok - start is silent while the snapshot is within its interval
+ok - a malformed config falls back to the built-ins with a reason
+ok - a missing tool is reported with its reason
+ok - every unreadable source is named instead of folded into a zero
+ok - setup failures refuse with a concrete diagnostic
+ok - absent tool and PR sources are named without turning off the explicit seam
+ok - unknown options are usage errors, not silent full work
+ok - a Forgejo API row resolves its latest through the shared resolver
+ok - the PC02 batch executes the remote probes and dependency audits
+ok - a remote probe that reads stdin cannot swallow the rest of the batch
+ok - a local probe that reads stdin cannot swallow the remaining runtime rows
+ok - an unreachable or unsafe PC02 is named, never guessed
+ok - failed PC02 state reads become unavailable rows, not fabricated services
+ok - toolkit checks report whether the browser and emulator can launch, on PC01 and PC02
+ok - queue_updates files the plan and reports the queue result without alerts
+ok - toolkit probes are bounded by the collector deadline without false broken rows
+ok - an exhausted PC02 batch deadline reports the toolkit unavailable, never broken
+ok - the PC02 dependency cap and time budget are accounted once
+ok - a timed-out PC02 batch keeps its partial output and names the timeout
+ok - a timed-out PC02 batch keeps a complete last row
+ok - last worked compares UTC instants and names its author
+ok - the release date is emitted in UTC
+ok - the UTC helpers use the native date form when GNU date is absent
+ok - probe exit statuses follow the watched-tools contract
+ok - a verified tool name falls back to its built-in latest source
+ok - an unreadable latest source stays unknown instead of reporting current
+ok - the last merged PR is selected by merge time across the bounded pages
+ok - the merged-PR read stops at a short page or the sweep budget
+ok - merged-PR diagnostics append to a project's existing reason
+ok - the PC02 host seam outranks config and an empty value skips
+ok - PC02 is never guessed from the secondmate records
+ok - config projects_dir and interval_seconds are honored with the env seam first
+ok - start is single-flight and reclaims a dead owner
+ok - a start that cannot take the lock refuses with a diagnostic
+ok - disarm removes the shim, its trust binding, and the snapshot record
+ok - PC02 root with spaces works and 0.x minor bumps are treated as major gaps
+FM_TEST_COMPLETE
+FM_TEST_END 2026-12-19T08:17:48Z tests/fm-versions-snapshot.test.sh exit=0 duration_ms=127791 gate_skip=false
+FM_TEST_BEGIN 2026-12-19T08:17:48Z tests/fm-versions-queue.test.sh family=unclassified expected_gate_skip=none
+1..5
+ok - plan classifies updates under the safe-updates rule and writes nothing
+ok - file queues safe updates, holds the rest, and never files an open update twice
+ok - truncated stems and targets keep a disambiguating hash so distinct updates never collide
+ok - unreadable backlogs, refused filings, malformed config, truncation, and empty plans are handled
+ok - real fm-tasks-axi and fm-captain-hold round-trip respects FM_VERSIONS_HOME, done, and archived states
+FM_TEST_COMPLETE
+FM_TEST_END 2026-12-19T08:17:56Z tests/fm-versions-queue.test.sh exit=0 duration_ms=8696 gate_skip=false
+FM_TEST_SUMMARY total=2 failed=0 skipped_gate=0 duration_ms=137277
+FM_TEST_SUMMARY_FAMILY family=unclassified count=2 duration_ms=136487 failed=0
+FM_TEST_SLOWEST rank=1 script=tests/fm-versions-snapshot.test.sh duration_ms=127791
+FM_TEST_SLOWEST rank=2 script=tests/fm-versions-queue.test.sh duration_ms=8696

@@ -1,0 +1,8 @@
+=== S2a: environment.json declared SDK/AVD honored with jq on PATH ===
+K	android-emulator:/var/tmp/nm-mirror-tmp/fm-live-s2.pTZC5k/Android Root/Sdk	37.1.11.0	launchable	AVDs: env_avd_ok; emulator is not on PATH
+
+=== S2b: same environment.json parsed by awk fallback with jq hidden from PATH ===
+K	android-emulator:/var/tmp/nm-mirror-tmp/fm-live-s2.pTZC5k/Android Root/Sdk	37.1.11.0	launchable	AVDs: env_avd_ok; emulator is not on PATH
+
+=== S2c: adversarial control - mismatched declared paths make emulator report broken ===
+K	android-emulator:/var/tmp/nm-mirror-tmp/fm-live-s2.pTZC5k/Android Root/Sdk	37.1.11.0	broken	no AVD listed (-list-avds status 1); emulator is not on PATH

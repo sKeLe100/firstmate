@@ -1,0 +1,21 @@
+=== S7a: queue_updates:true makes real collector file snapshot updates into real backlog ===
+collector exit: 0
+--- collector stderr ---
+update queue: 1 queued, 1 held for the captain--- snapshot rows for fake and pi ---
+[{"machine":"PC01","name":"fake","installed":"1.0.0","latest":"9.9.9","behind":"major"},{"machine":"PC01","name":"pi","installed":"1.0.0","latest":"1.2.0","behind":"minor"}]
+--- real tasks-axi list ---
+count: 2
+tasks[2]{id,state,kind,repo,title}:
+  vh-pc01-fake.v9-9-9,queued,captain,firstmate,"Captain decision: update fake on PC01 1.0.0 -> 9.9.9 (major)"
+  vu-pc01-pi.v1-2-0,queued,task,firstmate,"Update pi on PC01: 1.0.0 -> 1.2.0 (minor)"
+help[2]:
+  - Run `tasks-axi show <id>` for full notes on a task
+  - Run `tasks-axi ready` to see unblocked queued work
+--- backlog headers ---
+- [ ] vh-pc01-fake.v9-9-9 - Captain decision: update fake on PC01 1.0.0 -> 9.9.9 (major) (repo: firstmate) (kind: captain) (since 2026-12-19) (hold: fm-hold-v1:RmlsZWQgYnkgYmluL2ZtLXZlcnNpb25zLXF1ZXVlLnNoIGZyb20gdGhlIHZlcnNpb25zIHNuYXBzaG90OiBQQzAxIGZha2UgMS4wLjAgLT4gOS45LjkgKG1ham9yKS4gS2luZCB0b29sLCBzb3VyY2UgbnBtOmZha2UtcGtnLg==) (hold-kind: captain)
+- [ ] vu-pc01-pi.v1-2-0 - Update pi on PC01: 1.0.0 -> 1.2.0 (minor) (repo: firstmate) (kind: task) (priority: 2) (since 2026-12-19)
+
+=== S7b: silent non-zero queue command is surfaced as a failure (FM_VERSIONS_QUEUE_BIN seam) ===
+collector exit: 0
+--- collector stderr (queue failure surfaced) ---
+update queue: 0 queued, 0 held for the captain, 1 failed (run bin/fm-versions-queue.sh plan)backlog unchanged when queue fails: yes
