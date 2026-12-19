@@ -1117,7 +1117,10 @@ remote_script() {
   local root=${1:-}
   printf 'set -u\nexport LC_ALL=C\nroot=%q\n' "$root"
   # The toolkit checks ship as the same functions PC01 runs.
-  declare -f fm_toolkit_bounded fm_toolkit_one_line fm_toolkit_record \
+  declare -f fm_external_timeout_path fm_timeout_mechanism \
+    fm_timeout_stdin_is_redirected fm_timeout_background fm_bash_timeout_child \
+    fm_run_bash_timeout fm_run_external_timeout fm_timeout_wait fm_run_timed \
+    fm_toolkit_bounded fm_toolkit_one_line fm_toolkit_record \
     fm_toolkit_unavailable fm_toolkit_deadline_hit \
     fm_toolkit_wsl_to_win fm_toolkit_env_json \
     fm_toolkit_browser_check fm_toolkit_find_emulators fm_toolkit_emulator_one \
@@ -1129,22 +1132,14 @@ remote_script() {
 # after it - services, projects, and dependency audits - silently disappears.
 probe() {  # <bound> <command...>; combined output, NUL-free, for version reads
   local bound=$1; shift
-  if command -v timeout >/dev/null 2>&1; then
-    timeout "$bound" "$@" 2>&1 </dev/null
-  else
-    "$@" 2>&1 </dev/null
-  fi | tr -d '\000'
+  fm_run_timed "$bound" "$@" 2>&1 </dev/null | tr -d '\000'
 }
 # probe_json <bound> <command...>: stdout only, with the command's own exit
 # status, so stderr cannot corrupt JSON and a failed state read (systemctl,
 # docker ps) becomes an unavailable row instead of parsed as data.
 probe_json() {
   local bound=$1; shift
-  if command -v timeout >/dev/null 2>&1; then
-    timeout "$bound" "$@" 2>/dev/null </dev/null
-  else
-    "$@" 2>/dev/null </dev/null
-  fi
+  fm_run_timed "$bound" "$@" 2>/dev/null </dev/null
 }
 have_json() { command -v jq >/dev/null 2>&1; }
 # real_path <command>: first PATH copy outside WSL's Windows-interop dirs, so a

@@ -47,17 +47,6 @@ TMP_ROOT=$(fm_test_tmproot fm-lane-capacity-integration)
 DEFER_EXIT=75
 HAVE_TASKS_AXI=0
 command -v tasks-axi >/dev/null 2>&1 && HAVE_TASKS_AXI=1
-# Reuse one compatibility verdict across every spawn in this suite instead of
-# paying three tasks-axi probe subprocesses per spawn. The probe only answers
-# whether the installed CLI supports the flags spawn needs, never lane behavior.
-TASKS_AXI_COMPAT_ENV=()
-if [ "$HAVE_TASKS_AXI" = 1 ]; then
-  # shellcheck source=bin/fm-tasks-axi-lib.sh
-  . "$ROOT/bin/fm-tasks-axi-lib.sh"
-  if fm_tasks_axi_compatible; then
-    TASKS_AXI_COMPAT_ENV=(FM_TASKS_AXI_COMPATIBLE=1 FM_TASKS_AXI_CHECK_REASON=compatible)
-  fi
-fi
 BG_PIDS=
 
 cleanup_workers() {
@@ -104,6 +93,9 @@ make_case() {
   home="$case_dir/home"
   mkdir -p "$case_dir/v" "$home/state" "$home/config" "$home/data" "$home/projects"
   fakebin=$(fm_fakebin "$case_dir")
+  mkdir -p "$case_dir/fastbin"
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$case_dir/fastbin/sleep"
+  chmod +x "$case_dir/fastbin/sleep"
   : > "$case_dir/calls.log"
   cat > "$fakebin/tmux" <<'SH'
 printf '%s\n' "$*" >> "$FM_FAKE_CALL_LOG"
@@ -268,12 +260,9 @@ new_worktree() {  # <case-dir> <name>
 spawn_ship() {  # <case-dir> <id> [pane-path]
   local case_dir=$1 id=$2 pane=${3:-}
   [ -n "$pane" ] || pane=$(new_worktree "$case_dir" "$id")
-  probe_env "$case_dir" env FM_ROOT_OVERRIDE='' FM_HOME="$case_dir/home" \
+  PATH="$case_dir/fastbin:$PATH" probe_env "$case_dir" env FM_ROOT_OVERRIDE='' FM_HOME="$case_dir/home" \
     FM_STATE_OVERRIDE='' FM_DATA_OVERRIDE='' FM_PROJECTS_OVERRIDE='' FM_CONFIG_OVERRIDE='' \
     FM_SPAWN_NO_GUARD=1 TMUX="fake,1,0" FM_BACKEND=tmux \
-    ${TASKS_AXI_COMPAT_ENV[@]+"${TASKS_AXI_COMPAT_ENV[@]}"} \
-    FM_SPAWN_WORKTREE_POLL_INTERVAL=0.05 FM_SPAWN_LAUNCH_SETTLE_SECS=0.02 \
-    FM_SPAWN_SKIP_HOME_SUMMARY_REFRESH=1 \
     FM_FAKE_PANE_PATH="$pane" FM_FAKE_CALL_LOG="$case_dir/calls.log" \
     "$SPAWN" "$id" "$case_dir/project" --mode no-mistakes --yolo off --model gpt-5 --effort medium 2>&1
 }
@@ -325,9 +314,9 @@ test_spawn_gate_end_to_end() {
   for i in 1 2; do
     publish "$c"
     assert_contains "$(doc "$c" '.verdict.reasons')" "clearing $i of 3" "the gate must count clean publishes"
+    rc=0; out=$(spawn_ship "$c" task-b "$c/unused") || rc=$?
+    assert_deferred "$c" task-b "$rc" "$out" "a spawn while the gate is clearing ($i of 3)"
   done
-  rc=0; out=$(spawn_ship "$c" task-b "$c/unused") || rc=$?
-  assert_deferred "$c" task-b "$rc" "$out" "a spawn while the gate is clearing"
   publish "$c"
   assert_equals '[true,[]]' "$(doc "$c" '[.verdict.admit, [.gates[] | select(.state == "closed") | .name]]')" \
     "the third clean publish must reopen the gate"
@@ -361,9 +350,9 @@ test_fixture_io_stall_closes_the_io_gate() {
   for i in 1 2; do
     publish "$c"
     assert_contains "$(doc "$c" '.verdict.reasons')" "clearing $i of 3" "the io gate must count clean publishes"
+    rc=0; out=$(spawn_ship "$c" task-io "$c/unused") || rc=$?
+    assert_deferred "$c" task-io "$rc" "$out" "a spawn while the io gate is clearing ($i of 3)"
   done
-  rc=0; out=$(spawn_ship "$c" task-io "$c/unused") || rc=$?
-  assert_deferred "$c" task-io "$rc" "$out" "a spawn while the io gate is clearing"
   publish "$c"
   assert_equals '[true,[]]' "$(doc "$c" '[.verdict.admit, [.gates[] | select(.state == "closed") | .name]]')" \
     "the third clean publish must reopen the io gate"
@@ -372,18 +361,18 @@ test_fixture_io_stall_closes_the_io_gate() {
   pass "a fixture-injected io stall closes the io gate, defers a real spawn, and reopens after three clean publishes"
 }
 
-# A burst of spawn requests inside one publish interval never exceeds the damped
+# Eight spawn requests inside one publish interval never exceed the damped
 # budget, however much room the raw budget shows.
 test_burst_of_spawns_never_exceeds_the_damped_budget() {
   local c out rc i admitted=0 deferred=0 published
-  c=$(make_case burst t1 t2 t3 t4)
+  c=$(make_case burst t1 t2 t3 t4 t5 t6 t7 t8)
   auto_config "$c" 0
   publish "$c"
   assert_equals '[0,0]' "$(doc "$c" '[.verdict.free_lanes, .budget.raw]')" "injected memory under the 4 GB floor must publish no open lanes"
   set_room "$c" 3
   publish "$c"
   published=$(assert_damped_publish "$c" 0 "a recovery from 0 open")
-  for i in 1 2 3 4; do
+  for i in 1 2 3 4 5 6 7 8; do
     rc=0; out=$(spawn_ship "$c" "t$i") || rc=$?
     case "$rc" in
       0) admitted=$((admitted + 1)) ;;
@@ -393,8 +382,8 @@ test_burst_of_spawns_never_exceeds_the_damped_budget() {
       *) fail "spawn t$i exited $rc: $out" ;;
     esac
   done
-  assert_equals "$published $((4 - published))" "$admitted $deferred" "four spawns in one interval must admit exactly the published damped $published"
-  pass "four spawns inside one publish interval admit exactly the damped budget ($published) and defer the rest"
+  assert_equals "$published $((8 - published))" "$admitted $deferred" "eight spawns in one interval must admit exactly the published damped $published"
+  pass "eight spawns inside one publish interval admit exactly the damped budget ($published) and defer the rest"
 }
 
 # --- B: watcher publish cycle -------------------------------------------------
@@ -579,7 +568,6 @@ live_spawn() {  # <case-dir> <id> [pane]
   PATH="$case_dir/fakebin-spawn:$PATH" FM_ROOT_OVERRIDE='' FM_HOME="$case_dir/home" \
     FM_STATE_OVERRIDE='' FM_DATA_OVERRIDE='' FM_PROJECTS_OVERRIDE='' FM_CONFIG_OVERRIDE='' \
     FM_SPAWN_NO_GUARD=1 TMUX="fake,1,0" FM_BACKEND=tmux \
-    ${TASKS_AXI_COMPAT_ENV[@]+"${TASKS_AXI_COMPAT_ENV[@]}"} \
     FM_FAKE_PANE_PATH="$pane" FM_FAKE_CALL_LOG="$case_dir/calls.log" \
     "$SPAWN" "$id" "$case_dir/project" --mode no-mistakes --yolo off --model gpt-5 --effort medium 2>&1
 }

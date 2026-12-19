@@ -100,37 +100,59 @@ short_hash() {
 
 # make_id <prefix> <machine|-> <subject> [<target|f:fingerprint-input>] -> "<stem>\t<id>"
 make_id() {
-  local prefix=$1 machine=$2 subject=$3 raw_target=${4:-} stem suffix='' id
+  local prefix=$1 machine=$2 subject=$3 raw_target=${4:-} raw_stem stem suffix='' id body hash
   if [ -n "$machine" ] && [ "$machine" != - ]; then
-    stem="$prefix-$(slug "$machine")-$(slug "$subject")"
+    raw_stem="$prefix-$(slug "$machine")-$(slug "$subject")"
   else
-    stem="$prefix-$(slug "$subject")"
+    raw_stem="$prefix-$(slug "$subject")"
   fi
-  stem=${stem:0:48}
-  stem=${stem%-}
+  if [ "${#raw_stem}" -le 48 ]; then
+    stem=$raw_stem
+  else
+    hash=$(short_hash "$raw_stem")
+    stem=${raw_stem:0:39}
+    stem=${stem%-}
+    stem="${stem}-${hash}"
+  fi
   case "$raw_target" in
     ''|-) ;;
     f:*) suffix=".f$(short_hash "${raw_target#f:}")" ;;
     *)
-      local t
-      t=$(slug "$raw_target")
-      [ -n "$t" ] && suffix=".v$t"
+      body=$(slug "$raw_target")
+      if [ -n "$body" ]; then
+        if [ $(( ${#stem} + 2 + ${#body} )) -le 64 ]; then
+          suffix=".v$body"
+        else
+          hash=$(short_hash "$raw_target")
+          body=${body:0:$(( 64 - ${#stem} - 2 - 1 - 8 ))}
+          body=${body%-}
+          if [ -n "$body" ]; then
+            suffix=".v${body}-${hash}"
+          else
+            suffix=".v${hash}"
+          fi
+        fi
+      fi
       ;;
   esac
-  id=$stem$suffix
-  id=${id:0:64}
-  id=${id%-}
+  id="${stem}${suffix}"
   printf '%s\t%s\n' "$stem" "$id"
 }
 
 # next_recurrence_id <base_id> <all_tasks>: pick <base>-r2, -r3, ... not in
 # all_tasks while keeping the id <= 64 chars and preserving <stem>.
 next_recurrence_id() {
-  local base=$1 tasks=$2 n=2 cand prefix max_base
+  local base=$1 tasks=$2 n=2 cand prefix max_base hash
   while :; do
     max_base=$((64 - ${#n} - 2))
-    prefix=${base:0:max_base}
-    prefix=${prefix%-}
+    if [ "${#base}" -le "$max_base" ]; then
+      prefix=$base
+    else
+      hash=$(short_hash "$base")
+      prefix=${base:0:$((max_base - 9))}
+      prefix=${prefix%-}
+      prefix="${prefix}-${hash}"
+    fi
     cand="${prefix}-r${n}"
     if ! printf '%s\n' "$tasks" | awk -v id="$cand" '$1 == id { found=1; exit } END { exit !found }'; then
       printf '%s\n' "$cand"

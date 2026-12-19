@@ -141,6 +141,64 @@ $(sed -n 's/^\(queued\|held\) \([^:]*\):.*/  \2,queued,task,firstmate,"filed"/p'
   pass "file queues safe updates, holds the rest, and never files an open update twice"
 }
 
+test_long_ids_disambiguate_truncation() {
+  local dir="$TMP_ROOT/longid" out ids id1 id_a id_b p
+  local long_p="very-long-watched-tool-name-exceeding-forty-eight-characters"
+  world "$dir"
+  cat > "$dir/state/versions-snapshot.json" <<EOF
+{"schema":"fm-versions-snapshot.v1","generated":"2026-12-11T00:00:00Z","generated_epoch":1,
+ "tools":[
+  {"machine":"PC01","kind":"tool","name":"${long_p}-one","installed":"1.0.0","latest":"2.0.0","behind":"minor","source":"npm"},
+  {"machine":"PC01","kind":"tool","name":"${long_p}-two","installed":"1.0.0","latest":"2.0.0","behind":"minor","source":"npm"}],
+ "runtimes":[],"services":[],"projects":[],"dependencies":[],"dependency_findings":[],"unavailable":[]}
+EOF
+  out=$(q "$dir" plan) || { fail "plan failed on long subjects: $out"; return 1; }
+  ids=$(printf '%s\n' "$out" | sed -n 's/^would-item \([^:]*\):.*/\1/p' | sort -u)
+  assert_equals '2' "$(printf '%s\n' "$ids" | grep -c .)" 'two long tool names sharing a 48-char prefix get distinct ids'
+  assert_equals '2' "$(printf '%s\n' "$ids" | sed 's/\..*//' | sort -u | grep -c .)" 'their stems stay distinct so an open item cannot suppress the sibling'
+  id1=$(printf '%s\n' "$ids" | sed -n '1p')
+  world "$dir" "  ${id1},queued,task,firstmate,\"open\""
+  cat > "$dir/state/versions-snapshot.json" <<EOF
+{"schema":"fm-versions-snapshot.v1","generated":"2026-12-11T00:00:00Z","generated_epoch":1,
+ "tools":[
+  {"machine":"PC01","kind":"tool","name":"${long_p}-one","installed":"1.0.0","latest":"2.0.0","behind":"minor","source":"npm"},
+  {"machine":"PC01","kind":"tool","name":"${long_p}-two","installed":"1.0.0","latest":"2.0.0","behind":"minor","source":"npm"}],
+ "runtimes":[],"services":[],"projects":[],"dependencies":[],"dependency_findings":[],"unavailable":[]}
+EOF
+  out=$(q "$dir" plan) || { fail "plan failed with an open long-subject item: $out"; return 1; }
+  assert_contains "$out" "skip ${id1}:" 'the open long-subject item is matched by its full stem'
+  assert_equals '1' "$(printf '%s\n' "$out" | grep -c '^would-item ')" 'the sibling long subject stays fileable while one is open'
+
+  world "$dir"
+  cat > "$dir/state/versions-snapshot.json" <<EOF
+{"schema":"fm-versions-snapshot.v1","generated":"2026-12-11T00:00:00Z","generated_epoch":1,
+ "tools":[{"machine":"PC01","kind":"tool","name":"${long_p}-one","installed":"1.0.0","latest":"1.2.3-build.20261214.extra.long.version","behind":"major","source":"npm"}],
+ "runtimes":[],"services":[],"projects":[],"dependencies":[],"dependency_findings":[],"unavailable":[]}
+EOF
+  out=$(q "$dir" plan) || { fail "plan failed on long target: $out"; return 1; }
+  id_a=$(printf '%s\n' "$out" | sed -n 's/^would-hold \([^:]*\):.*/\1/p')
+  [ -n "$id_a" ] || { fail "expected a hold id for the long target: $out"; return 1; }
+  cat > "$dir/state/versions-snapshot.json" <<EOF
+{"schema":"fm-versions-snapshot.v1","generated":"2026-12-11T00:00:00Z","generated_epoch":1,
+ "tools":[{"machine":"PC01","kind":"tool","name":"${long_p}-one","installed":"1.0.0","latest":"1.2.3-build.20261215.extra.long.version","behind":"major","source":"npm"}],
+ "runtimes":[],"services":[],"projects":[],"dependencies":[],"dependency_findings":[],"unavailable":[]}
+EOF
+  out=$(q "$dir" plan) || { fail "plan failed on second long target: $out"; return 1; }
+  id_b=$(printf '%s\n' "$out" | sed -n 's/^would-hold \([^:]*\):.*/\1/p')
+  [ -n "$id_b" ] || { fail "expected a hold id for the second long target: $out"; return 1; }
+  [ "$id_a" != "$id_b" ] || { fail "long targets with different tails collapsed to $id_a"; return 1; }
+  world "$dir" "  ${id_a},done,captain,firstmate,\"answered\""
+  cat > "$dir/state/versions-snapshot.json" <<EOF
+{"schema":"fm-versions-snapshot.v1","generated":"2026-12-11T00:00:00Z","generated_epoch":1,
+ "tools":[{"machine":"PC01","kind":"tool","name":"${long_p}-one","installed":"1.0.0","latest":"1.2.3-build.20261215.extra.long.version","behind":"major","source":"npm"}],
+ "runtimes":[],"services":[],"projects":[],"dependencies":[],"dependency_findings":[],"unavailable":[]}
+EOF
+  out=$(q "$dir" plan) || { fail "plan failed after answered long hold: $out"; return 1; }
+  assert_contains "$out" "would-hold ${id_b}:" 'a decided long hold does not suppress a different long target'
+  assert_not_contains "$out" "skip ${id_b}:" 'the new long target is not mistaken for the answered one'
+  pass "truncated stems and targets keep a disambiguating hash so distinct updates never collide"
+}
+
 test_failures_and_edge_cases() {
   local dir="$TMP_ROOT/fail" out rc
   world "$dir"
@@ -282,5 +340,5 @@ TOML
 }
 
 fm_test_run test_plan_classifies_under_the_safe_updates_rule \
-  test_file_queues_holds_and_deduplicates test_failures_and_edge_cases \
-  test_real_tasks_and_holds_round_trip
+  test_file_queues_holds_and_deduplicates test_long_ids_disambiguate_truncation \
+  test_failures_and_edge_cases test_real_tasks_and_holds_round_trip

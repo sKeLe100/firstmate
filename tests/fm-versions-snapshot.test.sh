@@ -386,7 +386,7 @@ case "\$1" in
   -list-avds)
     if [ "$mode" = noavd ]; then exit 0
     elif [ "$mode" = envavd ]; then
-      if [ -n "\${ANDROID_AVD_HOME:-}" ] && [ -n "\${ANDROID_SDK_ROOT:-}" ]; then
+      if [ "\${ANDROID_AVD_HOME:-}" = "\${FM_FAKE_EXPECT_AVD:-}" ] && [ "\${ANDROID_SDK_ROOT:-}" = "\${FM_FAKE_EXPECT_SDK:-}" ]; then
         printf 'env_avd_ok\r\n'
       fi
     else printf 'pixel_fixture\r\n'; fi ;;
@@ -453,11 +453,13 @@ test_toolkit_checks_report_launchability() {
 
   # FM_TOOLKIT_ANDROID_ROOTS (including a space) + sibling environment.json / avd.
   local env_root="$TMP_ROOT/toolkit/Android Root"
-  mkdir -p "$env_root/Sdk/emulator" "$env_root/avd"
-  printf '{"ANDROID_SDK_ROOT":"%s/Sdk","ANDROID_AVD_HOME":"%s/avd"}\n' "$env_root" "$env_root" > "$env_root/environment.json"
-  fake_emulator "$env_root/Sdk/emulator/emulator.exe" envavd
+  local env_sdk="$env_root/Declared Sdk" env_avd="$env_root/Declared Avd"
+  mkdir -p "$env_root/Sdk/emulator" "$env_root/avd" "$env_sdk" "$env_avd"
+  printf '{"ANDROID_SDK_ROOT": "%s", "ANDROID_AVD_HOME": "%s"}\n' "$env_sdk" "$env_avd" > "$env_root/environment.json"
+  fake_emulator "$env_root/Sdk/emulator/emulator" envavd
   local env_out
-  env_out=$(FM_TOOLKIT_ANDROID_ROOTS="$env_root" bash -c ". '$ROOT/bin/fm-toolkit-health-lib.sh'; fm_toolkit_emulator_check")
+  env_out=$(FM_FAKE_EXPECT_SDK="$env_sdk" FM_FAKE_EXPECT_AVD="$env_avd" \
+    FM_TOOLKIT_ANDROID_ROOTS="$env_root" bash -c ". '$ROOT/bin/fm-toolkit-health-lib.sh'; fm_toolkit_emulator_check")
   assert_contains "$env_out" 'launchable' 'emulator under FM_TOOLKIT_ANDROID_ROOTS receives ANDROID_AVD_HOME/ANDROID_SDK_ROOT from environment.json'
   assert_contains "$env_out" 'AVDs: env_avd_ok' 'sibling environment.json AVD is listed'
 
@@ -863,6 +865,19 @@ test_toolkit_probes_respect_the_deadline() {
   end=$(date +%s)
   assert_equals '125' "$rc" 'a probe past the toolkit deadline reports deadline exhaustion'
   [ $((end - start)) -lt 4 ] || fail "a probe ran past the toolkit deadline"
+
+  local nt="$d/notimeout" tool tool_path
+  mkdir -p "$nt"
+  for tool in bash sleep mktemp tr cat rm date; do
+    tool_path=$(command -v "$tool") || { fail "test host lacks $tool"; return 1; }
+    ln -sf "$tool_path" "$nt/$tool"
+  done
+  start=$(date +%s)
+  rc=0
+  PATH="$nt" "$nt/bash" -c ". '$ROOT/bin/fm-toolkit-health-lib.sh'; fm_toolkit_bounded 1 sleep 5" >/dev/null 2>&1 || rc=$?
+  end=$(date +%s)
+  assert_equals '124' "$rc" 'a toolkit probe without timeout or gtimeout is still bounded'
+  [ $((end - start)) -lt 4 ] || fail "a toolkit probe ran unbounded without a timeout binary"
 
   mkdir -p "$d"
   fake_axi "$d" ok

@@ -6890,7 +6890,7 @@ elif [ "$KIND" != secondmate ] && [ "$BACKEND" != orca ]; then
         candidate=""
         [ -z "$p" ] || last_reason=$SPAWN_WT_REASON
       fi
-      sleep "${FM_SPAWN_WORKTREE_POLL_INTERVAL:-1}"
+      sleep 1
     done
     if [ -z "$WT" ]; then
       echo "error: treehouse get did not enter an isolated worktree within 60s (last seen '${last_seen:-none}': $last_reason; spawning project '$PROJ_ABS'); $(spawn_endpoint_hint)" >&2
@@ -8373,9 +8373,7 @@ if [ "$SPAWN_TASK_SET_LOCK_HELD" = 1 ]; then
   SPAWN_TASK_SET_LOCK_HELD=0
   fm_lock_release "$SPAWN_TASK_SET_LOCK"
 fi
-if [ "${FM_TEST_SEAM:-}" != 1 ] || [ "${FM_SPAWN_SKIP_HOME_SUMMARY_REFRESH:-0}" != 1 ]; then
-  "$SCRIPT_DIR/fm-home-summary-refresh.sh" --best-effort || true
-fi
+"$SCRIPT_DIR/fm-home-summary-refresh.sh" --best-effort || true
 [ "$BACKEND" = orca ] && ORCA_ABORT_CLEANUP=0
 
 # LLM usage telemetry (docs/llm-usage-telemetry.md): a fresh spawn records a
@@ -9014,7 +9012,7 @@ else
     trap 'exit 130' INT
     trap 'exit 143' TERM
   fi
-  sleep "${FM_SPAWN_LAUNCH_SETTLE_SECS:-0.3}"
+  sleep 0.3
   spawn_orca_launch_send_fail() {
     rm -f -- "$LAUNCH_FILE" 2>/dev/null || true
     kimi_spawn_fail "launch command could not be delivered to Orca terminal $T"
@@ -9053,7 +9051,7 @@ else
     [ "$ORCA_LAUNCH_ENV_ENABLED" != 1 ] || spawn_orca_launch_send_fail
     exit 1
   fi
-  sleep "${FM_SPAWN_LAUNCH_SETTLE_SECS:-0.3}"
+  sleep 0.3
   if [ "${HERDR_PROJECTED:-0}" -eq 1 ]; then
     HERDR_PROJECTION_ABORT_CLEANUP=0
     spawn_herdr_presentation_order_lock_release

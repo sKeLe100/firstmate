@@ -25,6 +25,14 @@
 # /opt/google/chrome/chrome), FM_TOOLKIT_DEADLINE (epoch seconds bounding every
 # bounded probe).
 
+if ! declare -F fm_run_timed >/dev/null 2>&1; then
+  # shellcheck source=bin/fm-timeout-lib.sh
+  case "${BASH_SOURCE[0]}" in
+    */*) . "${BASH_SOURCE[0]%/*}/fm-timeout-lib.sh" ;;
+    *) . ./fm-timeout-lib.sh ;;
+  esac
+fi
+
 # fm_toolkit_bounded <secs> <command...>: combined output, stdin closed, NUL
 # bytes and carriage returns stripped (Windows emulator.exe); status preserved.
 fm_toolkit_bounded() {
@@ -40,11 +48,7 @@ fm_toolkit_bounded() {
       [ "$bound" -ge 1 ] || return 125
       ;;
   esac
-  if command -v timeout >/dev/null 2>&1; then
-    out=$(timeout "$bound" "$@" 2>&1 </dev/null | tr -d '\000\r'; exit "${PIPESTATUS[0]}")
-  else
-    out=$("$@" 2>&1 </dev/null | tr -d '\000\r'; exit "${PIPESTATUS[0]}")
-  fi
+  out=$(fm_run_timed "$bound" "$@" 2>&1 </dev/null | tr -d '\000\r'; exit "${PIPESTATUS[0]}")
   rc=$?
   printf '%s' "$out"
   return "$rc"
@@ -130,9 +134,53 @@ fm_toolkit_wsl_to_win() {  # <path>; a Windows drive path is returned unchanged
 }
 
 fm_toolkit_env_json() {  # <file> <key> -> flat JSON string value, empty when absent
-  local v
-  v=$(sed -n 's/^[[:space:]]*"'"$2"'"[[:space:]]*:[[:space:]]*"\(.*\)"[[:space:]]*,\{0,1\}[[:space:]]*$/\1/p' "$1" 2>/dev/null | head -n 1)
-  printf '%s' "${v//\\\\/\\}"
+  local v=''
+  if command -v jq >/dev/null 2>&1; then
+    v=$(jq -r --arg k "$2" 'if type == "object" and (.[$k] | type) == "string" then .[$k] else empty end' "$1" 2>/dev/null | head -n 1)
+  else
+    v=$(awk -v key="$2" '
+      BEGIN { RS = "\0" }
+      {
+        s = $0
+        n = length(s)
+        i = 1
+        while (i <= n) {
+          if (substr(s, i, 1) != "\"") { i++; continue }
+          i++
+          tok = ""
+          while (i <= n) {
+            c = substr(s, i, 1)
+            if (c == "\\") { tok = tok c substr(s, i + 1, 1); i += 2; continue }
+            if (c == "\"") { i++; break }
+            tok = tok c
+            i++
+          }
+          j = i
+          while (j <= n && substr(s, j, 1) ~ /[ \t\r\n]/) j++
+          if (substr(s, j, 1) != ":") continue
+          j++
+          while (j <= n && substr(s, j, 1) ~ /[ \t\r\n]/) j++
+          if (substr(s, j, 1) != "\"") continue
+          j++
+          val = ""
+          while (j <= n) {
+            c = substr(s, j, 1)
+            if (c == "\\") { val = val c substr(s, j + 1, 1); j += 2; continue }
+            if (c == "\"") { j++; break }
+            val = val c
+            j++
+          }
+          if (tok == key) {
+            gsub(/\\\\/, "\\", val)
+            gsub(/\\"/, "\"", val)
+            print val
+            exit
+          }
+        }
+      }
+    ' "$1" 2>/dev/null)
+  fi
+  printf '%s' "$v"
 }
 
 # fm_toolkit_find_emulators: every distinct emulator binary, PATH first, then
