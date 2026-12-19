@@ -142,7 +142,7 @@ $(sed -n 's/^\(queued\|held\) \([^:]*\):.*/  \2,queued,task,firstmate,"filed"/p'
 }
 
 test_long_ids_disambiguate_truncation() {
-  local dir="$TMP_ROOT/longid" out ids id1 id_a id_b p
+  local dir="$TMP_ROOT/longid" out ids id1 id_a id_b
   local long_p="very-long-watched-tool-name-exceeding-forty-eight-characters"
   world "$dir"
   cat > "$dir/state/versions-snapshot.json" <<EOF

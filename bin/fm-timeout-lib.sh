@@ -117,9 +117,14 @@ fm_timeout_mechanism() {
 }
 
 # True when stdin is a pipe or file. A terminal is not a redirected payload,
-# and a closed stdin cannot be duplicated.
+# a closed stdin cannot be duplicated, and /dev/null needs no dup: the
+# background branch already supplies its own explicit /dev/null. Excluding
+# /dev/null also avoids Bash 5.2's fd-duplication bug inside command
+# substitutions when the running script itself is read from stdin.
 fm_timeout_stdin_is_redirected() {
-  [ ! -t 0 ] && ( exec 3<&0 ) 2>/dev/null
+  [ ! -t 0 ] && ( exec 3<&0 ) 2>/dev/null || return 1
+  [ /dev/null -ef /dev/fd/0 ] && return 1
+  return 0
 }
 
 # Background "$@" and keep a redirected stdin. A non-interactive bash assigns
