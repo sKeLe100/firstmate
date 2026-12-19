@@ -4285,6 +4285,45 @@ event_wait_or_sleep() {
   esac
 }
 
+# Home-gone exit: a deleted home, state directory, or code root means this
+# watcher's world is gone (a torn-down temporary home or a discarded
+# disposable checkout). Exit with a logged reason rather than writing state
+# into nothing, or into a live home from a checkout that no longer exists.
+# A detached helper this watcher started (home-summary refresh, reconcile)
+# can recreate a deleted state directory before the next poll, so a lock
+# with no holder at all is read as the same teardown when the state directory
+# is no longer the one this watcher holds open. A lock with no holder in the
+# same directory was released by a successor - one still relinking the lock
+# it reclaimed from this watcher, or one that already delivered its wake and
+# exited before this poll - so it is the self-eviction below.
+# Scoped to this process alone: no other watcher is signalled.
+# The loop head and mid-cycle failure checks call world_gone_exit_check, and
+# the EXIT cleanup reports the same teardown when any other failure exit leaves
+# the watcher's world gone.
+world_gone_report() {
+  if [ "$WATCH_HOME_EXISTED" -eq 1 ] && [ ! -d "$FM_HOME" ]; then
+    echo "watcher: exiting - home no longer exists: $FM_HOME" >&2
+  elif [ ! -d "$STATE" ]; then
+    echo "watcher: exiting - state directory no longer exists: $STATE" >&2
+  elif [ ! -e "$WATCH_LOCK/pid" ] \
+    && { [ -z "$WATCH_STATE_DEVINO" ] \
+      || { STATE_DEVINO_NOW=$(stat_devino "$STATE") \
+        && [ -n "$STATE_DEVINO_NOW" ] && [ "$STATE_DEVINO_NOW" != "$WATCH_STATE_DEVINO" ]; }; }; then
+    echo "watcher: exiting - state directory was torn down (singleton lock removed): $STATE" >&2
+  elif [ ! -d "$SCRIPT_DIR" ]; then
+    echo "watcher: exiting - code root no longer exists: $SCRIPT_DIR" >&2
+  else
+    return 1
+  fi
+  return 0
+}
+
+world_gone_exit_check() {
+  world_gone_report || return 0
+  WATCHER_WORLD_GONE_REPORTED=1
+  exit 1
+}
+
 # --- Main entry: the runtime below runs only when this file is executed as a
 # script. When sourced (unit tests loading the functions above), return here
 # before acquiring the singleton lock or entering the blocking loop.
@@ -4436,45 +4475,6 @@ pr_poll_control_release() {
 pr_poll_publish_release() {
   [ -z "$PR_POLL_PUBLISH_LOCK" ] || fm_lock_release "$PR_POLL_PUBLISH_LOCK" || return 1
   PR_POLL_PUBLISH_LOCK=
-}
-
-# Home-gone exit: a deleted home, state directory, or code root means this
-# watcher's world is gone (a torn-down temporary home or a discarded
-# disposable checkout). Exit with a logged reason rather than writing state
-# into nothing, or into a live home from a checkout that no longer exists.
-# A detached helper this watcher started (home-summary refresh, reconcile)
-# can recreate a deleted state directory before the next poll, so a lock
-# with no holder at all is read as the same teardown when the state directory
-# is no longer the one this watcher holds open. A lock with no holder in the
-# same directory was released by a successor - one still relinking the lock
-# it reclaimed from this watcher, or one that already delivered its wake and
-# exited before this poll - so it is the self-eviction below.
-# Scoped to this process alone: no other watcher is signalled.
-# The loop head and mid-cycle failure checks call world_gone_exit_check, and
-# the EXIT cleanup reports the same teardown when any other failure exit leaves
-# the watcher's world gone.
-world_gone_report() {
-  if [ "$WATCH_HOME_EXISTED" -eq 1 ] && [ ! -d "$FM_HOME" ]; then
-    echo "watcher: exiting - home no longer exists: $FM_HOME" >&2
-  elif [ ! -d "$STATE" ]; then
-    echo "watcher: exiting - state directory no longer exists: $STATE" >&2
-  elif [ ! -e "$WATCH_LOCK/pid" ] \
-    && { [ -z "$WATCH_STATE_DEVINO" ] \
-      || { STATE_DEVINO_NOW=$(stat_devino "$STATE") \
-        && [ -n "$STATE_DEVINO_NOW" ] && [ "$STATE_DEVINO_NOW" != "$WATCH_STATE_DEVINO" ]; }; }; then
-    echo "watcher: exiting - state directory was torn down (singleton lock removed): $STATE" >&2
-  elif [ ! -d "$SCRIPT_DIR" ]; then
-    echo "watcher: exiting - code root no longer exists: $SCRIPT_DIR" >&2
-  else
-    return 1
-  fi
-  return 0
-}
-
-world_gone_exit_check() {
-  world_gone_report || return 0
-  WATCHER_WORLD_GONE_REPORTED=1
-  exit 1
 }
 
 watcher_cleanup() {
