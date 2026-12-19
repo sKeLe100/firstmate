@@ -1630,6 +1630,39 @@ test_watcher_exits_when_its_state_directory_is_removed() {
   pass "watch-arm: a watcher exits when its state directory is removed"
 }
 
+# A teardown that lands after the loop-head check - here during the cycle's own
+# liveness beacon write - must still exit with the typed teardown reason, not
+# the generic failure of whichever tick notices the missing state first.
+test_watcher_mid_cycle_state_removal_reports_teardown() {
+  local dir home state fakebin armout removed trigger real_touch
+  dir=$(make_case mid-cycle-state-removed)
+  home="$dir/home"
+  state="$dir/state"
+  fakebin="$dir/fakebin"
+  armout="$dir/arm.out"
+  removed="$dir/removed-state"
+  trigger="$dir/trigger-removal"
+  mkdir -p "$home/data"
+  real_touch=$(command -v touch)
+  # shellcheck disable=SC2016 # the fake harness's script expands in its own shell
+  printf '#!/usr/bin/env bash\nif [ "${1:-}" = "%s/.last-watcher-beat" ] && [ -e "%s" ] && [ -d "%s" ]; then\n  mv "%s" "%s"\nfi\nexec "%s" "$@"\n' \
+    "$state" "$trigger" "$state" "$state" "$removed" "$real_touch" > "$fakebin/touch"
+  chmod +x "$fakebin/touch"
+  start_owned_watcher "$home" "$state" "$fakebin" "$armout"
+  touch "$trigger"
+  wait_for_pid_gone "$WATCH_PID" 400 \
+    || { kill -TERM "$WATCH_PID" 2>/dev/null; fail "watcher pid $WATCH_PID outlived its deleted state directory"; }
+  wait_for_exit "$ARM_PID" 100 >/dev/null 2>&1 || true
+  grep -qF 'watcher: exiting - state directory' "$armout" \
+    || fail "watcher did not log the state-gone exit reason after a mid-cycle removal: $(cat "$armout")"
+  ! grep -qF 'watcher: secondmate liveness check failed' "$armout" \
+    || fail "a mid-cycle state-gone exit reported a generic liveness failure: $(cat "$armout")"
+  ! grep -q '^signal:\|^check:\|^stale:\|^heartbeat' "$armout" \
+    || fail "a state-gone exit was reported as an actionable wake: $(cat "$armout")"
+  rm -rf "$removed"
+  pass "watch-arm: a mid-cycle state-directory removal reports the teardown reason"
+}
+
 # The same for a deleted home whose state directory still exists elsewhere: the
 # lock is released through the ordinary cleanup so nothing stale is left behind.
 test_watcher_exits_when_its_home_is_removed() {
@@ -1973,6 +2006,7 @@ test_attached_arm_reports_the_delivered_wake_after_drain
 test_arm_refuses_an_unusable_launch_confirm_window
 test_arm_refuses_a_disposable_validation_checkout
 test_watcher_exits_when_its_state_directory_is_removed
+test_watcher_mid_cycle_state_removal_reports_teardown
 test_watcher_exits_when_its_home_is_removed
 test_attached_arm_exits_when_its_root_is_removed
 test_reaper_stops_a_tracked_watcher
