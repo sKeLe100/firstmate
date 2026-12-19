@@ -206,7 +206,7 @@ state/               runtime records and signals; gitignored
   .agy-active-conversation  the authoritative Antigravity conversation: one line, `<lock-owner-pid> <conversation-id>`; bin/fm-sessionstart-agy.sh is its only writer, replacing it atomically (same-directory temp file renamed over the target) on a fresh session start that delivered a digest while it owned state/.lock; bin/fm-turnend-guard-agy.sh reads it on every Stop and while a park waits, treats a first field that is no longer the state/.lock owner pid as stale, and retires every other conversation so it never parks or claims state/.agy-park-owner (retirement behavior: docs/turnend-guard.md)
   .agy-retired-conversation.<id>  per-conversation retirement marker; written by bin/fm-turnend-guard-agy.sh when it retires that Antigravity conversation, and consulted by bin/fm-sessionstart-agy.sh, which never records a conversation carrying one as active again; present = that conversation may only stop, never park or drain wakes
   afk-contracts/     archived away-posture records: one final record per away window keyed by entry time, plus any superseded mandates from that window
-  .afk               durable away/quiet-mode daemon flag on the harnesses that still launch the daemon (never on Pi); present = sub-supervisor may inject escalations, first line `away` (default, set by /afk, cleared on user return) or `quiet` (set by /quiet, cleared only on explicit /quiet off) per the single owner fm_afk_mode() in bin/fm-wake-lib.sh
+  .afk               durable away/quiet-mode daemon flag written only where a daemon runs (never on Pi, never for Antigravity away mode, and not for away mode on a home that runs the supervision host); present = sub-supervisor may inject escalations, first line `away` (set by /afk where the daemon runs, cleared on user return) or `quiet` (set by /quiet, cleared only on explicit /quiet off) per the single owner fm_afk_mode() in bin/fm-wake-lib.sh
   .lock-session      trusted Claude session-lock sidecar; written only by bin/fm-lock.sh; never touch
   .watch.lock .wake-queue.lock watcher singleton and queue serialization locks
   .watcher-down      private generation-bound recovery state for watcher downtime and durable wake presentation; never touch
@@ -478,7 +478,7 @@ Both choices are local to each Firstmate home and are not part of secondmate inh
 Three optional local, gitignored files control the supervision host for this home: `config/supervision-host-off` opts the home out, `config/supervision-host` opts a home in and selects its engine, and `config/supervision-engine-account` moves the engine to another Claude account.
 The host runs the supervision branch's contract on a headless engine session beside a non-Pi primary.
 [docs/supervision-host.md](supervision-host.md) defines its design, current scope, and verified engines.
-A Claude, Cursor, OpenCode, omp, Grok, or Codex primary can run the host.
+A Claude, Cursor, OpenCode, omp, Grok, Codex, or Antigravity (`agy`) primary can run the host.
 
 A present `config/supervision-host-off`, whatever it holds, opts the home out on every primary.
 Every supported primary runs the host only while `config/supervision-host` exists and the home is not opted out.
@@ -499,7 +499,7 @@ Grok's arm command is rendered at session start, so a change to its host mode ta
 - empty or `default` selects the primary harness's own engine at that engine's default model (`sonnet` for the Claude engine);
 - `<engine> [<model>]` names a verified engine, currently only `claude`, and optionally the engine's own model name or alias; `default <model>` selects the primary harness's engine with that model.
 
-Only Claude has a verified engine of its own, so a Cursor, OpenCode, omp, Grok, or Codex home names `claude` in the file.
+Only Claude has a verified engine of its own, so a Cursor, OpenCode, omp, Grok, Codex, or agy home names `claude` in the file.
 
 ### Engine account (config/supervision-engine-account)
 
