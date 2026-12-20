@@ -549,6 +549,7 @@ family_for_basename() {
     fm-harness-adapter-references.test.sh|fm-project-mode.test.sh|\
     fm-send-popup-settle.test.sh|fm-send-settle.test.sh|\
     fm-subagent-pretool-check.test.sh|\
+    fm-secret-guard.test.sh|\
     fm-supervision-instructions.test.sh|fm-task-delivery.test.sh|\
     fm-heavy-admission.test.sh|fm-timeout-lib.test.sh|fm-remote-inherit-generation.test.sh|\
     fm-tmux-submit-busy.test.sh|fm-trace-context-lib.test.sh|\
@@ -2526,6 +2527,7 @@ families_for_changed_path() {
       printf '%s\n' __script__:fm-pi-watch-extension.test.sh
       printf '%s\n' __script__:fm-watch-arm.test.sh
       printf '%s\n' __script__:fm-worktree-guard.test.sh
+      printf '%s\n' __script__:fm-secret-guard.test.sh
       printf '%s\n' __script__:fm-cd-pretool-check.test.sh
       printf '%s\n' __script__:fm-arm-pretool-check.test.sh
       printf '%s\n' __script__:fm-opencode-primary-live-e2e.test.sh
@@ -2578,11 +2580,15 @@ families_for_changed_path() {
       printf '%s\n' pure-contract-unit
       printf '%s\n' live-harness-optin
       ;;
+    bin/fm-secret-guard.py|bin/fm-secret-guard-hook.sh)
+      printf '%s\n' __script__:fm-secret-guard.test.sh
+      ;;
     bin/fm-sessionstart-run.sh|.claude/settings.json|.codex/hooks.json|\
     .pi/extensions/fm-primary-turnend-guard.ts)
       # The run tier's two harness-supplied facts (source vocabulary and
       # context-reset stdout injection) only show up against a real harness.
       printf '%s\n' __script__:fm-pi-windows-shell-invocation.test.sh
+      printf '%s\n' __script__:fm-secret-guard.test.sh
       printf '%s\n' session-bootstrap
       printf '%s\n' live-harness-optin
       scripts_for_test_reference "$path" || true

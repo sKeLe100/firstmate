@@ -7330,7 +7330,17 @@ BUSY_GEN=
       j_stop=$(json_escape "${stop_turnend}$busy_cmd_prefix idle $busy_suffix --event stop 2>/dev/null || true")
       stop_entry="\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"$j_stop\"}]}],"
     fi
-    hooks_json="\"hooks\":{\"UserPromptSubmit\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"$j_submit\"}]}],${stop_entry}\"StopFailure\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"$j_stopfail\"}]}],\"SessionEnd\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"$j_sessionend\"}]}]}"
+    secret_hook_pre=
+    secret_hook_post=
+    if [ "$KIND" != secondmate ] && ! grep -q 'fm-secret-guard-hook.sh' "$WT/.claude/settings.json" 2>/dev/null; then
+      guard_hook=$(shell_quote "$FM_ROOT/bin/fm-secret-guard-hook.sh")
+      j_guard_pre=$(json_escape "$guard_hook pre")
+      j_guard_post=$(json_escape "$guard_hook post")
+      j_guard_failure=$(json_escape "$guard_hook failure")
+      secret_hook_pre="\"PreToolUse\":[{\"matcher\":\"Bash\",\"hooks\":[{\"type\":\"command\",\"command\":\"$j_guard_pre\",\"timeout\":10}]}],"
+      secret_hook_post="\"PostToolUse\":[{\"matcher\":\".*\",\"hooks\":[{\"type\":\"command\",\"command\":\"$j_guard_post\",\"timeout\":10}]}],\"PostToolUseFailure\":[{\"matcher\":\".*\",\"hooks\":[{\"type\":\"command\",\"command\":\"$j_guard_failure\",\"timeout\":10}]}],"
+    fi
+    hooks_json="\"hooks\":{${secret_hook_pre}${secret_hook_post}\"UserPromptSubmit\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"$j_submit\"}]}],${stop_entry}\"StopFailure\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"$j_stopfail\"}]}],\"SessionEnd\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"$j_sessionend\"}]}]}"
     if [ "$KIND" = secondmate ]; then
       session_keys='"feedbackDrafts":"off",'
       if [ "$KEEP_AI_TRAILERS" != 1 ]; then
@@ -7716,6 +7726,21 @@ export const FmWorktreeGuard = async () => {
 };
 EOF
     exclude_path '.opencode/plugins/fm-worktree-guard.js'
+    if ! grep -q 'fm.secret-guard' "$WT/.opencode/plugins/fm-secret-guard.js" 2>/dev/null; then
+      secret_guard_plugin=$(json_escape "$FM_ROOT/.opencode/plugins/fm-secret-guard.js")
+      secret_guard_bin=$(json_escape "$FM_ROOT/bin/fm-secret-guard.py")
+      cat > "$WT/.opencode/plugins/fm-worker-secret-guard.js" <<EOF
+// Firstmate secret-output guard worker plugin; written by fm-spawn.
+// The tracked implementation lives in the firstmate checkout; this wrapper
+// points it at the firstmate scanner so every opencode worker worktree gets
+// the same command-line refusal and tool-output redaction.
+import { createSecretGuard } from "$secret_guard_plugin";
+const guard = createSecretGuard("$secret_guard_bin");
+export const FmSecretGuard = guard.server;
+export default { id: guard.id, server: guard.server, setup: guard.setup };
+EOF
+      exclude_path '.opencode/plugins/fm-worker-secret-guard.js'
+    fi
     ;;
   pi | pi-signed)
     # Written OUTSIDE the worktree: pi's project-trust gate fires on any extension

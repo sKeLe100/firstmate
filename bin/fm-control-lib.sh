@@ -554,6 +554,7 @@ fm_control_harness_wiring_paths() {  # <harness> <worktree> <state-dir> <id> [ki
       # task's liveness source, so a retired incarnation's session id must not
       # outlive its agent.
       printf '%s\n' "$wt/.opencode/plugins/fm-busy-state.js"
+      printf '%s\n' "$wt/.opencode/plugins/fm-worker-secret-guard.js"
       printf '%s\n' "$state/$id.opencode-session"
       ;;
     pi|pi-signed) printf '%s\n' "$state/$id.pi-ext.ts" ;;

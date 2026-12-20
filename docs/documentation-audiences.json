@@ -554,6 +554,10 @@
       "audience": "maintainer-architecture"
     },
     {
+      "path": "docs/secret-output-guard.md",
+      "audience": "maintainer-architecture"
+    },
+    {
       "path": "docs/scripts.md",
       "audience": "operator-current"
     },

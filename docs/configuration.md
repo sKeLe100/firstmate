@@ -146,6 +146,7 @@ config/crew-harness      crewmate harness override (absent/default → firstmate
 config/claude-permission-mode  Claude worker permission posture (absent/bypass = --dangerously-skip-permissions, auto = --permission-mode auto); inherited; see "Claude permission mode"
 config/claude-remote-control  registers Claude worker launches (and, via fm-primary-herdr.sh, the primary) in the Claude Code app session list (absent/off = unchanged, on = --remote-control); inherited; see "Claude Remote Control"
 config/crew-dispatch.json  optional crewmate dispatch profiles (natural-language harness/model/effort rules); inherited; see "Crew dispatch profiles (config/crew-dispatch.json)"
+config/secret-guard-sources  operator-provisioned file or directory paths whose values the secret-output guard redacts; inherited; see docs/secret-output-guard.md
 config/secondmate-harness  harness for PRIMARY to launch SECONDMATE agents ("<harness> [<model>] [<effort>]"); NOT inherited; see .agents/skills/secondmate-provisioning/SKILL.md
 config/backlog-backend  backlog backend override (tasks-axi or manual); inherited; see "Backlog backend (.tasks.toml / config/backlog-backend)"
 config/backend  runtime session-provider backend override (tmux/herdr/zellij/orca/cmux); inherited; see "Runtime backend (config/backend / FM_BACKEND)"

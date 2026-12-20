@@ -588,6 +588,7 @@ test_changed_opencode_plugin_selects_its_covering_tests() {
     fm-sessionstart-nudge.test.sh fm-turnend-guard.test.sh \
     fm-pi-watch-extension.test.sh \
     fm-watch-arm.test.sh fm-worktree-guard.test.sh \
+    fm-secret-guard.test.sh \
     fm-cd-pretool-check.test.sh fm-arm-pretool-check.test.sh \
     fm-opencode-primary-live-e2e.test.sh; do
     printf '#!/usr/bin/env bash\n# tests/lib.sh\n' >"$repo/tests/$script"
@@ -609,6 +610,8 @@ test_changed_opencode_plugin_selects_its_covering_tests() {
     "the cd seatbelt plugin selects the bin owner's suite"
   assert_contains "$listed" "tests/fm-worktree-guard.test.sh" \
     "an OpenCode plugin change selects the plugin suites"
+  assert_contains "$listed" "tests/fm-secret-guard.test.sh" \
+    "an OpenCode plugin change selects the secret-output guard suite"
   assert_contains "$listed" "tests/fm-operational-input.test.sh" \
     "an OpenCode plugin change selects the shared input library suite"
   assert_contains "$listed" "tests/fm-pi-watch-extension.test.sh" \
