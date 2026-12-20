@@ -1,0 +1,29 @@
+Scenario 4: no configured home or unset optional source never guesses; explicit config file can name home
+$ python3 -I {run-worktree}/bin/fm-host-resource-guard.py check --host pc01 --kind validation
+  exit=2
+  stderr: host-resource-guard: home is not configured; set FM_HOST_GUARD_HOME or FM_HOME (or home= in FM_HOST_GUARD_CONFIG)
+[PASS] check with no home configured exits 2 naming FM_HOST_GUARD_HOME and FM_HOME, without guessing ~/.no-mistakes
+       rc=2 out= err=host-resource-guard: home is not configured; set FM_HOST_GUARD_HOME or FM_HOME (or home= in FM_HOST_GUARD_CONFIG)
+[PASS] hook with no home configured stands down even when cwd is a plausible guessed home
+       rc=0 out= err=
+$ python3 -I {run-worktree}/bin/fm-host-resource-guard.py check --host pc01 --kind validation --json
+  exit=0
+  stdout: {"verdict": "allow", "line": "allow (unknown: runs_pc01: pc01 nm home unconfigured (config/validation-hosts); plex: Plex token file unset)", "host": "pc01", "kind": "validation", "heavy": false, "facts": {"runs_pc01": "unknown", "plex": "unknown"}, "unknown": ["runs_pc01: pc01 nm home unconfigured (config/validation-hosts)", "plex: Plex token file unset"]}
+[PASS] pc01 validation host without nm_home reports unconfigured and does not read guessed ~/.no-mistakes DB
+       rc=0 line=allow (unknown: runs_pc01: pc01 nm home unconfigured (config/validation-hosts); plex: Plex token file unset) unknown=['runs_pc01: pc01 nm home unconfigured (config/validation-hosts)', 'plex: Plex token file unset']
+$ python3 -I {run-worktree}/bin/fm-host-resource-guard.py check --host pc01 --kind test --json
+  exit=0
+  stdout: {"verdict": "allow", "line": "allow (unknown: plex: Plex token file unset)", "host": "pc01", "kind": "test", "heavy": false, "facts": {"plex": "unknown"}, "unknown": ["plex: Plex token file unset"]}
+[PASS] unset Plex token file is reported unknown and allows without guessing a token path
+       rc=0 line=allow (unknown: plex: Plex token file unset) unknown=['plex: Plex token file unset']
+$ python3 -I {run-worktree}/bin/fm-host-resource-guard.py check --host pc02 --kind qwen --json
+  exit=0
+  stdout: {"verdict": "allow", "line": "allow (unknown: running: llama-swap URL unset; runs_pc01: pc01 nm home unconfigured (config/validation-hosts); runs_pc02: pc02 nm home unconfigured (config/validation-hosts))", "host": "pc02", "kind": "qwen", "heavy": false, "facts": {"pu": "off", "running": "unknown", "workers": {"pc01": 0, "pc02": 0, "qwen_live": 0, "tasks": [], "pc01_working": 0, "pc02_working": 0, "pc01_unknown": 0, "pc02_unknown": 0, "pc01_idle": 0, "pc02_idle": 0}, "runs_pc01": "unknown", "runs_pc02": "unknown", "qwen_clients": 0}, "unknown": ["running: llama-swap URL unset", "runs_pc01: pc01 nm home unconfigured (config/validation-hosts)", "runs_pc02: pc02 nm home unconfigured (config/validation-hosts)"]}
+[PASS] unset llama-swap URL is reported unknown and allows without guessing an endpoint
+       rc=0 line=allow (unknown: running: llama-swap URL unset; runs_pc01: pc01 nm home unconfigured (config/validation-hosts); runs_pc02: pc02 nm home unconfigured (config/validation-hosts)) unknown=['running: llama-swap URL unset', 'runs_pc01: pc01 nm home unconfigured (config/validation-hosts)', 'runs_pc02: pc02 nm home unconfigured (config/validation-hosts)']
+$ python3 -I {run-worktree}/bin/fm-host-resource-guard.py check --host pc01 --kind worker --json
+  exit=1
+  stdout: {"verdict": "refuse", "line": "refuse: worker lanes full (1 PC01 + 0 PC02 working, 0 unknown counted, 0 idle of 1)", "host": "pc01", "kind": "worker", "heavy": false, "facts": {"workers": {"pc01": 1, "pc02": 0, "qwen_live": 0, "tasks": ["t1"], "pc01_working": 1, "pc02_working": 0, "pc01_unknown": 0, "pc02_unknown": 0, "pc01_idle": 0, "pc02_idle": 0}, "lane_target": 1, "lanes_working": 1, "lanes_unknown": 0, "lanes_idle": 0, "panes_open": 1, "pane_ceiling": 14}, "unknown": []}
+[PASS] FM_HOST_GUARD_CONFIG home= configures the guarded home without FM_HOST_GUARD_HOME or FM_HOME
+       rc=1 line=refuse: worker lanes full (1 PC01 + 0 PC02 working, 0 unknown counted, 0 idle of 1) facts={'workers': {'pc01': 1, 'pc02': 0, 'qwen_live': 0, 'tasks': ['t1'], 'pc01_working': 1, 'pc02_working': 0, 'pc01_unknown': 0, 'pc02_unknown': 0, 'pc01_idle': 0, 'pc02_idle': 0}, 'lane_target': 1, 'lanes_working': 1, 'lanes_unknown': 0, 'lanes_idle': 0, 'panes_open': 1, 'pane_ceiling': 14}
+

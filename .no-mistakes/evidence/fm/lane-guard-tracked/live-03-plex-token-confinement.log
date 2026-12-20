@@ -1,0 +1,22 @@
+Scenario 3: Plex token is read only from configured local file, sent only as header, and never leaks
+$ python3 -I {run-worktree}/bin/fm-host-resource-guard.py check --host pc01 --kind test --json
+  exit=0
+  stdout: {"verdict": "allow", "line": "allow", "host": "pc01", "kind": "test", "heavy": false, "facts": {"plex": {"sessions": 0, "transcodes": 0}}, "unknown": []}
+[PASS] configured token file is sent only in X-Plex-Token header and never in output or URL
+       rc=0 seen=[{'path': '/status/sessions', 'plex_token': 'plex-token-canary-7f3a9c2d', 'accept': 'application/json'}, {'path': '/transcode/sessions', 'plex_token': 'plex-token-canary-7f3a9c2d', 'accept': 'application/json'}] out={"verdict": "allow", "line": "allow", "host": "pc01", "kind": "test", "heavy": false, "facts": {"plex": {"sessions": 0, "transcodes": 0}}, "unknown": []}
+$ python3 -I {run-worktree}/bin/fm-host-resource-guard.py check --host pc01 --kind test
+  exit=1
+  stdout: refuse: PC01 Plex is transcoding (1 session(s)); heavy PC01 work holds
+[PASS] Plex refusal output contains no token
+       rc=1 out=refuse: PC01 Plex is transcoding (1 session(s)); heavy PC01 work holds
+$ python3 -I {run-worktree}/bin/fm-host-resource-guard.py check --host pc01 --kind test
+  exit=0
+  stdout: allow
+[PASS] FM_HOST_GUARD_PLEX_TOKEN_FILE env path overrides configured token file
+       rc=0 seen_headers=['plex-env-override-canary-4b8e1f', 'plex-env-override-canary-4b8e1f'] out=allow
+$ python3 -I {run-worktree}/bin/fm-host-resource-guard.py check --host pc01 --kind test
+  exit=0
+  stdout: allow (unknown: plex: Plex unreachable (URLError))
+[PASS] unreachable Plex reports unknown without leaking token
+       rc=0 out=allow (unknown: plex: Plex unreachable (URLError))
+

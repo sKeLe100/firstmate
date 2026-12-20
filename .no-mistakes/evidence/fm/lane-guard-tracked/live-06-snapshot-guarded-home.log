@@ -1,0 +1,12 @@
+Scenario 6: worker snapshot reads FM_HOST_GUARD_HOME even when inherited FM_HOME points elsewhere
+$ python3 -I {run-worktree}/bin/fm-host-resource-guard.py check --host pc01 --kind worker --json
+  exit=1
+  stdout: {"verdict": "refuse", "line": "refuse: worker lanes full (1 PC01 + 0 PC02 working, 0 unknown counted, 0 idle of 1)", "host": "pc01", "kind": "worker", "heavy": false, "facts": {"workers": {"pc01": 1, "pc02": 0, "qwen_live": 0, "tasks": ["t1"], "pc01_working": 1, "pc02_working": 0, "pc01_unknown": 0, "pc02_unknown": 0, "pc01_idle": 0, "pc02_idle": 0}, "lane_target": 1, "lanes_working": 1, "lanes_unknown": 0, "lanes_idle": 0, "panes_open": 1, "pane_ceiling": 14}, "unknown": []}
+[PASS] guard with FM_HOST_GUARD_HOME=A and FM_HOME=B reads worker panes/tasks from A's snapshot
+       rc=1 line=refuse: worker lanes full (1 PC01 + 0 PC02 working, 0 unknown counted, 0 idle of 1) facts={'workers': {'pc01': 1, 'pc02': 0, 'qwen_live': 0, 'tasks': ['t1'], 'pc01_working': 1, 'pc02_working': 0, 'pc01_unknown': 0, 'pc02_unknown': 0, 'pc01_idle': 0, 'pc02_idle': 0}, 'lane_target': 1, 'lanes_working': 1, 'lanes_unknown': 0, 'lanes_idle': 0, 'panes_open': 1, 'pane_ceiling': 14}
+$ python3 -I {run-worktree}/bin/fm-host-resource-guard.py check --host pc01 --kind worker --json
+  exit=1
+  stdout: {"verdict": "refuse", "line": "refuse: worker lanes full (1 PC01 + 0 PC02 working, 0 unknown counted, 0 idle of 1)", "host": "pc01", "kind": "worker", "heavy": false, "facts": {"workers": {"pc01": 1, "pc02": 0, "qwen_live": 0, "tasks": ["t1"], "pc01_working": 1, "pc02_working": 0, "pc01_unknown": 0, "pc02_unknown": 0, "pc01_idle": 0, "pc02_idle": 0}, "lane_target": 1, "lanes_working": 1, "lanes_unknown": 0, "lanes_idle": 0, "panes_open": 1, "pane_ceiling": 14}, "unknown": []}
+[PASS] guarded home snapshot remains authoritative over differing fixture in FM_HOME
+       rc=1 line=refuse: worker lanes full (1 PC01 + 0 PC02 working, 0 unknown counted, 0 idle of 1) facts={'workers': {'pc01': 1, 'pc02': 0, 'qwen_live': 0, 'tasks': ['t1'], 'pc01_working': 1, 'pc02_working': 0, 'pc01_unknown': 0, 'pc02_unknown': 0, 'pc01_idle': 0, 'pc02_idle': 0}, 'lane_target': 1, 'lanes_working': 1, 'lanes_unknown': 0, 'lanes_idle': 0, 'panes_open': 1, 'pane_ceiling': 14}
+

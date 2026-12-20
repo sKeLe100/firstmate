@@ -1,0 +1,21 @@
+Scenario 1: configured local home enforces worker lane capacity and pane ceiling from the live snapshot
+$ python3 -I {run-worktree}/bin/fm-host-resource-guard.py check --host pc01 --kind worker --json
+  exit=1
+  stdout: {"verdict": "refuse", "line": "refuse: worker lanes full (1 PC01 + 0 PC02 working, 0 unknown counted, 0 idle of 1)", "host": "pc01", "kind": "worker", "heavy": false, "facts": {"workers": {"pc01": 1, "pc02": 0, "qwen_live": 0, "tasks": ["t1"], "pc01_working": 1, "pc02_working": 0, "pc01_unknown": 0, "pc02_unknown": 0, "pc01_idle": 0, "pc02_idle": 0}, "lane_target": 1, "lanes_working": 1, "lanes_unknown": 0, "lanes_idle": 0, "panes_open": 1, "pane_ceiling": 2}, "unknown": []}
+[PASS] one working pane with lane-capacity=1 refuses from real snapshot + lab config
+       rc=1 line=refuse: worker lanes full (1 PC01 + 0 PC02 working, 0 unknown counted, 0 idle of 1) facts={'workers': {'pc01': 1, 'pc02': 0, 'qwen_live': 0, 'tasks': ['t1'], 'pc01_working': 1, 'pc02_working': 0, 'pc01_unknown': 0, 'pc02_unknown': 0, 'pc01_idle': 0, 'pc02_idle': 0}, 'lane_target': 1, 'lanes_working': 1, 'lanes_unknown': 0, 'lanes_idle': 0, 'panes_open': 1, 'pane_ceiling': 2}
+$ python3 -I {run-worktree}/bin/fm-host-resource-guard.py check --host pc01 --kind worker --json
+  exit=0
+  stdout: {"verdict": "allow", "line": "allow", "host": "pc01", "kind": "worker", "heavy": false, "facts": {"workers": {"pc01": 1, "pc02": 0, "qwen_live": 0, "tasks": ["t1"], "pc01_working": 0, "pc02_working": 0, "pc01_unknown": 0, "pc02_unknown": 0, "pc01_idle": 1, "pc02_idle": 0}, "lane_target": 1, "lanes_working": 0, "lanes_unknown": 0, "lanes_idle": 1, "panes_open": 1, "pane_ceiling": 2}, "unknown": []}
+[PASS] idle pane still counted in all-pane facts but holds no lane
+       rc=0 line=allow facts={'workers': {'pc01': 1, 'pc02': 0, 'qwen_live': 0, 'tasks': ['t1'], 'pc01_working': 0, 'pc02_working': 0, 'pc01_unknown': 0, 'pc02_unknown': 0, 'pc01_idle': 1, 'pc02_idle': 0}, 'lane_target': 1, 'lanes_working': 0, 'lanes_unknown': 0, 'lanes_idle': 1, 'panes_open': 1, 'pane_ceiling': 2}
+$ python3 -I {run-worktree}/bin/fm-host-resource-guard.py check --host pc01 --kind worker --json
+  exit=1
+  stdout: {"verdict": "refuse", "line": "refuse: open worker panes at the cap (2 of 2, idle and finished panes count; they hold no lane but still hold memory); close finished panes or ask the captain", "host": "pc01", "kind": "worker", "heavy": false, "facts": {"workers": {"pc01": 2, "pc02": 0, "qwen_live": 0, "tasks": ["t1", "t2"], "pc01_working": 0, "pc02_working": 0, "pc01_unknown": 0, "pc02_unknown": 0, "pc01_idle": 2, "pc02_idle": 0}, "lane_target": 10, "lanes_working": 0, "lanes_unknown": 0, "lanes_idle": 2, "panes_open": 2, "pane_ceiling": 2}, "unknown": []}
+[PASS] pane-ceiling=2 refuses two open idle panes
+       rc=1 line=refuse: open worker panes at the cap (2 of 2, idle and finished panes count; they hold no lane but still hold memory); close finished panes or ask the captain
+[PASS] hook denies a fresh worker launch at pane ceiling
+       rc=0 reason=Host resource guard: pc01 worker: refuse: open worker panes at the cap (2 of 2, idle and finished panes count; they hold no lane but still hold memory); close finished panes or ask the captain. Wait for the resource to clear or pick another host; only the captain can waive this.
+[PASS] hook exempts same-task --relaunch from pane ceiling
+       rc=0 stdout=
+

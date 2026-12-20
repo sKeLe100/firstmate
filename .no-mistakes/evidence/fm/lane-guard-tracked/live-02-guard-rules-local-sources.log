@@ -1,0 +1,62 @@
+Scenario 2: configured local home enforces validation, PC02 personal-use, Qwen-busy and Plex rules from real local sources
+$ python3 -I {run-worktree}/bin/fm-host-resource-guard.py check --host pc01 --kind validation
+  exit=1
+  stdout: refuse: pc01 validation slots full (2/2 non-terminal runs, 2 with a live agent)
+[PASS] two live non-terminal runs against primary_max=2 refuse validation
+       rc=1 out=refuse: pc01 validation slots full (2/2 non-terminal runs, 2 with a live agent)
+$ python3 -I {run-worktree}/bin/fm-host-resource-guard.py check --host pc01 --kind validation
+  exit=0
+  stdout: allow
+[PASS] terminal runs do not consume validation slots (1/2 allows)
+       rc=0 out=allow
+$ python3 -I {run-worktree}/bin/fm-host-resource-guard.py check --host pc02 --kind test
+  exit=1
+  stdout: refuse: PC02 personal use is on; PC02 is the captain's while it is on
+[PASS] local personal-use flag on refuses PC02 test
+       rc=1 out=refuse: PC02 personal use is on; PC02 is the captain's while it is on
+$ python3 -I {run-worktree}/bin/fm-host-resource-guard.py check --host pc02 --kind test
+  exit=0
+  stdout: allow (unknown: runs_pc02: pc02 nm home unconfigured (config/validation-hosts))
+[PASS] removing local personal-use flag allows PC02 test
+       rc=0 out=allow (unknown: runs_pc02: pc02 nm home unconfigured (config/validation-hosts))
+$ python3 -I {run-worktree}/bin/fm-host-resource-guard.py check --host pc02 --kind qwen
+  exit=1
+  stdout: refuse: Qwen already loaded and working on PC02 (qwen4-35b-a3b-164k; 1 live client(s))
+[PASS] loaded llama-swap plus live Qwen worker pane refuses another Qwen job
+       rc=1 out=refuse: Qwen already loaded and working on PC02 (qwen4-35b-a3b-164k; 1 live client(s))
+$ python3 -I {run-worktree}/bin/fm-host-resource-guard.py check --host pc02 --kind test
+  exit=1
+  stdout: refuse: Qwen already loaded and working on PC02 (qwen4-35b-a3b-164k; 1 live client(s))
+[PASS] Qwen-busy rule also refuses PC02 test offload
+       rc=1 out=refuse: Qwen already loaded and working on PC02 (qwen4-35b-a3b-164k; 1 live client(s))
+$ python3 -I {run-worktree}/bin/fm-host-resource-guard.py check --host pc02 --kind test
+  exit=0
+  stdout: allow (unknown: runs_pc02: pc02 nm home unconfigured (config/validation-hosts))
+[PASS] empty llama-swap running allows PC02 test even with a Qwen pane row
+       rc=0 out=allow (unknown: runs_pc02: pc02 nm home unconfigured (config/validation-hosts))
+$ python3 -I {run-worktree}/bin/fm-host-resource-guard.py check --host pc01 --kind test
+  exit=1
+  stdout: refuse: PC01 Plex is transcoding (1 session(s)); heavy PC01 work holds
+[PASS] Plex transcode refuses PC01 test
+       rc=1 out=refuse: PC01 Plex is transcoding (1 session(s)); heavy PC01 work holds
+$ python3 -I {run-worktree}/bin/fm-host-resource-guard.py check --host pc01 --kind validation
+  exit=1
+  stdout: refuse: PC01 Plex is transcoding (1 session(s)); heavy PC01 work holds
+[PASS] Plex transcode refuses PC01 validation
+       rc=1 out=refuse: PC01 Plex is transcoding (1 session(s)); heavy PC01 work holds
+$ python3 -I {run-worktree}/bin/fm-host-resource-guard.py check --host pc01 --kind worker --heavy
+  exit=1
+  stdout: refuse: PC01 Plex is transcoding (1 session(s)); heavy PC01 work holds
+[PASS] Plex transcode refuses PC01 worker --heavy
+       rc=1 out=refuse: PC01 Plex is transcoding (1 session(s)); heavy PC01 work holds
+$ python3 -I {run-worktree}/bin/fm-host-resource-guard.py check --host pc01 --kind worker
+  exit=0
+  stdout: allow
+[PASS] Plex transcode leaves a light PC01 worker allowed
+       rc=0 out=allow
+$ python3 -I {run-worktree}/bin/fm-host-resource-guard.py check --host pc01 --kind test
+  exit=0
+  stdout: allow
+[PASS] no Plex transcode allows PC01 test
+       rc=0 out=allow
+

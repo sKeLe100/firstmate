@@ -1,0 +1,16 @@
+Scenario 5: hook guards cwd anywhere inside the guarded home and stands down outside or for a sibling prefix
+[PASS] hook denies for cwd = guarded home root
+       rc=0 reason=Host resource guard: pc02 qwen: refuse: PC02 personal use is on; PC02 is the captain's while it is on. Wait for the resource to clear or pick another host; only the captain can waive this. stdout={"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "Host resource guard: pc02 qwen: refuse: PC02 personal use is on; PC02 is the captain's while it is on. Wait for the resource to clear or pick another host; only the captain can waive this."}}
+[PASS] hook denies for cwd = nested project dir inside guarded home
+       rc=0 reason=Host resource guard: pc02 qwen: refuse: PC02 personal use is on; PC02 is the captain's while it is on. Wait for the resource to clear or pick another host; only the captain can waive this. stdout={"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "Host resource guard: pc02 qwen: refuse: PC02 personal use is on; PC02 is the captain's while it is on. Wait for the resource to clear or pick another host; only the captain can waive this."}}
+[PASS] hook stands down for cwd = outside /tmp
+       rc=0 reason=None stdout=
+[PASS] hook stands down for cwd = sibling path sharing the home string prefix
+       rc=0 reason=None stdout=
+[PASS] hook stands down inside home for worker sessions (FM_TASK_ID set)
+       rc=0 stdout=
+[PASS] hook ignores non-Bash tools even inside home
+       rc=0 stdout=
+[PASS] hook parse error allows safely
+       rc=0 stdout=
+
