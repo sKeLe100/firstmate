@@ -40,9 +40,10 @@ Rules (parts as chosen 2026-12-12):
 Hook stands down: FM_TASK_ID set (worker sessions), cwd outside the home,
 FM_HOST_GUARD_DISABLE=1, non-Bash tools, and any parse error (allows).
 
-Env: FM_HOST_GUARD_HOME or FM_HOME names the guarded home directory; there is
-no built-in default, and when neither is set `check` exits 2 naming the
-missing setting while the hook stands down. Optional local config
+Env: FM_HOST_GUARD_HOME, then FM_HOME, then `home` in the file named by
+FM_HOST_GUARD_CONFIG names the guarded home directory; there is no built-in
+default, and when none is configured `check` exits 2 naming the missing
+setting while the hook stands down. Optional local config
 config/host-resource-guard under that home (or the file named by
 FM_HOST_GUARD_CONFIG) holds one `key=value` per line with # comments:
 home, plex-token-file, llamaswap-url and plex-url. Environment variables
