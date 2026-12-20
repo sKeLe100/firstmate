@@ -393,6 +393,7 @@ fm_afk_launch_record_require() {
 }
 
 fm_afk_launch_enter() {
+  local line
   fm_afk_launch_catchup_pending && return 1
   if [ "${FM_AFK_MODE:-}" = quiet ]; then
     fm_afk_launch_quiet_needs_nothing
@@ -416,6 +417,11 @@ fm_afk_launch_enter() {
         printf '  - %s\n' "$line"
       done < "$FM_AFK_LAUNCH_STATE/.subsuper-escalations"
     fi
+    rm -f \
+      "$FM_AFK_LAUNCH_STATE/.subsuper-escalations" \
+      "$FM_AFK_LAUNCH_STATE/.subsuper-escalations.since" \
+      "$FM_AFK_LAUNCH_STATE/.subsuper-inject-wedged" \
+      "$FM_AFK_LAUNCH_STATE/.subsuper-unknown-acked"
   fi
   "$FM_AFK_CONTRACT_CMD" enter "$@" || return
   fm_afk_launch_host_engine_note

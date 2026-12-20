@@ -636,6 +636,9 @@ unit_agy_quiet_to_afk_ends_quiet() {
   cp "$st/state/.afk-contract" "$st/quiet-record"
   quiet_epoch=$(FM_HOME="$st" FM_STATE_OVERRIDE="$st/state" "$CONTRACT" field entered_epoch)
   printf 'task-alpha: failed: quiet-time build failure\n' > "$st/state/.subsuper-escalations"
+  printf '%s\n' "$(date '+%s')" > "$st/state/.subsuper-escalations.since"
+  printf 'quiet-time delivery wedge\n' > "$st/state/.subsuper-inject-wedged"
+  printf 'quiet-time unknown ack\n' > "$st/state/.subsuper-unknown-acked"
   out=$(FM_HOME="$st" FM_STATE_OVERRIDE="$st/state" FM_TEST_HARNESS=agy "$LAUNCH" enter --words 'back after lunch' 2>&1)
   rc=$?
   wait "$sleep_pid" 2>/dev/null || true
@@ -646,8 +649,12 @@ unit_agy_quiet_to_afk_ends_quiet() {
     && ! kill -0 "$sleep_pid" 2>/dev/null \
     && [ -f "$st/state/afk-contracts/$quiet_epoch.afk-contract" ] \
     && cmp -s "$st/state/afk-contracts/$quiet_epoch.afk-contract" "$st/quiet-record" \
-    && printf '%s' "$out" | grep -F 'task-alpha: failed: quiet-time build failure' >/dev/null; then
-    pass "agy quiet-to-away: /afk ends quiet mode, stops the quiet daemon, clears the flag, archives the quiet record, surfaces buffered escalations, and enters away"
+    && printf '%s' "$out" | grep -F 'task-alpha: failed: quiet-time build failure' >/dev/null \
+    && [ ! -e "$st/state/.subsuper-escalations" ] \
+    && [ ! -e "$st/state/.subsuper-escalations.since" ] \
+    && [ ! -e "$st/state/.subsuper-inject-wedged" ] \
+    && [ ! -e "$st/state/.subsuper-unknown-acked" ]; then
+    pass "agy quiet-to-away: /afk ends quiet mode, stops the quiet daemon, clears the flag and delivery artifacts, archives the quiet record, surfaces buffered escalations, and enters away"
   else
     fail "agy quiet-to-away: /afk did not cleanly take over from quiet mode (rc=$rc, mode=$mode): $out"
   fi
