@@ -50,6 +50,10 @@
 # until `/quiet off`. A quiet `start` or `start-native` that fails while no
 # daemon runs ends quiet mode as `stop` does, so no quiet record outlives its
 # daemon to park a present captain's main.
+# An away entry on a harness whose away mode launches no daemon refuses before
+# writing the record while a quiet daemon or state/.afk is present, directing
+# the captain to end quiet mode first, so no quiet daemon or flag outlives the
+# switch into away supervision.
 # On backend=t3code there is no terminal for `start` to create, so only a
 # harness with a tracked native background job can run `start-native` there.
 # `stop` (the return, driven by bin/fm-afk-return.sh) shuts the daemon down,
@@ -401,6 +405,12 @@ fm_afk_launch_enter() {
         fm_afk_launch_log "quiet mode refuses while this home's away record (state/.afk-contract) is live; run the /afk return (bin/fm-afk-return.sh) and pass its catch-up gate, then run bin/fm-afk-launch.sh quiet-check"
         return 3 ;;
     esac
+  fi
+  if [ "${FM_AFK_MODE:-}" != quiet ] \
+    && { daemon_lock_held_by_live_daemon || [ -e "$FM_AFK_LAUNCH_STATE/.afk" ]; } \
+    && ! ( FM_AFK_MODE=away; fm_afk_launch_daemon_allowed ) >/dev/null 2>&1; then
+    fm_afk_launch_log "the quiet daemon or state/.afk flag is still active, and away mode runs no daemon here; end quiet mode first (/quiet off), then run /afk again"
+    return 1
   fi
   "$FM_AFK_CONTRACT_CMD" enter "$@" || return
   fm_afk_launch_host_engine_note
