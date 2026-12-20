@@ -50,7 +50,8 @@
 #                        claude_gpt pool from --lane-model through the mapping
 #                        bin/fm-quota-axi-lib.sh owns; with no --lane-model it
 #                        evaluates both pools and reports the stricter one.
-#                        --lane refuses --accounts-jsonl.
+#                        --lane refuses --accounts-jsonl and reads no Claude
+#                        account pin/list or config/dispatch-cap.
 #   --lane-model <model> the worker's model, used by --lane agy to pick its
 #                        pool and by the lane's live-lane count.
 #
@@ -263,19 +264,21 @@ if [ -n "$LANE" ] && [ -n "$ACCOUNTS_JSONL" ]; then
 fi
 
 base=$DEFAULT_BASE_CAP
-cap_file="$CONFIG/dispatch-cap"
-if [ -e "$cap_file" ]; then
-  if ! raw=$(cat "$cap_file" 2>/dev/null); then
-    echo "fm-dispatch-quota-cap: cannot read $cap_file" >&2
-    exit 2
-  fi
-  case "$raw" in
-    *[!0-9]* | '' | 0*)
-      echo "fm-dispatch-quota-cap: $cap_file must hold one positive integer, got: $raw" >&2
+if [ -z "$LANE" ]; then
+  cap_file="$CONFIG/dispatch-cap"
+  if [ -e "$cap_file" ]; then
+    if ! raw=$(cat "$cap_file" 2>/dev/null); then
+      echo "fm-dispatch-quota-cap: cannot read $cap_file" >&2
       exit 2
-      ;;
-  esac
-  base=$raw
+    fi
+    case "$raw" in
+      *[!0-9]* | '' | 0*)
+        echo "fm-dispatch-quota-cap: $cap_file must hold one positive integer, got: $raw" >&2
+        exit 2
+        ;;
+    esac
+    base=$raw
+  fi
 fi
 
 # Several declared accounts: with no --claude-account and no --quota-json, a
@@ -308,29 +311,31 @@ fi
 
 # Resolve the bound account: an explicit argument wins, then the pin file the
 # way bin/fm-quota-choose.sh reads it, then the home's ordinary account.
-if [ "$MULTI" = 1 ]; then
-  CLAUDE_ACCOUNT=
-elif [ -z "$CLAUDE_ACCOUNT" ]; then
-  if [ -e "$CONFIG/claude-account" ]; then
-    # shellcheck source=bin/fm-worker-account-lib.sh
-    . "$SCRIPT_DIR/fm-worker-account-lib.sh"
-    selection=$(fm_worker_account_resolve claude "$CONFIG" "config/claude-account") || exit 2
-    if [ -n "$selection" ]; then
-      CLAUDE_ACCOUNT=${selection%%$'\t'*}
+if [ -z "$LANE" ]; then
+  if [ "$MULTI" = 1 ]; then
+    CLAUDE_ACCOUNT=
+  elif [ -z "$CLAUDE_ACCOUNT" ]; then
+    if [ -e "$CONFIG/claude-account" ]; then
+      # shellcheck source=bin/fm-worker-account-lib.sh
+      . "$SCRIPT_DIR/fm-worker-account-lib.sh"
+      selection=$(fm_worker_account_resolve claude "$CONFIG" "config/claude-account") || exit 2
+      if [ -n "$selection" ]; then
+        CLAUDE_ACCOUNT=${selection%%$'\t'*}
+      else
+        CLAUDE_ACCOUNT=ordinary
+      fi
     else
       CLAUDE_ACCOUNT=ordinary
     fi
-  else
-    CLAUDE_ACCOUNT=ordinary
   fi
+  case "$MULTI:$CLAUDE_ACCOUNT" in
+    1:* | 0:ordinary | 0:/*) ;;
+    *)
+      echo "fm-dispatch-quota-cap: bound account must be ordinary or one absolute Claude config directory, got: $CLAUDE_ACCOUNT" >&2
+      exit 2
+      ;;
+  esac
 fi
-case "$MULTI:$CLAUDE_ACCOUNT" in
-  1:* | 0:ordinary | 0:/*) ;;
-  *)
-    echo "fm-dispatch-quota-cap: bound account must be ordinary or one absolute Claude config directory, got: $CLAUDE_ACCOUNT" >&2
-    exit 2
-    ;;
-esac
 
 FIXTURE=0
 DOC=

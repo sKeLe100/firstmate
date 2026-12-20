@@ -872,4 +872,29 @@ assert_contains "$out" "lane_gate: defer" "the live opencode lane defers on an e
 assert_contains "$(cat "$fake_log")" "--provider opencode-go --json" "the live opencode lane reads the opencode-go provider, got: $(cat "$fake_log")"
 assert_not_contains "$(cat "$fake_log")" "codex" "opencode lane admission never fetches the codex document, got: $(cat "$fake_log")"
 
+# 19c. Lane admission reads no Claude-only config: a malformed dispatch cap
+# and account pin/list must not refuse an opencode-go or agy lane.
+lane_cfg_home=$(mk_home lane-claude-config)
+printf 'three\n' > "$lane_cfg_home/config/dispatch-cap"
+printf 'ordinary\nextra\n' > "$lane_cfg_home/config/claude-account"
+printf 'ordinary\nordinary\n' > "$lane_cfg_home/config/claude-accounts"
+for lane in agy opencode; do
+  : > "$fake_log"
+  if [ "$lane" = agy ]; then
+    out=$(PATH="$fakebin:$PATH" FM_HOME="$lane_cfg_home" FAKE_QUOTA_LOG="$fake_log" \
+      FAKE_AGY_DOC="$(lane_doc "live-agy-$lane-cfg" agy healthy)" \
+      FAKE_OC_DOC="$(lane_doc "live-oc-$lane-cfg" opencode-go healthy)" \
+      "$HELPER" --lane agy --lane-model gemini-2.5-pro) \
+      || fail "agy lane admission must ignore malformed Claude config: $out"
+  else
+    out=$(PATH="$fakebin:$PATH" FM_HOME="$lane_cfg_home" FAKE_QUOTA_LOG="$fake_log" \
+      FAKE_AGY_DOC="$(lane_doc "live-agy-$lane-cfg" agy healthy)" \
+      FAKE_OC_DOC="$(lane_doc "live-oc-$lane-cfg" opencode-go healthy)" \
+      "$HELPER" --lane opencode) \
+      || fail "opencode lane admission must ignore malformed Claude config: $out"
+  fi
+  assert_contains "$out" "lane_reading: available" "$lane lane admission ignores Claude config and stays readable, got: $out"
+  assert_contains "$out" "lane_gate: allow" "$lane lane admission ignores Claude config and admits, got: $out"
+done
+
 pass "fm-dispatch-quota-cap.sh: quota ladder, per-account runway, Codex pace gate, and lane admission"
