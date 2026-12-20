@@ -615,11 +615,11 @@ unit_mode_quiet_daemon_to_away() {
 }
 
 # /quiet -> /afk on agy: away mode launches no daemon there, so an away entry
-# refuses while the quiet daemon or state/.afk is still active instead of
-# leaving them alive to stand the Stop-hook park down; ending quiet mode first
-# lets the away entry land with no daemon artifacts.
-unit_agy_quiet_to_afk_refuses_until_quiet_ends() {
-  local st sleep_pid lock mode out rc
+# ends quiet mode itself (stopping the quiet daemon, clearing state/.afk, and
+# archiving the quiet record) before writing the away record, leaving the
+# Stop-hook park in charge with no quiet daemon artifacts.
+unit_agy_quiet_to_afk_ends_quiet() {
+  local st sleep_pid lock mode out rc quiet_epoch
   st=$(mktemp -d "${TMPDIR:-/tmp}/fm-afk-agy-quiet-to-away.XXXXXX")
   mkdir -p "$st/state"
   FM_HOME="$st" FM_STATE_OVERRIDE="$st/state" FM_TEST_HARNESS=agy FM_AFK_MODE=quiet \
@@ -634,26 +634,20 @@ unit_agy_quiet_to_afk_refuses_until_quiet_ends() {
   printf '%s' "$sleep_pid" > "$lock/pid"
   ( . "$ROOT/bin/fm-wake-lib.sh"; fm_pid_identity "$sleep_pid" > "$lock/pid-identity" 2>/dev/null ) || true
   cp "$st/state/.afk-contract" "$st/quiet-record"
+  quiet_epoch=$(FM_HOME="$st" FM_STATE_OVERRIDE="$st/state" "$CONTRACT" field entered_epoch)
   out=$(FM_HOME="$st" FM_STATE_OVERRIDE="$st/state" FM_TEST_HARNESS=agy "$LAUNCH" enter --words 'back after lunch' 2>&1)
   rc=$?
+  wait "$sleep_pid" 2>/dev/null || true
   mode=$(FM_HOME="$st" FM_STATE_OVERRIDE="$st/state" "$CONTRACT" mode)
-  if [ "$rc" -ne 0 ] \
-    && printf '%s' "$out" | grep -F 'end quiet mode first' >/dev/null \
-    && [ "$mode" = quiet ] && cmp -s "$st/state/.afk-contract" "$st/quiet-record" \
-    && [ "$(head -n 1 "$st/state/.afk")" = quiet ] && kill -0 "$sleep_pid" 2>/dev/null; then
-    pass "agy quiet-to-away: /afk refuses while the quiet daemon and state/.afk are live, naming end-quiet-first"
+  if [ "$rc" -eq 0 ] && [ "$mode" = away ] \
+    && [ "$(FM_HOME="$st" FM_STATE_OVERRIDE="$st/state" "$CONTRACT" words)" = 'back after lunch' ] \
+    && [ ! -e "$st/state/.afk" ] && [ ! -e "$st/state/.afk-daemon-terminal" ] \
+    && ! kill -0 "$sleep_pid" 2>/dev/null \
+    && [ -f "$st/state/afk-contracts/$quiet_epoch.afk-contract" ] \
+    && cmp -s "$st/state/afk-contracts/$quiet_epoch.afk-contract" "$st/quiet-record"; then
+    pass "agy quiet-to-away: /afk ends quiet mode, stops the quiet daemon, clears the flag, archives the quiet record, and enters away"
   else
-    fail "agy quiet-to-away: /afk was not refused cleanly (rc=$rc, mode=$mode): $out"
-  fi
-  FM_HOME="$st" FM_STATE_OVERRIDE="$st/state" FM_TEST_HARNESS=agy "$LAUNCH" stop >/dev/null 2>&1 || true
-  out=$(FM_HOME="$st" FM_STATE_OVERRIDE="$st/state" FM_TEST_HARNESS=agy "$LAUNCH" enter --words 'back after lunch' 2>&1)
-  rc=$?
-  mode=$(FM_HOME="$st" FM_STATE_OVERRIDE="$st/state" "$CONTRACT" mode)
-  if [ "$rc" -eq 0 ] && [ "$mode" = away ] && [ ! -e "$st/state/.afk" ] \
-    && [ ! -e "$st/state/.afk-daemon-terminal" ]; then
-    pass "agy quiet-to-away: after quiet mode ends, /afk records away with no quiet daemon or flag left"
-  else
-    fail "agy quiet-to-away: /afk after quiet ended did not cleanly enter away (rc=$rc, mode=$mode): $out"
+    fail "agy quiet-to-away: /afk did not cleanly take over from quiet mode (rc=$rc, mode=$mode): $out"
   fi
   kill "$sleep_pid" 2>/dev/null || true
   wait "$sleep_pid" 2>/dev/null || true
@@ -1508,21 +1502,14 @@ unit_supervision_host_quiet_after_afk() {
     && quiet_in "$st" "$LAUNCH" start-native >/dev/null && [ "$(head -n 1 "$st/state/.afk")" = quiet ] \
     || fail "a quiet entry without the dialog mirror must prepare the quiet daemon"
   out=$(quiet_in "$st" "$LAUNCH" enter --words "back after lunch"); rc=$?
-  if [ "$rc" -eq 0 ] || [ "$(quiet_in "$st" "$CONTRACT" field mode)" != quiet ] \
-    || ! printf '%s' "$out" | grep -F 'end quiet mode first' >/dev/null \
-    || [ "$(head -n 1 "$st/state/.afk")" != quiet ]; then
-    fail "/afk over the quiet daemon must refuse and name ending quiet mode first (rc=$rc): $out"
-  fi
+  [ "$rc" -eq 0 ] && [ -z "$(quiet_in "$st" "$CONTRACT" field mode)" ] && [ "$(head -n 1 "$st/state/.afk")" = quiet ] \
+    || fail "/afk over the quiet daemon must record away words and leave the quiet flag (rc=$rc): $out"
+  refuses_under_away_record "over a quiet daemon"
   quiet_in "$st" "$LAUNCH" stop >/dev/null || fail "the return's stop must stop the quiet daemon and archive the record"
   [ ! -e "$st/state/.afk" ] && [ ! -e "$st/state/.afk-contract" ] || fail "the return must leave no flag or record"
-  out=$(quiet_in "$st" "$LAUNCH" enter --words "back after lunch"); rc=$?
-  [ "$rc" -eq 0 ] && [ -z "$(quiet_in "$st" "$CONTRACT" field mode)" ] && [ ! -e "$st/state/.afk" ] \
-    || fail "/afk after quiet mode ends must record away with no daemon flag (rc=$rc): $out"
-  refuses_under_away_record "with the dialog mirror missing"
-  quiet_in "$st" "$LAUNCH" stop >/dev/null || fail "the return's stop must archive the away record"
   out=$(quiet_in "$st" "$LAUNCH" quiet-check); rc=$?
   quiet_expect 1 'the dialog mirror is missing or could not be read' "quiet-check after the return must again send quiet mode to the daemon"
-  pass "supervision host: /afk refuses over a fallback quiet daemon until quiet mode ends, then records away"
+  pass "supervision host: /quiet under a live away record over a fallback quiet daemon refuses until the return"
   rm -rf "$st"
 }
 
@@ -2073,7 +2060,7 @@ unit_mode_explicit_write
 unit_mode_fresh_defaults_away
 unit_mode_refresh_preserves_quiet
 unit_mode_quiet_daemon_to_away
-unit_agy_quiet_to_afk_refuses_until_quiet_ends
+unit_agy_quiet_to_afk_ends_quiet
 unit_mode_garbage_and_legacy_content_reads_away
 unit_stop_ordering
 unit_stop_rejects_reused_pid
