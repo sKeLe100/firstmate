@@ -172,13 +172,13 @@
 #   (one claude_account_row line per declared account, in file order, fields
 #   separated by two spaces); claude_pace is the largest across accounts.
 #
-# Exit codes: 0 on success; 2 when config/dispatch-cap is malformed, a
-# supplied --quota-json document is malformed or lacks the provider row the
-# selected mode reads, config/claude-account is unreadable, config/claude-accounts
-# is refused by bin/fm-worker-account-lib.sh, both account files exist, or
-# --lane is combined with --accounts-jsonl. A reading that cannot be taken is
-# not a usage error: it reports cap 1 ("tight") and exits 0, never exit 2 and
-# never headroom.
+# Exit codes: 0 on success; 2 when a supplied --quota-json document is
+# malformed or lacks the provider row the selected mode reads, or --lane is
+# combined with --accounts-jsonl; in the Claude readout modes, also 2 when
+# config/dispatch-cap is malformed, config/claude-account is unreadable,
+# config/claude-accounts is refused by bin/fm-worker-account-lib.sh, or both
+# account files exist. A reading that cannot be taken is not a usage error:
+# it reports cap 1 ("tight") and exits 0, never exit 2 and never headroom.
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -663,10 +663,6 @@ def evaluate_lane_scope(provider, scope, scope_unreadable_reason=None):
                         break
                 if entry_projected is not None and not limiting_ids:
                     entry_resets = resets
-        if entry_confidence is None:
-            entry_confidence = window_confidence
-        if window_confidence is None:
-            window_confidence = entry_confidence
 
         def projection_blocks(proj, confidence, reset_at):
             return (
@@ -839,12 +835,12 @@ def evaluate(account, claude, source_doc, strict):
         return True
 
     def seven_exhausted():
-        if seven is None or seven_pct is None:
+        if seven is None:
             return False
-        if seven_pct <= 0:
-            return True
         space = seven.get("pace") if isinstance(seven.get("pace"), dict) else None
-        return isinstance(space, dict) and space.get("status") == "exhausted_now"
+        if isinstance(space, dict) and space.get("status") == "exhausted_now":
+            return True
+        return seven_pct is not None and seven_pct <= 0
 
     def seven_over_pace():
         if over_pace or seven is None:
@@ -859,16 +855,22 @@ def evaluate(account, claude, source_doc, strict):
         pace = five.get("pace") if isinstance(five.get("pace"), dict) else {}
         resets = five_resets
         if resets is None and five_not_yet_started() \
-                and seven is not None and seven_pct is not None:
+                and seven is not None and (seven_pct is not None or seven_exhausted()):
             # The five-hour countdown has not started, so it bounds nothing yet;
             # the week is the only bound that can still refuse.
             pace_burn_used = pace_burn(seven)
             if seven_exhausted():
                 runway_cap = 0
-                reason = (
-                    "five-hour window has not started, but the weekly allowance "
-                    f"is exhausted ({seven_pct:g}% left)"
-                )
+                if seven_pct is None:
+                    reason = (
+                        "five-hour window has not started, but the weekly "
+                        "allowance is exhausted"
+                    )
+                else:
+                    reason = (
+                        "five-hour window has not started, but the weekly allowance "
+                        f"is exhausted ({seven_pct:g}% left)"
+                    )
             elif seven_over_pace():
                 runway_cap = None
                 reason = "over pace: seven_day"
@@ -920,10 +922,6 @@ def evaluate(account, claude, source_doc, strict):
                 if entry_resets is None and not ids:
                     entry_resets = resets
                 break
-            if entry_confidence is None:
-                entry_confidence = window_confidence
-            if window_confidence is None:
-                window_confidence = entry_confidence
             entry_block = (
                 not over_pace
                 and entry_projected is not None
@@ -938,7 +936,13 @@ def evaluate(account, claude, source_doc, strict):
                 and resets is not None
                 and window_projected < resets - timedelta(minutes=20)
             )
-            if entry_projected is not None:
+            if entry_projected is not None and entry_confidence != "early":
+                projected = entry_projected
+                early = False
+            elif window_projected is not None and window_confidence != "early":
+                projected = window_projected
+                early = False
+            elif entry_projected is not None:
                 projected = entry_projected
                 early = entry_confidence == "early"
             else:
@@ -950,7 +954,10 @@ def evaluate(account, claude, source_doc, strict):
                 reason = f"{five_pct:g}% left; five-hour window already exhausted"
             elif seven_exhausted():
                 runway_cap = 0
-                reason = f"weekly allowance is exhausted ({seven_pct:g}% left)"
+                if seven_pct is None:
+                    reason = "weekly allowance is exhausted"
+                else:
+                    reason = f"weekly allowance is exhausted ({seven_pct:g}% left)"
             elif entry_block or window_block:
                 blocked_proj, blocked_resets = (
                     (entry_projected, entry_resets) if entry_block

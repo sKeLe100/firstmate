@@ -291,6 +291,8 @@ fi
 
 # shellcheck source=bin/fm-crew-dispatch-lib.sh disable=SC1091
 . "$SCRIPT_DIR/fm-crew-dispatch-lib.sh"
+# shellcheck source=bin/fm-quota-axi-lib.sh disable=SC1091
+. "$SCRIPT_DIR/fm-quota-axi-lib.sh"
 
 CFG="$FM_HOME/config/crew-dispatch.json"
 if [ ! -f "$CFG" ]; then
@@ -322,6 +324,7 @@ FM_QUEUE_SORT_MODE="$SORT_MODE" \
 FM_QUEUE_CFG="$CFG" \
 FM_QUEUE_STATE_DIR="$FM_HOME/state" \
 FM_QUEUE_NOW="$NOW_OVERRIDE" \
+FM_QUEUE_AGY_SCOPE_MAP="$FM_QUOTA_AXI_AGY_SCOPE_MAP" \
 python3 - "$TMP_LIST" <<'PY'
 import csv
 import glob
@@ -687,15 +690,18 @@ def pick_model_scoped(availability, model):
 
 # Antigravity meters two independent pools, and quota-axi publishes each as one
 # `agy` scope bounded by its own 5-hour and weekly window. The model family
-# picks the pool, because the tier scopes are not model:/product: names.
-# bin/fm-quota-axi-lib.sh owns the same prefix mapping for the other dispatch
-# consumers.
-AGY_SCOPE_PREFIXES = (("gemini", "gemini"), ("claude", "claude_gpt"), ("gpt", "claude_gpt"))
+# picks the pool, because the tier scopes are not model:/product: names;
+# bin/fm-quota-axi-lib.sh owns the prefix mapping.
+AGY_SCOPE_MAP = [
+    tuple(entry.split("=", 1))
+    for entry in os.environ.get("FM_QUEUE_AGY_SCOPE_MAP", "").split()
+    if "=" in entry
+]
 
 
 def agy_scope(model):
     name = (model or "").strip().lower()
-    for prefix, scope in AGY_SCOPE_PREFIXES:
+    for prefix, scope in AGY_SCOPE_MAP:
         if name.startswith(prefix):
             return scope
     return None

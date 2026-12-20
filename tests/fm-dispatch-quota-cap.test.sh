@@ -86,8 +86,9 @@ if five_pace != "none":
     five["pace"] = {"status": five_pace}
 seven = {"id": "seven_day", "kind": "weekly",
          "resetsAt": "2026-09-18T12:00:00Z",
-         "percentRemaining": float(seven_pct),
          "pace": {"status": seven_status, "burnMultiple": float(seven_burn)}}
+if seven_pct != "omit":
+    seven["percentRemaining"] = float(seven_pct)
 doc = {"generatedAt": gen, "schemaVersion": 5,
        "providers": [{"provider": "claude", "state": {"status": "fresh"},
                       "windows": [five, seven]}]}
@@ -96,15 +97,15 @@ PY
   printf '%s' "$f"
 }
 
-# claude_weekly_doc <name> <five-pct> <seven-pct> <seven-status>
+# claude_weekly_doc <name> <five-pct> <seven-pct|omit> <seven-status>
 #   [<window-projected-hours>] [<scope-projected-hours>] [<limiting-id>]
-#   [<scope>] [<confidence>]
+#   [<scope>] [<confidence|omit>] [<window-confidence>]
 claude_weekly_doc() {
   local f="$TMP_ROOT/$1.json"
-  python3 - "$f" "$2" "$3" "$4" "${5:-}" "${6:-}" "${7:-}" "${8:-all_models}" "${9:-established}" <<'PY'
+  python3 - "$f" "$2" "$3" "$4" "${5:-}" "${6:-}" "${7:-}" "${8:-all_models}" "${9:-established}" "${10:-}" <<'PY'
 import json, sys
 from datetime import datetime, timedelta, timezone
-f, five_pct, seven_pct, seven_status, win_proj, scope_proj, limiting, scope, confidence = sys.argv[1:]
+f, five_pct, seven_pct, seven_status, win_proj, scope_proj, limiting, scope, confidence, win_confidence = sys.argv[1:]
 gen = datetime(2026, 12, 15, 12, 0, tzinfo=timezone.utc)
 five_resets = gen + timedelta(hours=4)
 seven_resets = gen + timedelta(days=6)
@@ -113,27 +114,34 @@ if win_proj:
     five_pace["projectedExhaustedAt"] = (
         gen + timedelta(hours=float(win_proj))
     ).isoformat().replace("+00:00", "Z")
+if win_confidence:
+    five_pace["projectionConfidence"] = win_confidence
 seven_pace = {"status": seven_status, "burnMultiple": 2.4 if seven_status == "ahead" else 0.4}
+seven_window = {"id": "seven_day", "kind": "weekly",
+                "resetsAt": seven_resets.isoformat().replace("+00:00", "Z"),
+                "pace": seven_pace}
+if seven_pct != "omit":
+    seven_window["percentRemaining"] = float(seven_pct)
 claude = {"provider": "claude", "state": {"status": "ok"}, "windows": [
     {"id": "five_hour", "kind": "session",
      "resetsAt": five_resets.isoformat().replace("+00:00", "Z"),
      "percentRemaining": float(five_pct), "pace": five_pace},
-    {"id": "seven_day", "kind": "weekly",
-     "resetsAt": seven_resets.isoformat().replace("+00:00", "Z"),
-     "percentRemaining": float(seven_pct), "pace": seven_pace},
+    seven_window,
 ]}
 if scope_proj:
+    runway = {
+        "status": "projected_exhaustion",
+        "projectedExhaustedAt": (
+            gen + timedelta(hours=float(scope_proj))
+        ).isoformat().replace("+00:00", "Z"),
+        "limitingWindowId": limiting or "five_hour",
+    }
+    if confidence != "omit":
+        runway["projectionConfidence"] = confidence
     claude["quotaSemantics"] = {"status": "known", "effectiveAvailability": [
         {"scope": scope, "status": "known",
          "effectivePercentRemaining": float(five_pct),
-         "runway": {
-             "status": "projected_exhaustion",
-             "projectedExhaustedAt": (
-                 gen + timedelta(hours=float(scope_proj))
-             ).isoformat().replace("+00:00", "Z"),
-             "limitingWindowId": limiting or "five_hour",
-             "projectionConfidence": confidence,
-         },
+         "runway": runway,
          "pace": {"status": "on_track", "aheadWindowIds": []}},
     ]}
 doc = {"generatedAt": gen.isoformat().replace("+00:00", "Z"),
@@ -147,7 +155,8 @@ PY
 # provider: agy | opencode-go
 # scenarios: healthy | ahead-short | ahead-week | ahead-week-gpt |
 #   short-exhausted | week-exhausted | low | short-no-pct | no-pct |
-#   projected | projected-early | both-proj | window-projected | unavailable |
+#   projected | projected-early | both-proj | window-projected |
+#   window-blocking-entry-early | window-early-entry-blocking | unavailable |
 #   no-scope-entry
 lane_doc() {
   local f="$TMP_ROOT/$1.json"
@@ -250,6 +259,26 @@ elif scenario == "window-projected":
     windows[0]["projectedExhaustedAt"] = (
         gen + timedelta(hours=2)
     ).isoformat().replace("+00:00", "Z")
+elif scenario == "window-blocking-entry-early":
+    windows[0]["pace"]["projectedExhaustedAt"] = (
+        gen + timedelta(hours=2)
+    ).isoformat().replace("+00:00", "Z")
+    semantics["effectiveAvailability"][0]["runway"] = {
+        "status": "projected_exhaustion",
+        "projectedExhaustedAt": (gen + timedelta(hours=120)).isoformat().replace("+00:00", "Z"),
+        "limitingWindowId": "gemini_weekly",
+        "projectionConfidence": "early",
+    }
+elif scenario == "window-early-entry-blocking":
+    windows[0]["pace"]["projectedExhaustedAt"] = (
+        gen + timedelta(hours=2)
+    ).isoformat().replace("+00:00", "Z")
+    windows[0]["pace"]["projectionConfidence"] = "early"
+    semantics["effectiveAvailability"][0]["runway"] = {
+        "status": "projected_exhaustion",
+        "projectedExhaustedAt": (gen + timedelta(hours=2)).isoformat().replace("+00:00", "Z"),
+        "limitingWindowId": "gemini_5h",
+    }
 elif scenario == "no-scope-entry":
     semantics = {"effectiveAvailability": []}
 
@@ -658,6 +687,28 @@ out=$(run_cap "$home" "$(claude_weekly_doc scope-early 80 80 behind '' 2 five_ho
   || fail "early scope projection must succeed: $out"
 assert_contains "$out" "claude_runway_block: no" "an early scope projection never blocks, got: $out"
 
+# 13h. An exhausted week still caps at 0 when its percentRemaining is absent,
+# both with a running five-hour window and with an unstarted one.
+out=$(run_cap "$home" "$(claude_weekly_doc week-exhausted-now-nopct 80 omit exhausted_now)") \
+  || fail "an exhausted week without a numeric percent must succeed: $out"
+assert_contains "$out" "claude_runway_cap: 0" "exhausted_now without a percentage caps at 0, got: $out"
+assert_contains "$out" "claude_runway_block: yes" "exhausted_now without a percentage blocks a new lane, got: $out"
+assert_contains "$out" "weekly allowance is exhausted" "the reason names the exhausted week without a percentage, got: $out"
+out=$(run_cap "$home" "$(fresh_doc unstarted-week-exhausted-nopct 100 omit omit exhausted_now)") \
+  || fail "an unstarted five-hour with an exhausted week and no percentage must succeed: $out"
+assert_contains "$out" "claude_runway_cap: 0" "an exhausted week while unstarted caps at 0 without a percentage, got: $out"
+assert_contains "$out" "claude_runway_block: yes" "an exhausted week while unstarted blocks without a percentage, got: $out"
+
+# 13i. Each projection's confidence applies only to its own source; an early
+# flag on one source never suppresses a blocking projection from the other.
+out=$(run_cap "$home" "$(claude_weekly_doc entry-early-window-block 80 80 behind 2 120 seven_day all_models early)") \
+  || fail "an early scope projection alongside a blocking window must succeed: $out"
+assert_contains "$out" "claude_runway_cap: 0" "the blocking window projection caps at 0 despite an early scope projection, got: $out"
+assert_contains "$out" "claude_exhaustion_estimate: est." "the blocking window projection is still displayed as a forecast, got: $out"
+out=$(run_cap "$home" "$(claude_weekly_doc window-early-entry-block 80 80 behind 2 2 five_hour all_models omit early)") \
+  || fail "an early window projection alongside a blocking scope runway must succeed: $out"
+assert_contains "$out" "claude_runway_cap: 0" "the blocking scope runway caps at 0 despite an early window projection, got: $out"
+
 # 14. A healthy agy lane admits and reports the lane lines.
 out=$(run_cap "$home" "$(lane_doc agy-healthy agy healthy)" --lane agy --lane-model gemini-2.5-pro) \
   || fail "a healthy agy lane must succeed: $out"
@@ -735,6 +786,14 @@ assert_contains "$out" "lane_gate: allow" "an early scope projection never block
 out=$(run_cap "$home" "$(lane_doc agy-both agy both-proj)" --lane agy --lane-model gemini-2.5-pro) \
   || fail "both projection sources must not refuse the gate: $out"
 assert_contains "$out" "lane_cap: 0" "the scope runway projection blocks alongside a non-blocking window one, got: $out"
+out=$(run_cap "$home" "$(lane_doc agy-entry-early-window-block agy window-blocking-entry-early)" --lane agy --lane-model gemini-2.5-pro) \
+  || fail "a blocking window projection beside an early scope runway must not refuse the gate: $out"
+assert_contains "$out" "lane_cap: 0" "the blocking window projection caps at 0 despite an early scope projection, got: $out"
+assert_contains "$out" "lane_gate: defer" "the blocking window projection defers despite an early scope projection, got: $out"
+out=$(run_cap "$home" "$(lane_doc agy-window-early-entry-block agy window-early-entry-blocking)" --lane agy --lane-model gemini-2.5-pro) \
+  || fail "a blocking scope runway beside an early window projection must not refuse the gate: $out"
+assert_contains "$out" "lane_cap: 0" "the blocking scope runway caps at 0 despite an early window projection, got: $out"
+assert_contains "$out" "lane_gate: defer" "the blocking scope runway defers despite an early window projection, got: $out"
 
 # 16c. No numeric remainder anywhere is tight, never silently healthy, and an
 # unreadable short window is not masked by a numeric weekly remainder.
