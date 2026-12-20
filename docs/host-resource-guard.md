@@ -32,7 +32,7 @@ The file is `key=value` per line with blank lines and `#` comments; environment 
 | `plex-url` | `FM_HOST_GUARD_PLEX` | Plex base URL; default `http://127.0.0.1:32400` |
 
 An unset token file or llama-swap URL skips that source as `unknown` and never guesses a path or endpoint.
-The guard also reads the home-local `config/validation-hosts`, `config/lane-capacity`, and `config/pane-ceiling` files; their absent or unreadable behavior is unchanged.
+The guard also reads the home-local `config/validation-hosts`, `config/lane-capacity`, and `config/pane-ceiling` files. A validation host whose `nm_home` entry is absent is reported unknown and never guessed; the other files' absent or unreadable behavior is unchanged.
 
 ```text
 # config/host-resource-guard (local, untracked, optional)

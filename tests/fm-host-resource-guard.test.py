@@ -316,6 +316,9 @@ check("hook ignores status reads", hook(d, "no-mistakes axi status") is None)
 check("hook ignores spawn --help", hook(d, "bin/fm-spawn.sh --help") is None)
 check("hook stands down for workers", hook(d, "no-mistakes axi run", FM_TASK_ID="w") is None)
 check("hook stands down outside home", hook(d, "no-mistakes axi run", cwd="/tmp") is None)
+os.makedirs(d + "/sub", exist_ok=True)
+r = hook(d, "no-mistakes axi run --intent-file i.md", cwd=d + "/sub")
+check("hook guards a Bash cwd inside the home, not just the home root", r is not None and "pc01 validation" in r, r)
 check("hook bypass env", hook(d, "no-mistakes axi run", FM_HOST_GUARD_DISABLE="1") is None)
 check("hook parse error allows", hook(d, "", raw="{not json") is None)
 check("hook ignores non-Bash tools", hook(d, "no-mistakes axi run", tool="Edit") is None)
@@ -356,6 +359,27 @@ check("no config: Plex token file unset is unknown, never guessed",
 out, err = module_call(c2, "g.read_running()")
 check("no config: llama-swap URL unset is unknown, never guessed",
       json.loads(out) == [None, "llama-swap URL unset"], out + err)
+UNCFG = [None, "pc01 nm home unconfigured (config/validation-hosts)"]
+out, err = module_call(d, "g.read_runs('pc01')")
+check("validation-hosts without nm_home reports unconfigured, never guessed", json.loads(out) == UNCFG, out + err)
+d4 = tempfile.mkdtemp(prefix="hrg-nohosts-")
+out, err = module_call(d4, "g.read_runs('pc01')")
+check("no validation-hosts file reports unconfigured, never guessed", json.loads(out) == UNCFG, out + err)
+c5 = tempfile.mkdtemp(prefix="hrg-snap-"); os.makedirs(c5 + "/bin"); os.makedirs(c5 + "/config")
+snap = c5 + "/bin/fm-resource-snapshot.sh"
+open(snap, "w").write("#!/bin/sh\n"
+                      "while [ \"$#\" -gt 0 ]; do case \"$1\" in\n"
+                      "  --home) FM_HOME=$2; shift 2; continue ;; esac; shift; done\n"
+                      "if [ \"$FM_HOME\" = \"%s\" ]; then\n"
+                      "  echo '{\"workers\": [], \"panes\": [{\"machine\": \"PC01\", \"task\": \"t1\", \"agent\": \"claude\", \"agent_status\": \"working\"}]}'\n"
+                      "else echo '{\"workers\": [], \"panes\": []}'\n"
+                      "fi\n" % c5)
+os.chmod(snap, 0o755)
+other = tempfile.mkdtemp(prefix="hrg-snap-other-")
+out, err = module_call(c5, "g.read_workers()", FM_HOME=other)
+j = json.loads(out)
+check("worker snapshot reads the guarded home even when FM_HOME points elsewhere",
+      j[1] is None and j[0]["pc01"] == 1 and j[0]["tasks"] == ["t1"], out + err)
 e = clean_env(FM_HOST_GUARD_FAKE=c2 + "/fake", FM_HOST_GUARD_NOW=str(NOW))
 p = subprocess.run([sys.executable, "-I", G, "check", "--host", "pc01", "--kind", "worker"],
                    capture_output=True, text=True, env=e)

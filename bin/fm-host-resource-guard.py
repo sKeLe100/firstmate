@@ -201,7 +201,6 @@ def validation_hosts():
             except ValueError:
                 mx = None
             out[n] = (cfg.get(role + "_nm_home", ""), cfg.get(role + "_ssh", ""), mx)
-    out.setdefault("pc01", (os.path.expanduser("~/.no-mistakes"), "", None))
     return out
 
 
@@ -216,6 +215,8 @@ def read_runs(host):
             if not db:
                 return None, "state unreadable"
             cmd, inp = [sys.executable, "-I", "-c", RUNS_SQL, db, json.dumps(TERMINAL), str(cutoff)], None
+        elif not home:
+            return None, f"{host} nm home unconfigured (config/validation-hosts)"
         elif ssh:
             q = lambda s: "'" + s.replace("'", "'\\''") + "'"
             cmd = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", ssh,
@@ -275,7 +276,7 @@ def read_workers():
         if FAKE:
             d = fake_json("snapshot.json")
         else:
-            r = subprocess.run([os.path.join(HOME, "bin", "fm-resource-snapshot.sh"), "--json"],
+            r = subprocess.run([os.path.join(HOME, "bin", "fm-resource-snapshot.sh"), "--home", HOME, "--json"],
                                capture_output=True, text=True, timeout=60, cwd=HOME)
             d = json.loads(r.stdout)
         models = {w.get("task"): w.get("model") or "" for w in d.get("workers") or []}
@@ -436,7 +437,9 @@ def hook(p):
         return None
     if not HOME:
         return None
-    if os.path.realpath(p.get("cwd") or "") != os.path.realpath(HOME):
+    guard_home = os.path.realpath(HOME)
+    cwd = os.path.realpath(p.get("cwd") or "")
+    if cwd != guard_home and not cwd.startswith(guard_home + os.sep):
         return None
     if p.get("tool_name") != "Bash":
         return None
