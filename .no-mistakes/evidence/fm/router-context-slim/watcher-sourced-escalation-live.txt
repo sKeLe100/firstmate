@@ -1,0 +1,10 @@
+$ bash <disposable sourced-watcher escalation-marker failure repro>
+--- sourced inbox_steer_check stderr/stdout (exit=1) ---
+error: stale wake was queued for t1 but its inbox escalation marker could not be written
+--- checks ---
+PASS: no "world_gone_exit_check: command not found" in sourced watcher
+PASS: intended escalation-marker failure diagnostic was emitted
+PASS: function exited 1 on unwritable escalation marker
+PASS: stale wake was durably queued before the marker write failed
+RESULT: PASS - source-guard regression fixed and failure path behaves as designed
+exit_status=0

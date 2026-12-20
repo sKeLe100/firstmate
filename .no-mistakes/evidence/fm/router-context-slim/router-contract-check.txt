@@ -1,0 +1,47 @@
+--- pre-fix blob d66d5761:docs/router-instructions.md (expected to FAIL the two findings) ---
+FAIL  hard rules delegated to real AGENTS section 1 heading
+FAIL  merge authority delegated to real AGENTS section 7 heading
+PASS  captain precedence delegated to real AGENTS heading
+PASS  session start references real AGENTS section 3 heading
+FAIL  no verbatim copied AGENTS lines (>=20 chars)
+FAIL  no contiguous copied line run
+FAIL  does not carry copied hard-rule labels
+FAIL  does not carry copied merge-authority prose
+FAIL  does not carry copied captain-precedence prose
+FAIL  session start confirms digest present
+FAIL  session start has conditional absent fallback
+PASS  session start says never a second run
+FAIL  session start does not claim hook unconditionally ran it
+PASS  not-loaded claim includes section 1 detail
+  session-start bullet:
+    the session-start hook already ran `bin/fm-session-start.sh`.
+    Read its full digest once and do not run it again.
+    If the lock was refused, stay read-only: no spawn, steer, merge, wake drain, or other fleet mutation.
+  copied-line-count: 41 longest-contiguous-copied-run: 23
+
+--- target docs/router-instructions.md (d9c1fba8) ---
+PASS  hard rules delegated to real AGENTS section 1 heading
+PASS  merge authority delegated to real AGENTS section 7 heading
+PASS  captain precedence delegated to real AGENTS heading
+PASS  session start references real AGENTS section 3 heading
+PASS  no verbatim copied AGENTS lines (>=20 chars)
+PASS  no contiguous copied line run
+PASS  does not carry copied hard-rule labels
+PASS  does not carry copied merge-authority prose
+PASS  does not carry copied captain-precedence prose
+PASS  session start confirms digest present
+PASS  session start has conditional absent fallback
+PASS  session start says never a second run
+PASS  session start does not claim hook unconditionally ran it
+PASS  not-loaded claim includes section 1 detail
+  session-start bullet:
+    confirm the `bin/fm-session-start.sh` digest is present in this session, and run `bin/fm-session-start.sh` once yourself if it is absent.
+    Read the full digest once and do not run it a second time.
+    If the lock was refused, stay read-only: no spawn, steer, merge, wake drain, or other fleet mutation.
+  copied-line-count: 0 longest-contiguous-copied-run: 0
+
+--- referenced fallback command ---
+PASS  bin/fm-session-start.sh exists and is executable: {run-worktree}/bin/fm-session-start.sh
+
+old_failures=10 new_failures=0
+RESULT: PASS - the target fixes both findings and no longer duplicates the AGENTS.md-owned blocks

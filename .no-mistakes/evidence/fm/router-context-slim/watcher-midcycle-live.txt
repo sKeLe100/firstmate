@@ -1,0 +1,15 @@
+$ bash <disposable mid-cycle watcher repro>
+fixture_home=/var/tmp/nm-mirror-tmp/fm-midcycle-fixture.QCscFd/mid-cycle-state-removed/home
+watcher_pid=402487
+--- arm.out (real watcher exit log) ---
+watcher: started pid=402487 (beacon fresh)
+touch: cannot touch '/var/tmp/nm-mirror-tmp/fm-midcycle-fixture.QCscFd/mid-cycle-state-removed/state/.last-watcher-beat': No such file or directory
+touch: cannot touch '/var/tmp/nm-mirror-tmp/fm-midcycle-fixture.QCscFd/mid-cycle-state-removed/state/.last-worker-memory-guard': No such file or directory
+touch: cannot touch '/var/tmp/nm-mirror-tmp/fm-midcycle-fixture.QCscFd/mid-cycle-state-removed/state/.secondmate-liveness-tick': No such file or directory
+watcher: exiting - state directory no longer exists: /var/tmp/nm-mirror-tmp/fm-midcycle-fixture.QCscFd/mid-cycle-state-removed/state
+watcher: FAILED - watcher cycle exited 1 without an actionable reason
+--- assertions ---
+PASS: typed state-directory teardown reason logged
+PASS: no generic liveness failure reported
+RESULT: PASS - mid-cycle state-directory removal is reported as teardown
+exit_status=0
