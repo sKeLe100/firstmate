@@ -1,0 +1,46 @@
+=== Scenario 4: non-agy (claude) /quiet -> /afk keeps its quiet daemon running and does not take the agy takeover path (live regression boundary) ===
+lab=/tmp/fm-lab-s4.16THSN pane=%0 HEAD=f2a8deb55b471722d28b6fbd9b0b2bdc31af0aa3
+surface: product CLI /tmp/fm-lab-s4.16THSN/bin/fm-afk-launch.sh (staged from tracked HEAD), isolated marked lab home, real quiet daemon, harness=claude non-host home
+
+--- 1. claude /quiet enter and start ---
+Quiet mode recorded at 2026-12-20T19:34:50Z: you are present, so nothing waits for your return: every action you ask for, a local landing or a merge included, proceeds now under ordinary attended authority, and quiet mode changes only which updates reach this conversation. Only an explicit /quiet off ends it.
+Quiet mode (recorded):
+  entered: 2026-12-20T19:34:50Z
+  holds: none - you are present, so nothing waits for your return: every action you ask for, a local landing or a merge included, proceeds now under ordinary attended authority, and quiet mode changes only which updates reach this conversation.
+  your words (verbatim):
+    ship it - stay quiet
+[exit 0]
+
+fm-afk-launch: daemon launched in detached tmux session 'fm-afk-daemon-3934350779-3067880-26209-1797795290', supervising %0
+[exit 0]
+
+quiet daemon live pid=3068017; state/.afk: quiet 1797795290 
+quiet record mode: quiet
+
+--- 2. seed a quiet-time buffered escalation and delivery artifacts ---
+
+--- 3. /afk away enter on claude (record entry only) ---
+fm-afk-contract: quiet mode became the away posture; the quiet record is archived at /tmp/fm-lab-s4.16THSN/state/afk-contracts/1797795290-superseded-1797795290.afk-contract
+Away posture recorded at 2026-12-20T19:34:50Z: hold-for-return only. No phone channel is configured; anything that needs you waits for your return. Your away instructions are recorded verbatim; the away session will carry them out where it can, and anything it is unsure of, or that needs you, waits for your return. Destructive, irreversible, and security-sensitive actions are never pre-authorizable, whatever the words say. Expected return: not given. Spend cap: 4 concurrent workers.
+Away posture (recorded):
+  entered: 2026-12-20T19:34:50Z
+  expected return: not given
+  spend cap: 4 concurrent workers
+  reach: hold-for-return only. No phone channel is configured; anything that needs you waits for your return.
+  your words (verbatim):
+    again after lunch
+[exit 0]
+
+--- 4. /afk daemon refresh step on claude (start) ---
+fm-afk-launch: daemon already running; refreshed away-mode flag (no new terminal)
+[exit 0]
+
+contract mode=away
+contract words=again after lunch
+original quiet daemon pid=3068017 alive: yes
+state/.afk first line after /afk+start: away
+state/.subsuper-escalations still present: yes
+state/.subsuper-inject-wedged still present: yes
+
+--- 5. assertions ---
+RESULT: SCENARIO 4 ALL ASSERTIONS PASSED

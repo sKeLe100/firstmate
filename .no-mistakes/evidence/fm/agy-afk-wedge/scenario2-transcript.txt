@@ -1,0 +1,52 @@
+=== Scenario 2: agy /afk takeover failure leaves quiet mode, daemon, record, and artifacts intact (live adversarial) ===
+lab=/tmp/fm-lab-s2.HA4DzU pane=%0 HEAD=f2a8deb55b471722d28b6fbd9b0b2bdc31af0aa3
+surface: product CLI /tmp/fm-lab-s2.HA4DzU/bin/fm-afk-launch.sh (staged from tracked HEAD), isolated marked lab home, real quiet daemon
+
+--- 1. /quiet enter and start ---
+Quiet mode recorded at 2026-12-20T19:33:58Z: you are present, so nothing waits for your return: every action you ask for, a local landing or a merge included, proceeds now under ordinary attended authority, and quiet mode changes only which updates reach this conversation. Only an explicit /quiet off ends it.
+Quiet mode (recorded):
+  entered: 2026-12-20T19:33:58Z
+  holds: none - you are present, so nothing waits for your return: every action you ask for, a local landing or a merge included, proceeds now under ordinary attended authority, and quiet mode changes only which updates reach this conversation.
+  your words (verbatim):
+    stay quiet
+[exit 0]
+
+fm-afk-launch: daemon launched in detached tmux session 'fm-afk-daemon-1520713595-3062039-20279-1797795238', supervising %0
+[exit 0]
+
+quiet daemon live pid=3062173; state/.afk:
+quiet
+1797795238
+quiet epoch=1797795238 words=stay quiet
+
+--- 2. seed buffered escalation and delivery artifacts, then corrupt the daemon terminal record so stop refuses ---
+state/.afk-daemon-terminal now: malformed-terminal-record
+
+--- 3. /afk away enter over quiet mode ---
+fm-afk-launch: ending quiet mode before entering away mode on agy
+fm-afk-launch: daemon terminal record is malformed; refusing to act on it
+fm-afk-launch: malformed daemon terminal record; refusing to stop away mode
+[exit 1]
+
+--- 4. post-failed-takeover state ---
+contract mode=quiet
+contract words=stay quiet
+state/.afk first line: quiet
+state/.afk-contract still matches pre-attempt quiet snapshot: yes
+state/.afk-daemon-terminal content: malformed-terminal-record
+quiet daemon pid=3062173 alive: yes
+archived quiet record exists: no
+delivery artifact .subsuper-escalations exists: yes
+delivery artifact .subsuper-escalations.since exists: yes
+delivery artifact .subsuper-inject-wedged exists: yes
+delivery artifact .subsuper-unknown-acked exists: yes
+buffered escalation content still in state/.subsuper-escalations: task-alpha: failed: quiet-time build failure
+
+--- 5. Stop-hook park still disabled under intact quiet .afk ---
+{}
+[exit 0]
+
+state/.agy-park-owner exists: no
+
+--- 6. assertions ---
+RESULT: SCENARIO 2 ALL ASSERTIONS PASSED

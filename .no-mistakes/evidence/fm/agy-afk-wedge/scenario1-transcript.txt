@@ -1,0 +1,78 @@
+=== Scenario 1: agy /quiet -> /afk ends quiet mode and hands supervision to the Stop-hook park (live) ===
+lab=/tmp/fm-lab-s1.EQz546 pane=%0 HEAD=f2a8deb55b471722d28b6fbd9b0b2bdc31af0aa3
+surface: product CLI /tmp/fm-lab-s1.EQz546/bin/fm-afk-launch.sh (staged from tracked HEAD), isolated marked lab home, real quiet daemon launched by 'start' in a private tmux server
+
+--- 1. /quiet enter (FM_AFK_MODE=quiet) ---
+Quiet mode recorded at 2026-12-20T19:33:39Z: you are present, so nothing waits for your return: every action you ask for, a local landing or a merge included, proceeds now under ordinary attended authority, and quiet mode changes only which updates reach this conversation. Only an explicit /quiet off ends it.
+Quiet mode (recorded):
+  entered: 2026-12-20T19:33:39Z
+  holds: none - you are present, so nothing waits for your return: every action you ask for, a local landing or a merge included, proceeds now under ordinary attended authority, and quiet mode changes only which updates reach this conversation.
+  your words (verbatim):
+    stay quiet
+[exit 0]
+
+--- 2. /quiet start (launches the real quiet daemon) ---
+fm-afk-launch: daemon launched in detached tmux session 'fm-afk-daemon-1906981495-3058838-85-1797795220', supervising %0
+[exit 0]
+
+quiet daemon live pid=3058973; state/.afk:
+quiet
+1797795220
+quiet record mode: quiet
+quiet epoch=1797795219 words=stay quiet
+
+--- 3. seed quiet-time buffered escalation and delivery artifacts while daemon is live ---
+-rw-rw-r-- 1 sean_ sean_ 45 Dec 20 14:33 /tmp/fm-lab-s1.EQz546/state/.subsuper-escalations
+-rw-rw-r-- 1 sean_ sean_ 11 Dec 20 14:33 /tmp/fm-lab-s1.EQz546/state/.subsuper-escalations.since
+-rw-rw-r-- 1 sean_ sean_ 26 Dec 20 14:33 /tmp/fm-lab-s1.EQz546/state/.subsuper-inject-wedged
+-rw-rw-r-- 1 sean_ sean_ 23 Dec 20 14:33 /tmp/fm-lab-s1.EQz546/state/.subsuper-unknown-acked
+
+--- 4. Stop-hook park while quiet mode is active (.afk present) and a task is in flight ---
+{}
+[exit 0]
+state/.agy-park-owner created while quiet: no
+
+--- 5. /afk away enter (end quiet mode, then write away record) ---
+fm-afk-launch: ending quiet mode before entering away mode on agy
+fm-afk-launch: terminal close command failed, but exact absence was confirmed
+fm-afk-launch: away-posture record archived at /tmp/fm-lab-s1.EQz546/state/afk-contracts/1797795219.afk-contract
+fm-afk-launch: away mode stopped; daemon terminal torn down, .afk cleared, and the posture record archived
+Buffered quiet-mode escalations were not delivered before quiet mode ended (state/.subsuper-escalations):
+  - task-alpha: failed: quiet-time build failure
+Away posture recorded at 2026-12-20T19:33:41Z: hold-for-return only. No phone channel is configured; anything that needs you waits for your return. Your away instructions are recorded verbatim; the away session will carry them out where it can, and anything it is unsure of, or that needs you, waits for your return. Destructive, irreversible, and security-sensitive actions are never pre-authorizable, whatever the words say. Expected return: not given. Spend cap: 4 concurrent workers.
+Away posture (recorded):
+  entered: 2026-12-20T19:33:41Z
+  expected return: not given
+  spend cap: 4 concurrent workers
+  reach: hold-for-return only. No phone channel is configured; anything that needs you waits for your return.
+  your words (verbatim):
+    back after lunch
+[exit 0]
+
+--- 6. post-entry state ---
+contract mode=away
+contract words=back after lunch
+state/.afk exists: no
+state/.afk-daemon-terminal exists: no
+quiet daemon pid=3058973 alive: no
+tmux sessions on private lab server:
+primary: 1 windows (created Sun Dec 20 14:33:39 2026)
+archived quiet record exists: yes
+archived quiet record matches pre-entry snapshot: yes
+delivery artifact .subsuper-escalations exists: no
+delivery artifact .subsuper-escalations.since exists: no
+delivery artifact .subsuper-inject-wedged exists: no
+delivery artifact .subsuper-unknown-acked exists: no
+daemon log tail:
+[2026-12-20T14:33:40-0500] daemon starting (pid 3058973); target=%0; target_source=FM_SUPERVISOR_TARGET; backend=tmux; backend_source=FM_SUPERVISOR_BACKEND; afk=on; inject_skip='heartbeat'; stale_escalate=240s; batch=90s
+[2026-12-20T14:33:41-0500] inject deferred: supervisor composer not confirmed-empty (state=unknown: composer not proven empty or pending (unrecognized screen, or harness not idle))
+[2026-12-20T14:33:41-0500] daemon shutting down
+
+--- 7. Stop-hook park after /afk away entry (no .afk flag, away record stands) ---
+{"decision":"continue","reason":"firstmate watcher wake - one supervision event needs a handling turn now.\ncheck: rearm-resurface\n\nRun bin/fm-wake-drain.sh first, handle the wake, then run its exact WAKE_ACK_REQUIRED --ack-through command. Until that post-handling acknowledgement, interruption leaves the wake durable for idempotent re-handling. This Stop hook owns watcher continuity: when the handling turn ends, the next needed cycle parks automatically - do NOT run bin/fm-watch-arm.sh after an ordinary wake."}
+[exit 0]
+
+state/.agy-park-owner exists after park attempt: yes
+
+--- 8. assertions ---
+RESULT: SCENARIO 1 ALL ASSERTIONS PASSED

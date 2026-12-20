@@ -1,0 +1,70 @@
+=== Scenario 3: agy away mode refuses the daemon (incl. host-enabled home) while quiet mode still launches it (live) ===
+lab=/tmp/fm-lab-s3.REOoLc pane=%0 HEAD=f2a8deb55b471722d28b6fbd9b0b2bdc31af0aa3
+surface: product CLI /tmp/fm-lab-s3.REOoLc/bin/fm-afk-launch.sh (staged from tracked HEAD), isolated marked lab home
+
+--- 1. agy away /afk enter (no supervision host) ---
+Away posture recorded at 2026-12-20T19:34:32Z: hold-for-return only. No phone channel is configured; anything that needs you waits for your return. Your away instructions are recorded verbatim; the away session will carry them out where it can, and anything it is unsure of, or that needs you, waits for your return. Destructive, irreversible, and security-sensitive actions are never pre-authorizable, whatever the words say. Expected return: not given. Spend cap: 4 concurrent workers.
+Away posture (recorded):
+  entered: 2026-12-20T19:34:32Z
+  expected return: not given
+  spend cap: 4 concurrent workers
+  reach: hold-for-return only. No phone channel is configured; anything that needs you waits for your return.
+  your words (verbatim):
+    away words
+[exit 0]
+
+contract mode=away
+--- 2. agy away start must refuse and arm nothing ---
+fm-afk-launch: the away daemon is not launched on agy in away mode; the Stop-hook park (bin/fm-turnend-guard-agy.sh) owns away supervision with state/.afk-contract (run bin/fm-afk-launch.sh enter and stop)
+[exit 1]
+
+state/.afk exists: no
+state/.supervise-daemon.lock exists: no
+state/.afk-daemon-terminal exists: no
+tmux sessions: primary: 1 windows (created Sun Dec 20 14:34:31 2026);
+--- 3. agy away start-native must also refuse and arm nothing ---
+fm-afk-launch: the away daemon is not launched on agy in away mode; the Stop-hook park (bin/fm-turnend-guard-agy.sh) owns away supervision with state/.afk-contract (run bin/fm-afk-launch.sh enter and stop)
+[exit 1]
+
+state/.afk exists: no
+state/.supervise-daemon.lock exists: no
+state/.afk-daemon-terminal exists: no
+
+--- 4. host-enabled agy home: away start still refuses with Stop-hook park reason, not a host reason ---
+fm-afk-launch: the away daemon is not launched on agy in away mode; the Stop-hook park (bin/fm-turnend-guard-agy.sh) owns away supervision with state/.afk-contract (run bin/fm-afk-launch.sh enter and stop)
+[exit 1]
+
+state/.afk exists: no
+state/.supervise-daemon.lock exists: no
+
+--- 5. end away record, then quiet mode on the host-enabled agy home still launches the daemon ---
+fm-afk-launch: away-posture record archived at /tmp/fm-lab-s3.REOoLc/state/afk-contracts/1797795272.afk-contract
+fm-afk-launch: away mode stopped; no daemon terminal was running, .afk cleared, and the posture record archived
+[exit 0]
+
+Quiet mode recorded at 2026-12-20T19:34:32Z: you are present, so nothing waits for your return: every action you ask for, a local landing or a merge included, proceeds now under ordinary attended authority, and quiet mode changes only which updates reach this conversation. Only an explicit /quiet off ends it.
+Quiet mode (recorded):
+  entered: 2026-12-20T19:34:32Z
+  holds: none - you are present, so nothing waits for your return: every action you ask for, a local landing or a merge included, proceeds now under ordinary attended authority, and quiet mode changes only which updates reach this conversation.
+  your words (verbatim):
+    quiet with host
+[exit 0]
+
+fm-afk-launch: daemon launched in detached tmux session 'fm-afk-daemon-1467912733-3066124-16342-1797795272', supervising %0
+[exit 0]
+
+quiet daemon pid=3066258 alive=yes
+state/.afk: quiet 1797795273 
+tmux sessions: fm-afk-daemon-1467912733-3066124-16342-1797795272: 1 windows (created Sun Dec 20 14:34:32 2026);primary: 1 windows (created Sun Dec 20 14:34:31 2026);
+
+--- 6. stop quiet mode and verify clean teardown ---
+fm-afk-launch: terminal close command failed, but exact absence was confirmed
+fm-afk-launch: away-posture record archived at /tmp/fm-lab-s3.REOoLc/state/afk-contracts/1797795272.afk-contract
+fm-afk-launch: away mode stopped; daemon terminal torn down, .afk cleared, and the posture record archived
+[exit 0]
+
+state/.afk exists: no
+quiet daemon alive: no
+
+--- 7. assertions ---
+RESULT: SCENARIO 3 ALL ASSERTIONS PASSED
