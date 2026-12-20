@@ -62,12 +62,14 @@
 #     silently within pace.
 #   Over-pace evidence defers regardless of lane count: the bound agy scope's
 #     pace.aheadWindowIds, or a pace.status "ahead" short or weekly window for
-#     opencode-go. --over-pace skips only this pace block.
+#     opencode-go. --over-pace skips this pace block and the projected-
+#     exhaustion row below; the exhausted-window and under-40% cap rows still
+#     apply.
 #   The cap rows use the same runway math as the Claude rows: an exhausted
-#     short or weekly window, or a short-window projection ending more than 20m
-#     before its reset (not flagged early, read from the window or the scope
-#     entry's runway), is cap 0; under 40% effective remaining with a live lane
-#     is cap 1. An agy scope entry's runway projection and the window
+#     short or weekly window, or a projection ending more than 20m before its
+#     limiting window's reset (not flagged early, read from the window or the
+#     scope entry's runway), is cap 0; under 40% effective remaining with a
+#     live lane is cap 1. An agy scope entry's runway projection and the window
 #     projection are both evaluated, so a blocking one wins. Live lanes are
 #     counted with the Claude occupancy rule (kind not secondmate, no pr=
 #     handoff): opencode-go by a model of opencode-go/*, agy by harness=agy in

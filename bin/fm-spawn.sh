@@ -1140,8 +1140,8 @@ REDELEGATION_REASON_SET=0
 DECISION_RECORD_SET=0
 ACCOUNT_ARG=
 ACCOUNT_SET=0
-# Opt-in only: the captain's per-spawn approval to launch over the Claude
-# account's five-hour pace projection. See the header.
+# Opt-in only: the captain's per-spawn approval to launch over a quota
+# lane's pace projection. See the header.
 OVER_PACE_REASON=
 OVER_PACE_SET=0
 RELAUNCH=0
@@ -4917,8 +4917,9 @@ fi
 # FM_DISPATCH_QUOTA_JSON seam lets tests supply the reading; under the ordinary
 # suite seam without it the gate stays off so no test reaches the network. A
 # model-less agy launch is gated on both agy pools, stricter wins. A captain's
-# explicit --over-pace approval drops only the pace block from this reading for
-# this one spawn and prints one override line.
+# explicit --over-pace approval drops the pace block and the projected-
+# exhaustion row from this reading for this one spawn and prints one override
+# line.
 if [ "$RELAUNCH" -eq 0 ] && [ "$KIND" != secondmate ]; then
   SPAWN_QUOTA_LANE=
   case "$HARNESS" in

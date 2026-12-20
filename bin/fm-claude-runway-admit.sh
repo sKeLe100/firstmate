@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # fm-claude-runway-admit.sh - may a Claude gate-agent invocation start on an
-# account now, judged by the same per-account five-hour runway rule that gates
+# account now, judged by the same per-account runway rule that gates
 # dispatched lanes?
 #
 # Why: no-mistakes gate agents launch Claude outside bin/fm-spawn.sh, so they
@@ -13,9 +13,9 @@
 # script only calls it and reads its `claude_reading`, `claude_runway_cap`,
 # `claude_account`, and `claude_runway_reason` lines. Because a gate agent is
 # not a dispatched lane, the refusal does not depend on the lane count; a real
-# reading is refused when its runway cap is 0 (exhausted, or projected to
-# exhaust more than 20 minutes before the reset on a non-early projection) or
-# 1 (under 40% remaining, which
+# reading is refused when its runway cap is 0 (a five-hour or weekly window is
+# exhausted, or a projection exhausts more than 20 minutes before its reset on
+# a non-early projection) or 1 (under 40% remaining, which
 # in fm-spawn still admits one implementing lane). An unavailable or
 # rate-limited reading is not a real reading: it admits, because an outage of
 # the quota endpoint must never stop every check. The same holds for a cap

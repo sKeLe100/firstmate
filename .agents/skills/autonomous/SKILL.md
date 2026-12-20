@@ -140,7 +140,7 @@ Read the base concurrent dispatch cap from `config/dispatch-cap`.
 The effective cap is that base reduced by the quota ladder read from
 `quota-axi` (schemaVersion 5) at dispatch intake, checked
 alongside the base cap rather than replacing it. `docs/configuration.md`
-owns the full ladder, including its per-account five-hour runway rows and
+owns the full ladder, including its per-account runway rows and
 its pace-based dimension; `bin/fm-dispatch-quota-cap.sh` is its
 executable owner - run it and read `effective_cap: <n>` rather than
 re-deriving the ladder by hand, since a restated threshold here can drift.
