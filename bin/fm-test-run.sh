@@ -1112,6 +1112,7 @@ tests/fm-home-summary-refresh.test.sh 57341
 tests/fm-host-memory.test.sh 959
 tests/fm-host-mirror-live-e2e.test.sh 606
 tests/fm-host-mirror.test.sh 20129
+tests/fm-host-resource-guard.test.sh 15927
 tests/fm-inactive-reconcile.test.sh 254387
 tests/fm-inbox.test.sh 9106
 tests/fm-install-herdr.test.sh 1000

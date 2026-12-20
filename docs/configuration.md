@@ -163,6 +163,7 @@ config/working-hours  captain attention-window schedule for proactive contact; N
 config/dispatch-cap  concurrent autonomous lane cap, reduced by quota ladder; inherited; see "Concurrent autonomous dispatch cap and quota ladder (config/dispatch-cap)"
 config/host-memory-floor  free-memory MiB floor below which lanes are refused; primary-authoritative; see "Host memory floor (config/host-memory-floor)"
 config/worker-memory-guard  per-worker memory scope and runaway-worker stop settings, key=value lines; local; see "Worker memory guard (config/worker-memory-guard)"
+config/host-resource-guard  optional local home, Plex token file, Plex URL, and llama-swap URL settings for the pre-launch host guard; LOCAL, gitignored; see docs/host-resource-guard.md
 config/retry-thresholds  retry-loop relaunch/round ceilings; inherited; see "Retry-loop thresholds (config/retry-thresholds)"
 config/herdr-presentation-spaces  Herdr visual projection on/off opt-in; inherited; see docs/herdr-backend.md "Presentation spaces"
 config/herdr-session  named Herdr session for the primary launcher (absent → default); NOT inherited; see "Primary Herdr session (config/herdr-session)"

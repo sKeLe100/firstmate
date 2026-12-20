@@ -518,6 +518,10 @@
       "audience": "operator-current"
     },
     {
+      "path": "docs/host-resource-guard.md",
+      "audience": "operator-current"
+    },
+    {
       "path": "docs/jev-guards.md",
       "audience": "maintainer-architecture"
     },
