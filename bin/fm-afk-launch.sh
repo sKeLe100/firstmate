@@ -410,6 +410,12 @@ fm_afk_launch_enter() {
     && { fm_afk_launch_record_quiet || daemon_lock_held_by_live_daemon || [ -e "$FM_AFK_LAUNCH_STATE/.afk" ]; }; then
     fm_afk_launch_log "ending quiet mode before entering away mode on agy"
     fm_afk_launch_stop || return
+    if [ -s "$FM_AFK_LAUNCH_STATE/.subsuper-escalations" ]; then
+      printf 'Buffered quiet-mode escalations were not delivered before quiet mode ended (state/.subsuper-escalations):\n'
+      while IFS= read -r line || [ -n "$line" ]; do
+        printf '  - %s\n' "$line"
+      done < "$FM_AFK_LAUNCH_STATE/.subsuper-escalations"
+    fi
   fi
   "$FM_AFK_CONTRACT_CMD" enter "$@" || return
   fm_afk_launch_host_engine_note

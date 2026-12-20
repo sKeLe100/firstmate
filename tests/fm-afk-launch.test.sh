@@ -635,6 +635,7 @@ unit_agy_quiet_to_afk_ends_quiet() {
   ( . "$ROOT/bin/fm-wake-lib.sh"; fm_pid_identity "$sleep_pid" > "$lock/pid-identity" 2>/dev/null ) || true
   cp "$st/state/.afk-contract" "$st/quiet-record"
   quiet_epoch=$(FM_HOME="$st" FM_STATE_OVERRIDE="$st/state" "$CONTRACT" field entered_epoch)
+  printf 'task-alpha: failed: quiet-time build failure\n' > "$st/state/.subsuper-escalations"
   out=$(FM_HOME="$st" FM_STATE_OVERRIDE="$st/state" FM_TEST_HARNESS=agy "$LAUNCH" enter --words 'back after lunch' 2>&1)
   rc=$?
   wait "$sleep_pid" 2>/dev/null || true
@@ -644,10 +645,48 @@ unit_agy_quiet_to_afk_ends_quiet() {
     && [ ! -e "$st/state/.afk" ] && [ ! -e "$st/state/.afk-daemon-terminal" ] \
     && ! kill -0 "$sleep_pid" 2>/dev/null \
     && [ -f "$st/state/afk-contracts/$quiet_epoch.afk-contract" ] \
-    && cmp -s "$st/state/afk-contracts/$quiet_epoch.afk-contract" "$st/quiet-record"; then
-    pass "agy quiet-to-away: /afk ends quiet mode, stops the quiet daemon, clears the flag, archives the quiet record, and enters away"
+    && cmp -s "$st/state/afk-contracts/$quiet_epoch.afk-contract" "$st/quiet-record" \
+    && printf '%s' "$out" | grep -F 'task-alpha: failed: quiet-time build failure' >/dev/null; then
+    pass "agy quiet-to-away: /afk ends quiet mode, stops the quiet daemon, clears the flag, archives the quiet record, surfaces buffered escalations, and enters away"
   else
     fail "agy quiet-to-away: /afk did not cleanly take over from quiet mode (rc=$rc, mode=$mode): $out"
+  fi
+  kill "$sleep_pid" 2>/dev/null || true
+  wait "$sleep_pid" 2>/dev/null || true
+  rm -rf "$st"
+}
+
+# A failed agy quiet-to-away takeover leaves the quiet record, words, flag, and
+# daemon untouched and writes no away record.
+unit_agy_quiet_to_afk_failed_takeover_keeps_quiet() {
+  local st sleep_pid lock mode out rc
+  st=$(mktemp -d "${TMPDIR:-/tmp}/fm-afk-agy-quiet-fail.XXXXXX")
+  mkdir -p "$st/state"
+  FM_HOME="$st" FM_STATE_OVERRIDE="$st/state" FM_TEST_HARNESS=agy FM_AFK_MODE=quiet \
+    "$LAUNCH" enter --words 'stay quiet' >/dev/null 2>&1 \
+    || fail "agy quiet takeover failure: could not enter quiet mode"
+  printf 'quiet\n%s\n' "$(date '+%s')" > "$st/state/.afk"
+  sleep 600 &
+  # shellcheck disable=SC2031 # The background PID is captured immediately in this shell.
+  sleep_pid=$!
+  lock="$st/state/.supervise-daemon.lock"
+  mkdir -p "$lock"
+  printf '%s' "$sleep_pid" > "$lock/pid"
+  ( . "$ROOT/bin/fm-wake-lib.sh"; fm_pid_identity "$sleep_pid" > "$lock/pid-identity" 2>/dev/null ) || true
+  cp "$st/state/.afk-contract" "$st/quiet-record"
+  printf 'malformed-terminal-record\n' > "$st/state/.afk-daemon-terminal"
+  out=$(FM_HOME="$st" FM_STATE_OVERRIDE="$st/state" FM_TEST_HARNESS=agy "$LAUNCH" enter --words 'back after lunch' 2>&1)
+  rc=$?
+  mode=$(FM_HOME="$st" FM_STATE_OVERRIDE="$st/state" "$CONTRACT" mode)
+  if [ "$rc" -ne 0 ] && [ "$mode" = quiet ] \
+    && [ "$(FM_HOME="$st" FM_STATE_OVERRIDE="$st/state" "$CONTRACT" words)" = 'stay quiet' ] \
+    && cmp -s "$st/state/.afk-contract" "$st/quiet-record" \
+    && [ "$(head -n 1 "$st/state/.afk")" = quiet ] \
+    && [ -f "$st/state/.afk-daemon-terminal" ] \
+    && kill -0 "$sleep_pid" 2>/dev/null; then
+    pass "agy quiet-to-away: a failed takeover exits non-zero and leaves the quiet record, words, flag, and daemon untouched"
+  else
+    fail "agy quiet-to-away: failed takeover did not preserve quiet mode (rc=$rc, mode=$mode): $out"
   fi
   kill "$sleep_pid" 2>/dev/null || true
   wait "$sleep_pid" 2>/dev/null || true
@@ -2061,6 +2100,7 @@ unit_mode_fresh_defaults_away
 unit_mode_refresh_preserves_quiet
 unit_mode_quiet_daemon_to_away
 unit_agy_quiet_to_afk_ends_quiet
+unit_agy_quiet_to_afk_failed_takeover_keeps_quiet
 unit_mode_garbage_and_legacy_content_reads_away
 unit_stop_ordering
 unit_stop_rejects_reused_pid
