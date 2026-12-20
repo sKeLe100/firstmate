@@ -68,16 +68,16 @@ PY
 }
 
 # fresh_doc <name> <five-pct> <seven-pct> <five-used|omit> <seven-status>
-#           [<five-pace-status|none>]
+#           [<five-pace-status|none>] [<seven-burn>]
 # A claude five_hour row with NO resetsAt, quota-axi's shape for a window
 # whose countdown has not started: 100% remaining, zero usage, unknown pace.
 # seven_day is a readable weekly row so the fresh-window exemption can apply.
 fresh_doc() {
   local f="$TMP_ROOT/$1.json"
-  python3 - "$f" "$2" "$3" "$4" "$5" "${6:-none}" <<'PY'
+  python3 - "$f" "$2" "$3" "$4" "$5" "${6:-none}" "${7:-0.8}" <<'PY'
 import json, sys
 from datetime import datetime, timezone
-f, five_pct, seven_pct, five_used, seven_status, five_pace = sys.argv[1:]
+f, five_pct, seven_pct, five_used, seven_status, five_pace, seven_burn = sys.argv[1:]
 gen = datetime(2026, 9, 14, 12, 0, tzinfo=timezone.utc).isoformat().replace("+00:00", "Z")
 five = {"id": "five_hour", "kind": "session", "percentRemaining": float(five_pct)}
 if five_used != "omit":
@@ -87,13 +87,188 @@ if five_pace != "none":
 seven = {"id": "seven_day", "kind": "weekly",
          "resetsAt": "2026-09-18T12:00:00Z",
          "percentRemaining": float(seven_pct),
-         "pace": {"status": seven_status, "burnMultiple": 0.8}}
+         "pace": {"status": seven_status, "burnMultiple": float(seven_burn)}}
 doc = {"generatedAt": gen, "schemaVersion": 5,
        "providers": [{"provider": "claude", "state": {"status": "fresh"},
                       "windows": [five, seven]}]}
 json.dump(doc, open(f, "w"))
 PY
   printf '%s' "$f"
+}
+
+# claude_weekly_doc <name> <five-pct> <seven-pct> <seven-status>
+#   [<window-projected-hours>] [<scope-projected-hours>] [<limiting-id>]
+#   [<scope>] [<confidence>]
+claude_weekly_doc() {
+  local f="$TMP_ROOT/$1.json"
+  python3 - "$f" "$2" "$3" "$4" "${5:-}" "${6:-}" "${7:-}" "${8:-all_models}" "${9:-established}" <<'PY'
+import json, sys
+from datetime import datetime, timedelta, timezone
+f, five_pct, seven_pct, seven_status, win_proj, scope_proj, limiting, scope, confidence = sys.argv[1:]
+gen = datetime(2026, 12, 15, 12, 0, tzinfo=timezone.utc)
+five_resets = gen + timedelta(hours=4)
+seven_resets = gen + timedelta(days=6)
+five_pace = {"status": "on_track"}
+if win_proj:
+    five_pace["projectedExhaustedAt"] = (
+        gen + timedelta(hours=float(win_proj))
+    ).isoformat().replace("+00:00", "Z")
+seven_pace = {"status": seven_status, "burnMultiple": 2.4 if seven_status == "ahead" else 0.4}
+claude = {"provider": "claude", "state": {"status": "ok"}, "windows": [
+    {"id": "five_hour", "kind": "session",
+     "resetsAt": five_resets.isoformat().replace("+00:00", "Z"),
+     "percentRemaining": float(five_pct), "pace": five_pace},
+    {"id": "seven_day", "kind": "weekly",
+     "resetsAt": seven_resets.isoformat().replace("+00:00", "Z"),
+     "percentRemaining": float(seven_pct), "pace": seven_pace},
+]}
+if scope_proj:
+    claude["quotaSemantics"] = {"status": "known", "effectiveAvailability": [
+        {"scope": scope, "status": "known",
+         "effectivePercentRemaining": float(five_pct),
+         "runway": {
+             "status": "projected_exhaustion",
+             "projectedExhaustedAt": (
+                 gen + timedelta(hours=float(scope_proj))
+             ).isoformat().replace("+00:00", "Z"),
+             "limitingWindowId": limiting or "five_hour",
+             "projectionConfidence": confidence,
+         },
+         "pace": {"status": "on_track", "aheadWindowIds": []}},
+    ]}
+doc = {"generatedAt": gen.isoformat().replace("+00:00", "Z"),
+       "schemaVersion": 5, "providers": [claude]}
+json.dump(doc, open(f, "w"))
+PY
+  printf '%s' "$f"
+}
+
+# lane_doc <name> <provider> <scenario>
+# provider: agy | opencode-go
+# scenarios: healthy | ahead-short | ahead-week | ahead-week-gpt |
+#   short-exhausted | week-exhausted | low | short-no-pct | no-pct |
+#   projected | projected-early | both-proj | window-projected | unavailable |
+#   no-scope-entry
+lane_doc() {
+  local f="$TMP_ROOT/$1.json"
+  python3 - "$f" "$2" "$3" <<'PY'
+import json, sys
+from datetime import datetime, timedelta, timezone
+f, provider, scenario = sys.argv[1:]
+gen = datetime(2026, 12, 15, 12, 0, tzinfo=timezone.utc)
+resets = gen + timedelta(hours=4)
+week_resets = gen + timedelta(days=6)
+
+def win(wid, kind, pct, pace, resets_at):
+    return {"id": wid, "kind": kind, "percentRemaining": pct,
+            "resetsAt": resets_at.isoformat().replace("+00:00", "Z"),
+            "pace": pace}
+
+if provider == "agy":
+    windows = [
+        win("gemini_5h", "session", 80, {"status": "on_track"}, resets),
+        win("gemini_weekly", "weekly", 70, {"status": "on_track"}, week_resets),
+        win("claude_gpt_5h", "session", 90, {"status": "on_track"}, resets),
+        win("claude_gpt_weekly", "weekly", 90, {"status": "on_track"}, week_resets),
+    ]
+    semantics = {"effectiveAvailability": [
+        {"scope": "gemini", "effectivePercentRemaining": 75,
+         "runway": {"status": "ok"}, "pace": {"status": "on_track", "aheadWindowIds": []}},
+        {"scope": "claude_gpt", "effectivePercentRemaining": 90,
+         "runway": {"status": "ok"}, "pace": {"status": "on_track", "aheadWindowIds": []}},
+    ]}
+else:
+    windows = [
+        win("rolling", "session", 80, {"status": "on_track"}, resets),
+        win("weekly", "weekly", 70, {"status": "on_track"}, week_resets),
+    ]
+    semantics = {}
+
+if scenario == "ahead-short":
+    windows[0]["pace"] = {"status": "ahead", "burnMultiple": 2.0}
+    if provider == "agy":
+        semantics["effectiveAvailability"][0]["pace"] = {
+            "status": "ahead", "aheadWindowIds": ["gemini_5h"]}
+elif scenario == "ahead-week":
+    windows[1]["pace"] = {"status": "ahead", "burnMultiple": 2.5}
+    if provider == "agy":
+        semantics["effectiveAvailability"][0]["pace"] = {
+            "status": "ahead", "aheadWindowIds": ["gemini_weekly"]}
+elif scenario == "ahead-week-gpt":
+    windows[3]["pace"] = {"status": "ahead", "burnMultiple": 2.5}
+    semantics["effectiveAvailability"][1]["pace"] = {
+        "status": "ahead", "aheadWindowIds": ["claude_gpt_weekly"]}
+elif scenario == "short-exhausted":
+    windows[0]["percentRemaining"] = 0
+    windows[0]["pace"] = {"status": "exhausted_now"}
+    if provider == "agy":
+        semantics["effectiveAvailability"][0]["runway"] = {"status": "exhausted_now"}
+elif scenario == "week-exhausted":
+    windows[1]["percentRemaining"] = 0
+    windows[1]["pace"] = {"status": "exhausted_now"}
+    if provider == "agy":
+        semantics["effectiveAvailability"][0]["runway"] = {"status": "exhausted_now"}
+elif scenario == "low":
+    windows[0]["percentRemaining"] = 30
+    if provider == "agy":
+        semantics["effectiveAvailability"][0]["effectivePercentRemaining"] = 30
+elif scenario == "short-no-pct":
+    windows[0].pop("percentRemaining")
+    if provider == "agy":
+        semantics["effectiveAvailability"][0].pop("effectivePercentRemaining")
+elif scenario == "no-pct":
+    for w in windows:
+        w.pop("percentRemaining")
+    if provider == "agy":
+        for entry in semantics["effectiveAvailability"]:
+            entry.pop("effectivePercentRemaining")
+elif scenario == "projected":
+    semantics["effectiveAvailability"][0]["runway"] = {
+        "status": "projected_exhaustion",
+        "projectedExhaustedAt": (gen + timedelta(hours=2)).isoformat().replace("+00:00", "Z"),
+        "limitingWindowId": "gemini_5h",
+        "projectionConfidence": "established",
+    }
+elif scenario == "projected-early":
+    semantics["effectiveAvailability"][0]["runway"] = {
+        "status": "projected_exhaustion",
+        "projectedExhaustedAt": (gen + timedelta(hours=2)).isoformat().replace("+00:00", "Z"),
+        "limitingWindowId": "gemini_5h",
+        "projectionConfidence": "early",
+    }
+elif scenario == "both-proj":
+    windows[0]["pace"]["projectedExhaustedAt"] = (
+        gen + timedelta(hours=3.9166666666666665)
+    ).isoformat().replace("+00:00", "Z")
+    semantics["effectiveAvailability"][0]["runway"] = {
+        "status": "projected_exhaustion",
+        "projectedExhaustedAt": (gen + timedelta(hours=2)).isoformat().replace("+00:00", "Z"),
+        "limitingWindowId": "gemini_weekly",
+        "projectionConfidence": "established",
+    }
+elif scenario == "window-projected":
+    windows[0]["projectedExhaustedAt"] = (
+        gen + timedelta(hours=2)
+    ).isoformat().replace("+00:00", "Z")
+elif scenario == "no-scope-entry":
+    semantics = {"effectiveAvailability": []}
+
+entry = {"provider": provider, "windows": windows, "state": {"status": "ok"}}
+if scenario == "unavailable":
+    entry["windows"] = []
+    entry["state"] = {"status": "unavailable"}
+if semantics:
+    entry["quotaSemantics"] = semantics
+doc = {"generatedAt": gen.isoformat().replace("+00:00", "Z"),
+       "schemaVersion": 5, "providers": [entry]}
+json.dump(doc, open(f, "w"))
+PY
+  printf '%s' "$f"
+}
+
+lane_meta() {  # <home> <task-id> <key=value lines...>
+  printf '%s
+' "${@:3}" > "$1/state/$2.meta"
 }
 
 run_cap() {  # <home> <doc> [extra args...]
@@ -446,4 +621,255 @@ out=$(run_cap "$home" "$fetch_doc") || fail "a failed fetch with a lane must rep
 assert_contains "$out" "claude_runway_block: yes" "a failed fetch blocks a new lane, got: $out"
 rm -f "$fetch_doc" "$home/state/fetch-1.meta"
 
-pass "fm-dispatch-quota-cap.sh: quota ladder, per-account runway, and Codex pace gate"
+# 13f. A weekly window that is exhausted or ahead of pace blocks a new Claude
+# lane; --over-pace skips the weekly pace block but not an exhausted week.
+out=$(run_cap "$home" "$(claude_weekly_doc week0 80 0 behind)") || fail "an exhausted Claude week must succeed: $out"
+assert_contains "$out" "claude_runway_block: yes" "an exhausted Claude week blocks, got: $out"
+assert_contains "$out" "claude_runway_cap: 0" "an exhausted Claude week caps at 0, got: $out"
+assert_contains "$out" "effective_cap: 0" "an exhausted Claude week zeroes the cap, got: $out"
+out=$(run_cap "$home" "$(claude_weekly_doc weekahead 80 80 ahead)") || fail "an ahead Claude week must succeed: $out"
+assert_contains "$out" "claude_runway_block: yes" "a weekly pace-ahead blocks a new Claude lane, got: $out"
+assert_contains "$out" "claude_runway_reason: over pace: seven_day" "the weekly pace block names the week, got: $out"
+out=$(run_cap "$home" "$(claude_weekly_doc week0-approve 80 0 behind)" --over-pace) \
+  || fail "over-pace must not refuse the gate: $out"
+assert_contains "$out" "claude_runway_block: yes" "--over-pace still blocks an exhausted week, got: $out"
+out=$(run_cap "$home" "$(claude_weekly_doc weekahead-approve 80 80 ahead)" --over-pace) \
+  || fail "over-pace must not refuse the gate: $out"
+assert_contains "$out" "claude_runway_block: no" "--over-pace skips the weekly pace-ahead block, got: $out"
+out=$(run_cap "$home" "$(fresh_doc unstarted-ahead 100 80 omit ahead none 2.4)") \
+  || fail "unstarted five-hour with an ahead week must succeed: $out"
+assert_contains "$out" "effective_cap: 1" "an ahead week still applies the weekly burn ladder to a fresh window, got: $out"
+assert_contains "$out" "claude_runway_block: yes" "an ahead week blocks while the short window is unstarted, got: $out"
+
+# 13g. The account-wide scope runway projection is authoritative alongside a
+# window projection, and a model-only scope projection never blocks the account.
+out=$(run_cap "$home" "$(claude_weekly_doc both-proj 80 80 behind 3.9166666666666665 2 seven_day)") \
+  || fail "both projection sources must succeed: $out"
+assert_contains "$out" "claude_runway_cap: 0" "the scope runway projection blocks, got: $out"
+assert_contains "$out" "claude_runway_block: yes" "the scope runway projection blocks the lane, got: $out"
+out=$(run_cap "$home" "$(claude_weekly_doc scope-wide 80 80 behind '' 2 five_hour all_models)") \
+  || fail "account-wide scope projection must succeed: $out"
+assert_contains "$out" "claude_runway_cap: 0" "an all_models scope projection blocks, got: $out"
+out=$(run_cap "$home" "$(claude_weekly_doc scope-model 80 80 behind '' 2 five_hour model:fable)") \
+  || fail "model-only scope projection must succeed: $out"
+assert_contains "$out" "claude_runway_cap: none" "a model:fable projection must not cap the account, got: $out"
+assert_contains "$out" "claude_runway_block: no" "a model:fable projection must not block the account, got: $out"
+out=$(run_cap "$home" "$(claude_weekly_doc scope-early 80 80 behind '' 2 five_hour all_models early)") \
+  || fail "early scope projection must succeed: $out"
+assert_contains "$out" "claude_runway_block: no" "an early scope projection never blocks, got: $out"
+
+# 14. A healthy agy lane admits and reports the lane lines.
+out=$(run_cap "$home" "$(lane_doc agy-healthy agy healthy)" --lane agy --lane-model gemini-2.5-pro) \
+  || fail "a healthy agy lane must succeed: $out"
+assert_contains "$out" "lane_gate: allow" "a healthy agy lane admits, got: $out"
+assert_contains "$out" "lane_reading: available" "a healthy agy reading is available, got: $out"
+assert_contains "$out" "lane_cap: none" "a healthy agy lane has no cap, got: $out"
+
+# 15. Over pace defers on either window for every lane, and --over-pace skips
+# only that pace block.
+while IFS='|' read -r name provider lane model needle; do
+  if [ "$lane" = agy ]; then
+    out=$(run_cap "$home" "$(lane_doc "lane-$name-$lane" "$provider" "$name")" --lane agy --lane-model "$model") \
+      || fail "$lane $name must report: $out"
+  else
+    out=$(run_cap "$home" "$(lane_doc "lane-$name-$lane" "$provider" "$name")" --lane opencode) \
+      || fail "$lane $name must report: $out"
+  fi
+  assert_contains "$out" "lane_gate: defer" "$lane $name must defer, got: $out"
+  assert_contains "$out" "$needle" "$lane $name must name the ahead window, got: $out"
+done <<'CASES'
+ahead-week|agy|agy|gemini-2.5-pro|over pace: gemini_weekly
+ahead-short|agy|agy|gemini-2.5-pro|over pace: gemini_5h
+ahead-week|opencode-go|oc||over pace: weekly
+ahead-short|opencode-go|oc||over pace: rolling
+CASES
+out=$(run_cap "$home" "$(lane_doc agy-ahead-week-approve agy ahead-week)" \
+  --lane agy --lane-model gemini-2.5-pro --over-pace) \
+  || fail "over-pace approval must not refuse the gate: $out"
+assert_contains "$out" "lane_gate: allow" "--over-pace skips the agy pace block, got: $out"
+out=$(run_cap "$home" "$(lane_doc oc-ahead-week-approve opencode-go ahead-week)" \
+  --lane opencode --over-pace) \
+  || fail "over-pace approval must not refuse the gate: $out"
+assert_contains "$out" "lane_gate: allow" "--over-pace skips the opencode pace block, got: $out"
+
+# 16. The cap rows: exhaustion and projection defer, under 40% caps at one.
+while IFS='|' read -r lane provider scenario model needle; do
+  if [ "$lane" = agy ]; then
+    out=$(run_cap "$home" "$(lane_doc "lane-$lane-$scenario" "$provider" "$scenario")" --lane agy --lane-model "$model") \
+      || fail "$lane $scenario must report: $out"
+  else
+    out=$(run_cap "$home" "$(lane_doc "lane-$lane-$scenario" "$provider" "$scenario")" --lane opencode) \
+      || fail "$lane $scenario must report: $out"
+  fi
+  assert_contains "$out" "lane_gate: defer" "$lane $scenario must defer, got: $out"
+  assert_contains "$out" "lane_cap: 0" "$lane $scenario must cap at 0, got: $out"
+  assert_contains "$out" "$needle" "$lane $scenario must name the exhausted window, got: $out"
+done <<'CASES'
+agy|agy|short-exhausted|gemini-2.5-pro|five-hour window already exhausted
+agy|agy|week-exhausted|gemini-2.5-pro|weekly allowance is exhausted
+opencode|opencode-go|short-exhausted||five-hour window already exhausted
+opencode|opencode-go|week-exhausted||weekly allowance is exhausted
+CASES
+out=$(run_cap "$home" "$(lane_doc agy-low agy low)" --lane agy --lane-model gemini-2.5-pro) \
+  || fail "a low agy reading must not refuse the gate: $out"
+assert_contains "$out" "lane_cap: 1" "under 40% caps the lane at one, got: $out"
+assert_contains "$out" "lane_gate: allow" "with no live lane the capped reading still admits, got: $out"
+lane_meta "$home" low-1 harness=agy model=gemini-2.5-pro kind=ship
+out=$(run_cap "$home" "$(lane_doc agy-low agy low)" --lane agy --lane-model gemini-2.5-pro) \
+  || fail "a low agy reading with a lane must report: $out"
+assert_contains "$out" "lane_gate: defer" "under 40% with a live lane defers, got: $out"
+rm -f "$home/state/low-1.meta"
+
+# 16b. The scope entry's runway and a window-level projection cap at 0; both
+# sources are evaluated when present, and an early projection never blocks.
+out=$(run_cap "$home" "$(lane_doc agy-proj agy projected)" --lane agy --lane-model gemini-2.5-pro) \
+  || fail "a projected agy scope must not refuse the gate: $out"
+assert_contains "$out" "lane_cap: 0" "a scope projection before the limiting reset caps at 0, got: $out"
+assert_contains "$out" "lane_gate: defer" "a scope projection before the limiting reset defers, got: $out"
+out=$(run_cap "$home" "$(lane_doc oc-wproj opencode-go window-projected)" --lane opencode) \
+  || fail "a window-level projection must not refuse the gate: $out"
+assert_contains "$out" "lane_cap: 0" "a window-level projection before the reset caps at 0, got: $out"
+out=$(run_cap "$home" "$(lane_doc agy-proj-early agy projected-early)" --lane agy --lane-model gemini-2.5-pro) \
+  || fail "an early scope projection must not refuse the gate: $out"
+assert_contains "$out" "lane_gate: allow" "an early scope projection never blocks, got: $out"
+out=$(run_cap "$home" "$(lane_doc agy-both agy both-proj)" --lane agy --lane-model gemini-2.5-pro) \
+  || fail "both projection sources must not refuse the gate: $out"
+assert_contains "$out" "lane_cap: 0" "the scope runway projection blocks alongside a non-blocking window one, got: $out"
+
+# 16c. No numeric remainder anywhere is tight, never silently healthy, and an
+# unreadable short window is not masked by a numeric weekly remainder.
+while IFS='|' read -r lane provider scenario model; do
+  if [ "$lane" = agy ]; then
+    out=$(run_cap "$home" "$(lane_doc "lane-tight-$scenario" "$provider" "$scenario")" --lane agy --lane-model "$model") \
+      || fail "$lane $scenario must report: $out"
+  else
+    out=$(run_cap "$home" "$(lane_doc "lane-tight-$scenario" "$provider" "$scenario")" --lane opencode) \
+      || fail "$lane $scenario must report: $out"
+  fi
+  assert_contains "$out" "lane_reading: unavailable" "$lane $scenario is unreadable, got: $out"
+  assert_contains "$out" "lane_cap: 1" "$lane $scenario stays tight, got: $out"
+done <<'CASES'
+agy|agy|no-pct|gemini-2.5-pro
+agy|agy|short-no-pct|gemini-2.5-pro
+opencode|opencode-go|no-pct|
+opencode|opencode-go|short-no-pct|
+CASES
+
+# 16d. An agy model whose family is not recognized is unreadable, and a
+# model-less agy launch evaluates both pools with the stricter result winning.
+out=$(run_cap "$home" "$(lane_doc agy-family agy healthy)" --lane agy --lane-model llama-70b) \
+  || fail "an unrecognized agy model family must not refuse the gate: $out"
+assert_contains "$out" "lane_reading: unavailable" "an unrecognized agy family is unreadable, got: $out"
+assert_contains "$out" "lane_cap: 1" "an unrecognized agy family stays tight, got: $out"
+out=$(run_cap "$home" "$(lane_doc agy-nomodel-ok agy healthy)" --lane agy) \
+  || fail "a model-less healthy agy lane must succeed: $out"
+assert_contains "$out" "lane_gate: allow" "a model-less agy spawn reads both healthy pools, got: $out"
+assert_contains "$out" "lane_reading: available" "a model-less agy healthy pair is available, got: $out"
+out=$(run_cap "$home" "$(lane_doc agy-nomodel-gemini agy ahead-week)" --lane agy) \
+  || fail "a model-less over-pace gemini pool must report: $out"
+assert_contains "$out" "lane_gate: defer" "a model-less agy spawn defers when its gemini pool is over pace, got: $out"
+assert_contains "$out" "over pace: gemini_weekly" "the model-less agy deferral names the gemini window, got: $out"
+out=$(run_cap "$home" "$(lane_doc agy-nomodel-gpt agy ahead-week-gpt)" --lane agy) \
+  || fail "a model-less over-pace claude_gpt pool must report: $out"
+assert_contains "$out" "lane_gate: defer" "a model-less agy spawn defers when its claude_gpt pool is over pace, got: $out"
+assert_contains "$out" "over pace: claude_gpt_weekly" "the model-less agy deferral names the claude_gpt window, got: $out"
+out=$(run_cap "$home" "$(lane_doc agy-nomodel-approve agy ahead-week)" --lane agy --over-pace) \
+  || fail "a model-less over-pace agy spawn with approval must report: $out"
+assert_contains "$out" "lane_gate: allow" "--over-pace skips the model-less agy pace block, got: $out"
+
+# 17. An unavailable lane reading or missing agy scope entry is tight, never
+# silently within pace.
+out=$(run_cap "$home" "$(lane_doc agy-down agy unavailable)" --lane agy --lane-model gemini-2.5-pro) \
+  || fail "an unavailable agy reading must not refuse the gate: $out"
+assert_contains "$out" "lane_reading: unavailable" "an unavailable agy reading is reported, got: $out"
+assert_contains "$out" "lane_cap: 1" "an unavailable agy reading stays tight, got: $out"
+lane_meta "$home" down-1 harness=agy model=gemini-2.5-pro kind=ship
+out=$(run_cap "$home" "$(lane_doc agy-down agy unavailable)" --lane agy --lane-model gemini-2.5-pro) \
+  || fail "an unavailable agy reading with a lane must report: $out"
+assert_contains "$out" "lane_gate: defer" "an unavailable tight reading blocks a new lane, got: $out"
+rm -f "$home/state/down-1.meta"
+out=$(run_cap "$home" "$(lane_doc agy-noscope agy no-scope-entry)" --lane agy --lane-model gemini-2.5-pro) \
+  || fail "a missing agy scope entry must not refuse the gate: $out"
+assert_contains "$out" "lane_reading: unavailable" "a missing agy scope entry is unreadable, got: $out"
+assert_contains "$out" "lane_cap: 1" "a missing agy scope entry stays tight, got: $out"
+
+# 18. The agy pool is chosen from the worker's model prefix and an
+# unrecognized recorded model counts toward the spawning pool for both pools;
+# secondmate and handed-off (pr=) workers do not count. Opencode-go counts by
+# its model prefix.
+out=$(run_cap "$home" "$(lane_doc agy-pool agy healthy)" --lane agy --lane-model claude-sonnet-4-5) \
+  || fail "the claude_gpt pool must succeed: $out"
+lane_meta "$home" pool-g harness=agy model=gemini-2.5-pro kind=ship
+lane_meta "$home" pool-c harness=agy model=claude-sonnet-4-5 kind=ship
+lane_meta "$home" pool-x harness=agy model=unknown-x kind=ship
+lane_meta "$home" pool-s harness=agy model=gemini-2.5-pro kind=secondmate
+lane_meta "$home" pool-p harness=agy model=gemini-2.5-pro kind=ship
+printf 'pr=https://example.test/pr/1\n' >> "$home/state/pool-p.meta"
+out=$(run_cap "$home" "$(lane_doc agy-pool2 agy healthy)" --lane agy --lane-model claude-sonnet-4-5) \
+  || fail "the pool count must succeed: $out"
+assert_contains "$out" "lane_lanes: 2" "the claude_gpt pool counts its own plus unrecognized models, got: $out"
+rm -f "$home/state/pool-x.meta"
+out=$(run_cap "$home" "$(lane_doc agy-healthy2 agy healthy)" --lane agy --lane-model gemini-2.5-pro) \
+  || fail "the gemini pool count must succeed: $out"
+assert_contains "$out" "lane_lanes: 1" "the gemini pool excludes the claude_gpt worker, got: $out"
+rm -f "$home/state/pool-g.meta" "$home/state/pool-c.meta" \
+  "$home/state/pool-s.meta" "$home/state/pool-p.meta"
+lane_meta "$home" oc-one harness=opencode model=opencode-go/kimi-k2 kind=ship
+lane_meta "$home" oc-s model=opencode-go/kimi-k2 kind=secondmate
+lane_meta "$home" oc-p model=opencode-go/kimi-k2 kind=ship
+printf 'pr=https://example.test/pr/2\n' >> "$home/state/oc-p.meta"
+lane_meta "$home" oc-other model=anthropic/claude-sonnet-4-5 kind=ship
+out=$(run_cap "$home" "$(lane_doc oc-pool opencode-go healthy)" --lane opencode) \
+  || fail "the opencode-go pool count must succeed: $out"
+assert_contains "$out" "lane_lanes: 1" "only live opencode-go workers count, got: $out"
+rm -f "$home/state/oc-one.meta" "$home/state/oc-s.meta" "$home/state/oc-p.meta" "$home/state/oc-other.meta"
+
+# 19. A missing provider in the fixture is a refusal, and --lane refuses
+# --accounts-jsonl and values other than opencode or agy (including claude).
+run_cap "$home" "$(lane_doc oc-missing opencode-go healthy)" --lane agy --lane-model gemini-2.5-pro >/dev/null 2>&1
+[ $? -eq 2 ] || fail "a missing agy provider in the fixture must be refused"
+run_cap "$home" "$(lane_doc agy-missing agy healthy)" --lane opencode >/dev/null 2>&1
+[ $? -eq 2 ] || fail "a missing opencode-go provider in the fixture must be refused"
+touch "$TMP_ROOT/empty.jsonl"
+run_cap "$home" "$(lane_doc agy-x agy healthy)" --lane agy --lane-model gemini-2.5-pro --accounts-jsonl "$TMP_ROOT/empty.jsonl" >/dev/null 2>&1
+[ $? -eq 2 ] || fail "--lane with --accounts-jsonl must be refused"
+run_cap "$home" "$(lane_doc agy-x2 agy healthy)" --lane claude >/dev/null 2>&1
+[ $? -eq 2 ] || fail "--lane claude must be refused as an unknown lane"
+run_cap "$home" "$(lane_doc agy-x3 agy healthy)" --lane codex >/dev/null 2>&1
+[ $? -eq 2 ] || fail "an unknown --lane value must be refused"
+
+# 19b. The live lane path reads only its own provider through quota-axi and
+# never the Codex document.
+fakebin="$TMP_ROOT/lane-fakebin"
+mkdir -p "$fakebin"
+cat > "$fakebin/quota-axi" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "${FAKE_QUOTA_LOG:?}"
+case " $* " in
+  *" --provider agy "*) cat "${FAKE_AGY_DOC:?}" ;;
+  *" --provider opencode-go "*) cat "${FAKE_OC_DOC:?}" ;;
+  *) exit 9 ;;
+esac
+SH
+chmod +x "$fakebin/quota-axi"
+fake_log="$TMP_ROOT/lane-fake.log"
+: > "$fake_log"
+out=$(PATH="$fakebin:$PATH" FM_HOME="$home" FAKE_QUOTA_LOG="$fake_log" \
+  FAKE_AGY_DOC="$(lane_doc live-agy agy ahead-week)" \
+  FAKE_OC_DOC="$(lane_doc live-oc opencode-go week-exhausted)" \
+  "$HELPER" --lane agy --lane-model gemini-2.5-pro) \
+  || fail "the live agy lane read must succeed: $out"
+assert_contains "$out" "lane_gate: defer" "the live agy lane defers on an over-pace week, got: $out"
+assert_contains "$(cat "$fake_log")" "--provider agy --json" "the live agy lane reads the agy provider, got: $(cat "$fake_log")"
+assert_not_contains "$(cat "$fake_log")" "codex" "lane admission never fetches the codex document, got: $(cat "$fake_log")"
+: > "$fake_log"
+out=$(PATH="$fakebin:$PATH" FM_HOME="$home" FAKE_QUOTA_LOG="$fake_log" \
+  FAKE_AGY_DOC="$(lane_doc live-agy2 agy healthy)" \
+  FAKE_OC_DOC="$(lane_doc live-oc2 opencode-go week-exhausted)" \
+  "$HELPER" --lane opencode) \
+  || fail "the live opencode lane read must succeed: $out"
+assert_contains "$out" "lane_gate: defer" "the live opencode lane defers on an exhausted week, got: $out"
+assert_contains "$(cat "$fake_log")" "--provider opencode-go --json" "the live opencode lane reads the opencode-go provider, got: $(cat "$fake_log")"
+assert_not_contains "$(cat "$fake_log")" "codex" "opencode lane admission never fetches the codex document, got: $(cat "$fake_log")"
+
+pass "fm-dispatch-quota-cap.sh: quota ladder, per-account runway, Codex pace gate, and lane admission"

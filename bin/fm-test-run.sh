@@ -652,7 +652,7 @@ family_for_basename() {
     fm-herdr-session-cleanup.test.sh|fm-send-resolve-key.test.sh|fm-send-strict.test.sh|\
     fm-send-inbox.test.sh|fm-spawn-batch.test.sh|\
     fm-spawn-dispatch-profile.test.sh|fm-spawn-host-memory.test.sh|fm-claude-trust.test.sh|\
-    fm-spawn-claude-runway.test.sh|\
+    fm-spawn-claude-runway.test.sh|fm-spawn-lane-gate.test.sh|\
     fm-worker-account.test.sh|\
     fm-git-strip-ai-trailers.test.sh|\
     fm-trace-context-spawn.test.sh|fm-spawn-worktree-settle.test.sh|\
@@ -1250,6 +1250,7 @@ tests/fm-spawn-compact-adviser-disable.test.sh 47785
 tests/fm-spawn-dispatch-profile.test.sh 693418
 tests/fm-spawn-external-review.test.sh 8881
 tests/fm-spawn-host-memory.test.sh 36224
+tests/fm-spawn-lane-gate.test.sh 8000
 tests/fm-spawn-orca-worktree.test.sh 77580
 tests/fm-spawn-pc02-lane-guard.test.sh 18053
 tests/fm-spawn-pool-base-freshen.test.sh 173224

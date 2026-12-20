@@ -78,11 +78,11 @@ write_meminfo() {  # <file>
   printf 'MemTotal:       14000000 kB\nMemAvailable:    8388608 kB\n' > "$1"
 }
 
-quota_fixture() {  # <file> <five_pct> <hours> <projected_hours|empty> [projection_confidence]
-  python3 - "$1" "$2" "$3" "${4:-}" "${5:-}" <<'PY'
+quota_fixture() {  # <file> <five_pct> <hours> <projected_hours|empty> [projection_confidence] [seven_pct] [seven_status]
+  python3 - "$1" "$2" "$3" "${4:-}" "${5:-}" "${6:-80}" "${7:-behind}" <<'PY'
 import json, sys
 from datetime import datetime, timedelta, timezone
-f, pct, hours, projected, confidence = sys.argv[1:]
+f, pct, hours, projected, confidence, seven_pct, seven_status = sys.argv[1:]
 gen = datetime(2026, 9, 14, 12, 0, tzinfo=timezone.utc)
 resets = gen + timedelta(hours=float(hours))
 pace = {"status": "behind", "burnMultiple": 0.4}
@@ -99,8 +99,8 @@ json.dump({
         {"provider": "claude", "windows": [
             {"id": "five_hour", "kind": "session", "resetsAt": resets.isoformat(),
              "percentRemaining": float(pct), "pace": pace},
-            {"id": "seven_day", "kind": "weekly", "percentRemaining": 80,
-             "pace": {"status": "behind", "burnMultiple": 0.4}},
+            {"id": "seven_day", "kind": "weekly", "percentRemaining": float(seven_pct),
+             "pace": {"status": seven_status, "burnMultiple": 2.4}},
         ]},
         {"provider": "codex", "windows": [
             {"id": "window:720h", "kind": "unknown", "percentRemaining": 50,
@@ -486,5 +486,53 @@ SH
   pass "fm-spawn.sh: a relaunch drops the recorded over-pace approval"
 }
 test_relaunch_drops_the_over_pace_approval
+
+test_weekly_exhaustion_defers_a_claude_spawn() {
+  local rec id out status quota
+  id=runway-week0
+  rec=$(make_case week0 "$id")
+  IFS='|' read -r CASE_DIR HOME_DIR PROJ_DIR WT_DIR FAKEBIN_DIR <<EOF2
+$rec
+EOF2
+  write_meminfo "$HOME_DIR/meminfo"
+  quota="$CASE_DIR/quota-week0.json"
+  # five_hour has 80% left, but seven_day is exhausted: the weekly window is
+  # part of the same gate, so the spawn must defer.
+  quota_fixture "$quota" 80 4 '' '' 0 behind
+  out=$(run_spawn "$HOME_DIR" "$PROJ_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$id" "$quota")
+  status=$?
+  expect_code 75 "$status" "an exhausted weekly allowance must defer: $out"
+  assert_contains "$out" "weekly allowance is exhausted" \
+    "the deferral must name the exhausted week: $out"
+  assert_absent "$HOME_DIR/state/$id.meta" "a deferred spawn must publish no task record"
+  pass "fm-spawn.sh: an exhausted weekly allowance defers a Claude spawn"
+}
+test_weekly_exhaustion_defers_a_claude_spawn
+
+test_weekly_pace_ahead_blocks_and_over_pace_skips() {
+  local rec id out status quota
+  id=runway-weekahead
+  rec=$(make_case weekahead "$id")
+  IFS='|' read -r CASE_DIR HOME_DIR PROJ_DIR WT_DIR FAKEBIN_DIR <<EOF2
+$rec
+EOF2
+  write_meminfo "$HOME_DIR/meminfo"
+  quota="$CASE_DIR/quota-weekahead.json"
+  quota_fixture "$quota" 80 4 '' '' 80 ahead
+  out=$(run_spawn "$HOME_DIR" "$PROJ_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$id" "$quota")
+  status=$?
+  expect_code 75 "$status" "an ahead weekly window must block a new Claude lane: $out"
+  assert_contains "$out" "over pace: seven_day" \
+    "the deferral must name the weekly pace: $out"
+  assert_absent "$HOME_DIR/state/$id.meta" "a blocked spawn must publish no task record"
+  out=$(run_spawn "$HOME_DIR" "$PROJ_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$id" "$quota" \
+    --over-pace "captain approved the weekly pace")
+  status=$?
+  expect_code 0 "$status" "--over-pace must skip the weekly pace block: $out"
+  [ -f "$HOME_DIR/state/$id.meta" ] \
+    || fail "the admitted launch published no task record: $out"
+  pass "fm-spawn.sh: weekly pace ahead blocks unless --over-pace skips it"
+}
+test_weekly_pace_ahead_blocks_and_over_pace_skips
 
 printf '# all fm-spawn-claude-runway tests passed\n'

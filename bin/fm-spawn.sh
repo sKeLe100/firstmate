@@ -571,15 +571,17 @@
 #   (exit 75) before any endpoint exists. docs/configuration.md "Several
 #   Claude accounts" owns the contract.
 #   --over-pace <reason> is the captain's explicit approval to launch ONE fresh
-#   Claude ship or scout over its account's five-hour pace projection. The
-#   runway reading is still taken, and only the projected-exhaustion deferral is
-#   skipped: an exhausted five-hour window or weekly allowance and the under-40%
-#   live-lane cap still defer, an unevaluable reading still refuses, and the
-#   orchestrator worker cap, project capacity, lane capacity, and every other
-#   gate still apply. The reason is required and is recorded as over_pace= with
-#   over_pace_at= in state/<id>.meta, then dropped by a later relaunch so it
-#   never becomes standing authority. It is refused on --relaunch (already
-#   exempt), on --secondmate, in a batch, and on any non-Claude harness.
+#   Claude, agy, or opencode-go ship or scout over its quota lane's pace
+#   projection. The runway reading is still taken, and the pace deferral is
+#   skipped - the weekly pace-ahead block and the projected-exhaustion row -
+#   while an exhausted five-hour (or rolling) window or weekly allowance and
+#   the under-40% live-lane cap still defer, an unevaluable reading still
+#   refuses, and the orchestrator worker cap, project capacity, lane capacity,
+#   and every other gate still apply. The reason is required and is recorded as
+#   over_pace= with over_pace_at= in state/<id>.meta, then dropped by a later
+#   relaunch so it never becomes standing authority. It is refused on --relaunch
+#   (already exempt), on --secondmate, in a batch, and on any launch outside
+#   those lanes (an opencode launch whose model is not opencode-go/* included).
 # Per-secondmate omp profile (config/secondmate-accounts/<id>/omp-profile):
 #   Opt-in, and read only for a local secondmate's own omp agent;
 #   bin/fm-omp-profile-lib.sh owns the file and its refusals. A pinned launch
@@ -1402,7 +1404,7 @@ fi
   exit 1
 }
 [ "$OVER_PACE_SET" -eq 0 ] || [ "$KIND" != secondmate ] || {
-  echo "error: --over-pace applies only to a Claude ship or scout, never a secondmate" >&2
+  echo "error: --over-pace applies only to a Claude, opencode-go, or agy ship or scout, never a secondmate" >&2
   exit 1
 }
 # A secondmate, local or remote, launches on its own per-mate pin, so --account
@@ -3736,14 +3738,29 @@ case "$ARG3" in
   ;;
 esac
 
-# --over-pace is the captain's approval of the Claude five-hour runway
-# projection, so it applies only to a Claude launch; the harness is resolved
-# above this point. Another harness never reaches that gate, so the flag there
+# --over-pace is the captain's approval to launch over a quota lane's pace
+# projection, so it applies only to the three gated lanes: Claude, agy, and
+# an opencode launch whose model is opencode-go/*. The harness is resolved
+# above this point. Another launch never reaches that gate, so the flag there
 # would be a silent no-op and is refused instead.
-[ "$OVER_PACE_SET" -eq 0 ] || [ "$HARNESS" = claude ] || {
-  echo "error: --over-pace applies only to a Claude ship or scout launch (this launch resolved to '${HARNESS:-none}')" >&2
-  exit 1
-}
+if [ "$OVER_PACE_SET" -ne 0 ]; then
+  case "$HARNESS" in
+    claude | agy) ;;
+    opencode)
+      case "$MODEL" in
+        opencode-go/*) ;;
+        *)
+          echo "error: --over-pace applies only to a Claude, opencode-go, or agy ship or scout launch (this launch resolved to '${HARNESS:-none}' with model '${MODEL:-none}')" >&2
+          exit 1
+          ;;
+      esac
+      ;;
+    *)
+      echo "error: --over-pace applies only to a Claude, opencode-go, or agy ship or scout launch (this launch resolved to '${HARNESS:-none}')" >&2
+      exit 1
+      ;;
+  esac
+fi
 
 # The adapters whose launch names a bare executable resolved through the pane's
 # PATH get the launch-path guard. Every other adapter's binary is already
@@ -4888,41 +4905,84 @@ if [ "$RELAUNCH" -eq 0 ] && [ "$KIND" != secondmate ] && [ -f "$BRIEF" ]; then
   FM_HOME="$FM_HOME" FM_CONFIG_OVERRIDE="$CONFIG" "$SCRIPT_DIR/fm-worker-memory-guard.sh" brief-check "$BRIEF" || BRIEF_CHECK_RC=$?
   [ "$BRIEF_CHECK_RC" -eq 0 ] || { echo "error: spawn refused: $BRIEF" >&2; exit 1; }
 fi
-# Claude 5-hour runway admission (bin/fm-dispatch-quota-cap.sh owns the rule):
-# a fresh Claude worker or scout whose bound account is projected to exhaust
-# its five-hour window before the reset, or is under 40% remaining with a live
-# lane already on that account, is deferred here before any brief, endpoint,
-# worktree, or record exists, so its backlog item stays queued. A relaunch
-# replaces a lane that already holds its place, and a secondmate is not a
-# dispatched lane, so both are exempt. Non-Claude harnesses never reach this
-# gate. The FM_DISPATCH_QUOTA_JSON seam lets tests supply the reading; under
-# the ordinary suite seam without it the gate stays off so no test reaches the
-# network. A captain's explicit --over-pace approval drops only the pace
-# projection from this reading for this one spawn and prints one override line.
-if [ "$RELAUNCH" -eq 0 ] && [ "$KIND" != secondmate ] && [ "$HARNESS" = claude ]; then
-  CLAUDE_RUNWAY_ACCOUNT=${WORKER_ACCOUNT_DECLARED:-ordinary}
-  [ -n "$CLAUDE_RUNWAY_ACCOUNT" ] || CLAUDE_RUNWAY_ACCOUNT=ordinary
-  if [ -z "${FM_DISPATCH_QUOTA_JSON:-}" ] && [ "${FM_TEST_SEAM:-}" = 1 ]; then
-    echo "note: claude runway gate not enforced under the test seam (set FM_DISPATCH_QUOTA_JSON to exercise it)" >&2
-  else
-    CLAUDE_RUNWAY_ARGS=(--claude-account "$CLAUDE_RUNWAY_ACCOUNT")
-    [ "$OVER_PACE_SET" -eq 0 ] || CLAUDE_RUNWAY_ARGS+=(--over-pace)
-    CLAUDE_RUNWAY_RC=0
-    CLAUDE_RUNWAY_OUT=$(FM_HOME="$FM_HOME" FM_CONFIG_OVERRIDE="$CONFIG" FM_STATE_OVERRIDE="$STATE" \
-      "$SCRIPT_DIR/fm-dispatch-quota-cap.sh" "${CLAUDE_RUNWAY_ARGS[@]}" 2>&1) || CLAUDE_RUNWAY_RC=$?
-    if [ "$CLAUDE_RUNWAY_RC" -ne 0 ]; then
-      echo "error: spawn refused: the Claude five-hour runway reading for $CLAUDE_RUNWAY_ACCOUNT could not be evaluated ($CLAUDE_RUNWAY_OUT); refusing rather than launching on an unknown quota" >&2
-      exit 1
+# Quota lane admission (bin/fm-dispatch-quota-cap.sh owns the rule): a fresh
+# worker or scout on a gated quota lane - Claude, an opencode launch whose
+# model is opencode-go/*, or agy - whose lane is over pace, projected to
+# exhaust its short window before the reset, exhausted in a short or weekly
+# window, or under 40% remaining with a live lane already on that lane, is
+# deferred here before any brief, endpoint, worktree, or record exists, so its
+# backlog item stays queued. A relaunch replaces a lane that already holds its
+# place, and a secondmate is not a dispatched lane, so both are exempt.
+# Harnesses outside the three gated lanes never reach this gate. The
+# FM_DISPATCH_QUOTA_JSON seam lets tests supply the reading; under the ordinary
+# suite seam without it the gate stays off so no test reaches the network. A
+# model-less agy launch is gated on both agy pools, stricter wins. A captain's
+# explicit --over-pace approval drops only the pace block from this reading for
+# this one spawn and prints one override line.
+if [ "$RELAUNCH" -eq 0 ] && [ "$KIND" != secondmate ]; then
+  SPAWN_QUOTA_LANE=
+  case "$HARNESS" in
+    claude) SPAWN_QUOTA_LANE=claude ;;
+    agy) SPAWN_QUOTA_LANE=agy ;;
+    opencode)
+      case "$MODEL" in
+        opencode-go/*) SPAWN_QUOTA_LANE=opencode ;;
+      esac
+      ;;
+  esac
+  if [ -n "$SPAWN_QUOTA_LANE" ]; then
+    if [ -z "${FM_DISPATCH_QUOTA_JSON:-}" ] && [ "${FM_TEST_SEAM:-}" = 1 ]; then
+      echo "note: quota lane runway gate not enforced under the test seam (set FM_DISPATCH_QUOTA_JSON to exercise it)" >&2
+    else
+      LANE_GATE_ARGS=()
+      LANE_GATE_BLOCK_KEY=
+      LANE_GATE_REASON_KEY=
+      CLAUDE_RUNWAY_ACCOUNT=
+      if [ "$SPAWN_QUOTA_LANE" = claude ]; then
+        CLAUDE_RUNWAY_ACCOUNT=${WORKER_ACCOUNT_DECLARED:-ordinary}
+        [ -n "$CLAUDE_RUNWAY_ACCOUNT" ] || CLAUDE_RUNWAY_ACCOUNT=ordinary
+        LANE_GATE_ARGS=(--claude-account "$CLAUDE_RUNWAY_ACCOUNT")
+        LANE_GATE_BLOCK_KEY=claude_runway_block
+        LANE_GATE_REASON_KEY=claude_runway_reason
+      else
+        LANE_GATE_ARGS=(--lane "$SPAWN_QUOTA_LANE")
+        if [ "$SPAWN_QUOTA_LANE" = agy ] && [ -n "$MODEL" ] && [ "$MODEL" != default ]; then
+          LANE_GATE_ARGS+=(--lane-model "$MODEL")
+        fi
+        LANE_GATE_BLOCK_KEY=lane_gate
+        LANE_GATE_REASON_KEY=lane_reason
+      fi
+      [ "$OVER_PACE_SET" -eq 0 ] || LANE_GATE_ARGS+=(--over-pace)
+      LANE_GATE_RC=0
+      LANE_GATE_OUT=$(FM_HOME="$FM_HOME" FM_CONFIG_OVERRIDE="$CONFIG" FM_STATE_OVERRIDE="$STATE" \
+        "$SCRIPT_DIR/fm-dispatch-quota-cap.sh" "${LANE_GATE_ARGS[@]}" 2>&1) || LANE_GATE_RC=$?
+      if [ "$LANE_GATE_RC" -ne 0 ]; then
+        if [ "$SPAWN_QUOTA_LANE" = claude ]; then
+          echo "error: spawn refused: the Claude runway reading for $CLAUDE_RUNWAY_ACCOUNT could not be evaluated ($LANE_GATE_OUT); refusing rather than launching on an unknown quota" >&2
+        else
+          echo "error: spawn refused: the $SPAWN_QUOTA_LANE quota lane reading could not be evaluated ($LANE_GATE_OUT); refusing rather than launching on an unknown quota" >&2
+        fi
+        exit 1
+      fi
+      case "$LANE_GATE_OUT" in
+        *"$LANE_GATE_BLOCK_KEY: yes"* | *"$LANE_GATE_BLOCK_KEY: defer"*)
+          LANE_GATE_REASON=$(printf '%s\n' "$LANE_GATE_OUT" | sed -n "s/^$LANE_GATE_REASON_KEY: //p")
+          if [ "$SPAWN_QUOTA_LANE" = claude ]; then
+            echo "deferred: Claude account $CLAUDE_RUNWAY_ACCOUNT has no headroom for a new lane ($LANE_GATE_REASON); task $ID was not launched and its backlog item stays queued - dispatch it again once the quota window resets or a live lane finishes" >&2
+          else
+            echo "deferred: the $SPAWN_QUOTA_LANE worker lane has no headroom for a new task ($LANE_GATE_REASON); task $ID was not launched and its backlog item stays queued - dispatch it again once the quota window resets or a live lane finishes" >&2
+          fi
+          exit "$FM_PROJECT_CAPACITY_DEFER_EXIT"
+          ;;
+      esac
+      if [ "$OVER_PACE_SET" -ne 0 ]; then
+        if [ "$SPAWN_QUOTA_LANE" = claude ]; then
+          echo "note: Claude pace projection overridden for task $ID on account $CLAUDE_RUNWAY_ACCOUNT by the captain's --over-pace approval: $OVER_PACE_REASON" >&2
+        else
+          echo "note: $SPAWN_QUOTA_LANE pace projection overridden for task $ID by the captain's --over-pace approval: $OVER_PACE_REASON" >&2
+        fi
+      fi
     fi
-    case "$CLAUDE_RUNWAY_OUT" in
-      *"claude_runway_block: yes"*)
-        CLAUDE_RUNWAY_REASON=$(printf '%s\n' "$CLAUDE_RUNWAY_OUT" | sed -n 's/^claude_runway_reason: //p')
-        echo "deferred: Claude account $CLAUDE_RUNWAY_ACCOUNT has no headroom for a new lane ($CLAUDE_RUNWAY_REASON); task $ID was not launched and its backlog item stays queued - dispatch it again once the five-hour window resets or a live lane finishes" >&2
-        exit "$FM_PROJECT_CAPACITY_DEFER_EXIT"
-        ;;
-    esac
-    [ "$OVER_PACE_SET" -eq 0 ] ||
-      echo "note: Claude five-hour pace projection overridden for task $ID on account $CLAUDE_RUNWAY_ACCOUNT by the captain's --over-pace approval: $OVER_PACE_REASON" >&2
   fi
 fi
 

@@ -41,6 +41,13 @@ FM_QUOTA_PROVIDER_ID_RE='^[a-z0-9]+(-[a-z0-9]+)*\z'
 #                                  `aheadWindowIds`; a default TOON snapshot
 #                                  does not, so consumers that need the gate
 #                                  read --json.
+
+# The one owner of Antigravity's metered-pool prefix mapping: one
+# `prefix=scope` entry per space-separated token. FM_QUOTA_ROW_JQ's
+# agy_scope below is built from it, and Python consumers read the same string,
+# so the mapping keeps a single definition.
+FM_QUOTA_AXI_AGY_SCOPE_MAP='gemini=gemini claude=claude_gpt gpt=claude_gpt'
+
 # shellcheck disable=SC2016,SC2034  # jq program text, not shell expansion; read by the sourcing consumers
 FM_QUOTA_ROW_JQ='
   def quota_lane($harness; $model):
@@ -57,9 +64,9 @@ FM_QUOTA_ROW_JQ='
     end;
   def agy_scope($model):
     (($model // "") | ascii_downcase) as $m |
-    if ($m | test("^gemini")) then "gemini"
-    elif ($m | test("^(claude|gpt)")) then "claude_gpt"
-    else null end;
+    ("'"$FM_QUOTA_AXI_AGY_SCOPE_MAP"'" | split(" ") | map(split("=")) |
+      map(select(.[0] as $p | $m | startswith($p)) | .[1])) as $scopes |
+    if ($scopes | length) == 0 then null else $scopes[0] end;
   def over_pace($scope_entry):
     ((($scope_entry.pace.aheadWindowIds) // []) | length) > 0;
 '

@@ -75,7 +75,7 @@ Its `effectiveAvailability` published two scopes: `gemini`, bounded by `gemini_5
 A window outside those two scopes, such as the separate Gemini Argon pair, never marks a lane over pace ([regression](../../tests/fm-queue-snapshot.test.sh)).
 Each scope's `pace` object names `unknownWindowIds` when its read is stale and `aheadWindowIds` when a bounding window runs ahead; the captured read was stale, so both scopes reported `pace.status` `unknown` with their two bounding windows named.
 A default TOON snapshot does not carry these per-window fields, so the agy over-pace gate reads `--json`.
-[`bin/fm-quota-axi-lib.sh`](../../bin/fm-quota-axi-lib.sh) maps a gemini model to the `gemini` scope and a claude or gpt model to `claude_gpt`, and [`bin/fm-queue-snapshot.sh`](../../bin/fm-queue-snapshot.sh) and [`bin/fm-dispatch-resolve.sh`](../../bin/fm-dispatch-resolve.sh) mark the lane over pace only from its bound scope's `pace.aheadWindowIds`.
+[`bin/fm-quota-axi-lib.sh`](../../bin/fm-quota-axi-lib.sh) maps a gemini model to the `gemini` scope and a claude or gpt model to `claude_gpt`, and [`bin/fm-queue-snapshot.sh`](../../bin/fm-queue-snapshot.sh), [`bin/fm-dispatch-resolve.sh`](../../bin/fm-dispatch-resolve.sh), and [`bin/fm-dispatch-quota-cap.sh`](../../bin/fm-dispatch-quota-cap.sh) mark the lane over pace only from its bound scope's `pace.aheadWindowIds`.
 
 ## Completion-runway and selection shape the judgment depends on
 

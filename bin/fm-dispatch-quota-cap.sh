@@ -15,6 +15,7 @@
 #                                 [--claude-account <ordinary|/path>]
 #                                 [--accounts-jsonl <file>]
 #                                 [--state-dir <dir>] [--over-pace]
+#                                 [--lane <opencode|agy>] [--lane-model <model>]
 #   --quota-json <file>  read the `quota-axi --json` document from <file>
 #                        instead of running quota-axi; the test seam and
 #                        offline replay use this. The file must carry
@@ -34,9 +35,44 @@
 #                        only the codex provider.
 #   --state-dir <dir>    count live lanes in <dir> instead of $FM_HOME/state.
 #   --over-pace          the captain's one-spawn approval, passed by
-#                        bin/fm-spawn.sh: the projected-exhaustion row below
-#                        does not apply, and an exhausted seven_day allowance
-#                        is cap 0. Every other row still applies.
+#                        bin/fm-spawn.sh: the projected-exhaustion row and the
+#                        weekly pace-ahead row below do not apply, while an
+#                        exhausted five-hour or seven_day window and every
+#                        other row still apply. In lane mode it skips the
+#                        pace block and the projected-exhaustion row; the
+#                        exhausted-window and under-40% cap rows still apply.
+#   --lane <v>           lane-admission mode: evaluate the one worker lane
+#                        bin/fm-spawn.sh is about to launch instead of the
+#                        Claude ladder readout, and print the lane_gate lines
+#                        below. `opencode` measures the opencode-go provider
+#                        and only applies to an opencode-go/* model. `agy`
+#                        measures the agy provider and picks the gemini or
+#                        claude_gpt pool from --lane-model through the mapping
+#                        bin/fm-quota-axi-lib.sh owns; with no --lane-model it
+#                        evaluates both pools and reports the stricter one.
+#                        --lane refuses --accounts-jsonl.
+#   --lane-model <model> the worker's model, used by --lane agy to pick its
+#                        pool and by the lane's live-lane count.
+#
+# Lane admission (the spawn gate's one check for every quota lane):
+#   A lane whose reading cannot be taken (no provider row, a not-set-up or
+#     rate-limited/auth state, an unrecognized agy model family, a missing agy
+#     scope entry, or no readable numeric remainder) is tight (cap 1), never
+#     silently within pace.
+#   Over-pace evidence defers regardless of lane count: the bound agy scope's
+#     pace.aheadWindowIds, or a pace.status "ahead" short or weekly window for
+#     opencode-go. --over-pace skips only this pace block.
+#   The cap rows use the same runway math as the Claude rows: an exhausted
+#     short or weekly window, or a short-window projection ending more than 20m
+#     before its reset (not flagged early, read from the window or the scope
+#     entry's runway), is cap 0; under 40% effective remaining with a live lane
+#     is cap 1. An agy scope entry's runway projection and the window
+#     projection are both evaluated, so a blocking one wins. Live lanes are
+#     counted with the Claude occupancy rule (kind not secondmate, no pr=
+#     handoff): opencode-go by a model of opencode-go/*, agy by harness=agy in
+#     the same pool, counting an unrecognized recorded model toward the pool;
+#     a model-less agy spawn evaluates both pools and counts unknown models in
+#     both.
 #
 # Bound account: without --claude-account or a --quota-json fixture, the
 # account is the one config/claude-account pins (read the way
@@ -68,11 +104,13 @@
 # on pace keeps the base cap right up to the reset: the goal is for Claude
 # usage to ride out the full window, not to stop early.
 #
-# Per-account 5-hour runway admission (the bound account's own five_hour
-# window, report section 5 of data/claude-5h-window-system/report.md):
+# Per-account runway admission (the bound account's own five_hour and
+# seven_day windows, report section 5 of data/claude-5h-window-system/report.md):
 #   projectedExhaustedAt < resetsAt - 20m, and the projection is not
 #     flagged `early`                                         -> cap 0
 #   five_hour.percentRemaining < 40                           -> cap 1
+#   seven_day exhausted (percentRemaining <= 0 or exhausted_now) -> cap 0
+#   seven_day.pace.status "ahead" (skipped under --over-pace)  -> block a new lane
 #   the reading cannot be taken or is a rate-limited/auth state -> cap 1
 # The projection is linear, so an account burning exactly on pace projects
 # exhaustion at the reset itself; only exhaustion materially before the
@@ -115,10 +153,16 @@
 #   claude_runway_cap: none|0|1
 #   claude_runway_block: yes|no
 #   claude_runway_reason: <one line>
+# With --lane opencode or --lane agy the lane lines are the whole output:
+#   lane_gate: defer|allow
+#   lane_cap: none|0|1
+#   lane_lanes: <n>
+#   lane_reading: available|unavailable
+#   lane_reason: <one line>
 # With several declared accounts, the single-account claude_* lines are
 # replaced by:
 #   claude_accounts: <n declared>
-#   claude_headroom_accounts: <comma list of accounts with lanes < cap | ->
+#   claude_headroom_accounts: <comma list of accounts admitting a new lane | ->
 #   claude_account_row: <entry>  cap=<n>  lanes=<n>  runway_cap=none|0|1
 #     runway_block=yes|no  reading=available|unavailable
 #     five_hour_percent_remaining=<n|->  five_hour_resets_at=<iso|->
@@ -128,11 +172,12 @@
 #   separated by two spaces); claude_pace is the largest across accounts.
 #
 # Exit codes: 0 on success; 2 when config/dispatch-cap is malformed, a
-# supplied --quota-json document is malformed or lacks the claude row the
-# ladder reads, config/claude-account is unreadable, config/claude-accounts
-# is refused by bin/fm-worker-account-lib.sh, or both account files exist. A reading that cannot
-# be taken is not a usage error: it reports cap 1 ("tight") and exits 0,
-# never exit 2 and never headroom.
+# supplied --quota-json document is malformed or lacks the provider row the
+# selected mode reads, config/claude-account is unreadable, config/claude-accounts
+# is refused by bin/fm-worker-account-lib.sh, both account files exist, or
+# --lane is combined with --accounts-jsonl. A reading that cannot be taken is
+# not a usage error: it reports cap 1 ("tight") and exits 0, never exit 2 and
+# never headroom.
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -151,11 +196,15 @@ fi
 
 # shellcheck source=bin/fm-timeout-lib.sh
 . "$SCRIPT_DIR/fm-timeout-lib.sh"
+# shellcheck source=bin/fm-quota-axi-lib.sh
+. "$SCRIPT_DIR/fm-quota-axi-lib.sh"
 
 QUOTA_JSON=${FM_DISPATCH_QUOTA_JSON:-}
 ACCOUNTS_JSONL=${FM_DISPATCH_ACCOUNTS_JSONL:-}
 CLAUDE_ACCOUNT=
 OVER_PACE=0
+LANE=
+LANE_MODEL=
 while [ $# -gt 0 ]; do
   case "$1" in
     --quota-json)
@@ -186,12 +235,32 @@ while [ $# -gt 0 ]; do
       OVER_PACE=1
       shift
       ;;
+    --lane)
+      LANE="${2:?--lane needs a value}"
+      case "$LANE" in
+        opencode | agy) ;;
+        *)
+          echo "fm-dispatch-quota-cap: --lane must be opencode or agy, got: $LANE" >&2
+          exit 2
+          ;;
+      esac
+      shift 2
+      ;;
+    --lane-model)
+      LANE_MODEL="${2:?--lane-model needs a value}"
+      shift 2
+      ;;
     *)
       echo "fm-dispatch-quota-cap: unknown argument: $1" >&2
       exit 2
       ;;
   esac
 done
+
+if [ -n "$LANE" ] && [ -n "$ACCOUNTS_JSONL" ]; then
+  echo "fm-dispatch-quota-cap: --lane measures one lane; --accounts-jsonl is the multi-account readout" >&2
+  exit 2
+fi
 
 base=$DEFAULT_BASE_CAP
 cap_file="$CONFIG/dispatch-cap"
@@ -222,7 +291,7 @@ if [ -n "$ACCOUNTS_JSONL" ]; then
     echo "fm-dispatch-quota-cap: cannot read $ACCOUNTS_JSONL" >&2
     exit 2
   }
-elif [ -z "$CLAUDE_ACCOUNT" ] && [ -z "$QUOTA_JSON" ]; then
+elif [ -z "$CLAUDE_ACCOUNT" ] && [ -z "$QUOTA_JSON" ] && [ -z "$LANE" ]; then
   # shellcheck source=bin/fm-worker-account-lib.sh
   . "$SCRIPT_DIR/fm-worker-account-lib.sh"
   LISTED=$(fm_worker_account_list claude "$CONFIG") || exit 2
@@ -267,6 +336,7 @@ FIXTURE=0
 DOC=
 CLAUDE_DOC=
 CODEX_DOC=
+LANE_DOC=
 if [ -n "$QUOTA_JSON" ]; then
   FIXTURE=1
   DOC=$(cat -- "$QUOTA_JSON") || {
@@ -277,19 +347,32 @@ elif [ -z "$ACCOUNTS_JSONL" ]; then
   if command -v quota-axi >/dev/null 2>&1; then
     if [ "$MULTI" = 1 ]; then
       :
+    elif [ "$LANE" = opencode ] || [ "$LANE" = agy ]; then
+      case "$LANE" in
+        opencode) lane_provider=opencode-go ;;
+        agy) lane_provider=agy ;;
+      esac
+      LANE_DOC=$( (unset CLAUDE_CONFIG_DIR; fm_run_timed "$DEFAULT_QUOTA_SECONDS" quota-axi --provider "$lane_provider" --json) 2>/dev/null) || true
     elif [ "$CLAUDE_ACCOUNT" = ordinary ]; then
       CLAUDE_DOC=$( (unset CLAUDE_CONFIG_DIR; fm_run_timed "$DEFAULT_QUOTA_SECONDS" quota-axi --provider claude --json --full) 2>/dev/null) || true
     else
       CLAUDE_DOC=$(CLAUDE_CONFIG_DIR="$CLAUDE_ACCOUNT" fm_run_timed "$DEFAULT_QUOTA_SECONDS" quota-axi --provider claude --profile-only --json --full 2>/dev/null) || true
     fi
-    CODEX_DOC=$( (unset CLAUDE_CONFIG_DIR; fm_run_timed "$DEFAULT_QUOTA_SECONDS" quota-axi --provider codex --json) 2>/dev/null) || true
+    case "$LANE" in
+      opencode | agy) ;;
+      *)
+        CODEX_DOC=$( (unset CLAUDE_CONFIG_DIR; fm_run_timed "$DEFAULT_QUOTA_SECONDS" quota-axi --provider codex --json) 2>/dev/null) || true
+        ;;
+    esac
   fi
 fi
 
 FM_CAP_BASE="$base" FM_CAP_DOC="$DOC" FM_CAP_CLAUDE_DOC="$CLAUDE_DOC" \
   FM_CAP_CODEX_DOC="$CODEX_DOC" FM_CAP_FIXTURE="$FIXTURE" \
   FM_CAP_ACCOUNT="$CLAUDE_ACCOUNT" FM_CAP_STATE="$STATE" \
-  FM_CAP_OVER_PACE="$OVER_PACE" FM_CAP_MULTI="$MULTI" FM_CAP_LISTED="$LISTED" FM_CAP_ACCOUNTS_DOC="$ACCOUNTS_DOC" python3 <<'PY'
+  FM_CAP_OVER_PACE="$OVER_PACE" FM_CAP_MULTI="$MULTI" FM_CAP_LISTED="$LISTED" FM_CAP_ACCOUNTS_DOC="$ACCOUNTS_DOC" \
+  FM_CAP_LANE="$LANE" FM_CAP_LANE_MODEL="$LANE_MODEL" FM_CAP_LANE_DOC="$LANE_DOC" \
+  FM_CAP_AGY_SCOPE_MAP="$FM_QUOTA_AXI_AGY_SCOPE_MAP" python3 <<'PY'
 import glob
 import json
 import os
@@ -303,6 +386,8 @@ bound_account = os.environ["FM_CAP_ACCOUNT"]
 fixture = os.environ["FM_CAP_FIXTURE"] == "1"
 multi = os.environ["FM_CAP_MULTI"] == "1"
 over_pace = os.environ["FM_CAP_OVER_PACE"] == "1"
+lane = os.environ.get("FM_CAP_LANE", "")
+lane_model = os.environ.get("FM_CAP_LANE_MODEL", "")
 
 def refuse(msg):
     print(f"fm-dispatch-quota-cap: {msg}", file=sys.stderr)
@@ -361,6 +446,7 @@ def provider_named(providers, name):
 doc = load("FM_CAP_DOC")
 claude_doc = load("FM_CAP_CLAUDE_DOC")
 codex_doc = load("FM_CAP_CODEX_DOC")
+lane_doc = load("FM_CAP_LANE_DOC")
 
 if fixture:
     if not isinstance(doc, dict):
@@ -401,6 +487,264 @@ def count_lanes(account):
         elif recorded == account:
             lanes += 1
     return lanes
+
+# --- lane admission (the spawn gate's one check for every quota lane) -------
+
+agy_scope_map = []
+for _entry in os.environ.get("FM_CAP_AGY_SCOPE_MAP", "").split():
+    _prefix, _sep, _scope = _entry.partition("=")
+    if _sep and _prefix:
+        agy_scope_map.append((_prefix, _scope))
+
+def agy_scope(model):
+    name = (model or "").strip().lower()
+    for prefix, scope in agy_scope_map:
+        if name.startswith(prefix):
+            return scope
+    return None
+
+def is_weekly_window(win):
+    if not isinstance(win, dict):
+        return False
+    if win.get("id") == "weekly" or win.get("kind") == "weekly":
+        return True
+    match = re.fullmatch(r"window:([0-9]+(?:\.[0-9]+)?)h", str(win.get("id", "")))
+    return bool(match and float(match.group(1)) >= 168)
+
+def scope_entry(provider, scope):
+    semantics = provider.get("quotaSemantics") if isinstance(provider, dict) else None
+    entries = semantics.get("effectiveAvailability") if isinstance(semantics, dict) else None
+    for entry in entries if isinstance(entries, list) else []:
+        if isinstance(entry, dict) and entry.get("scope") == scope:
+            return entry
+    return None
+
+def count_lane_lanes(scope):
+    lanes = 0
+    for path in glob.glob(os.path.join(state, "*.meta")):
+        if meta_value(path, "kind") == "secondmate":
+            continue
+        if meta_value(path, "pr"):
+            continue
+        if lane == "opencode":
+            if meta_value(path, "model").startswith("opencode-go/"):
+                lanes += 1
+            continue
+        if meta_value(path, "harness") != "agy":
+            continue
+        recorded_scope = agy_scope(meta_value(path, "model"))
+        if scope is None or recorded_scope is None or recorded_scope == scope:
+            lanes += 1
+    return lanes
+
+def evaluate_lane_scope(provider, scope, scope_unreadable_reason=None):
+    lanes = count_lane_lanes(scope)
+    unavailable = (
+        provider is None
+        or bool(provider.get("notSetUp"))
+        or scope_unreadable_reason is not None
+    )
+    tight_reason = scope_unreadable_reason or "quota reading unavailable; treated as tight"
+    if not unavailable:
+        entry_state = provider.get("state") if isinstance(provider.get("state"), dict) else {}
+        status = entry_state.get("status")
+        if status in ("unavailable", "error", "auth_required", "rate_limited", "refused"):
+            unavailable = True
+    five = None
+    weekly = None
+    entry = None
+    if not unavailable:
+        wins = provider.get("windows") if isinstance(provider.get("windows"), list) else []
+        if scope is not None:
+            for win in wins:
+                if not isinstance(win, dict):
+                    continue
+                wid = str(win.get("id", ""))
+                if wid == scope + "_5h":
+                    five = win
+                elif wid == scope + "_weekly":
+                    weekly = win
+            entry = scope_entry(provider, scope)
+            if entry is None:
+                unavailable = True
+                tight_reason = f"agy {scope} scope reading unavailable; treated as tight"
+        else:
+            for win in wins:
+                if not isinstance(win, dict):
+                    continue
+                wid = str(win.get("id", ""))
+                if five is None and (
+                    win.get("kind") == "session"
+                    or wid in ("five_hour", "rolling")
+                    or wid.endswith("_5h")
+                ):
+                    five = win
+                elif weekly is None and is_weekly_window(win):
+                    weekly = win
+            if five is None and weekly is None:
+                unavailable = True
+    five_pct = number(five, "percentRemaining") if five is not None else None
+    weekly_pct = number(weekly, "percentRemaining") if weekly is not None else None
+    effective_pct = five_pct
+    if entry is not None:
+        entry_pct = number(entry, "effectivePercentRemaining")
+        if entry_pct is not None:
+            effective_pct = entry_pct
+    if not unavailable and five_pct is None and effective_pct is None:
+        unavailable = True
+
+    ahead = []
+    if not unavailable and scope is not None and entry is not None:
+        entry_pace = entry.get("pace") if isinstance(entry.get("pace"), dict) else None
+        ids = entry_pace.get("aheadWindowIds") if isinstance(entry_pace, dict) else None
+        for wid in ids if isinstance(ids, list) else []:
+            if isinstance(wid, str) and wid and wid not in ahead:
+                ahead.append(wid)
+    elif not unavailable:
+        for win in (five, weekly):
+            if win is None:
+                continue
+            win_pace = win.get("pace") if isinstance(win.get("pace"), dict) else None
+            if isinstance(win_pace, dict) and win_pace.get("status") == "ahead":
+                wid = str(win.get("id", ""))
+                if wid and wid not in ahead:
+                    ahead.append(wid)
+
+    runway_cap = None
+    reason = ""
+    projected = None
+    early = False
+    if unavailable:
+        runway_cap = 1
+        reason = tight_reason
+    else:
+        five_pace = five.get("pace") if isinstance(five, dict) and isinstance(five.get("pace"), dict) else {}
+        weekly_pace = weekly.get("pace") if isinstance(weekly, dict) and isinstance(weekly.get("pace"), dict) else {}
+        short_exhausted = five is not None and (
+            (five_pct is not None and five_pct <= 0)
+            or five_pace.get("status") == "exhausted_now"
+        )
+        weekly_exhausted = weekly is not None and (
+            (weekly_pct is not None and weekly_pct <= 0)
+            or weekly_pace.get("status") == "exhausted_now"
+        )
+        resets = ts(five.get("resetsAt")) if five is not None else None
+        window_projected = ts(five_pace.get("projectedExhaustedAt"))
+        if window_projected is None and five is not None:
+            window_projected = ts(five.get("projectedExhaustedAt"))
+        window_confidence = five_pace.get("projectionConfidence")
+        entry_projected = None
+        entry_confidence = None
+        entry_resets = None
+        entry_exhausted = False
+        if entry is not None:
+            entry_runway = entry.get("runway") if isinstance(entry.get("runway"), dict) else None
+            if isinstance(entry_runway, dict):
+                if entry_runway.get("status") == "exhausted_now":
+                    entry_exhausted = True
+                entry_projected = ts(entry_runway.get("projectedExhaustedAt"))
+                entry_confidence = entry_runway.get("projectionConfidence")
+                limiting_ids = entry_runway.get("limitingWindowIds")
+                limiting_ids = limiting_ids if isinstance(limiting_ids, list) else [entry_runway.get("limitingWindowId")]
+                limiting_ids = [wid for wid in limiting_ids if isinstance(wid, str) and wid]
+                for wid in limiting_ids:
+                    lim = window_by_id(provider, wid)
+                    if lim is None and wid in ("five_hour", "rolling"):
+                        lim = five
+                    elif lim is None and is_weekly_window({"id": wid}):
+                        lim = weekly
+                    if lim is not None:
+                        entry_resets = ts(lim.get("resetsAt"))
+                        break
+                if entry_projected is not None and not limiting_ids:
+                    entry_resets = resets
+        if entry_confidence is None:
+            entry_confidence = window_confidence
+        if window_confidence is None:
+            window_confidence = entry_confidence
+
+        def projection_blocks(proj, confidence, reset_at):
+            return (
+                not over_pace
+                and proj is not None
+                and confidence != "early"
+                and reset_at is not None
+                and proj < reset_at - timedelta(minutes=20)
+            )
+
+        entry_block = projection_blocks(entry_projected, entry_confidence, entry_resets)
+        window_block = projection_blocks(window_projected, window_confidence, resets)
+        if entry_projected is not None:
+            projected = entry_projected
+            early = entry_confidence == "early"
+        else:
+            projected = window_projected
+            early = window_confidence == "early"
+        if short_exhausted:
+            runway_cap = 0
+            reason = f"{fmt_num(five_pct)}% left; five-hour window already exhausted"
+        elif weekly_exhausted or entry_exhausted:
+            runway_cap = 0
+            reason = "weekly allowance is exhausted"
+        elif entry_block or window_block:
+            blocked_proj, blocked_resets = (
+                (entry_projected, entry_resets) if entry_block
+                else (window_projected, resets)
+            )
+            runway_cap = 0
+            reason = (
+                f"est. exhaustion {blocked_proj.isoformat()} is before the reset "
+                f"{blocked_resets.isoformat()} minus 20m"
+            )
+        elif effective_pct is not None and effective_pct < 40:
+            runway_cap = 1
+            reason = f"{effective_pct:g}% left (< 40); one implementing lane allowed on this lane"
+        else:
+            runway_cap = None
+            reason = "healthy"
+
+    pace_block = bool(ahead) and not over_pace
+    if pace_block:
+        reason = "over pace: " + ", ".join(ahead)
+    block = pace_block or (runway_cap is not None and lanes >= runway_cap)
+    return {
+        "lanes": lanes,
+        "unavailable": unavailable,
+        "cap": runway_cap,
+        "block": block,
+        "reason": reason,
+    }
+
+def lane_rank(result):
+    cap_order = {0: 0, 1: 1, None: 2}
+    return (
+        1 if result["block"] else 0,
+        -cap_order[result["cap"]],
+        1 if result["unavailable"] else 0,
+        result["lanes"],
+    )
+
+def evaluate_lane(provider):
+    if lane == "opencode":
+        return evaluate_lane_scope(provider, None)
+    if lane_model and lane_model.strip().lower() != "default":
+        scope = agy_scope(lane_model)
+        if scope is None:
+            return evaluate_lane_scope(
+                provider, None, "agy model family not recognized; treated as tight"
+            )
+        return evaluate_lane_scope(provider, scope)
+    # A model-less agy launch may draw from either pool, so both pools bound
+    # it and the stricter result wins.
+    results = [evaluate_lane_scope(provider, scope) for scope in ("gemini", "claude_gpt")]
+    return max(results, key=lane_rank)
+
+def print_lane(result):
+    print(f"lane_gate: {'defer' if result['block'] else 'allow'}")
+    print(f"lane_cap: {'none' if result['cap'] is None else result['cap']}")
+    print(f"lane_lanes: {result['lanes']}")
+    print(f"lane_reading: {'unavailable' if result['unavailable'] else 'available'}")
+    print(f"lane_reason: {flat(result['reason'])}")
 
 def evaluate(account, claude, source_doc, strict):
     """Apply the ladder and runway rows to one account's claude row.
@@ -450,11 +794,22 @@ def evaluate(account, claude, source_doc, strict):
         seven_pct = number(seven, "percentRemaining")
         seven_resets = ts(seven.get("resetsAt"))
 
-    def runway_confidence():
+    def account_wide_entries():
         semantics = claude.get("quotaSemantics") if isinstance(claude, dict) else None
         entries = semantics.get("effectiveAvailability") if isinstance(semantics, dict) else None
+        out = []
         for entry in entries if isinstance(entries, list) else []:
-            runway = entry.get("runway") if isinstance(entry, dict) else None
+            if not isinstance(entry, dict):
+                continue
+            scope = entry.get("scope")
+            if isinstance(scope, str) and scope.startswith(("model:", "product:")):
+                continue
+            out.append(entry)
+        return out
+
+    def runway_confidence():
+        for entry in account_wide_entries():
+            runway = entry.get("runway") if isinstance(entry.get("runway"), dict) else None
             if not isinstance(runway, dict):
                 continue
             ids = runway.get("limitingWindowIds")
@@ -486,6 +841,12 @@ def evaluate(account, claude, source_doc, strict):
         space = seven.get("pace") if isinstance(seven.get("pace"), dict) else None
         return isinstance(space, dict) and space.get("status") == "exhausted_now"
 
+    def seven_over_pace():
+        if over_pace or seven is None:
+            return False
+        space = seven.get("pace") if isinstance(seven.get("pace"), dict) else None
+        return isinstance(space, dict) and space.get("status") == "ahead"
+
     if unavailable:
         runway_cap = 1
         reason = "quota reading unavailable; treated as tight"
@@ -496,19 +857,22 @@ def evaluate(account, claude, source_doc, strict):
                 and seven is not None and seven_pct is not None:
             # The five-hour countdown has not started, so it bounds nothing yet;
             # the week is the only bound that can still refuse.
+            pace_burn_used = pace_burn(seven)
             if seven_exhausted():
                 runway_cap = 0
                 reason = (
                     "five-hour window has not started, but the weekly allowance "
                     f"is exhausted ({seven_pct:g}% left)"
                 )
+            elif seven_over_pace():
+                runway_cap = None
+                reason = "over pace: seven_day"
             else:
                 runway_cap = None
                 reason = (
                     "healthy: five-hour window not started yet (100% left); "
                     f"weekly {seven_pct:g}% left"
                 )
-                pace_burn_used = pace_burn(seven)
         elif resets is None:
             if strict:
                 refuse("five_hour window has no parseable resetsAt")
@@ -516,31 +880,81 @@ def evaluate(account, claude, source_doc, strict):
             runway_cap = 1
             reason = "quota reading unavailable; treated as tight"
         else:
-            projected = ts(pace.get("projectedExhaustedAt"))
-            if projected is None:
-                projected = ts(five.get("projectedExhaustedAt"))
-            confidence = pace.get("projectionConfidence")
-            if confidence is None:
-                confidence = runway_confidence()
-            early = confidence == "early"
-            exhausted_now = five_pct <= 0 or pace.get("status") == "exhausted_now"
-            projected_first = (
+            window_projected = ts(pace.get("projectedExhaustedAt"))
+            if window_projected is None:
+                window_projected = ts(five.get("projectedExhaustedAt"))
+            window_confidence = pace.get("projectionConfidence")
+            if window_confidence is None:
+                window_confidence = runway_confidence()
+            entry_projected = None
+            entry_confidence = None
+            entry_resets = None
+            for entry in account_wide_entries():
+                runway = entry.get("runway") if isinstance(entry.get("runway"), dict) else None
+                if not isinstance(runway, dict):
+                    continue
+                runway_projected = ts(runway.get("projectedExhaustedAt"))
+                if runway_projected is None:
+                    continue
+                entry_projected = runway_projected
+                entry_confidence = runway.get("projectionConfidence")
+                ids = runway.get("limitingWindowIds")
+                ids = ids if isinstance(ids, list) else [runway.get("limitingWindowId")]
+                ids = [wid for wid in ids if isinstance(wid, str) and wid]
+                for wid in ids:
+                    if wid == "five_hour":
+                        entry_resets = five_resets
+                    elif wid == "seven_day":
+                        entry_resets = seven_resets
+                    else:
+                        lim = window_by_id(claude, wid)
+                        if lim is not None:
+                            entry_resets = ts(lim.get("resetsAt"))
+                    if entry_resets is not None:
+                        break
+                if entry_resets is None and not ids:
+                    entry_resets = resets
+                break
+            if entry_confidence is None:
+                entry_confidence = window_confidence
+            if window_confidence is None:
+                window_confidence = entry_confidence
+            entry_block = (
                 not over_pace
-                and projected is not None
-                and not early
-                and projected < resets - timedelta(minutes=20)
+                and entry_projected is not None
+                and entry_confidence != "early"
+                and entry_resets is not None
+                and entry_projected < entry_resets - timedelta(minutes=20)
             )
+            window_block = (
+                not over_pace
+                and window_projected is not None
+                and window_confidence != "early"
+                and resets is not None
+                and window_projected < resets - timedelta(minutes=20)
+            )
+            if entry_projected is not None:
+                projected = entry_projected
+                early = entry_confidence == "early"
+            else:
+                projected = window_projected
+                early = window_confidence == "early"
+            exhausted_now = five_pct <= 0 or pace.get("status") == "exhausted_now"
             if exhausted_now:
                 runway_cap = 0
                 reason = f"{five_pct:g}% left; five-hour window already exhausted"
-            elif over_pace and seven_exhausted():
+            elif seven_exhausted():
                 runway_cap = 0
                 reason = f"weekly allowance is exhausted ({seven_pct:g}% left)"
-            elif projected_first:
+            elif entry_block or window_block:
+                blocked_proj, blocked_resets = (
+                    (entry_projected, entry_resets) if entry_block
+                    else (window_projected, resets)
+                )
                 runway_cap = 0
                 reason = (
-                    f"est. exhaustion {projected.isoformat()} is before the reset "
-                    f"{resets.isoformat()} minus 20m"
+                    f"est. exhaustion {blocked_proj.isoformat()} is before the reset "
+                    f"{blocked_resets.isoformat()} minus 20m"
                 )
             elif five_pct < 40:
                 runway_cap = 1
@@ -560,6 +974,9 @@ def evaluate(account, claude, source_doc, strict):
                 if elapsed >= 30 * 60:
                     pace_burn_used = max(pace_burn_used, pace_burn(five))
 
+    pace_ahead = seven_over_pace()
+    if pace_ahead and runway_cap != 0:
+        reason = "over pace: seven_day"
     cap = base
     if unavailable:
         cap = min(cap, 1)
@@ -584,7 +1001,7 @@ def evaluate(account, claude, source_doc, strict):
         "projected": projected,
         "early": early,
         "runway_cap": runway_cap,
-        "block": runway_cap is not None and lanes >= runway_cap,
+        "block": pace_ahead or (runway_cap is not None and lanes >= runway_cap),
         "reason": reason,
         "pace": pace_burn_used,
     }
@@ -598,10 +1015,7 @@ def codex_weekly(provider):
         if win.get("id") == "weekly" or win.get("kind") == "weekly":
             return win
     for win in provider.get("windows", []):
-        if not isinstance(win, dict):
-            continue
-        match = re.fullmatch(r"window:([0-9]+(?:\.[0-9]+)?)h", str(win.get("id", "")))
-        if match and float(match.group(1)) >= 168:
+        if isinstance(win, dict) and is_weekly_window(win):
             return win
     return None
 
@@ -622,6 +1036,15 @@ def estimate(result):
 
 def flat(value):
     return re.sub(r"[\t\r\n]", " ", str(value))
+
+if lane in ("opencode", "agy"):
+    lane_provider_name = "opencode-go" if lane == "opencode" else "agy"
+    lane_providers = providers if fixture else schema5_providers(lane_doc)
+    lane_provider = provider_named(lane_providers, lane_provider_name)
+    if fixture and lane_provider is None:
+        refuse(f"quota document has no {lane_provider_name} provider")
+    print_lane(evaluate_lane(lane_provider))
+    sys.exit(0)
 
 if multi:
     # One reading per declared account; a line that is not a usable JSON
@@ -651,7 +1074,7 @@ if multi:
         claude = provider_named(schema5_providers(snapshot), "claude")
         results.append(evaluate(account, claude, snapshot, False))
     total = min(base, sum(r["cap"] for r in results))
-    headroom = [r["account"] for r in results if r["lanes"] < r["cap"]]
+    headroom = [r["account"] for r in results if r["lanes"] < r["cap"] and not r["block"]]
     print(f"effective_cap: {total}")
     print(f"codex_spawn: {codex_spawn}")
     print(f"claude_pace: {max(r['pace'] for r in results):.2f}")
