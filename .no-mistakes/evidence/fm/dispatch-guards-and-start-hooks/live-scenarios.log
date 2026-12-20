@@ -1,0 +1,211 @@
+
+=== SCENARIO: S1 Claude weekly exhaustion defers a fresh worker and --over-pace cannot bypass it ===
+spawn rc=75
+deferred: Claude account ordinary has no headroom for a new lane (weekly allowance is exhausted (0% left)); task week-exhausted-1 was not launched and its backlog item stays queued - dispatch it again once the quota window resets or a live lane finishes
+  PASS fresh Claude spawn with exhausted week exits 75
+  PASS deferral names the Claude account
+  PASS deferral names the exhausted weekly window
+  PASS deferral says backlog stays queued
+  PASS no task record created for deferred spawn
+over-pace spawn rc=75
+deferred: Claude account ordinary has no headroom for a new lane (weekly allowance is exhausted (0% left)); task week-exhausted-2 was not launched and its backlog item stays queued - dispatch it again once the quota window resets or a live lane finishes
+  PASS --over-pace still defers an exhausted weekly allowance
+  PASS over-pace refusal still names exhausted week
+  PASS no task record created for over-pace exhausted week
+exhausted_now-no-pct spawn rc=75
+deferred: Claude account ordinary has no headroom for a new lane (weekly allowance is exhausted); task week-exhausted-nopct was not launched and its backlog item stays queued - dispatch it again once the quota window resets or a live lane finishes
+  PASS exhausted_now weekly status without a percentage still defers
+  PASS deferral names the exhausted week with no percentage
+  PASS no task record for exhausted_now without percentage
+
+=== SCENARIO: S2 Claude weekly pace-ahead blocks fresh spawn; --over-pace admits and records approval ===
+spawn rc=75
+deferred: Claude account ordinary has no headroom for a new lane (over pace: seven_day); task week-ahead-1 was not launched and its backlog item stays queued - dispatch it again once the quota window resets or a live lane finishes
+  PASS fresh Claude spawn over weekly pace exits 75
+  PASS deferral names the Claude lane
+  PASS deferral names the ahead weekly window
+  PASS no task record for pace-deferred Claude spawn
+over-pace spawn rc=0
+note: Claude pace projection overridden for task week-ahead-2 on account ordinary by the captain's --over-pace approval: captain approved weekly pace
+warning: /var/tmp/nm-mirror-tmp/fm-live-lanes.UN8Ssh/s2/home/data/week-ahead-2/launch-brief.md records no ship branch; defaulting to legacy branch fm/week-ahead-2
+warning: /var/tmp/nm-mirror-tmp/fm-live-lanes.UN8Ssh/s2/home/data/week-ahead-2/launch-brief.md records no delivery contract line (scaffolded before ship briefs recorded one); launching on the explicit --mode no-mistakes - confirm its definition of done matches
+spawned week-ahead-2 harness=claude kind=ship mode=no-mistakes yolo=off window=firstmate:fm-week-ahead-2 worktree=/var/tmp/nm-mirror-tmp/fm-live-lanes.UN8Ssh/s2/wt
+  PASS --over-pace admits the weekly pace-ahead Claude spawn
+  PASS override note names the task
+  PASS admitted Claude spawn published its task record
+  PASS task record carries approval text
+  PASS task record carries approval timestamp
+
+=== SCENARIO: S3 agy Gemini weekly pace-ahead defers fresh worker; --over-pace admits and records ===
+spawn rc=75
+deferred: the agy worker lane has no headroom for a new task (over pace: gemini_weekly); task agy-week-1 was not launched and its backlog item stays queued - dispatch it again once the quota window resets or a live lane finishes
+  PASS agy gemini weekly pace-ahead spawn exits 75
+  PASS deferral names the agy lane
+  PASS deferral names the ahead gemini weekly window
+  PASS agy deferral says backlog stays queued
+  PASS no task record for pace-deferred agy spawn
+over-pace spawn rc=0
+note: agy pace projection overridden for task agy-week-2 by the captain's --over-pace approval: captain approved agy weekly pace
+warning: /var/tmp/nm-mirror-tmp/fm-live-lanes.UN8Ssh/s3/home/data/agy-week-2/launch-brief.md records no ship branch; defaulting to legacy branch fm/agy-week-2
+warning: /var/tmp/nm-mirror-tmp/fm-live-lanes.UN8Ssh/s3/home/data/agy-week-2/launch-brief.md records no delivery contract line (scaffolded before ship briefs recorded one); launching on the explicit --mode no-mistakes - confirm its definition of done matches
+spawned agy-week-2 harness=agy kind=ship mode=no-mistakes yolo=off window=firstmate:fm-agy-week-2 worktree=/var/tmp/nm-mirror-tmp/fm-live-lanes.UN8Ssh/s3/wt
+  PASS --over-pace admits the agy weekly pace-ahead spawn
+  PASS agy override note names the task
+  PASS admitted agy spawn published its task record
+  PASS agy task record carries approval text
+
+=== SCENARIO: S4 agy pool selection by model prefix and model-less both-pool gating ===
+gemini model on healthy gemini / ahead claude_gpt rc=0
+warning: /var/tmp/nm-mirror-tmp/fm-live-lanes.UN8Ssh/s4/home/data/agy-pool-gemini/launch-brief.md records no ship branch; defaulting to legacy branch fm/agy-pool-gemini
+warning: /var/tmp/nm-mirror-tmp/fm-live-lanes.UN8Ssh/s4/home/data/agy-pool-gemini/launch-brief.md records no delivery contract line (scaffolded before ship briefs recorded one); launching on the explicit --mode no-mistakes - confirm its definition of done matches
+spawned agy-pool-gemini harness=agy kind=ship mode=no-mistakes yolo=off window=firstmate:fm-agy-pool-gemini worktree=/var/tmp/nm-mirror-tmp/fm-live-lanes.UN8Ssh/s4/wt
+  PASS gemini model reads healthy gemini pool and launches despite claude_gpt ahead
+  PASS admitted gemini-model agy spawn published its record
+claude model on ahead claude_gpt rc=75
+deferred: the agy worker lane has no headroom for a new task (over pace: claude_gpt_weekly); task agy-pool-claude was not launched and its backlog item stays queued - dispatch it again once the quota window resets or a live lane finishes
+  PASS claude-family model reads ahead claude_gpt pool and defers
+  PASS claude-family deferral names claude_gpt window
+  PASS no record for deferred claude_gpt agy spawn
+model-less agy on ahead claude_gpt rc=75
+deferred: the agy worker lane has no headroom for a new task (over pace: claude_gpt_weekly); task agy-pool-none was not launched and its backlog item stays queued - dispatch it again once the quota window resets or a live lane finishes
+  PASS model-less agy evaluates both pools and defers on ahead claude_gpt
+  PASS model-less deferral names the stricter ahead pool
+  PASS no record for deferred model-less agy spawn
+
+=== SCENARIO: S5 OpenCode Go weekly pace blocks, --over-pace admits; non-go model bypasses and refuses override ===
+opencode-go ahead rc=75
+deferred: the opencode worker lane has no headroom for a new task (over pace: weekly); task oc-ahead-1 was not launched and its backlog item stays queued - dispatch it again once the quota window resets or a live lane finishes
+  PASS opencode-go weekly pace-ahead spawn exits 75
+  PASS deferral names the opencode lane
+  PASS deferral names the ahead weekly window
+  PASS no record for pace-deferred opencode-go spawn
+opencode-go over-pace rc=0
+note: opencode pace projection overridden for task oc-ahead-2 by the captain's --over-pace approval: captain approved opencode pace
+warning: /var/tmp/nm-mirror-tmp/fm-live-lanes.UN8Ssh/s5/home/data/oc-ahead-2/launch-brief.md records no ship branch; defaulting to legacy branch fm/oc-ahead-2
+warning: /var/tmp/nm-mirror-tmp/fm-live-lanes.UN8Ssh/s5/home/data/oc-ahead-2/launch-brief.md records no delivery contract line (scaffolded before ship briefs recorded one); launching on the explicit --mode no-mistakes - confirm its definition of done matches
+spawned oc-ahead-2 harness=opencode kind=ship mode=no-mistakes yolo=off window=firstmate:fm-oc-ahead-2 worktree=/var/tmp/nm-mirror-tmp/fm-live-lanes.UN8Ssh/s5/wt
+  PASS --over-pace admits the opencode-go weekly pace-ahead spawn
+  PASS opencode override note names the task
+  PASS admitted opencode-go spawn published its record
+  PASS opencode task record carries approval text
+non-go model rc=0
+warning: /var/tmp/nm-mirror-tmp/fm-live-lanes.UN8Ssh/s5/home/data/oc-nongo/launch-brief.md records no ship branch; defaulting to legacy branch fm/oc-nongo
+warning: /var/tmp/nm-mirror-tmp/fm-live-lanes.UN8Ssh/s5/home/data/oc-nongo/launch-brief.md records no delivery contract line (scaffolded before ship briefs recorded one); launching on the explicit --mode no-mistakes - confirm its definition of done matches
+spawned oc-nongo harness=opencode kind=ship mode=no-mistakes yolo=off window=firstmate:fm-oc-nongo worktree=/var/tmp/nm-mirror-tmp/fm-live-lanes.UN8Ssh/s5/wt
+  PASS non-opencode-go model bypasses the opencode-go gate
+  PASS non-go opencode spawn published its record
+non-go model with --over-pace rc=1
+error: --over-pace applies only to a Claude, opencode-go, or agy ship or scout launch (this launch resolved to 'opencode' with model 'anthropic/claude-sonnet-4-5')
+  PASS --over-pace is refused for a non-opencode-go model
+  PASS refusal names resolved harness and model
+  PASS no record for refused non-go override
+
+=== SCENARIO: S6 Under-40% worker cap counts live lanes per pool/lane and exempts secondmate and PR handoff ===
+agy low with live gemini lane rc=75
+deferred: the agy worker lane has no headroom for a new task (30% left (< 40); one implementing lane allowed on this lane); task agy-low-1 was not launched and its backlog item stays queued - dispatch it again once the quota window resets or a live lane finishes
+  PASS under-40% agy lane with one live lane defers a second
+  PASS agy worker-cap deferral names the under-40% reason
+  PASS no record for tied agy spawn
+agy low with only secondmate lane rc=0
+warning: /var/tmp/nm-mirror-tmp/fm-live-lanes.UN8Ssh/s6/home/data/agy-low-2/launch-brief.md records no ship branch; defaulting to legacy branch fm/agy-low-2
+warning: /var/tmp/nm-mirror-tmp/fm-live-lanes.UN8Ssh/s6/home/data/agy-low-2/launch-brief.md records no delivery contract line (scaffolded before ship briefs recorded one); launching on the explicit --mode no-mistakes - confirm its definition of done matches
+spawned agy-low-2 harness=agy kind=ship mode=no-mistakes yolo=off window=firstmate:fm-agy-low-2 worktree=/var/tmp/nm-mirror-tmp/fm-live-lanes.UN8Ssh/s6/wt
+  PASS a secondmate does not consume the agy worker cap
+  PASS admitted agy spawn with secondmate exemption published record
+agy low with only PR-handoff lane rc=0
+warning: /var/tmp/nm-mirror-tmp/fm-live-lanes.UN8Ssh/s6/home/data/agy-low-3/launch-brief.md records no ship branch; defaulting to legacy branch fm/agy-low-3
+warning: /var/tmp/nm-mirror-tmp/fm-live-lanes.UN8Ssh/s6/home/data/agy-low-3/launch-brief.md records no delivery contract line (scaffolded before ship briefs recorded one); launching on the explicit --mode no-mistakes - confirm its definition of done matches
+spawned agy-low-3 harness=agy kind=ship mode=no-mistakes yolo=off window=firstmate:fm-agy-low-3 worktree=/var/tmp/nm-mirror-tmp/fm-live-lanes.UN8Ssh/s6/wt
+  PASS a PR-handoff lane does not consume the agy worker cap
+  PASS admitted agy spawn with PR-handoff exemption published record
+opencode-go low with live lane rc=75
+deferred: the opencode worker lane has no headroom for a new task (30% left (< 40); one implementing lane allowed on this lane); task oc-low-1 was not launched and its backlog item stays queued - dispatch it again once the quota window resets or a live lane finishes
+  PASS under-40% opencode-go lane with one live lane defers a second
+  PASS opencode-go worker-cap deferral names the under-40% reason
+  PASS no record for tied opencode-go spawn
+
+=== SCENARIO: S7 Projected exhaustion blocks agy/opencode-go; early confidence is scoped per source ===
+agy scope projection rc=75
+deferred: the agy worker lane has no headroom for a new task (est. exhaustion 2026-12-15T14:00:00+00:00 is before the reset 2026-12-15T16:00:00+00:00 minus 20m); task agy-proj-1 was not launched and its backlog item stays queued - dispatch it again once the quota window resets or a live lane finishes
+  PASS agy scope runway projection before reset defers
+  PASS agy projection deferral is labelled as an estimate
+  PASS no record for projected agy spawn
+agy window-blocking-entry-early rc=75
+deferred: the agy worker lane has no headroom for a new task (est. exhaustion 2026-12-15T14:00:00+00:00 is before the reset 2026-12-15T16:00:00+00:00 minus 20m); task agy-proj-2 was not launched and its backlog item stays queued - dispatch it again once the quota window resets or a live lane finishes
+  PASS early scope confidence does not suppress a blocking window projection
+  PASS blocking window projection deferral names the estimate
+  PASS no record for blocked agy spawn
+agy both projections early rc=0
+warning: /var/tmp/nm-mirror-tmp/fm-live-lanes.UN8Ssh/s7/home/data/agy-proj-early/launch-brief.md records no ship branch; defaulting to legacy branch fm/agy-proj-early
+warning: /var/tmp/nm-mirror-tmp/fm-live-lanes.UN8Ssh/s7/home/data/agy-proj-early/launch-brief.md records no delivery contract line (scaffolded before ship briefs recorded one); launching on the explicit --mode no-mistakes - confirm its definition of done matches
+spawned agy-proj-early harness=agy kind=ship mode=no-mistakes yolo=off window=firstmate:fm-agy-proj-early worktree=/var/tmp/nm-mirror-tmp/fm-live-lanes.UN8Ssh/s7/wt
+  PASS early projections on both sources admit the agy spawn
+  PASS admitted early-projection agy spawn published record
+opencode window projection rc=75
+deferred: the opencode worker lane has no headroom for a new task (est. exhaustion 2026-12-15T14:00:00+00:00 is before the reset 2026-12-15T16:00:00+00:00 minus 20m); task oc-proj-1 was not launched and its backlog item stays queued - dispatch it again once the quota window resets or a live lane finishes
+  PASS opencode-go window projection before reset defers
+  PASS opencode-go projection deferral is labelled as an estimate
+  PASS no record for projected opencode-go spawn
+opencode early projection rc=0
+warning: /var/tmp/nm-mirror-tmp/fm-live-lanes.UN8Ssh/s7-oc/home/data/oc-proj-early/launch-brief.md records no ship branch; defaulting to legacy branch fm/oc-proj-early
+warning: /var/tmp/nm-mirror-tmp/fm-live-lanes.UN8Ssh/s7-oc/home/data/oc-proj-early/launch-brief.md records no delivery contract line (scaffolded before ship briefs recorded one); launching on the explicit --mode no-mistakes - confirm its definition of done matches
+spawned oc-proj-early harness=opencode kind=ship mode=no-mistakes yolo=off window=firstmate:fm-oc-proj-early worktree=/var/tmp/nm-mirror-tmp/fm-live-lanes.UN8Ssh/s7-oc/wt
+  PASS early opencode-go projection admits the spawn
+  PASS admitted early-projection opencode-go spawn published record
+
+=== SCENARIO: S8 Unreadable lane remainder is tight when a weekly percentage masks a short window gap ===
+quota-cap opencode short-no-pct rc=0
+lane_gate: allow
+lane_cap: 1
+lane_lanes: 0
+lane_reading: unavailable
+lane_reason: quota reading unavailable; treated as tight
+  PASS lane cap reading succeeds (tight, not exit 2)
+  PASS missing short-window remainder is unavailable
+  PASS missing short-window remainder is tight cap 1
+spawn with live lane on unreadable opencode reading rc=75
+deferred: the opencode worker lane has no headroom for a new task (quota reading unavailable; treated as tight); task oc-gap-1 was not launched and its backlog item stays queued - dispatch it again once the quota window resets or a live lane finishes
+  PASS tight unreadable opencode reading defers when a live lane exists
+  PASS deferral names unavailable reading
+  PASS no record for deferred unreadable-lane spawn
+quota-cap agy short-no-pct rc=0
+lane_gate: allow
+lane_cap: 1
+lane_lanes: 0
+lane_reading: unavailable
+lane_reason: quota reading unavailable; treated as tight
+  PASS agy lane cap reading succeeds (tight, not exit 2)
+  PASS missing agy short remainder is unavailable
+  PASS missing agy short remainder is tight cap 1
+
+=== SCENARIO: S9 Malformed/unevaluable lane reading refuses before launch ===
+malformed schema spawn rc=1
+error: spawn refused: the agy quota lane reading could not be evaluated (fm-dispatch-quota-cap: expected quota-axi schemaVersion 5, got: 6); refusing rather than launching on an unknown quota
+  PASS malformed lane quota document refuses with exit 1
+  PASS refusal names the agy lane reading
+  PASS no record for refused malformed-reading spawn
+
+=== SCENARIO: S10 Lane admission ignores malformed Claude-only config files ===
+agy spawn with malformed Claude config rc=0
+warning: /var/tmp/nm-mirror-tmp/fm-live-lanes.UN8Ssh/s10/home/data/agy-cfg-1/launch-brief.md records no ship branch; defaulting to legacy branch fm/agy-cfg-1
+warning: /var/tmp/nm-mirror-tmp/fm-live-lanes.UN8Ssh/s10/home/data/agy-cfg-1/launch-brief.md records no delivery contract line (scaffolded before ship briefs recorded one); launching on the explicit --mode no-mistakes - confirm its definition of done matches
+spawned agy-cfg-1 harness=agy kind=ship mode=no-mistakes yolo=off window=firstmate:fm-agy-cfg-1 worktree=/var/tmp/nm-mirror-tmp/fm-live-lanes.UN8Ssh/s10/wt
+  PASS agy spawn is unaffected by malformed Claude-only config
+  PASS admitted agy spawn with malformed Claude config published record
+opencode-go spawn with malformed Claude config rc=0
+warning: /var/tmp/nm-mirror-tmp/fm-live-lanes.UN8Ssh/s10-oc/home/data/oc-cfg-1/launch-brief.md records no ship branch; defaulting to legacy branch fm/oc-cfg-1
+warning: /var/tmp/nm-mirror-tmp/fm-live-lanes.UN8Ssh/s10-oc/home/data/oc-cfg-1/launch-brief.md records no delivery contract line (scaffolded before ship briefs recorded one); launching on the explicit --mode no-mistakes - confirm its definition of done matches
+spawned oc-cfg-1 harness=opencode kind=ship mode=no-mistakes yolo=off window=firstmate:fm-oc-cfg-1 worktree=/var/tmp/nm-mirror-tmp/fm-live-lanes.UN8Ssh/s10-oc/wt
+  PASS opencode-go spawn is unaffected by malformed Claude-only config
+  PASS admitted opencode-go spawn with malformed Claude config published record
+
+=== SCENARIO: S11 Live quota-axi fetch path defers an over-pace agy week and never fetches codex ===
+live agy fetch spawn rc=75
+deferred: the agy worker lane has no headroom for a new task (over pace: gemini_weekly); task agy-live-1 was not launched and its backlog item stays queued - dispatch it again once the quota window resets or a live lane finishes
+  PASS live quota-axi agy fetch defers an ahead week through fm-spawn
+  PASS live agy fetch deferral names the ahead window
+  PASS no record for live-fetch deferred agy spawn
+  PASS live gate fetched the agy provider
+  PASS live agy gate never fetched the codex provider
+
+=== SUMMARY: ALL_PASS ===

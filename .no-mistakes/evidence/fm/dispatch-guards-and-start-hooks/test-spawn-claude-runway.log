@@ -1,0 +1,15 @@
+ok - fm-spawn.sh: a Claude lane beyond the account's runway cap is deferred with exit 75
+ok - fm-spawn.sh: the first Claude lane on a below-40% account is admitted
+ok - fm-spawn.sh: projected exhaustion before the reset defers a new Claude lane
+ok - fm-spawn.sh: an on-pace projection keeps the base cap
+ok - fm-spawn.sh: an early projection keeps the base cap
+ok - fm-spawn.sh: a fresh account whose five-hour window has not started is admitted
+ok - fm-spawn.sh: a projected-exhaustion deferral is overridden by --over-pace and recorded
+ok - fm-spawn.sh: an empty --over-pace reason is refused
+ok - fm-spawn.sh: --over-pace does not bypass the orchestrator lane cap
+ok - fm-spawn.sh: --over-pace skips only the pace projection
+ok - fm-spawn.sh: --over-pace is refused for batch, relaunch, secondmate, and non-Claude launches
+ok - fm-spawn.sh: a relaunch drops the recorded over-pace approval
+ok - fm-spawn.sh: an exhausted weekly allowance defers a Claude spawn
+ok - fm-spawn.sh: weekly pace ahead blocks unless --over-pace skips it
+# all fm-spawn-claude-runway tests passed
