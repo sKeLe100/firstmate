@@ -844,14 +844,31 @@ if [ "$ACTIONABLE" -eq 1 ]; then
     [ -z "$OUT" ] || rm -f "$OUT" 2>/dev/null || true
     exit 0
   fi
-  # A clear-pending hold suppresses this wake; keep a watcher alive in hold
-  # mode so turn-end supervision stays healthy and deliver after release.
+  # A clear-pending hold suppresses this wake. Keep this already-parked hook
+  # alive instead of starting a detached successor (whose exit nobody waits
+  # on) and exiting; when the hold releases, re-check the gates and fall
+  # through to the normal successor, banner and rewake commit below.
   if fm_wake_hold_active "$STATE"; then
     : > "$STATE/.wake-held" 2>/dev/null || true
-    start_handling_successor "$CLOSED_ARM_PID" || true
     autoarm_record held
-    [ -z "$OUT" ] || rm -f "$OUT" 2>/dev/null || true
-    exit 0
+    while fm_wake_hold_active "$STATE"; do
+      sleep 1
+    done
+    rm -f "$STATE/.wake-held" 2>/dev/null || true
+    if ! fm_autoarm_still_owner "$STATE" "$MY_GEN"; then
+      [ -z "$OUT" ] || rm -f "$OUT" 2>/dev/null || true
+      exit 0
+    fi
+    if [ -e "$STATE/.afk" ]; then
+      autoarm_record afk
+      [ -z "$OUT" ] || rm -f "$OUT" 2>/dev/null || true
+      exit 0
+    fi
+    if ! need_supervision; then
+      autoarm_record clean
+      [ -z "$OUT" ] || rm -f "$OUT" 2>/dev/null || true
+      exit 0
+    fi
   fi
   # The host owns its own successors and stops its cycle before handing back.
   if [ "$HOST_MODE" -eq 0 ]; then

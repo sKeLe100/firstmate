@@ -665,6 +665,49 @@ if [ "$rc" -eq 1 ] && grep -q 'no session is running now' "$OUTF"; then
 else
   fail "relaunch-same: expected settle failure, rc=$rc"
 fi
+# --- 13b. restart --launch with --pane fails closed on an unprovable pane ----
+# No env variable proves pid 5000's pane, so a pane-scoped launch must refuse
+# instead of launching a second router beside the live one.
+_mkproc 5000 "$TMPDIR_TEST/home" FM_ROUTER=1 -- claude remote-control --name pane-router
+_mkproc 5001 "$TMPDIR_TEST/home" HERDR_PANE_ID=wTEST:p1 FM_ROUTER=1 -- claude remote-control --name pane-router-on
+_mkproc 5002 "$TMPDIR_TEST/home" TMUX_PANE=wTEST:p2 FM_ROUTER=1 -- claude remote-control --name pane-router-other
+_reset
+FM_TEST_TABLE='5000 1 claude remote-control --name pane-router
+5001 1 claude remote-control --name pane-router-on
+5002 1 claude remote-control --name pane-router-other'
+FM_RC_OPT_PANE=wTEST:p1
+FAKE_ALIVE="5000"
+_run restart pane-router "bash start-router.sh"
+rc=$?
+if [ "$rc" -eq 1 ] && [ -z "$FAKE_SIGNALS" ] && [ -z "$FAKE_SPAWNED" ] && grep -q 'matched no provable session' "$OUTF"; then
+  pass "restart: --pane --launch refuses when the only name match cannot prove its pane"
+else
+  fail "restart: expected unprovable-pane refusal, rc=$rc signals='$FAKE_SIGNALS' spawned='$FAKE_SPAWNED' out='$(cat "$OUTF")'"
+fi
+_reset
+FM_TEST_TABLE="$FM_TABLE_NOMATCH"
+FM_RC_OPT_PANE=wTEST:p1
+FAKE_ALIVE=""
+_run restart router-acct2 "bash start-router.sh"
+rc=$?
+if [ "$rc" -eq 1 ] && [ -z "$FAKE_SIGNALS" ] && [ -z "$FAKE_SPAWNED" ] && grep -q 'matched no provable session' "$OUTF"; then
+  pass "restart: --pane --launch refuses an empty pane-scoped match set"
+else
+  fail "restart: expected empty-pane-match refusal, rc=$rc signals='$FAKE_SIGNALS' spawned='$FAKE_SPAWNED' out='$(cat "$OUTF")'"
+fi
+_reset
+FM_TEST_TABLE='5001 1 claude remote-control --name pane-router-on'
+FM_RC_OPT_PANE=wTEST:p1
+FAKE_ALIVE="5001"
+_run restart pane-router-on "bash start-router.sh"
+rc=$?
+if [ "$rc" -eq 0 ] && [ "$FAKE_SPAWNED" = "bash start-router.sh" ] && case "$FAKE_SIGNALS" in *"INT:5001"*) true ;; *) false ;; esac; then
+  pass "restart: --pane --launch replaces the session provably on that pane"
+else
+  fail "restart: expected pane-scoped launch success, rc=$rc signals='$FAKE_SIGNALS' spawned='$FAKE_SPAWNED' out='$(cat "$OUTF")'"
+fi
+FM_RC_OPT_PANE=""
+_reset
 FM_RC_PROC_ROOT=/proc
 
 # --- 14. CLI: usage errors exit 2, --help exits 0, nothing hangs -------------
@@ -697,7 +740,9 @@ _cli 2 "--name with --name-glob" --detect --name x --name-glob 'x*'
 _cli 2 "--launch with --relaunch-same" --restart --name x --launch true --relaunch-same
 _cli 2 "--keep-env without --relaunch-same" --restart --name x --launch true --keep-env FOO
 _cli 2 "--pane with no value" --detect --name x --pane
+_cli 2 "--pane with an empty value" --detect --name x --pane ""
 _cli 2 "--expect-pid with no value" --restart --name x --launch true --expect-pid
+_cli 2 "--expect-pid with an empty value" --restart --name x --launch true --expect-pid ""
 _cli 2 "non-numeric --expect-pid" --restart --name x --launch true --expect-pid abc
 _cli 2 "zero --expect-pid" --restart --name x --launch true --expect-pid 0
 _cli 2 "--expect-pid with --detect" --detect --name x --expect-pid 123

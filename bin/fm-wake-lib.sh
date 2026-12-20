@@ -1522,7 +1522,7 @@ fm_wake_hold_active() {  # <state> [now]
   pid=$(printf '%s\n' "$line" | tr ' ' '\n' | sed -n 's/^pid=//p' | head -n 1)
   sid=$(printf '%s\n' "$line" | tr ' ' '\n' | sed -n 's/^sid=//p' | head -n 1)
   case "$at" in ''|*[!0-9]*) return 1 ;; esac
-  case "$pid" in ''|*[!0-9]*) return 1 ;; esac
+  case "$pid" in ''|0|*[!0-9]*) return 1 ;; esac
   [ -n "$sid" ] || return 1
   max=${FM_WAKE_HOLD_MAX_SECS:-1800}
   case "$max" in ''|*[!0-9]*|0) max=1800 ;; esac
@@ -1530,12 +1530,6 @@ fm_wake_hold_active() {  # <state> [now]
   case "$now" in ''|*[!0-9]*) now=$(date +%s) ;; esac
   age=$((now - at))
   [ "$age" -ge -5 ] || return 1
-  # pid=0 is the arming placeholder written by the Stop hook before its waiter
-  # publishes its own PID; it covers only the short hand-off window.
-  if [ "$pid" = 0 ]; then
-    [ "$age" -lt 60 ] || return 1
-    return 0
-  fi
   kill -0 "$pid" 2>/dev/null || return 1
   [ "$age" -lt "$max" ] || return 1
   return 0

@@ -220,7 +220,36 @@ printf 'at=%s pid=%s sid=sess-hold\n' "$(( $(date +%s) - 4000 ))" "$$" > "$STATE
 if fm_watch_hold_gate; then
   fail "an expired hold marker must not pause the watcher"
 fi
+printf 'at=%s pid=0 sid=sess-hold\n' "$(date +%s)" > "$STATE_DIR/.wake-hold"
+if fm_wake_hold_active "$STATE_DIR"; then
+  fail "a pid=0 hold placeholder must be rejected rather than held for a window"
+fi
 rm -f "$STATE_DIR/.wake-hold" "$STATE_DIR/.wake-held" "$STATE_DIR/.wake-hold-triage" 2>/dev/null || true
-pass "watch hold gate: active hold pauses and release delivers queued rows; dead/expired holds are ignored"
+pass "watch hold gate: active hold pauses and release delivers queued rows; dead/expired/pid=0 holds are ignored"
+
+# --- clear-pending hold: non-wake maintenance still runs on held polls --------
+# The hold gate sits below the poll's non-wake maintenance, so a long hold
+# cannot silence the runaway-worker memory guard (its tick stamps this file).
+hold_dry=$(mktemp -d "$TMP/hold-maintenance.XXXXXX")
+mkdir -p "$hold_dry/state" "$hold_dry/config"
+touch "$hold_dry/state/home-summary.json"
+printf 'at=%s pid=%s sid=sess-hold\n' "$(date +%s)" "$$" > "$hold_dry/state/.wake-hold"
+FM_HOME="$hold_dry" FM_ROOT_OVERRIDE="$ROOT" FM_STATE_OVERRIDE="$hold_dry/state" \
+  FM_CONFIG_OVERRIDE="$hold_dry/config" FM_POLL=1 FM_WORKER_MEMORY_GUARD_EVERY=0 \
+  FM_CHECK_INTERVAL=999999 FM_HEARTBEAT=999999 FM_SECONDMATE_LIVENESS_SECS=99999999 \
+  bash "$ROOT/bin/fm-watch.sh" >"$hold_dry/watch.out" 2>"$hold_dry/watch.err" </dev/null &
+hold_wpid=$!
+i=0
+while [ ! -e "$hold_dry/state/.last-worker-memory-guard" ] && [ "$i" -lt 300 ]; do
+  command sleep 0.1
+  i=$((i + 1))
+done
+if [ -e "$hold_dry/state/.last-worker-memory-guard" ]; then
+  pass "watch hold: non-wake maintenance (worker memory guard tick) still runs during a hold"
+else
+  fail "watch hold: a held poll skipped non-wake maintenance: $(cat "$hold_dry/watch.err" 2>/dev/null)"
+fi
+kill "$hold_wpid" 2>/dev/null || true
+wait "$hold_wpid" 2>/dev/null || true
 
 echo "# fm-supervision-events.test.sh: all assertions passed"

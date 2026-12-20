@@ -701,6 +701,65 @@ test_unconfirmed_handling_successor_still_rewakes() {
   pass "auto-arm: an unconfirmed handling successor is reported in the rewake instead of blocking it"
 }
 
+test_clear_pending_hold_keeps_parked_hook_alive_until_release() {
+  local dir out i status pid
+  dir=$(make_primary_dir "$TMP_ROOT/hold-parked-hook")
+  : > "$dir/state/task.meta"
+  write_arm_fixture "$dir" actionable
+  printf 'at=%s pid=%s sid=sess-hold\n' "$(date +%s)" "$$" > "$dir/state/.wake-hold"
+  out="$dir/hook.out"
+  ( run_autoarm "$dir" > "$out" 2>&1; echo "$?" > "$dir/hook.rc" ) &
+  pid=$!
+  i=0
+  while [ "$(epoch_outcome "$dir")" != held ] && [ "$i" -lt 200 ]; do sleep 0.05; i=$((i + 1)); done
+  [ -e "$dir/state/.wake-held" ] || fail "the hold branch never recorded state/.wake-held"
+  [ "$(epoch_outcome "$dir")" = held ] || fail "the hold branch must record outcome=held, got: $(epoch_outcome "$dir")"
+  sleep 0.3
+  [ ! -e "$dir/hook.rc" ] || fail "the parked hook exited while the hold was still active: $(cat "$out")"
+  [ ! -e "$dir/state/successor-ran" ] || fail "the held hook must not start a detached successor while held"
+  rm -f "$dir/state/.wake-hold"
+  i=0
+  while [ ! -s "$dir/hook.rc" ] && [ "$i" -lt 200 ]; do sleep 0.05; i=$((i + 1)); done
+  wait "$pid" 2>/dev/null || true
+  [ -s "$dir/hook.rc" ] || fail "the parked hook did not deliver after the hold released"
+  status=$(cat "$dir/hook.rc")
+  expect_code 2 "$status" "releasing the hold must fall through to the normal rewake"
+  assert_contains "$(cat "$out")" "stale: fixture-win actionable" "the released rewake must carry the held wake reason"
+  [ "$(epoch_outcome "$dir")" = rewake ] || fail "release must commit outcome=rewake, got: $(epoch_outcome "$dir")"
+  [ -s "$dir/state/successor-ran" ] || fail "the released hook must start its handling successor through the normal path"
+  pass "auto-arm: a clear-pending hold keeps the parked hook alive and rewakes after release"
+}
+
+test_clear_pending_hold_host_handback_delivers_after_release() {
+  local dir out i status pid
+  dir=$(make_primary_dir "$TMP_ROOT/hold-host")
+  mkdir -p "$dir/config"
+  rm -f "$dir/config/supervision-host-off"
+  : > "$dir/config/supervision-host"
+  : > "$dir/state/task.meta"
+  write_host_fixture "$dir" boundary
+  printf 'at=%s pid=%s sid=sess-hold\n' "$(date +%s)" "$$" > "$dir/state/.wake-hold"
+  out="$dir/hook.out"
+  ( run_autoarm "$dir" > "$out" 2>&1; echo "$?" > "$dir/hook.rc" ) &
+  pid=$!
+  i=0
+  while [ "$(epoch_outcome "$dir")" != held ] && [ "$i" -lt 200 ]; do sleep 0.05; i=$((i + 1)); done
+  [ "$(epoch_outcome "$dir")" = held ] || fail "the host hold branch must record outcome=held, got: $(epoch_outcome "$dir")"
+  sleep 0.3
+  [ ! -e "$dir/hook.rc" ] || fail "the parked host hook exited while the hold was still active: $(cat "$out")"
+  rm -f "$dir/state/.wake-hold"
+  i=0
+  while [ ! -s "$dir/hook.rc" ] && [ "$i" -lt 200 ]; do sleep 0.05; i=$((i + 1)); done
+  wait "$pid" 2>/dev/null || true
+  [ -s "$dir/hook.rc" ] || fail "the parked host hook did not deliver after the hold released"
+  status=$(cat "$dir/hook.rc")
+  expect_code 2 "$status" "releasing the host hold must fall through to the normal rewake"
+  assert_contains "$(cat "$out")" "firstmate watcher wake" "the released host rewake must carry the wake banner"
+  assert_contains "$(cat "$out")" "supervision-host: cycle boundary - fixture" "the released host rewake must carry the supervision-host hand-back line"
+  [ "$(epoch_outcome "$dir")" = rewake ] || fail "host release must commit outcome=rewake, got: $(epoch_outcome "$dir")"
+  pass "auto-arm: a clear-pending hold preserves supervision-host hand-back lines and rewakes after release"
+}
+
 test_failed_close_rewakes_with_failure_banner() {
   local dir out status
   dir=$(make_primary_dir "$TMP_ROOT/failed")
@@ -2411,6 +2470,8 @@ test_stopfailure_failure_continuations_are_paced
 test_stopfailure_paced_rewake_honors_afk_and_need_after_wait
 test_attached_cycle_end_starts_handling_successor
 test_unconfirmed_handling_successor_still_rewakes
+test_clear_pending_hold_keeps_parked_hook_alive_until_release
+test_clear_pending_hold_host_handback_delivers_after_release
 test_failed_close_rewakes_with_failure_banner
 test_failed_cycles_notify_once_and_keep_retrying
 test_failure_notice_marker_write_refuses_delivery_and_retries

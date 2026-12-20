@@ -70,6 +70,13 @@
 #                          untouched. A retry after another caller already
 #                          replaced the old PID therefore does nothing instead
 #                          of replacing the fresh session again (idempotence).
+#         --pane           with --restart --launch, refuse when the pane-scoped
+#                          match set is empty (a session whose pane is
+#                          unprovable is never matched, and launching beside it
+#                          could create a duplicate under the same name). An
+#                          explicitly empty --pane or --expect-pid value, and
+#                          --expect-pid 0, are usage errors (exit 2) rather
+#                          than silently disabling the guard.
 #       Steps:
 #         0. Restart lock: take a non-blocking lock shared by every restart this
 #            user runs (FM_RC_LOCK_FILE, default
@@ -585,6 +592,10 @@ _fm_rc_restart_launch() {
     return 1
   fi
   mapfile -t old < <(fm_rc_find "$name" "$glob" || true)
+  if [ -n "$FM_RC_OPT_PANE" ] && [ "${#old[@]}" -eq 0 ]; then
+    fm_rc_log "refusing to restart: --pane $FM_RC_OPT_PANE matched no provable session; nothing was stopped or launched"
+    return 1
+  fi
   fm_rc_check_expected ${old[@]+"${old[@]}"} || return 1
   fm_rc_refuse_ancestors ${old[@]+"${old[@]}"} || return 1
   if ! fm_rc_log_ok "$logfile"; then
@@ -708,6 +719,12 @@ if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
       exit 2
     fi
   }
+  need_nonempty() {  # <option> <value>
+    if [ -z "$2" ]; then
+      printf 'fm-remote-control-restart.sh: %s needs a non-empty value\n' "$1" >&2
+      exit 2
+    fi
+  }
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --detect) mode=detect; shift ;;
@@ -717,8 +734,8 @@ if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
       --launch) need_value "$1" "$#"; launch=$2; shift 2 ;;
       --relaunch-same) same=1; shift ;;
       --keep-env) need_value "$1" "$#"; keep+=("$2"); shift 2 ;;
-      --pane) need_value "$1" "$#"; FM_RC_OPT_PANE=$2; shift 2 ;;
-      --expect-pid) need_value "$1" "$#"; FM_RC_OPT_EXPECT_PID=$2; shift 2 ;;
+      --pane) need_value "$1" "$#"; need_nonempty "$1" "${2:-}"; FM_RC_OPT_PANE=$2; shift 2 ;;
+      --expect-pid) need_value "$1" "$#"; need_nonempty "$1" "${2:-}"; FM_RC_OPT_EXPECT_PID=$2; shift 2 ;;
       --log) need_value "$1" "$#"; logfile=$2; shift 2 ;;
       --help|-h) fm_rc_usage; exit 0 ;;
       *) printf 'fm-remote-control-restart.sh: unknown argument: %s\n' "$1" >&2; exit 2 ;;
