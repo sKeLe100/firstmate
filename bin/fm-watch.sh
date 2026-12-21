@@ -4202,6 +4202,11 @@ heartbeat_scan_finds_actionable() {
 event_wait_or_sleep() {
   local w b session first_backend="" first_session="" rec rc
   local windows=() t3_windows=()
+  if fm_wake_hold_active "$STATE"; then
+    : > "$STATE/.wake-held" 2>/dev/null || true
+    sleep "$POLL"
+    return
+  fi
   while IFS= read -r w; do
     b=$(window_backend "$w")
     fm_backend_has_push "$b" || continue
@@ -4265,6 +4270,10 @@ event_wait_or_sleep() {
   case "$rc" in
     0)
       _event_cap_fails=0
+      if fm_wake_hold_active "$STATE"; then
+        : > "$STATE/.wake-held" 2>/dev/null || true
+        return
+      fi
       handle_push_transition "$first_backend" "$first_session" "$rec"
       ;;
     2)

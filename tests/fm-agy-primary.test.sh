@@ -583,6 +583,32 @@ test_turnend_guard_agy_actionable_wake_followup() {
   pass "fm-turnend-guard-agy: actionable arm close returns continue decision and resets turnend-blocks"
 }
 
+test_turnend_guard_agy_holds_wake_while_clear_pending() {
+  local dir payload out marker pid i decision reason
+  dir=$(make_primary_dir "$TMP_ROOT/stop-hold")
+  : > "$dir/state/task1.meta"
+  write_arm_fixture "$dir" actionable
+  payload='{"sessionId":"s-1","conversationId":"c-1","executionNum":1,"terminationReason":"NO_TOOL_CALL"}'
+  printf 'at=%s pid=%s sid=sess-hold\n' "$(date +%s)" "$$" > "$dir/state/.wake-hold"
+  marker="$dir/state/hold-out"
+  ( run_agy_stop "$dir" "$payload" > "$marker" 2>/dev/null ) &
+  pid=$!
+  i=0
+  while [ ! -e "$dir/state/.wake-held" ] && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
+  [ -e "$dir/state/.wake-held" ] || fail "agy park never entered the clear-pending hold branch"
+  sleep 0.3
+  [ ! -s "$marker" ] || fail "agy park continued the turn during the hold: $(cat "$marker")"
+  rm -f "$dir/state/.wake-hold"
+  wait "$pid" 2>/dev/null || true
+  out=$(cat "$marker" 2>/dev/null || true)
+  decision=$(printf '%s' "$out" | jq -r '.decision // empty' 2>/dev/null)
+  reason=$(printf '%s' "$out" | jq -r '.reason // empty' 2>/dev/null)
+  assert_equals "continue" "$decision" "released agy park must deliver the held wake"
+  assert_contains "$reason" "signal: state/task1.status" "released agy park wake must carry the held reason"
+  [ ! -e "$dir/state/.wake-held" ] || fail "releasing the hold must clear state/.wake-held"
+  pass "fm-turnend-guard-agy: a clear-pending hold keeps an actionable wake pending until release"
+}
+
 test_turnend_guard_agy_supervision_host_park() {
   local dir payload out reason
   payload='{"sessionId":"s-1","conversationId":"c-1","executionNum":1,"terminationReason":"NO_TOOL_CALL"}'
@@ -1153,6 +1179,7 @@ fm_test_run \
   test_sessionstart_agy_retired_conversation_cannot_reclaim_fence \
   test_agy_hook_transport_depth_resolves_agy \
   test_turnend_guard_agy_actionable_wake_followup \
+  test_turnend_guard_agy_holds_wake_while_clear_pending \
   test_turnend_guard_agy_supervision_host_park \
   test_turnend_guard_agy_park_timeout_rearms \
   test_turnend_guard_agy_fleet_empty_and_healthy_close \

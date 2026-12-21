@@ -398,6 +398,20 @@ if ! fm_supervision_needed "$STATE" "$GRACE"; then
 fi
 
 if [ "$ACTIONABLE" -eq 1 ]; then
+  if fm_wake_hold_active "$STATE"; then
+    : > "$STATE/.wake-held" 2>/dev/null || true
+    while fm_wake_hold_active "$STATE"; do
+      park_still_ours || exit 0
+      current_session_still_ours || exit 0
+      [ -e "$STATE/.afk" ] && exit 0
+      sleep "$POLL"
+    done
+    rm -f "$STATE/.wake-held" 2>/dev/null || true
+    if ! fm_supervision_needed "$STATE" "$GRACE"; then
+      budget_reset_if_ours
+      exit 0
+    fi
+  fi
   if [ "$HOST_MODE" -eq 1 ]; then
     WAKE=$(awk '/^supervision-host:/ { print; next } /^(signal:|stale:|check:|heartbeat)/ && shown++ < 8' "$ARM_OUT" 2>/dev/null)
     if [ -e "$STATE/.afk-contract" ] \

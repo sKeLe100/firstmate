@@ -661,6 +661,29 @@ SH
   pass "cursor park: an away-mode transition wins before follow-up commit"
 }
 
+test_park_holds_actionable_wake_while_clear_pending() {
+  local dir out marker pid i
+  dir=$(make_primary_dir "$TMP_ROOT/park-hold")
+  : > "$dir/state/task1.meta"
+  write_arm_fixture "$dir" actionable
+  printf 'at=%s pid=%s sid=sess-hold\n' "$(date +%s)" "$$" > "$dir/state/.wake-hold"
+  marker="$dir/state/hold-out"
+  ( run_park "$dir" > "$marker" 2>/dev/null ) &
+  pid=$!
+  i=0
+  while [ ! -e "$dir/state/.wake-held" ] && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
+  [ -e "$dir/state/.wake-held" ] || fail "cursor park never entered the clear-pending hold branch"
+  sleep 0.3
+  [ ! -s "$marker" ] || fail "cursor park emitted a follow-up during the hold: $(cat "$marker")"
+  rm -f "$dir/state/.wake-hold"
+  wait "$pid" 2>/dev/null || true
+  out=$(cat "$marker" 2>/dev/null || true)
+  [ "$(kind_of_followup "$out")" = watcher ] \
+    || fail "cursor park must deliver the held wake after release, got: $out"
+  [ ! -e "$dir/state/.wake-held" ] || fail "releasing the hold must clear state/.wake-held"
+  pass "cursor park: a clear-pending hold keeps an actionable wake pending until release"
+}
+
 test_park_inert_without_session_lock() {
   local dir out
   dir=$(make_primary_dir "$TMP_ROOT/park-nolock")
@@ -915,6 +938,7 @@ test_park_host_boundary_stand_down_and_death
 test_park_inert_under_pi_coding_agent
 test_park_still_parks_with_pi_leak_and_cursor_identity
 test_park_stands_down_when_away_mode_activates_before_commit
+test_park_holds_actionable_wake_while_clear_pending
 test_park_inert_without_session_lock
 test_park_stands_down_after_session_takeover
 test_park_honors_a_windows_tagged_session_lock

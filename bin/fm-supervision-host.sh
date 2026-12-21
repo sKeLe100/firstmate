@@ -1297,6 +1297,16 @@ while :; do
   await_close || boundary_exit
   REASON=$(printf '%s\n' "$ARM_TEXT" | grep -E '^(signal:|stale:|check:|heartbeat($|:))' || true)
 
+  if [ -n "$REASON" ] && fm_wake_hold_active "$STATE"; then
+    : > "$STATE/.wake-held" 2>/dev/null || true
+    log_line "hold	clear pending	$(printf '%s\n' "$REASON" | head -n 1)"
+    while fm_wake_hold_active "$STATE"; do
+      boundary_reached && boundary_exit
+      sleep 1
+    done
+    rm -f "$STATE/.wake-held" 2>/dev/null || true
+  fi
+
   # The away daemon owns triage while its flag exists; the owner stands down.
   # A close with no wake is the arm's own failure or attach result, which the
   # owner judges exactly as it judges the arm's. Exit status 0 in both: a

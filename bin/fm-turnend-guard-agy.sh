@@ -370,6 +370,20 @@ if ! fm_supervision_needed "$STATE" "$GRACE"; then
 fi
 
 if [ "$ACTIONABLE" -eq 1 ]; then
+  if fm_wake_hold_active "$STATE"; then
+    : > "$STATE/.wake-held" 2>/dev/null || true
+    while fm_wake_hold_active "$STATE"; do
+      park_still_ours || allow_stop
+      fm_session_lock_owned_by_self "$STATE" || allow_stop
+      [ -e "$STATE/.afk" ] && allow_stop
+      sleep "$POLL"
+    done
+    rm -f "$STATE/.wake-held" 2>/dev/null || true
+    if ! fm_supervision_needed "$STATE" "$GRACE"; then
+      rm -f "$STATE/.turnend-blocks" 2>/dev/null || true
+      allow_stop
+    fi
+  fi
   if [ "$HOST_MODE" -eq 1 ]; then
     WAKE=$(awk '/^supervision-host:/ { print; next } /^(signal:|stale:|check:|heartbeat)/ && shown++ < 8' "$ARM_OUT" 2>/dev/null)
   else

@@ -227,6 +227,74 @@ fi
 rm -f "$STATE_DIR/.wake-hold" "$STATE_DIR/.wake-held" "$STATE_DIR/.wake-hold-triage" 2>/dev/null || true
 pass "watch hold gate: active hold pauses and release delivers queued rows; dead/expired/pid=0 holds are ignored"
 
+# --- clear-pending hold: event fast path and shared wake boundary stay held --
+reset_state
+rm -f "$STATE_DIR/.wake-hold" "$STATE_DIR/.wake-held" "$STATE_DIR/.wake-hold-triage" \
+  "$STATE_DIR/.wake-queue" "$STATE_DIR/.watch-triage.log" 2>/dev/null || true
+fm_write_meta "$STATE_DIR/tk-hold.meta" "window=default:wG:pQ" "backend=herdr" "kind=ship"
+printf 'at=%s pid=%s sid=sess-hold\n' "$(date +%s)" "$$" > "$STATE_DIR/.wake-hold"
+handle_push_transition herdr default "$(mkrec wG:pQ blocked)"
+[ ! -e "$STATE_DIR/.wake-queue" ] || fail "a held push transition must not enqueue while held"
+[ ! -e "$STATE_DIR/.herdr-escalated-default_wG_pQ" ] || fail "a held push transition must not commit its dedupe marker"
+[ ! -e "$STATE_DIR/.hb-surfaced-tk-hold" ] || fail "a held push transition must not advance its surface marker"
+[ ! -s "$WAKE_LOG" ] || fail "a held push transition must not deliver a wake: $(cat "$WAKE_LOG")"
+[ -e "$STATE_DIR/.wake-held" ] || fail "a held push transition must record state/.wake-held"
+rm -f "$STATE_DIR/.wake-hold"
+handle_push_transition herdr default "$(mkrec wG:pQ blocked)"
+[ -e "$STATE_DIR/.wake-queue" ] || fail "the released push transition must enqueue and wake"
+[ -e "$STATE_DIR/.herdr-escalated-default_wG_pQ" ] || fail "the released push transition must commit its dedupe marker"
+[ -s "$WAKE_LOG" ] || fail "the released push transition must deliver its wake"
+pass "watch hold: the event fast path holds without advancing markers and resumes on release"
+
+reset_state
+rm -f "$STATE_DIR/.wake-hold" "$STATE_DIR/.wake-held" "$STATE_DIR/.wake-hold-triage" \
+  "$STATE_DIR/.wake-queue" "$STATE_DIR/.watch-triage.log" "$TMP/wt-held" 2>/dev/null || true
+fm_write_meta "$STATE_DIR/tk-wait.meta" "window=default:wG:pQ" "backend=herdr" "kind=ship"
+printf 'at=%s pid=%s sid=sess-hold\n' "$(date +%s)" "$$" > "$STATE_DIR/.wake-hold"
+# shellcheck disable=SC2329 # Runtime override called by the isolated watcher.
+fm_backend_events_capable() { return 0; }
+# shellcheck disable=SC2329 # Runtime override called by the isolated watcher.
+fm_backend_wait_transition() { printf 'CALLED\n' > "$TMP/wt-held"; return 1; }
+event_wait_or_sleep
+[ ! -e "$TMP/wt-held" ] || fail "the event wait must not run while a clear-pending hold is active"
+grep -q 'SLEEP' "$SLEEP_LOG" || fail "a held event wait must sleep the poll budget"
+pass "watch hold: event_wait_or_sleep does not subscribe or deliver while held"
+
+reset_state
+rm -f "$STATE_DIR/.wake-hold" "$STATE_DIR/.wake-held" "$STATE_DIR/.wake-hold-triage" \
+  "$STATE_DIR/.wake-queue" "$STATE_DIR/.watch-triage.log" 2>/dev/null || true
+fm_write_meta "$STATE_DIR/tk-race.meta" "window=default:wG:pQ" "backend=herdr" "kind=ship"
+REC_HOLD=$(mkrec wG:pQ blocked)
+# shellcheck disable=SC2329 # Runtime override called by the isolated watcher.
+fm_backend_events_capable() { return 0; }
+# shellcheck disable=SC2329 # Runtime override called by the isolated watcher.
+fm_backend_wait_transition() {
+  printf 'at=%s pid=%s sid=sess-hold\n' "$(date +%s)" "$$" > "$STATE_DIR/.wake-hold"
+  printf '%s' "$REC_HOLD"
+  return 0
+}
+event_wait_or_sleep
+[ ! -e "$STATE_DIR/.wake-queue" ] || fail "a transition returned after the hold started must not enqueue"
+[ ! -e "$STATE_DIR/.herdr-escalated-default_wG_pQ" ] || fail "a transition returned after the hold started must not commit its dedupe marker"
+[ ! -s "$WAKE_LOG" ] || fail "a transition returned after the hold started must not deliver a wake: $(cat "$WAKE_LOG")"
+[ -e "$STATE_DIR/.wake-held" ] || fail "a held in-flight event must record state/.wake-held"
+rm -f "$STATE_DIR/.wake-hold" "$STATE_DIR/.wake-held" 2>/dev/null || true
+pass "watch hold: an in-flight event wait that returns during a hold is not advanced or delivered"
+
+reset_state
+rm -f "$STATE_DIR/.wake-hold" "$STATE_DIR/.wake-held" "$STATE_DIR/.wake-hold-triage" \
+  "$STATE_DIR/.wake-queue" "$STATE_DIR/.watch-triage.log" "$TMP/held-wake.out" 2>/dev/null || true
+printf 'at=%s pid=%s sid=sess-hold\n' "$(date +%s)" "$$" > "$STATE_DIR/.wake-hold"
+(
+  FM_STATE_OVERRIDE="$STATE_DIR" FM_HOME="$TMP" . "$ROOT/bin/fm-push-transition-lib.sh"
+  wake "stale: held-wake"
+  [ -e "$STATE_DIR/.wake-held" ] || exit 31
+) > "$TMP/held-wake.out" 2>&1 || fail "a held wake() must return without exiting the watcher"
+[ ! -s "$TMP/held-wake.out" ] || fail "a held wake() must not print or deliver: $(cat "$TMP/held-wake.out")"
+[ -e "$STATE_DIR/.wake-held" ] || fail "a held wake() must record state/.wake-held for release delivery"
+rm -f "$STATE_DIR/.wake-hold" "$STATE_DIR/.wake-held" 2>/dev/null || true
+pass "watch hold: the shared wake boundary defers delivery and marks the held wake"
+
 # --- clear-pending hold: non-wake maintenance still runs on held polls --------
 # The hold gate sits below the poll's non-wake maintenance, so a long hold
 # cannot silence the runaway-worker memory guard (its tick stamps this file).

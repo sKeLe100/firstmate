@@ -729,8 +729,8 @@ if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
     case "$1" in
       --detect) mode=detect; shift ;;
       --restart) mode=restart; shift ;;
-      --name) need_value "$1" "$#"; name=$2; shift 2 ;;
-      --name-glob) need_value "$1" "$#"; glob=$2; shift 2 ;;
+      --name) need_value "$1" "$#"; need_nonempty "$1" "${2:-}"; name=$2; shift 2 ;;
+      --name-glob) need_value "$1" "$#"; need_nonempty "$1" "${2:-}"; glob=$2; shift 2 ;;
       --launch) need_value "$1" "$#"; launch=$2; shift 2 ;;
       --relaunch-same) same=1; shift ;;
       --keep-env) need_value "$1" "$#"; keep+=("$2"); shift 2 ;;

@@ -2295,6 +2295,24 @@ test_heartbeat_scan_dedup() {
   pass "catch-all scan escalates a missed terminal once, not twice"
 }
 
+test_handle_wake_holds_wake_while_clear_pending() {
+  local dir state
+  dir=$(make_supercase wake-hold)
+  state="$dir/state"
+  printf 'done: PR 1\n' > "$state/h-held.status"
+  printf 'at=%s pid=%s sid=sess-hold\n' "$(date +%s)" "$$" > "$state/.wake-hold"
+  if FM_STATE_OVERRIDE="$state" handle_wake "signal: $state/h-held.status" "$state"; then
+    fail "a held wake must not be reported as handled"
+  fi
+  [ ! -s "$state/.subsuper-escalations" ] || fail "a held wake escalated: $(cat "$state/.subsuper-escalations")"
+  [ -e "$state/.wake-held" ] || fail "a held wake must record state/.wake-held"
+  rm -f "$state/.wake-hold"
+  FM_STATE_OVERRIDE="$state" FM_ESCALATE_BATCH_SECS=999 handle_wake "signal: $state/h-held.status" "$state" \
+    || fail "the released wake must be handled"
+  [ -s "$state/.subsuper-escalations" ] || fail "the released wake did not escalate: $(cat "$state/.subsuper-escalations")"
+  pass "handle_wake holds a clear-pending wake without escalating and handles it after release"
+}
+
 test_handle_wake_routes_self_and_escalate() {
   local dir state
   dir=$(make_supercase handle)
@@ -4116,6 +4134,7 @@ test_housekeeping_orca_persistent_stale_resolves_terminal
 test_escalate_batches_into_one_digest
 test_escalate_batch_age_uses_first_append
 test_heartbeat_scan_dedup
+test_handle_wake_holds_wake_while_clear_pending
 test_handle_wake_routes_self_and_escalate
 test_needs_decision_queued_row_escalates_once_as_the_decision
 test_captain_held_decision_owned_row_is_self_handled

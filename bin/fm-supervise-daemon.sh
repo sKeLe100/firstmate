@@ -1836,6 +1836,13 @@ is_wake_reason() {  # <reason>
   return 1
 }
 
+daemon_wake_hold_active() {  # <state>
+  local state=$1
+  command -v fm_wake_hold_active >/dev/null 2>&1 \
+    || FM_STATE_OVERRIDE="$state" . "$FM_DAEMON_DIR/fm-wake-lib.sh"
+  fm_wake_hold_active "$state"
+}
+
 # --- dispatch one wake reason to self-handle or escalate --------------------
 # Side effects: logging, marker records, escalation buffer appends.
 # A decision-owned queued row arrives as needs-decision:<files> rather than
@@ -1846,6 +1853,11 @@ handle_wake() {  # <reason> <state>
   local reason=$1 state=$2 decision action distilled task last stale_detail dialog_name=''
   local capture="$state/.subsuper-classified-end.$$" span_record='' span_rc='' endpoint ident rest sig marker
   local kind="" arg="" classification_failed=0 span_failure_repeat=0
+  if daemon_wake_hold_active "$state"; then
+    : > "$state/.wake-held" 2>/dev/null || true
+    log "wake held while clear pending: $reason"
+    return 1
+  fi
   : > "$capture" || return 1
   if should_force_self "$reason"; then
     log "wake force-self (FM_INJECT_SKIP): $reason"
@@ -2013,6 +2025,11 @@ handle_wake() {  # <reason> <state>
 handle_durable_wakes() {  # <watcher-reason> <state>
   local fallback_reason=$1 state=$2 out err tab epoch sequence kind key payload rest
   local handled=0 failed=0 ack_through ack_generation
+  if daemon_wake_hold_active "$state"; then
+    : > "$state/.wake-held" 2>/dev/null || true
+    log "wake held while clear pending: $fallback_reason"
+    return 1
+  fi
   out=$(mktemp "$state/.subsuper-wake-drain.XXXXXX") || return 1
   err=$(mktemp "$state/.subsuper-wake-drain.XXXXXX") || { rm -f "$out"; return 1; }
   if ! FM_WAKE_DRAIN_CAPTURE_ONLY=1 "$FM_DAEMON_DIR/fm-wake-drain.sh" > "$out" 2> "$err"; then
@@ -2314,6 +2331,12 @@ fm_super_main() {
           log "watcher non-wake stdout, idling: $reason"
           WATCHER_PID=""
           sleep "${HOUSEKEEPING_TICK:-$HOUSEKEEPING_TICK_DEFAULT}"
+          continue
+        fi
+        if daemon_wake_hold_active "$STATE"; then
+          : > "$STATE/.wake-held" 2>/dev/null || true
+          log "wake held while clear pending: $reason"
+          WATCHER_PID=""
           continue
         fi
         log "wake: $reason"

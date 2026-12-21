@@ -741,6 +741,8 @@ _cli 2 "--launch with --relaunch-same" --restart --name x --launch true --relaun
 _cli 2 "--keep-env without --relaunch-same" --restart --name x --launch true --keep-env FOO
 _cli 2 "--pane with no value" --detect --name x --pane
 _cli 2 "--pane with an empty value" --detect --name x --pane ""
+_cli 2 "--name with an empty value" --detect --pane wTEST:p1 --name ""
+_cli 2 "--name-glob with an empty value" --detect --pane wTEST:p1 --name-glob ""
 _cli 2 "--expect-pid with no value" --restart --name x --launch true --expect-pid
 _cli 2 "--expect-pid with an empty value" --restart --name x --launch true --expect-pid ""
 _cli 2 "non-numeric --expect-pid" --restart --name x --launch true --expect-pid abc

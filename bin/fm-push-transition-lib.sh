@@ -93,6 +93,18 @@ triage_log() {
 # resetting idle backoff; omitted kinds keep the wake reason's existing accounting.
 wake() {
   local output_status=0
+  if fm_wake_hold_active "$STATE"; then
+    : > "$STATE/.wake-held" 2>/dev/null || true
+    if [ ! -e "$STATE/.wake-hold-triage" ]; then
+      triage_log "held wake delivery while clear pending"
+      : > "$STATE/.wake-hold-triage" 2>/dev/null || true
+    fi
+    if [ -n "$FM_WAKE_POST_OUTPUT_ACTION" ]; then
+      "$FM_WAKE_POST_OUTPUT_ACTION" 1 || true
+      FM_WAKE_POST_OUTPUT_ACTION=
+    fi
+    return 0
+  fi
   case "${2:-$1}" in
     heartbeat*) echo $(( $(cat "$STATE/.heartbeat-streak" 2>/dev/null || echo 0) + 1 )) > "$STATE/.heartbeat-streak" ;;
     *) echo 0 > "$STATE/.heartbeat-streak" ;;
@@ -147,6 +159,10 @@ mark_surface_reported() {  # <status-file> <reported-signature>
 # Act on a fresh actionable transition from a push-capable backend.
 handle_push_transition() {  # <backend> <session> <record>
   local backend=$1 session=$2 record=$3 pane_id to detail window task reason span_record rest surface_end='' surface_ident='' note
+  if fm_wake_hold_active "$STATE"; then
+    : > "$STATE/.wake-held" 2>/dev/null || true
+    return 0
+  fi
   pane_id=$(fm_transition_pane_id "$record")
   to=$(fm_transition_to_status "$record")
   detail=$(fm_transition_detail "$record")
